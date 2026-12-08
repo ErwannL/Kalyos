@@ -51,7 +51,7 @@ export default async function AdminSubscriptionsPage({
       {!isMailerConfigured() && (
         <p role="alert" className="admin-error" data-testid="mailer-warning">
           Aucun envoi d&apos;e-mail n&apos;est configuré (SMTP_URL et MAIL_FROM) : les inscriptions sont enregistrées, mais les e-mails de
-          confirmation ne partent pas et resteront en attente jusqu&apos;à leur purge (7 jours).
+          confirmation ne partent pas : elles resteront en attente et seront supprimées après 7 jours (cron quotidien de purge, ou à la prochaine inscription).
         </p>
       )}
       <table data-testid="sub-counts">

@@ -35,6 +35,8 @@ export async function subscribe(
   ctx: SubscribeContext,
 ): Promise<SubscribeResult> {
   const now = ctx.now ?? new Date();
+  // Purge opportuniste (une seule requête DELETE indexée par date) : complète le cron quotidien.
+  await purgeExpiredSubscriptions(db, now).catch(() => undefined);
   if (typeof input.website === "string" && input.website.trim() !== "") return { status: "ok" };
 
   if (ctx.ip) {

@@ -28,7 +28,7 @@ npm run dev   # http://localhost:3000
 | `npm run db:migrate` | Applique les migrations (`drizzle/`) sur `DATABASE_URL` |
 | `npm run db:seed` | Insère jeux et pages initiaux (idempotent : ne modifie jamais une ligne existante) |
 | `npm run admin:create -- --email … --name … --role owner\|editor` | Crée un compte (mot de passe dans `ADMIN_PASSWORD`) |
-| `npm run subscriptions:purge` | Supprime les inscriptions newsletter non confirmées depuis plus de 7 jours (à planifier quotidiennement) |
+| `npm run subscriptions:purge` | (purge aussi faite par le cron et à chaque inscription) Supprime les inscriptions newsletter non confirmées depuis plus de 7 jours (à planifier quotidiennement) |
 | `npm run discord:register` | Enregistre les commandes slash Discord (`DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` facultatif) |
 | `npm run test:e2e` | Tests end-to-end (Playwright, build + serveur sur le port 3100) |
 
@@ -334,8 +334,12 @@ consentement, date de consentement, jetons de confirmation et de désinscription
   Server Action : zod, 10 demandes/h par IP de confiance (`TRUST_PROXY_HEADER`) et 3/h par adresse. Réponse identique que l'adresse
   existe ou non (pas d'énumération) ; une adresse déjà confirmée ne reçoit rien.
 - **Double opt-in** : e-mail avec lien `/abonnement/confirmer?token=…` (jeton aléatoire, valable 7 jours). `/abonnement/desinscrire?token=…`
-  (lien dans chaque e-mail) supprime la ligne en un clic. `purgeExpiredSubscriptions` / `npm run subscriptions:purge` supprime les
-  inscriptions non confirmées au bout de 7 jours.
+  (lien dans chaque e-mail) supprime la ligne en un clic. Le lien GET n'affiche qu'une page avec un bouton (un
+  préchargement par un scanner de mails ne confirme ni ne désinscrit) ; le bouton poste une Server Action. Les e-mails portent aussi
+  `List-Unsubscribe` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058) vers `POST /api/abonnement/desinscrire`.
+  Purge des inscriptions non confirmées au bout de 7 jours : `purgeExpiredSubscriptions`, appelée à chaque inscription, par
+  `npm run subscriptions:purge` et par le cron quotidien `GET /api/cron/purge-abonnements` (`vercel.json`, `Authorization: Bearer
+  ${CRON_SECRET}` comparé en temps constant, 503 sans `CRON_SECRET`). Décision provisoire : hébergement Vercel (à confirmer par Fable).
 - **Envoi** : interface `Mailer` (`src/lib/subscriptions/mailer/`). `SMTP_URL` + `MAIL_FROM` -> SMTP (nodemailer) ; sinon `ConsoleMailer`
   hors production (adresse masquée dans les logs). En production sans SMTP, l'inscription est enregistrée mais aucun e-mail ne part, et
   `/admin/abonnements` affiche un avertissement. `SITE_URL` donne l'URL publique des liens (jamais déduite des en-têtes).

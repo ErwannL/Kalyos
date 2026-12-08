@@ -26,6 +26,14 @@ async function mailLinks(request: APIRequestContext, to: string) {
   return { confirm: url("confirmer"), unsubscribe: url("desinscrire") };
 }
 
+async function confirm(page: Page, url: string) {
+  await page.goto(url);
+  // L'affichage seul ne confirme pas : il faut cliquer sur le bouton.
+  await expect(page.getByRole("heading", { name: "Confirmer votre inscription" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirmer mon inscription" }).click();
+  await expect(page.getByRole("heading", { name: "Inscription confirmée" })).toBeVisible();
+}
+
 const subscribeHome = async (page: Page, email: string, consent = true) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
@@ -44,8 +52,7 @@ test("newsletter : inscription, confirmation, visible dans l'admin, désinscript
   await expect(form.getByRole("status")).toContainText("e-mail de confirmation");
 
   const links = await mailLinks(request, email);
-  await page.goto(links.confirm);
-  await expect(page.getByRole("heading", { name: "Inscription confirmée" })).toBeVisible();
+  await confirm(page, links.confirm);
 
   const ctx = await browser.newContext();
   const admin = await ctx.newPage();
@@ -56,7 +63,12 @@ test("newsletter : inscription, confirmation, visible dans l'admin, désinscript
   await expect(row).toContainText("Newsletter du studio");
   await expect(admin.getByTestId("sub-counts")).toContainText("Newsletter du studio");
 
+  // Le simple affichage du lien ne désinscrit pas (préchargement) : la ligne est toujours là.
   await page.goto(links.unsubscribe);
+  await expect(page.getByRole("button", { name: "Me désinscrire" })).toBeVisible();
+  await admin.reload();
+  await expect(admin.getByTestId("sub-list")).toContainText(email);
+  await page.getByRole("button", { name: "Me désinscrire" }).click();
   await expect(page.getByRole("heading", { name: "Vous êtes désinscrit(e)" })).toBeVisible();
   await admin.reload();
   await expect(admin.getByTestId("sub-list")).not.toContainText(email);
@@ -68,7 +80,7 @@ test("réponse identique pour une adresse déjà inscrite (pas d'énumération)"
   const f1 = await subscribeHome(page, email);
   const t1 = await f1.getByRole("status").textContent();
   const links = await mailLinks(request, email);
-  await page.goto(links.confirm);
+  await confirm(page, links.confirm);
   const f2 = await subscribeHome(page, email);
   expect(await f2.getByRole("status").textContent()).toBe(t1);
 });
@@ -98,8 +110,7 @@ test("préinscription sur un jeu en-projet ; absente sur un jeu en cours", async
   await expect(section.getByRole("status")).toBeVisible();
 
   const links = await mailLinks(request, email);
-  await page.goto(links.confirm);
-  await expect(page.getByRole("heading", { name: "Inscription confirmée" })).toBeVisible();
+  await confirm(page, links.confirm);
 
   // Un éditeur voit l'adresse masquée, sans export ni suppression.
   const ctx = await browser.newContext();
@@ -125,6 +136,18 @@ test("préinscription sur un jeu en-projet ; absente sur un jeu en cours", async
   await ow.getByRole("button", { name: "Confirmer la suppression" }).click();
   await expect(ow.getByTestId("sub-list")).not.toContainText(email);
   await octx.close();
+});
+
+test("e-mail : en-têtes List-Unsubscribe et désinscription POST one-click", async ({ page, request }) => {
+  const email = `oneclick-${tag}@e2e.test`;
+  await subscribeHome(page, email);
+  const res = await request.get(`/api/test/mails?to=${encodeURIComponent(email)}`);
+  const { messages } = (await res.json()) as { messages: { headers: Record<string, string> }[] };
+  const h = messages.at(-1)!.headers;
+  expect(h["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+  const url = h["List-Unsubscribe"]!.replace(/^<|>$/g, "");
+  const post = await request.post(url, { data: "List-Unsubscribe=One-Click", headers: { "content-type": "application/x-www-form-urlencoded" } });
+  expect(post.status()).toBe(200);
 });
 
 test("la route de test des e-mails et les pages de jeton refusent les valeurs invalides", async ({ page }) => {
