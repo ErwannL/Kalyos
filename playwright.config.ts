@@ -1,3 +1,4 @@
+import { createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
 
@@ -8,6 +9,17 @@ const ASCENDRYA_PORT = 3199;
 // Base dédiée aux e2e, recréée à chaque lancement. Mot de passe de test uniquement ici.
 export const E2E_PASSWORD = "e2e-password-not-secret";
 export const E2E_WEBHOOK_SECRET = "e2e-webhook-secret-not-real";
+// Paire Ed25519 de test (graine fixe, sans valeur secrète) : le serveur reçoit la clé publique, le spec signe.
+export const E2E_DISCORD_PRIVATE_KEY = createPrivateKey({
+  key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, 7)]),
+  format: "der",
+  type: "pkcs8",
+});
+const E2E_DISCORD_PUBLIC_KEY = (
+  createPublicKey(E2E_DISCORD_PRIVATE_KEY).export({ format: "der", type: "spki" }) as Buffer
+)
+  .subarray(-32)
+  .toString("hex");
 const E2E_DB = "file:./data/e2e.db";
 const E2E_UPLOADS = "data/e2e-uploads";
 const E2E_CRASH = "data/e2e-crash";
@@ -47,6 +59,7 @@ export default defineConfig({
         UPLOAD_DIR: E2E_UPLOADS,
         CRASH_UPLOAD_DIR: E2E_CRASH,
         GITHUB_WEBHOOK_SECRET: E2E_WEBHOOK_SECRET,
+        DISCORD_PUBLIC_KEY: E2E_DISCORD_PUBLIC_KEY,
         ASCENDRYA_API_URL: `http://localhost:${ASCENDRYA_PORT}`,
         ASCENDRYA_ADMIN_USERNAME: "kalyos-e2e",
         ASCENDRYA_ADMIN_PASSWORD: "fake-ascendrya-password",
