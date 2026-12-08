@@ -1,0 +1,166 @@
+openapi: 3.1.0
+info:
+  title: Kalyos API v1
+  version: 1.0.0
+  description: >
+    API REST pour les jeux Kalyos (clients natifs, par exemple Unreal). Authentification par jeton
+    Bearer opaque obtenu via /api/v1/auth/login. Pas de CORS.
+servers:
+  - url: https://kalyos.example
+    description: À remplacer par l'URL de production
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Connexion d'un joueur depuis un jeu
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Jeton d'accès (valable 30 jours)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          description: Requête invalide (invalid_request) ou jeu inconnu / non publié (invalid_game)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Identifiants incorrects (invalid_credentials)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Trop de tentatives (rate_limited)
+          headers:
+            Retry-After:
+              description: Secondes à attendre
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Révoque le jeton courant
+      responses:
+        "204":
+          description: Jeton révoqué
+        "401":
+          description: Jeton manquant, invalide, expiré ou révoqué (unauthorized)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: Joueur courant, jeu et validité du jeton
+      responses:
+        "200":
+          description: Joueur authentifié
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          description: Jeton manquant, invalide, expiré ou révoqué (unauthorized)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password, game]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        game:
+          type: string
+          description: Slug d'un jeu publié
+          examples: [ascendrya]
+    Player:
+      type: object
+      required: [id, display_name]
+      properties:
+        id:
+          type: string
+        display_name:
+          type: string
+    LoginResponse:
+      type: object
+      required: [access_token, token_type, expires_at, player]
+      properties:
+        access_token:
+          type: string
+          description: Jeton opaque (préfixe kly_)
+        token_type:
+          type: string
+          const: Bearer
+        expires_at:
+          type: string
+          format: date-time
+        player:
+          $ref: "#/components/schemas/Player"
+    Me:
+      type: object
+      required: [player, game, scope, expires_at]
+      properties:
+        player:
+          $ref: "#/components/schemas/Player"
+        game:
+          type: object
+          required: [slug, name]
+          properties:
+            slug:
+              type: string
+            name:
+              type: string
+        scope:
+          type: string
+          enum: [play]
+        expires_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - invalid_request
+                - invalid_game
+                - invalid_credentials
+                - unauthorized
+                - forbidden_game
+                - rate_limited
+                - internal_error
+            message:
+              type: string

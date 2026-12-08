@@ -114,6 +114,26 @@ Répéter pour Ti Pierre et Akan (un mot de passe par compte, jamais en argument
 - Production sur Vercel : le disque n'est pas persistant. Point d'extension documenté dans `storage.ts` pour une
   implémentation Vercel Blob (non implémentée) ; en attendant, utiliser un hébergement avec volume persistant.
 
+## Plateforme joueurs (carte 202, partie 1)
+
+Compte Kalyos unique pour les joueurs, séparé du staff (tables `players`, `player_sessions`, `api_tokens`, migration `drizzle/0003_*`).
+
+- Web : `/compte/inscription` (e-mail, pseudo, mot de passe >= 12, case de consentement non pré-cochée + lien vers
+  `/confidentialite` ; consentement daté et versionné), `/compte/connexion`, `/compte` (profil, jeux liés, déconnexion,
+  export, suppression). Tout passe par des Server Actions validées par zod. Cookie `kalyos_player` (HttpOnly,
+  SameSite=Lax, Secure en production, 7 jours), distinct de `kalyos_session`. Mots de passe argon2id, e-mail normalisé
+  (minuscules) donc unique sans tenir compte de la casse.
+- Rate limiting (table `login_attempts`, clés préfixées `player-…`) : 5 échecs / 15 min par e-mail (et par IP si
+  `TRUST_PROXY_HEADER` est défini) pour la connexion web et l'API ; 10 inscriptions / 15 min par IP (100 en tout sans IP) ;
+  5 échecs de confirmation de mot de passe pour la suppression.
+- RGPD : `/compte/export` télécharge un JSON de toutes les données du joueur (sans secret). La suppression, confirmée par
+  mot de passe, efface réellement le joueur, ses sessions et ses jetons d'API (donc révoqués) ; la colonne `deleted_at`
+  est un garde-fou (un joueur marqué ne peut ni se connecter ni utiliser de jeton).
+- API REST v1 pour les jeux (Unreal) : `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/me`, jeton
+  Bearer opaque de 30 jours (seul son SHA-256 est stocké). Voir [`docs/api-v1.md`](docs/api-v1.md) et
+  [`openapi/v1.yaml`](openapi/v1.yaml) ; un test unitaire vérifie que chaque route de `src/app/api/v1` y figure.
+  Pour les prochaines routes : `withApi` + `requirePlayerToken(req, game?)` dans `src/lib/api/v1.ts`. Pas de CORS.
+
 ## Variables d'environnement
 
 | Variable | Rôle |
