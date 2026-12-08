@@ -147,6 +147,47 @@ Migration `drizzle/0004_*` : `cloud_saves`, `achievements`, `player_achievements
 - Page publique `/jeux/{slug}` : top 10 de chaque classement (pseudos seulement).
 - SDK Unreal Engine 5 : [`sdk/unreal/KalyosSDK/`](sdk/unreal/KalyosSDK/README.md) (non compilé dans ce dépôt).
 
+## Crash reports et télémétrie (carte 203)
+
+Migration `drizzle/0005_*` : `crash_ingest_keys`, `crash_groups`, `crash_reports`, `telemetry_daily`.
+
+- **Endpoint Unreal** : `POST /api/crash/unreal/{gameSlug}?AppVersion=…&key=…` (ou clé dans le chemin :
+  `/api/crash/unreal/{gameSlug}/{key}`). Corps : archive « CR1 » du Crash Reporter (magic `CR1`, en-tête, flux zlib de
+  fichiers : `CrashContext.runtime-xml`, logs, minidump). Parseur borné (`src/lib/crash/cr1.ts`) : 20 Mo compressés,
+  100 Mo décompressés (arrêt dès dépassement), 32 fichiers, noms assainis. `CrashContext.runtime-xml` est lu par un parseur
+  minimal sans DTD ni entité (un document avec `<!DOCTYPE`/`<!ENTITY` est refusé). Détails des statuts dans
+  [`docs/api-v1.md`](docs/api-v1.md).
+- **Clé d'ingestion par jeu** (table dédiée, comparaison à temps constant) : générée et renouvelée par un owner dans
+  `/admin/jeux/{id}`, qui affiche la ligne `DataRouterUrl` à copier. Sans clé valide : 401. Rate limit (table
+  `login_attempts`) : 30 requêtes/min par IP de confiance (`TRUST_PROXY_HEADER`) puis 300/min par jeu.
+- **Regroupement** : signature = SHA-256 de (type de crash, 5 premières frames normalisées : adresses, décalages, arguments,
+  fichier et ligne retirés). Idempotence sur `CrashGUID` (par jeu). Un groupe « résolu » qui récidive repasse à « nouveau ».
+- **Stockage** : l'archive brute est écrite dans un `LocalStorage` dédié (`CRASH_UPLOAD_DIR`, défaut `data/crash-reports`,
+  clé aléatoire `.cr1`), jamais servie par `/media`. Seul `/admin/crashs/rapport/{id}` la télécharge (session staff).
+  Pas de purge automatique : à prévoir si le volume grossit. Même limite que les médias en production Vercel (disque non persistant).
+- **Admin** : `/admin/crashs` (filtres jeu, version, statut ; tri dernière occurrence ou compteur ; comptes par version),
+  `/admin/crashs/{id}` (pile, versions touchées, derniers rapports, téléchargement, changement de statut).
+- **Télémétrie** : `POST /api/v1/games/{slug}/telemetry`, jeton joueur facultatif sinon clé d'ingestion ; 50 événements
+  au plus, `props` ≤ 2 Ko (validé, non stocké) ; compteurs agrégés par jour/version/plateforme/nom, aucun identifiant.
+
+### Configuration côté Unreal
+
+Dans `Config/DefaultEngine.ini` du jeu (copier la ligne affichée par l'admin) :
+
+```ini
+[CrashReportClient]
+bAgreeToCrashUpload=true
+bSendUnattendedBugReports=true
+DataRouterUrl="https://<domaine-kalyos>/api/crash/unreal/<slug-du-jeu>/<clé>"
+```
+
+Le client ajoute lui-même `?AppID=…&AppVersion=…&UploadType=crashreports…` : la clé est donc dans le chemin (un `?key=`
+dans `DataRouterUrl` serait mal formé). `AppVersion` (version du jeu) sert au classement par version ; sans elle, la
+`BuildVersion` du contexte est utilisée. `UserID` est ignoré (aucune donnée personnelle conservée). Le crash reporter
+doit être embarqué dans le build (`bIncludeCrashReporter=true` dans les Packaging Settings). Non testé avec un vrai moteur
+dans ce dépôt : la compatibilité repose sur le format CR1 documenté dans `src/lib/crash/cr1.ts` et vérifiée par des archives
+construites dans les tests.
+
 ## Variables d'environnement
 
 | Variable | Rôle |
@@ -155,6 +196,7 @@ Migration `drizzle/0004_*` : `cloud_saves`, `achievements`, `player_achievements
 | `DATABASE_AUTH_TOKEN` | Jeton Turso (base distante uniquement) |
 | `TRUST_PROXY_HEADER` | `x-real-ip` (Vercel) ou `x-forwarded-for` ; vide = pas de limite par IP |
 | `UPLOAD_DIR` | Dossier des médias téléversés (défaut `data/uploads`, ignoré par git) |
+| `CRASH_UPLOAD_DIR` | Dossier des archives de crash, non publiques (défaut `data/crash-reports`, ignoré par git) |
 | `ADMIN_PASSWORD` | Lue uniquement par `admin:create` |
 | `GITHUB_WEBHOOK_SECRET` | Secret partagé du webhook GitHub (sans lui, `/api/webhooks/github` répond 503) |
 | `GITHUB_TOKEN` | Optionnel : jeton pour l'import manuel des releases (relève la limite de l'API) |

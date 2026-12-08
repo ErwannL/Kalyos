@@ -140,6 +140,42 @@ Les succès sont créés dans l'admin (`/admin/jeux/{id}/succes`). Clé : `^[a-z
 Les classements sont créés dans l'admin (`/admin/jeux/{id}/classements`) ; le top 10 de chacun s'affiche sur
 la page publique `/jeux/{slug}`.
 
+### Télémétrie : `POST /api/v1/games/{slug}/telemetry`
+
+Événements légers, **agrégés** par jour (UTC), version, plateforme et nom : aucun identifiant (joueur, appareil, IP)
+n'est stocké.
+
+- Authentification : jeton Bearer du joueur (facultatif, émis pour ce jeu, sinon 403 `forbidden_game`) ; **sans jeton**,
+  clé d'ingestion du jeu (`?key=…` ou en-tête `X-Kalyos-Key`), générée par un owner dans `/admin/jeux/{id}`. Ni l'un ni
+  l'autre : 401 `unauthorized`.
+- Corps : `{ "events": [{ "name": "level_start", "version": "1.2.0", "platform": "Windows", "props": { … } }] }`,
+  de 1 à **50 événements**. `name` : `^[A-Za-z0-9_.:-]{1,64}$` ; `version` et `platform` : `^[A-Za-z0-9_.+~-]{1,64}$`
+  (`platform` vaut « inconnue » si absent) ; `props` : objet de **2 Ko** au plus une fois sérialisé (validé, **non stocké**).
+  Corps de 256 Ko maximum (413).
+- Réponse : `200 { "accepted": <nombre> }`. Limites : 30 requêtes/min par IP de confiance (`TRUST_PROXY_HEADER`),
+  300/min par jeu, 60/min par joueur (429 `rate_limited`, `Retry-After`).
+
+```bash
+curl -s -X POST "https://kalyos.example/api/v1/games/ascendrya/telemetry?key=$KALYOS_INGEST_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"events":[{"name":"level_start","version":"1.2.0","platform":"Windows","props":{"level":3}}]}'
+```
+
+## Crash reports Unreal (hors `/api/v1`)
+
+`POST /api/crash/unreal/{gameSlug}?AppVersion=…&key=…` reçoit l'archive « CR1 » du Crash Reporter d'Unreal
+(`DataRouterUrl`). Non couvert par `openapi/v1.yaml` (corps binaire, appelé par le moteur et non par le SDK). La clé peut
+aussi être dans le chemin (`/api/crash/unreal/{gameSlug}/{key}`) : c'est la forme affichée dans l'admin, car le client
+Unreal ajoute lui-même `?AppID=…` à `DataRouterUrl`.
+
+| Statut | Cas |
+|---|---|
+| 200 | `{ "id", "duplicate" }` : rapport classé (ou déjà reçu : même `CrashGUID`, `duplicate: true`, rien d'écrit) |
+| 400 | `invalid_request` : magic `CR1` absent, archive tronquée/corrompue, trop de fichiers (> 32), > 100 Mo décompressé, `CrashContext.runtime-xml` absent ou contenant une DTD/entité |
+| 401 | `unauthorized` : clé absente ou fausse, jeu inconnu |
+| 413 | `payload_too_large` : plus de 20 Mo compressés |
+| 429 | `rate_limited` : 30 requêtes/min par IP de confiance, 300/min par jeu |
+
 ## RGPD
 
 L'export JSON du compte (`/compte/export`) inclut `cloud_saves`, `achievements` et `leaderboard_scores`. La

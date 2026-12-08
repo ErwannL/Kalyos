@@ -412,6 +412,82 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/games/{slug}/telemetry:
+    post:
+      operationId: sendTelemetry
+      summary: Envoie des événements de télémétrie (agrégés, anonymes)
+      description: >
+        Authentification : jeton Bearer du joueur (facultatif, émis pour ce jeu) ; sans jeton, clé d'ingestion du jeu
+        (paramètre `key` ou en-tête `X-Kalyos-Key`). Les événements sont comptés par jour (UTC), version, plateforme
+        et nom ; `props` est validé (2 Ko maximum) mais jamais stocké, et aucun identifiant n'est conservé.
+      security:
+        - bearerAuth: []
+        - ingestKey: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: Slug du jeu
+          schema:
+            type: string
+        - name: key
+          in: query
+          required: false
+          description: Clé d'ingestion du jeu (sans jeton joueur)
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TelemetryRequest"
+      responses:
+        "200":
+          description: Événements comptés
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted:
+                    type: integer
+        "400":
+          description: Requête invalide (invalid_request) : plus de 50 événements, nom ou version invalide, props > 2 Ko
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Ni jeton valide ni clé d'ingestion valide (unauthorized)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Jeton émis pour un autre jeu (forbidden_game)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: Corps de plus de 256 Ko (payload_too_large)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Trop de requêtes (rate_limited)
+          headers:
+            Retry-After:
+              description: Secondes à attendre
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
     GameSlug:
@@ -440,7 +516,35 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+    ingestKey:
+      type: apiKey
+      in: header
+      name: X-Kalyos-Key
   schemas:
+    TelemetryRequest:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [name, version]
+            properties:
+              name:
+                type: string
+                pattern: "^[A-Za-z0-9_.:-]{1,64}$"
+              version:
+                type: string
+                pattern: "^[A-Za-z0-9_.+~-]{1,64}$"
+              platform:
+                type: string
+                pattern: "^[A-Za-z0-9_.+~-]{1,64}$"
+              props:
+                type: object
+                description: Au plus 2 Ko une fois sérialisé ; validé, non stocké
     LoginRequest:
       type: object
       required: [email, password, game]
