@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@/db/test-db";
-import { games, pages, type Role } from "@/db/schema";
+import { games, pages, subscriptions, type Role } from "@/db/schema";
 import { saveGame } from "@/lib/content/games";
 import { savePage } from "@/lib/content/pages";
 import { gameSchema, pageSchema } from "@/lib/content/validation";
@@ -25,6 +25,7 @@ vi.mock("@/db/client", async (orig) => ({ ...(await orig<typeof import("@/db/cli
 
 const { deleteGameAction, togglePublishedAction } = await import("./jeux/actions");
 const { deletePageAction } = await import("./pages/actions");
+const { deleteSubscriptionAction } = await import("./abonnements/actions");
 
 const fd = (o: Record<string, string>) => {
   const f = new FormData();
@@ -64,5 +65,15 @@ describe("permissions de suppression", () => {
     role = "owner";
     await deletePageAction(fd({ id: page.id }));
     expect(await db.select().from(pages)).toHaveLength(0);
+  });
+
+  it("un editor ne peut pas supprimer une inscription, un owner oui", async () => {
+    const now = new Date();
+    await db.insert(subscriptions).values({ id: "s1", email: "a@x.fr", gameId: null, consentTextVersion: "v", consentAt: now, confirmTokenHash: "c", unsubscribeTokenHash: "u", source: "accueil", createdAt: now });
+    await expect(deleteSubscriptionAction(fd({ id: "s1" }))).rejects.toBe(FORBIDDEN);
+    expect(await db.select().from(subscriptions)).toHaveLength(1);
+    role = "owner";
+    await deleteSubscriptionAction(fd({ id: "s1" }));
+    expect(await db.select().from(subscriptions)).toHaveLength(0);
   });
 });

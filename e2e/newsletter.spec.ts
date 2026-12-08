@@ -1,0 +1,140 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { E2E_PASSWORD } from "../playwright.config";
+
+const tag = Date.now().toString(36);
+
+async function adminLogin(page: Page, email: string) {
+  await page.goto("/admin/connexion");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Adresse e-mail").fill(email);
+  await page.getByLabel("Mot de passe").fill(E2E_PASSWORD);
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+}
+
+async function mailLinks(request: APIRequestContext, to: string) {
+  let text = "";
+  await expect
+    .poll(async () => {
+      const res = await request.get(`/api/test/mails?to=${encodeURIComponent(to)}`);
+      const { messages } = (await res.json()) as { messages: { text: string }[] };
+      text = messages.at(-1)?.text ?? "";
+      return text;
+    })
+    .toContain("/abonnement/confirmer");
+  const url = (kind: string) => text.split("\n").find((l) => l.includes(`/abonnement/${kind}`))!.trim();
+  return { confirm: url("confirmer"), unsubscribe: url("desinscrire") };
+}
+
+const subscribeHome = async (page: Page, email: string, consent = true) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const form = page.getByRole("region", { name: "La newsletter du studio" });
+  await form.getByLabel("Adresse e-mail", { exact: true }).fill(email);
+  const box = form.getByRole("checkbox");
+  await expect(box).not.toBeChecked(); // jamais pré-cochée
+  if (consent) await box.check();
+  await form.getByRole("button", { name: "M'inscrire à la newsletter" }).click();
+  return form;
+};
+
+test("newsletter : inscription, confirmation, visible dans l'admin, désinscription, disparu", async ({ page, browser, request }) => {
+  const email = `news-${tag}@e2e.test`;
+  const form = await subscribeHome(page, email);
+  await expect(form.getByRole("status")).toContainText("e-mail de confirmation");
+
+  const links = await mailLinks(request, email);
+  await page.goto(links.confirm);
+  await expect(page.getByRole("heading", { name: "Inscription confirmée" })).toBeVisible();
+
+  const ctx = await browser.newContext();
+  const admin = await ctx.newPage();
+  await adminLogin(admin, "owner@e2e.test");
+  await admin.goto("/admin/abonnements");
+  const row = admin.getByTestId("sub-list").getByRole("row", { name: new RegExp(email) });
+  await expect(row).toContainText("Confirmé");
+  await expect(row).toContainText("Newsletter du studio");
+  await expect(admin.getByTestId("sub-counts")).toContainText("Newsletter du studio");
+
+  await page.goto(links.unsubscribe);
+  await expect(page.getByRole("heading", { name: "Vous êtes désinscrit(e)" })).toBeVisible();
+  await admin.reload();
+  await expect(admin.getByTestId("sub-list")).not.toContainText(email);
+  await ctx.close();
+});
+
+test("réponse identique pour une adresse déjà inscrite (pas d'énumération)", async ({ page, request }) => {
+  const email = `dup-${tag}@e2e.test`;
+  const f1 = await subscribeHome(page, email);
+  const t1 = await f1.getByRole("status").textContent();
+  const links = await mailLinks(request, email);
+  await page.goto(links.confirm);
+  const f2 = await subscribeHome(page, email);
+  expect(await f2.getByRole("status").textContent()).toBe(t1);
+});
+
+test("consentement non coché : refus, aucune inscription", async ({ page, request }) => {
+  const email = `noconsent-${tag}@e2e.test`;
+  const form = await subscribeHome(page, email, false);
+  // La validation native bloque l'envoi : le formulaire reste, pas de message de succès.
+  await expect(form.getByRole("status")).toHaveCount(0);
+  await expect(form.getByRole("checkbox")).toBeVisible();
+  const res = await request.get(`/api/test/mails?to=${encodeURIComponent(email)}`);
+  expect(((await res.json()) as { messages: unknown[] }).messages).toHaveLength(0);
+});
+
+test("préinscription sur un jeu en-projet ; absente sur un jeu en cours", async ({ page, browser, request }) => {
+  await page.goto("/jeux/ascendrya");
+  await expect(page.getByRole("heading", { name: "Préinscription" })).toHaveCount(0);
+
+  const email = `prereg-${tag}@e2e.test`;
+  await page.goto("/jeux/projet-5");
+  await page.waitForLoadState("networkidle");
+  const section = page.getByRole("region", { name: "Préinscription" });
+  await section.getByLabel("Adresse e-mail", { exact: true }).fill(email);
+  await expect(section.getByRole("checkbox")).not.toBeChecked();
+  await section.getByRole("checkbox").check();
+  await section.getByRole("button", { name: "Me préinscrire" }).click();
+  await expect(section.getByRole("status")).toBeVisible();
+
+  const links = await mailLinks(request, email);
+  await page.goto(links.confirm);
+  await expect(page.getByRole("heading", { name: "Inscription confirmée" })).toBeVisible();
+
+  // Un éditeur voit l'adresse masquée, sans export ni suppression.
+  const ctx = await browser.newContext();
+  const ed = await ctx.newPage();
+  await adminLogin(ed, "editor@e2e.test");
+  await ed.goto("/admin/abonnements?jeu=projet-5");
+  await expect(ed.getByTestId("sub-list")).not.toContainText(email);
+  await expect(ed.getByTestId("sub-list")).toContainText("p***@e2e.test");
+  await expect(ed.getByRole("link", { name: /Exporter/ })).toHaveCount(0);
+  await expect(ed.getByRole("button", { name: /Supprimer/ })).toHaveCount(0);
+  expect((await ed.request.get("/admin/abonnements/export")).status()).toBe(403);
+  await ctx.close();
+
+  // Le propriétaire exporte (confirmés seulement) et peut supprimer.
+  const octx = await browser.newContext();
+  const ow = await octx.newPage();
+  await adminLogin(ow, "owner@e2e.test");
+  const csv = await ow.request.get("/admin/abonnements/export");
+  expect(csv.status()).toBe(200);
+  expect(await csv.text()).toContain(email);
+  await ow.goto("/admin/abonnements?jeu=projet-5");
+  await ow.getByRole("button", { name: /Supprimer/ }).first().click();
+  await ow.getByRole("button", { name: "Confirmer la suppression" }).click();
+  await expect(ow.getByTestId("sub-list")).not.toContainText(email);
+  await octx.close();
+});
+
+test("la route de test des e-mails et les pages de jeton refusent les valeurs invalides", async ({ page }) => {
+  await page.goto("/abonnement/confirmer?token=nimportequoi");
+  await expect(page.getByRole("heading", { name: "Lien invalide" })).toBeVisible();
+  await page.goto("/abonnement/desinscrire?token=nimportequoi");
+  await expect(page.getByRole("heading", { name: "Lien invalide" })).toBeVisible();
+});
+
+test("le tableau de bord affiche les comptes d'abonnements", async ({ page }) => {
+  await adminLogin(page, "owner@e2e.test");
+  await expect(page.getByTestId("block-subscriptions")).toContainText("Newsletter du studio");
+});

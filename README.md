@@ -28,6 +28,7 @@ npm run dev   # http://localhost:3000
 | `npm run db:migrate` | Applique les migrations (`drizzle/`) sur `DATABASE_URL` |
 | `npm run db:seed` | Insère jeux et pages initiaux (idempotent : ne modifie jamais une ligne existante) |
 | `npm run admin:create -- --email … --name … --role owner\|editor` | Crée un compte (mot de passe dans `ADMIN_PASSWORD`) |
+| `npm run subscriptions:purge` | Supprime les inscriptions newsletter non confirmées depuis plus de 7 jours (à planifier quotidiennement) |
 | `npm run discord:register` | Enregistre les commandes slash Discord (`DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` facultatif) |
 | `npm run test:e2e` | Tests end-to-end (Playwright, build + serveur sur le port 3100) |
 
@@ -320,3 +321,31 @@ Mode « HTTP interactions » : pas de gateway ni de websocket, compatible server
 5. Annonces : publier une release de test sur le repo relié (ou rejouer la livraison dans GitHub > Webhooks > Recent Deliveries) : un embed
    apparaît une fois dans le salon ; rejouer ne le duplique pas.
 6. Tester un titre contenant `@everyone` : aucune notification.
+
+## Newsletter et préinscriptions (carte 207)
+
+Table `subscriptions` (migration `drizzle/0007_*`) : e-mail normalisé, `game_id` (null = newsletter du studio), version du texte de
+consentement, date de consentement, jetons de confirmation et de désinscription **hachés** (SHA-256), `source`. Unique sur
+(e-mail, jeu). Aucune adresse IP n'est stockée : l'anti-abus passe par le rate limit (`login_attempts`, clés `sub-ip:` et
+`sub-email:` + hash de l'adresse).
+
+- **Formulaire** : `src/components/SubscribeForm.tsx`, sur l'accueil (newsletter) et sur `/jeux/[slug]` des jeux au statut `en-projet`
+  (préinscription). E-mail + case de consentement non pré-cochée (texte : `src/lib/subscriptions/consent.ts`, versionné) + champ piège.
+  Server Action : zod, 10 demandes/h par IP de confiance (`TRUST_PROXY_HEADER`) et 3/h par adresse. Réponse identique que l'adresse
+  existe ou non (pas d'énumération) ; une adresse déjà confirmée ne reçoit rien.
+- **Double opt-in** : e-mail avec lien `/abonnement/confirmer?token=…` (jeton aléatoire, valable 7 jours). `/abonnement/desinscrire?token=…`
+  (lien dans chaque e-mail) supprime la ligne en un clic. `purgeExpiredSubscriptions` / `npm run subscriptions:purge` supprime les
+  inscriptions non confirmées au bout de 7 jours.
+- **Envoi** : interface `Mailer` (`src/lib/subscriptions/mailer/`). `SMTP_URL` + `MAIL_FROM` -> SMTP (nodemailer) ; sinon `ConsoleMailer`
+  hors production (adresse masquée dans les logs). En production sans SMTP, l'inscription est enregistrée mais aucun e-mail ne part, et
+  `/admin/abonnements` affiche un avertissement. `SITE_URL` donne l'URL publique des liens (jamais déduite des en-têtes).
+- **Admin** : `/admin/abonnements` (tout utilisateur connecté) : comptes par liste (confirmés / en attente), liste paginée (50) filtrable,
+  adresses masquées pour `editor`. Export CSV des **confirmés** et suppression : `owner` uniquement (contrôle serveur). Cellules CSV
+  commençant par `=`, `+`, `-` ou `@` préfixées d'une apostrophe. Les comptes figurent aussi dans le tableau de bord.
+- **Tests e2e** : `MAILER=memory` et `E2E_TEST_ROUTES=1` (posés par `playwright.config.ts`) exposent les e-mails sur `/api/test/mails`
+  (404 sans `E2E_TEST_ROUTES=1`). **Ne jamais définir ces variables en production.**
+- **Texte légal à relire** : la page `/confidentialite` (seed `src/content/seed-pages.ts`) a été rédigée par l'équipe de développement,
+  sans relecture juridique. Elle doit être relue et complétée (adresse de contact, prestataire d'envoi, mentions légales) avant la mise en
+  production. Le seed ne remplace l'ancien texte provisoire que si la page n'a jamais été éditée depuis l'admin.
+- **Écart** : seul l'e-mail de confirmation existe pour l'instant (pas d'envoi de newsletter) ; le lien de désinscription devra figurer
+  dans tout futur envoi, ce qui suppose de conserver un jeton récupérable (aujourd'hui seul son hash est en base).
