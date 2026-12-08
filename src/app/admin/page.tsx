@@ -24,6 +24,9 @@ export default async function AdminPage() {
           <Link href="/admin/medias">Médias</Link>
         </li>
         <li>
+          <Link href="/admin/crashs">Crashs</Link>
+        </li>
+        <li>
           <Link href="/admin/ascendrya">Ascendrya</Link>
         </li>
       </ul>
