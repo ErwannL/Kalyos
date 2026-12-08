@@ -26,6 +26,7 @@ npm run dev   # http://localhost:3000
 | `npm test` | Tests unitaires (Vitest, jsdom) |
 | `npm run db:generate` | Génère une migration drizzle-kit après modification de `src/db/schema.ts` |
 | `npm run db:migrate` | Applique les migrations (`drizzle/`) sur `DATABASE_URL` |
+| `npm run db:seed` | Insère jeux et pages initiaux (idempotent : ne modifie jamais une ligne existante) |
 | `npm run admin:create -- --email … --name … --role owner\|editor` | Crée un compte (mot de passe dans `ADMIN_PASSWORD`) |
 | `npm run test:e2e` | Tests end-to-end (Playwright, build + serveur sur le port 3100) |
 
@@ -38,11 +39,13 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
 |---|---|
 | `/` | Héros (scène Three.js en mode `3d`, fond CSS en mode `lite`), présentation du studio, grille des jeux |
 | `/studio` | Page du studio |
-| `/jeux`, `/jeux/[slug]` | Liste et fiches des jeux (statiques, 404 si slug inconnu) |
-| `/mentions-legales`, `/confidentialite` | Textes provisoires, à compléter |
+| `/jeux`, `/jeux/[slug]` | Liste et fiches des jeux publiés (404 si slug inconnu ou non publié) |
+| `/[slug]` | Pages éditoriales publiées (`studio`, `mentions-legales`, `confidentialite`, pages créées dans l'admin) |
+| `/media/[key]` | Fichiers téléversés (voir « Médias ») |
 
-- Données : `src/content/games.ts`. Seul Ascendrya est réel ; « Projet 2 » à « Projet 6 » sont
-  provisoires (`placeholder: true`), à remplacer par l'admin (carte 199).
+- Données : la base (voir « Contenu et CRUD »). `src/content/games.ts` et `src/content/seed-pages.ts` ne sont
+  plus que la source du seed. Seul Ascendrya est réel ; « Projet 2 » à « Projet 6 » sont provisoires
+  (`placeholder`), publiés, à remplacer depuis l'admin.
 - Scène 3D : `src/components/HeroScene.tsx`, chargée via `next/dynamic` (`ssr: false`) uniquement
   en mode `3d` : three n'est ni dans le bundle initial ni chargé en mode `lite`.
 - Animations au scroll : `src/lib/reveal.ts` + `src/components/Reveal.tsx` (IntersectionObserver,
@@ -79,10 +82,37 @@ CHROME_PATH=/opt/pw-browsers/chromium npx lighthouse http://localhost:3000 \
 ```bash
 export DATABASE_URL=… DATABASE_AUTH_TOKEN=…
 npm run db:migrate
+npm run db:seed   # jeux et pages initiaux (idempotent)
 ADMIN_PASSWORD='<mot de passe >= 12 caractères>' npm run admin:create -- --email erwann@… --name "Erwann" --role owner
 ```
 
 Répéter pour Ti Pierre et Akan (un mot de passe par compte, jamais en argument ni committé).
+
+## Contenu et CRUD (carte 199, partie 2)
+
+- Tables : `games`, `pages`, `media` (migration `drizzle/0001_*`). Le seed (`npm run db:seed`) crée Ascendrya,
+  les 5 jeux provisoires et les pages `studio`, `mentions-legales`, `confidentialite`.
+- Couche de lecture : `src/lib/content/` (`games.ts`, `pages.ts` pour les requêtes, `public.ts` pour la vitrine,
+  `validation.ts` pour les schémas zod). Les pages publiques sont en ISR (`revalidate = 60`) et chaque
+  Server Action admin appelle `revalidatePath`. Le build n'exige pas de base : si elle est vide ou
+  inaccessible, `generateStaticParams` renvoie `[]` et les pages sont rendues à la demande (`dynamicParams`).
+- Markdown (descriptions de jeux, pages) : `react-markdown` sans `rehype-raw` ; le HTML brut est affiché
+  comme texte et les liens `javascript:` sont neutralisés.
+- Admin : `/admin/jeux` (créer, éditer, publier/dépublier, réordonner, supprimer), `/admin/pages`,
+  `/admin/medias` (téléverser, texte alternatif, copier l'URL, supprimer). `editor` et `owner` créent et éditent ;
+  la suppression est réservée à `owner` (`requireRole("owner")` dans l'action, bouton masqué pour les éditeurs).
+  Toutes les actions : garde `requireUser`/`requireRole` + validation zod (slug `^[a-z0-9-]+$`, couleur `#rrggbb`,
+  URL `https://`).
+
+### Médias
+
+- Interface `MediaStorage` (`put`, `delete`, `url`) dans `src/lib/media/storage.ts`. Implémentation `LocalStorage` :
+  dossier `UPLOAD_DIR` (défaut `data/uploads`), servi par `/media/[key]` (Content-Type d'après l'extension de la clé,
+  `X-Content-Type-Options: nosniff`, `Cache-Control: public, max-age=31536000, immutable`).
+- Upload : PNG, JPEG, WebP, AVIF uniquement, vérifiés par octets magiques (l'extension et le type client sont
+  ignorés ; SVG refusé), 5 Mo maximum, nom de stockage aléatoire (32 hex). Limite des Server Actions portée à 6 Mo.
+- Production sur Vercel : le disque n'est pas persistant. Point d'extension documenté dans `storage.ts` pour une
+  implémentation Vercel Blob (non implémentée) ; en attendant, utiliser un hébergement avec volume persistant.
 
 ## Variables d'environnement
 
@@ -91,6 +121,7 @@ Répéter pour Ti Pierre et Akan (un mot de passe par compte, jamais en argument
 | `DATABASE_URL` | URL libSQL (défaut `file:./data/kalyos.db`) |
 | `DATABASE_AUTH_TOKEN` | Jeton Turso (base distante uniquement) |
 | `TRUST_PROXY_HEADER` | `x-real-ip` (Vercel) ou `x-forwarded-for` ; vide = pas de limite par IP |
+| `UPLOAD_DIR` | Dossier des médias téléversés (défaut `data/uploads`, ignoré par git) |
 | `ADMIN_PASSWORD` | Lue uniquement par `admin:create` |
 
 Pas de `SESSION_SECRET` : les sessions sont des jetons aléatoires hachés en base. Voir `.env.example`.
@@ -102,5 +133,5 @@ Hébergeur à confirmer par Fable.
 ## CI
 
 `.github/workflows/ci.yml` : lint, typecheck, tests unitaires, build, puis e2e Playwright,
-sur chaque push et chaque pull request. Les e2e préparent leur propre base (`data/e2e.db` : migrations puis
+sur chaque push et chaque pull request. Les e2e préparent leur propre base (`data/e2e.db` : migrations, seed du contenu, puis
 comptes de test créés par `admin:create`, mot de passe de test défini dans `playwright.config.ts`).

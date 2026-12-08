@@ -7,11 +7,13 @@ const PORT = 3100;
 // Base dédiée aux e2e, recréée à chaque lancement. Mot de passe de test uniquement ici.
 export const E2E_PASSWORD = "e2e-password-not-secret";
 const E2E_DB = "file:./data/e2e.db";
+const E2E_UPLOADS = "data/e2e-uploads";
 const seed = (email: string, name: string, role: string) =>
   `ADMIN_PASSWORD=${E2E_PASSWORD} npm run admin:create -- --email ${email} --name "${name}" --role ${role}`;
 const prepare = [
-  "rm -f data/e2e.db data/e2e.db-*",
+  `rm -rf data/e2e.db data/e2e.db-* ${E2E_UPLOADS}`,
   "npm run db:migrate",
+  "npm run db:seed",
   seed("owner@e2e.test", "Olivia Owner", "owner"),
   seed("editor@e2e.test", "Edgar Editor", "editor"),
 ].join(" && ");
@@ -28,7 +30,7 @@ export default defineConfig({
   },
   webServer: {
     command: `${prepare} && npm run build && npx next start -p ${PORT}`,
-    env: { DATABASE_URL: E2E_DB },
+    env: { DATABASE_URL: E2E_DB, UPLOAD_DIR: E2E_UPLOADS },
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

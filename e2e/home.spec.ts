@@ -55,7 +55,7 @@ test("navigation accueil -> studio -> Ascendrya", async ({ page }) => {
   await page.getByRole("link", { name: /Ascendrya/ }).click();
   await expect(page).toHaveURL(/\/jeux\/ascendrya$/);
   await expect(page.getByRole("heading", { level: 1, name: "Ascendrya" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Préinscription/ })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: /Voir le site ascendrya\.com/ })).toHaveAttribute(
     "href",
     "https://ascendrya.com",
   );

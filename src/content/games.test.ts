@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { GAMES, getGame } from "./games";
+import { GAMES } from "./games";
+
+const getGame = (slug: string) => GAMES.find((g) => g.slug === slug);
 
 describe("games", () => {
   it("a des slugs uniques", () => {
