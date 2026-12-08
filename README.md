@@ -123,6 +123,8 @@ Répéter pour Ti Pierre et Akan (un mot de passe par compte, jamais en argument
 | `TRUST_PROXY_HEADER` | `x-real-ip` (Vercel) ou `x-forwarded-for` ; vide = pas de limite par IP |
 | `UPLOAD_DIR` | Dossier des médias téléversés (défaut `data/uploads`, ignoré par git) |
 | `ADMIN_PASSWORD` | Lue uniquement par `admin:create` |
+| `GITHUB_WEBHOOK_SECRET` | Secret partagé du webhook GitHub (sans lui, `/api/webhooks/github` répond 503) |
+| `GITHUB_TOKEN` | Optionnel : jeton pour l'import manuel des releases (relève la limite de l'API) |
 
 Pas de `SESSION_SECRET` : les sessions sont des jetons aléatoires hachés en base. Voir `.env.example`.
 
@@ -160,3 +162,29 @@ Les sessions d'Ascendrya sont en mémoire (12 h, perdues au redémarrage) : le c
 et se reconnecte une fois sur 401. Sans variables, la page indique que l'intégration n'est pas configurée ; si
 Ascendrya est injoignable (timeout 8 s), un message s'affiche sans faire planter la page. Les e2e utilisent un faux
 serveur (`e2e/fake-ascendrya.mjs`, port 3199).
+
+## Liaison GitHub (carte 200)
+
+Un jeu peut être relié à un repo GitHub (`owner/nom`, champ « Repo GitHub » dans `/admin/jeux/[id]`). Les releases
+publiées alimentent le changelog de `/jeux/[slug]` (10 plus récentes, notes en Markdown sans HTML brut, lien vers la
+release) et un bandeau « Mise à jour disponible : vX.Y.Z » pour la dernière release non prerelease publiée depuis moins
+de 30 jours. Table `releases` (migration `drizzle/0002_*`), unique sur `github_release_id` (idempotent).
+
+- **Import manuel** : bouton « Importer les releases » (tout utilisateur connecté) : `GET /repos/{repo}/releases?per_page=20`
+  (timeout 10 s, `GITHUB_TOKEN` optionnel, brouillons ignorés, réponse validée par zod).
+- **Webhook** : `POST /api/webhooks/github`. Signature `X-Hub-Signature-256` (HMAC SHA-256 du corps brut, comparaison à
+  temps constant) : 401 si absente ou fausse, 503 si `GITHUB_WEBHOOK_SECRET` n'est pas défini, 413 au-delà de 1 Mo.
+  `ping` -> 200 ; `release` : `published`, `edited`, `released` -> upsert, `deleted`, `unpublished` -> suppression ;
+  tout le reste, brouillon ou repo inconnu (comparaison insensible à la casse) -> 202 ignoré.
+- **API publique** : `GET /api/jeux/[slug]/derniere-version` -> `{ tag, name, publishedAt, url }` (dernière release
+  non prerelease), 404 sinon ; `Cache-Control: public, max-age=60`, CORS ouvert. Sert au jeu pour proposer la mise à jour.
+
+### Configurer le webhook (une fois par repo)
+
+1. Définir `GITHUB_WEBHOOK_SECRET` sur le déploiement (par exemple `openssl rand -hex 32`).
+2. Sur GitHub : repo > Settings > Webhooks > Add webhook.
+3. Payload URL : `https://<domaine-kalyos>/api/webhooks/github` ; Content type : `application/json` ;
+   Secret : la même valeur que `GITHUB_WEBHOOK_SECRET`.
+4. « Let me select individual events » : cocher uniquement **Releases**, laisser Active coché, puis Add webhook.
+5. GitHub envoie un `ping` : la livraison doit être verte (200). Dans l'admin Kalyos, renseigner le repo du jeu
+   (`ErwannL/idleproject` pour Ascendrya) et, au besoin, « Importer les releases » pour rattraper l'historique.
