@@ -447,3 +447,48 @@ main:focus {
   padding: 0.35rem 0.75rem;
   border-bottom: 1px solid #2a3560;
 }
+
+/* Tableau de bord admin */
+.dashboard-bar {
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.dashboard-bar select {
+  padding: 0.4rem;
+  font: inherit;
+}
+.chart {
+  margin: 1rem 0;
+}
+.chart figcaption {
+  font-weight: 700;
+}
+.chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 40rem;
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0;
+}
+.chart details {
+  margin-top: 0.5rem;
+}
+.chart summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chart-bar {
+    transition: opacity 0.2s;
+  }
+  .chart-bar:hover {
+    opacity: 0.8;
+  }
+}

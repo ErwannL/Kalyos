@@ -263,3 +263,12 @@ de 30 jours. Table `releases` (migration `drizzle/0002_*`), unique sur `github_r
 4. « Let me select individual events » : cocher uniquement **Releases**, laisser Active coché, puis Add webhook.
 5. GitHub envoie un `ping` : la livraison doit être verte (200). Dans l'admin Kalyos, renseigner le repo du jeu
    (`ErwannL/idleproject` pour Ascendrya) et, au besoin, « Importer les releases » pour rattraper l'historique.
+
+## Tableau de bord admin (`/admin`, carte 204)
+
+Rendu dynamique (`force-dynamic`), heure de dernière mise à jour et bouton « Actualiser ». Filtre par jeu (`?jeu=<slug>`).
+Agrégations dans `src/lib/dashboard/` (requêtes Drizzle paramétrées, chaque bloc isolé : une source en erreur n'affecte pas les autres).
+Joueurs actifs 1 / 7 / 30 j = `api_tokens.last_used_at` + création des sessions web (celles-ci ignorées quand un jeu est filtré) ;
+crashs par version sur 30 j et top 5 des groupes ouverts ; dernière release par jeu ; préinscriptions Ascendrya
+(« Non configuré » sans identifiants, « Sans objet » pour un autre jeu). Graphiques SVG maison (`src/components/charts/`),
+avec `role="img"`, `aria-label` résumé et tableau de données repliable.
