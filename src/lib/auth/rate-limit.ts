@@ -9,13 +9,18 @@ export const emailKey = (email: string) => `email:${email}`;
 export const ipKey = (ip: string) => `ip:${ip}`;
 
 /** Retourne le nombre de secondes à attendre si l'une des clés est bloquée, sinon 0. */
-export async function retryAfterSeconds(db: Db, keys: string[], now = new Date()): Promise<number> {
+export async function retryAfterSeconds(
+  db: Db,
+  keys: string[],
+  now = new Date(),
+  max = MAX_FAILURES,
+): Promise<number> {
   let wait = 0;
   for (const key of keys) {
     const [row] = await db.select().from(loginAttempts).where(eq(loginAttempts.key, key)).limit(1);
     if (!row) continue;
     const resetAt = row.windowStart.getTime() + WINDOW_MS;
-    if (row.count >= MAX_FAILURES && resetAt > now.getTime()) {
+    if (row.count >= max && resetAt > now.getTime()) {
       wait = Math.max(wait, Math.ceil((resetAt - now.getTime()) / 1000));
     }
   }

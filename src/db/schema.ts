@@ -109,3 +109,61 @@ export type Game = typeof games.$inferSelect;
 export type Release = typeof releases.$inferSelect;
 export type Page = typeof pages.$inferSelect;
 export type Media = typeof media.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Plateforme joueurs (carte 202) : comptes Kalyos des joueurs, séparés du staff (`users`).
+// ---------------------------------------------------------------------------
+
+export const players = sqliteTable("players", {
+  id: text("id").primaryKey(),
+  // Normalisé (trim + minuscules) : l'unicité est donc insensible à la casse.
+  email: text("email").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  // Version du texte de confidentialité acceptée, et date du consentement (RGPD).
+  consentVersion: text("consent_version").notNull(),
+  consentAt: integer("consent_at", { mode: "timestamp_ms" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
+
+// Session web du joueur : id = SHA-256 (hex) du jeton du cookie `kalyos_player`.
+export const playerSessions = sqliteTable(
+  "player_sessions",
+  {
+    id: text("id").primaryKey(),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("player_sessions_player_idx").on(t.playerId)],
+);
+
+export const API_TOKEN_SCOPES = ["play"] as const;
+export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number];
+
+// Jeton d'API pour un jeu (Bearer) : seul le SHA-256 (hex) du jeton est stocké.
+export const apiTokens = sqliteTable(
+  "api_tokens",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull().unique(),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    scope: text("scope", { enum: API_TOKEN_SCOPES }).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("api_tokens_player_idx").on(t.playerId)],
+);
+
+export type Player = typeof players.$inferSelect;
+export type ApiToken = typeof apiTokens.$inferSelect;
