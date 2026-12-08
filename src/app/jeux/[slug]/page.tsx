@@ -1,42 +1,55 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { GAMES, STATUT_LABELS, getGame } from "@/content/games";
+import Markdown from "@/components/Markdown";
+import { STATUT_LABELS } from "@/content/labels";
+import { getGame, getGameSlugs } from "@/lib/content/public";
 
 type Params = { slug: string };
 
-export const dynamicParams = false;
+// Pages générées à la demande si la base est vide ou inaccessible au build, puis mises en cache (ISR).
+export const revalidate = 60; // ISR (secondes) ; doit être un littéral
+export const dynamicParams = true;
 
-export function generateStaticParams(): Params[] {
-  return GAMES.map((g) => ({ slug: g.slug }));
+export async function generateStaticParams(): Promise<Params[]> {
+  return (await getGameSlugs()).map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
-  const game = getGame(slug);
+  const game = await getGame(slug);
   if (!game) return { title: "Jeu introuvable" };
-  return { title: game.nom, description: game.placeholder ? "Bientôt dévoilé." : game.pitch };
+  return { title: game.name, description: game.placeholder ? "Bientôt dévoilé." : game.pitch };
 }
 
 export default async function GamePage({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
-  const game = getGame(slug);
+  const game = await getGame(slug);
   if (!game) notFound();
 
   return (
-    <article className="section" style={{ "--card-accent": game.couleur } as React.CSSProperties}>
-      <p className="game-card-status">{STATUT_LABELS[game.statut]}</p>
-      <h1>{game.nom}</h1>
+    <article className="section" style={{ "--card-accent": game.accentColor } as React.CSSProperties}>
+      <p className="game-card-status">{STATUT_LABELS[game.status]}</p>
+      <h1>{game.name}</h1>
       <p className="game-card-genre">{game.genre}</p>
+      {game.coverKey ? (
+        // eslint-disable-next-line @next/next/no-img-element -- fichier servi par /media, dimensions inconnues
+        <img className="game-cover" src={`/media/${game.coverKey}`} alt={game.coverAlt ?? ""} />
+      ) : null}
       {game.placeholder ? (
         <p className="prose">Bientôt dévoilé</p>
       ) : (
-        <p className="prose">{game.pitch}</p>
+        <>
+          <p className="prose">{game.pitch}</p>
+          {game.description.trim() && game.description.trim() !== game.pitch ? (
+            <Markdown>{game.description}</Markdown>
+          ) : null}
+        </>
       )}
-      {game.lien ? (
+      {game.externalUrl ? (
         <p>
-          <a className="btn btn-primary" href={game.lien} rel="noopener noreferrer">
-            Préinscription sur ascendrya.com
+          <a className="btn btn-primary" href={game.externalUrl} rel="noopener noreferrer">
+            Voir le site {new URL(game.externalUrl).hostname}
           </a>
         </p>
       ) : null}

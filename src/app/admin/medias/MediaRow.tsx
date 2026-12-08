@@ -1,0 +1,65 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import type { Media } from "@/db/schema";
+import ConfirmDelete from "../_components/ConfirmDelete";
+import { deleteMediaAction, updateAltAction, type MediaState } from "./actions";
+
+export default function MediaRow({ media, canDelete }: { media: Media; canDelete: boolean }) {
+  const [state, action, pending] = useActionState<MediaState, FormData>(updateAltAction, {});
+  const [copied, setCopied] = useState(false);
+  const url = `/media/${media.storageKey}`;
+
+  async function copy() {
+    const full = `${window.location.origin}${url}`;
+    try {
+      await navigator.clipboard.writeText(full);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Copiez l'URL :", full);
+    }
+  }
+
+  return (
+    <tr>
+      <td>
+        {/* eslint-disable-next-line @next/next/no-img-element -- miniature d'un fichier local */}
+        <img className="admin-thumb" src={url} alt={media.alt} />
+      </td>
+      <td>
+        {media.filename}
+        <br />
+        <code>{url}</code>
+        <br />
+        <small>
+          {media.mime}, {Math.ceil(media.size / 1024)} Ko
+        </small>
+      </td>
+      <td>
+        <form action={action} className="admin-form">
+          <input type="hidden" name="id" value={media.id} />
+          <label htmlFor={`alt-${media.id}`}>Texte alternatif</label>
+          <input id={`alt-${media.id}`} name="alt" required maxLength={300} defaultValue={media.alt} />
+          <button type="submit" className="secondary" disabled={pending}>
+            Enregistrer le texte
+          </button>
+          {state.error && (
+            <span role="alert" className="admin-error">
+              {state.error}
+            </span>
+          )}
+          {state.ok && <span role="status">Enregistré.</span>}
+        </form>
+      </td>
+      <td>
+        <div className="admin-actions">
+          <button type="button" className="secondary" onClick={copy} aria-label={`Copier l'URL de ${media.filename}`}>
+            {copied ? "Copié" : "Copier l'URL"}
+          </button>
+          {canDelete && <ConfirmDelete action={deleteMediaAction} id={media.id} name={media.filename} />}
+        </div>
+      </td>
+    </tr>
+  );
+}

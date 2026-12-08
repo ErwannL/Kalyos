@@ -339,3 +339,65 @@ main:focus {
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
+
+/* Contenu Markdown et médias */
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown img,
+.game-cover {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+}
+
+.admin-wide {
+  max-width: 64rem;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.admin-actions form {
+  display: inline;
+}
+
+.admin-form textarea {
+  padding: 0.6rem;
+  font: inherit;
+  border-radius: 0.375rem;
+  border: 1px solid var(--muted);
+  min-height: 10rem;
+}
+
+.admin-form .admin-check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.admin-card button.danger {
+  background: #ffb4b4;
+}
+
+.admin-card button.secondary {
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--muted);
+}
+
+.admin-thumb {
+  width: 5rem;
+  height: 3.5rem;
+  object-fit: cover;
+  border-radius: 0.25rem;
+}
+
+.admin-card code {
+  word-break: break-all;
+}

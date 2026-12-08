@@ -1,8 +1,8 @@
 /**
  * Catalogue des jeux du studio.
  *
- * ATTENTION : seul Ascendrya est un jeu réel. Les entrées « Projet 2 » à « Projet 6 »
- * (`placeholder: true`) sont provisoires : contenu à remplacer par l'admin (carte 199).
+ * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. ATTENTION : seul Ascendrya est un jeu réel. Les entrées « Projet 2 » à « Projet 6 »
+ * (`placeholder: true`) sont provisoires : contenu à remplacer depuis l'admin.
  */
 
 export type GameStatus = "en-cours" | "en-projet";
@@ -25,11 +25,6 @@ export const STUDIO_TEXTE =
   "Kalyos est un studio indépendant de jeux vidéo formé par Erwann, Ti Pierre et Akan. " +
   "Nous construisons des jeux et l'écosystème qui les entoure : un site, une plateforme " +
   "pour les joueurs et des outils maison.";
-
-export const STATUT_LABELS: Record<GameStatus, string> = {
-  "en-cours": "En cours",
-  "en-projet": "En projet",
-};
 
 export const GAMES: Game[] = [
   {
@@ -87,7 +82,3 @@ export const GAMES: Game[] = [
     placeholder: true,
   },
 ];
-
-export function getGame(slug: string): Game | undefined {
-  return GAMES.find((g) => g.slug === slug);
-}

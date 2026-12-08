@@ -13,6 +13,17 @@ export default async function AdminPage() {
       <p>
         Rôle : <strong>{user.role === "owner" ? "Propriétaire" : "Éditeur"}</strong>
       </p>
+      <ul>
+        <li>
+          <Link href="/admin/jeux">Jeux</Link>
+        </li>
+        <li>
+          <Link href="/admin/pages">Pages</Link>
+        </li>
+        <li>
+          <Link href="/admin/medias">Médias</Link>
+        </li>
+      </ul>
       {user.role === "owner" && (
         <p>
           <Link href="/admin/utilisateurs">Gérer les utilisateurs</Link>
