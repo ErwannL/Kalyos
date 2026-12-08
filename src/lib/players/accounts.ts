@@ -1,9 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { apiTokens, games, playerSessions, players, type Player } from "@/db/schema";
+import {
+  achievements,
+  apiTokens,
+  cloudSaves,
+  games,
+  leaderboardScores,
+  leaderboards,
+  loginAttempts,
+  playerAchievements,
+  playerSessions,
+  players,
+  type Player,
+} from "@/db/schema";
 import { hashPassword, verifyDummy, verifyPassword } from "@/lib/auth/password";
 import { clearFailures, recordFailure, retryAfterSeconds } from "@/lib/auth/rate-limit";
+import { scoreLimitKey } from "@/lib/platform/rate-limit";
 import { CONSENT_VERSION, playerLoginSchema, registerSchema } from "./validation";
 import { listLinkedGames } from "./tokens";
 
@@ -90,6 +103,14 @@ export async function authenticatePlayer(db: Db, input: unknown, ip: string | nu
   return { status: 200, player };
 }
 
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
 /** Toutes les données personnelles du joueur (hors secrets : ni hash du mot de passe, ni jetons). */
 export async function exportPlayerData(db: Db, playerId: string, now = new Date()) {
   const [player] = await db.select().from(players).where(eq(players.id, playerId)).limit(1);
@@ -100,6 +121,23 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
     .from(apiTokens)
     .innerJoin(games, eq(games.id, apiTokens.gameId))
     .where(eq(apiTokens.playerId, playerId));
+  const saves = await db
+    .select({ s: cloudSaves, gameSlug: games.slug })
+    .from(cloudSaves)
+    .innerJoin(games, eq(games.id, cloudSaves.gameId))
+    .where(eq(cloudSaves.playerId, playerId));
+  const unlocked = await db
+    .select({ at: playerAchievements.unlockedAt, key: achievements.key, name: achievements.name, gameSlug: games.slug })
+    .from(playerAchievements)
+    .innerJoin(achievements, eq(achievements.id, playerAchievements.achievementId))
+    .innerJoin(games, eq(games.id, achievements.gameId))
+    .where(eq(playerAchievements.playerId, playerId));
+  const scores = await db
+    .select({ s: leaderboardScores, key: leaderboards.key, name: leaderboards.name, gameSlug: games.slug })
+    .from(leaderboardScores)
+    .innerJoin(leaderboards, eq(leaderboards.id, leaderboardScores.leaderboardId))
+    .innerJoin(games, eq(games.id, leaderboards.gameId))
+    .where(eq(leaderboardScores.playerId, playerId));
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
   return {
     exported_at: now.toISOString(),
@@ -117,6 +155,22 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
       name: g.name,
       linked_at: iso(g.linkedAt),
       last_used_at: iso(g.lastUsedAt),
+    })),
+    cloud_saves: saves.map(({ s, gameSlug }) => ({
+      game: gameSlug,
+      slot: s.slot,
+      version: s.version,
+      checksum: s.checksum,
+      updated_at: iso(s.updatedAt),
+      data: parseJson(s.data),
+    })),
+    achievements: unlocked.map((u) => ({ game: u.gameSlug, key: u.key, name: u.name, unlocked_at: iso(u.at) })),
+    leaderboard_scores: scores.map(({ s, key, name, gameSlug }) => ({
+      game: gameSlug,
+      leaderboard: key,
+      leaderboard_name: name,
+      score: s.score,
+      updated_at: iso(s.updatedAt),
     })),
     api_tokens: tokens.map(({ t, gameSlug }) => ({
       id: t.id,
@@ -149,7 +203,9 @@ export async function deletePlayerAccount(db: Db, playerId: string, password: un
   }
   await db.delete(apiTokens).where(eq(apiTokens.playerId, playerId));
   await db.delete(playerSessions).where(eq(playerSessions.playerId, playerId));
+  // Sauvegardes, succès débloqués et scores partent avec le joueur (ON DELETE CASCADE).
   await db.delete(players).where(eq(players.id, playerId));
+  await db.delete(loginAttempts).where(eq(loginAttempts.key, scoreLimitKey(playerId)));
   await clearFailures(db, [key]);
   return { status: 204 };
 }

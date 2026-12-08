@@ -8,6 +8,9 @@ export type ApiErrorCode =
   | "invalid_credentials"
   | "unauthorized"
   | "forbidden_game"
+  | "not_found"
+  | "conflict"
+  | "payload_too_large"
   | "rate_limited"
   | "internal_error";
 
@@ -18,6 +21,8 @@ export class ApiError extends Error {
     readonly code: ApiErrorCode,
     message: string,
     readonly headers: Record<string, string> = {},
+    /** Champs additionnels dans `error` (ex. `server_version` d'un 409). */
+    readonly extra: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -25,7 +30,7 @@ export class ApiError extends Error {
 
 export function errorResponse(e: ApiError): NextResponse {
   return NextResponse.json(
-    { error: { code: e.code, message: e.message } },
+    { error: { code: e.code, message: e.message, ...e.extra } },
     { status: e.status, headers: { "Cache-Control": "no-store", ...e.headers } },
   );
 }
@@ -70,4 +75,31 @@ export async function requirePlayerToken(req: Request, game?: string): Promise<V
     throw new ApiError(403, "forbidden_game", "Ce jeton n'est pas valable pour ce jeu.");
   }
   return verified;
+}
+
+/** Lit le corps JSON d'une requête, avec une limite d'octets (413 `payload_too_large` au-delà). */
+export async function readJsonBody(req: Request, maxBytes: number): Promise<unknown> {
+  const tooLarge = () => new ApiError(413, "payload_too_large", `Corps trop volumineux (${maxBytes} octets maximum).`);
+  const declared = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
+  const reader = req.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new ApiError(400, "invalid_request", "Corps JSON invalide.");
+  }
 }
