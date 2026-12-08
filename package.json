@@ -18,6 +18,7 @@
     "discord:register": "tsx scripts/discord-register.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "@libsql/client": "^0.18.0",
     "@node-rs/argon2": "^2.2.2",
     "drizzle-orm": "^0.45.4",

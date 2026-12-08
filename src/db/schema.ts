@@ -417,3 +417,134 @@ export const subscriptions = sqliteTable(
   ],
 );
 export type Subscription = typeof subscriptions.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Kalyos Localize (carte 206). Un projet = une « série » de la mémoire partagée avec l'outil manga.
+// ---------------------------------------------------------------------------
+
+export const LOC_FORMATS = ["csv", "po"] as const;
+export type LocFormat = (typeof LOC_FORMATS)[number];
+export const LOC_STATES = ["à-traduire", "traduit-ia", "relu"] as const;
+export type LocState = (typeof LOC_STATES)[number];
+
+export const locProjects = sqliteTable("loc_projects", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  sourceLang: text("source_lang"),
+  targetLang: text("target_lang").notNull().default("fr"),
+  description: text("description"),
+  gameId: text("game_id").references(() => games.id, { onDelete: "set null" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const locCharacters = sqliteTable(
+  "loc_characters",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => locProjects.id, { onDelete: "cascade" }),
+    sourceName: text("source_name").notNull(),
+    // JSON : { langue: nom traduit }.
+    names: text("names").notNull().default("{}"),
+    aliases: text("aliases").notNull().default("[]"),
+    gender: text("gender"),
+    pronouns: text("pronouns"),
+    register: text("register"),
+    verbalTics: text("verbal_tics").notNull().default("[]"),
+    notes: text("notes"),
+  },
+  (t) => [index("loc_characters_project_idx").on(t.projectId)],
+);
+
+export const locGlossary = sqliteTable(
+  "loc_glossary",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => locProjects.id, { onDelete: "cascade" }),
+    sourceTerm: text("source_term").notNull(),
+    // Terme normalisé (trim + minuscules) : unicité par projet, insensible à la casse.
+    termKey: text("term_key").notNull(),
+    translations: text("translations").notNull().default("{}"),
+    category: text("category").notNull().default("other"),
+    locked: integer("locked", { mode: "boolean" }).notNull().default(false),
+    avoid: text("avoid").notNull().default("{}"),
+    notes: text("notes"),
+  },
+  (t) => [uniqueIndex("loc_glossary_term_uq").on(t.projectId, t.termKey)],
+);
+
+export const locExpressions = sqliteTable(
+  "loc_expressions",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => locProjects.id, { onDelete: "cascade" }),
+    source: text("source").notNull(),
+    renderings: text("renderings").notNull().default("{}"),
+    examples: text("examples").notNull().default("[]"),
+  },
+  (t) => [index("loc_expressions_project_idx").on(t.projectId)],
+);
+
+// Le contenu original est conservé tel quel (texte UTF-8, BOM et fins de ligne inclus) : l'export le réécrit
+// en ne remplaçant que les cibles modifiées.
+export const locFiles = sqliteTable(
+  "loc_files",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => locProjects.id, { onDelete: "cascade" }),
+    format: text("format", { enum: LOC_FORMATS }).notNull(),
+    name: text("name").notNull(),
+    targetLang: text("target_lang").notNull(),
+    content: text("content").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [index("loc_files_project_idx").on(t.projectId)],
+);
+
+export const locEntries = sqliteTable(
+  "loc_entries",
+  {
+    id: text("id").primaryKey(),
+    fileId: text("file_id")
+      .notNull()
+      .references(() => locFiles.id, { onDelete: "cascade" }),
+    // Rang de l'enregistrement dans le fichier d'origine (ligne CSV, entrée PO).
+    position: integer("position").notNull(),
+    // Clé Unreal : `Key` (CSV) ou `msgctxt` « Namespace,Key » (PO).
+    key: text("key").notNull(),
+    // Commentaires extraits du PO (`#.`), affichés au traducteur.
+    context: text("context"),
+    source: text("source").notNull(),
+    target: text("target").notNull().default(""),
+    state: text("state", { enum: LOC_STATES }).notNull().default("à-traduire"),
+    notes: text("notes").notNull().default(""),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("loc_entries_file_pos_uq").on(t.fileId, t.position), index("loc_entries_state_idx").on(t.fileId, t.state)],
+);
+
+// Consommation de l'IA par membre du staff et par jour UTC (quota journalier).
+export const aiUsage = sqliteTable(
+  "ai_usage",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    // Coût estimé en micro-dollars.
+    costMicroUsd: integer("cost_micro_usd").notNull().default(0),
+  },
+  (t) => [uniqueIndex("ai_usage_user_day_uq").on(t.userId, t.day)],
+);
+export type LocEntry = typeof locEntries.$inferSelect;
