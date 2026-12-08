@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const ROLES = ["owner", "editor"] as const;
 export type Role = (typeof ROLES)[number];
@@ -167,3 +167,106 @@ export const apiTokens = sqliteTable(
 
 export type Player = typeof players.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Données de jeu (carte 202, partie 2) : sauvegardes cloud, succès, classements.
+// ---------------------------------------------------------------------------
+
+export const SAVE_SLOTS = 10;
+export const MAX_SAVE_BYTES = 1024 * 1024;
+
+// Une sauvegarde par (joueur, jeu, emplacement). `data` : JSON en texte (≤ 1 Mo), `version` : compteur de
+// concurrence optimiste (0 = jamais écrite), `checksum` : SHA-256 hex de `data`.
+export const cloudSaves = sqliteTable(
+  "cloud_saves",
+  {
+    id: text("id").primaryKey(),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    slot: integer("slot").notNull(),
+    data: text("data").notNull(),
+    version: integer("version").notNull(),
+    checksum: text("checksum").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("cloud_saves_slot_unique").on(t.playerId, t.gameId, t.slot)],
+);
+
+export const achievements = sqliteTable(
+  "achievements",
+  {
+    id: text("id").primaryKey(),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    // Succès caché : nom et description ne sont révélés qu'une fois débloqué.
+    hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("achievements_game_key_unique").on(t.gameId, t.key)],
+);
+
+export const playerAchievements = sqliteTable(
+  "player_achievements",
+  {
+    id: text("id").primaryKey(),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    achievementId: text("achievement_id")
+      .notNull()
+      .references(() => achievements.id, { onDelete: "cascade" }),
+    unlockedAt: integer("unlocked_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("player_achievements_unique").on(t.playerId, t.achievementId)],
+);
+
+export const LEADERBOARD_ORDERS = ["desc", "asc"] as const;
+export type LeaderboardOrder = (typeof LEADERBOARD_ORDERS)[number];
+
+export const leaderboards = sqliteTable(
+  "leaderboards",
+  {
+    id: text("id").primaryKey(),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    // desc : le plus grand score gagne ; asc : le plus petit (chronos).
+    order: text("order", { enum: LEADERBOARD_ORDERS }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("leaderboards_game_key_unique").on(t.gameId, t.key)],
+);
+
+// Un seul score par joueur et par classement : le meilleur selon l'ordre du classement.
+export const leaderboardScores = sqliteTable(
+  "leaderboard_scores",
+  {
+    id: text("id").primaryKey(),
+    leaderboardId: text("leaderboard_id")
+      .notNull()
+      .references(() => leaderboards.id, { onDelete: "cascade" }),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    score: integer("score").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("leaderboard_scores_unique").on(t.leaderboardId, t.playerId),
+    index("leaderboard_scores_rank_idx").on(t.leaderboardId, t.score),
+  ],
+);
+
+export type CloudSave = typeof cloudSaves.$inferSelect;
+export type Achievement = typeof achievements.$inferSelect;
+export type Leaderboard = typeof leaderboards.$inferSelect;
