@@ -12,6 +12,7 @@
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.mts",
+    "db:seed": "tsx scripts/seed.mts",
     "admin:create": "tsx scripts/admin-create.mts"
   },
   "dependencies": {
@@ -21,6 +22,7 @@
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
     "three": "^0.187.0",
     "zod": "^4.6.7"
   },
