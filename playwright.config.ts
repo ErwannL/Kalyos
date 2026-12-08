@@ -4,6 +4,18 @@ import { defineConfig } from "@playwright/test";
 const localChromium = "/opt/pw-browsers/chromium";
 const PORT = 3100;
 
+// Base dédiée aux e2e, recréée à chaque lancement. Mot de passe de test uniquement ici.
+export const E2E_PASSWORD = "e2e-password-not-secret";
+const E2E_DB = "file:./data/e2e.db";
+const seed = (email: string, name: string, role: string) =>
+  `ADMIN_PASSWORD=${E2E_PASSWORD} npm run admin:create -- --email ${email} --name "${name}" --role ${role}`;
+const prepare = [
+  "rm -f data/e2e.db data/e2e.db-*",
+  "npm run db:migrate",
+  seed("owner@e2e.test", "Olivia Owner", "owner"),
+  seed("editor@e2e.test", "Edgar Editor", "editor"),
+].join(" && ");
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -15,7 +27,8 @@ export default defineConfig({
     launchOptions: existsSync(localChromium) ? { executablePath: localChromium } : {},
   },
   webServer: {
-    command: `npm run build && npx next start -p ${PORT}`,
+    command: `${prepare} && npm run build && npx next start -p ${PORT}`,
+    env: { DATABASE_URL: E2E_DB },
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

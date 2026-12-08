@@ -19,4 +19,5 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      # Les migrations et le seed de comptes de test sont lancés par la config Playwright (base data/e2e.db).
       - run: npm run test:e2e

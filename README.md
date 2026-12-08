@@ -24,6 +24,9 @@ npm run dev   # http://localhost:3000
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Vérification TypeScript (`tsc --noEmit`) |
 | `npm test` | Tests unitaires (Vitest, jsdom) |
+| `npm run db:generate` | Génère une migration drizzle-kit après modification de `src/db/schema.ts` |
+| `npm run db:migrate` | Applique les migrations (`drizzle/`) sur `DATABASE_URL` |
+| `npm run admin:create -- --email … --name … --role owner\|editor` | Crée un compte (mot de passe dans `ADMIN_PASSWORD`) |
 | `npm run test:e2e` | Tests end-to-end (Playwright, build + serveur sur le port 3100) |
 
 Pour les tests e2e en local, installer Chromium une fois : `npx playwright install chromium`
@@ -55,9 +58,39 @@ CHROME_PATH=/opt/pw-browsers/chromium npx lighthouse http://localhost:3000 \
   --chrome-flags="--headless --no-sandbox --disable-webgl --disable-3d-apis" --only-categories=performance
 ```
 
+## Admin et authentification (carte 199, partie 1)
+
+- Base : Drizzle ORM + libSQL. Dev : fichier `data/kalyos.db` (ignoré par git, créé automatiquement) ;
+  prod : base Turso via `DATABASE_URL` (`libsql://…`) + `DATABASE_AUTH_TOKEN`. Tests unitaires : base en mémoire.
+- Tables : `users` (rôle `owner` | `editor`), `sessions` (id = SHA-256 du jeton), `login_attempts` (rate limiting).
+- Mots de passe : argon2id (`@node-rs/argon2`). Session : jeton aléatoire de 32 octets dans le cookie
+  `kalyos_session` (HttpOnly, Secure en production, SameSite=Lax, Path=/, 7 jours) ; seul son hash est en base.
+- Login : `POST /api/auth/login` (contrôle de l'en-tête Origin), 5 échecs / 15 min par e-mail et par IP -> 429.
+  L'IP vient de `x-forwarded-for` : l'hébergeur doit poser cet en-tête de façon fiable.
+- Contrôle d'accès côté serveur : `requireUser()` / `requireRole('owner')` (`src/lib/auth/guards.ts`) dans chaque
+  page et Server Action. Sans session, `/admin/*` redirige vers `/admin/connexion` ; un rôle insuffisant donne un 403.
+  CSRF : Server Actions (vérification d'origine de Next) et vérification d'Origin sur le route handler.
+- Pages : `/admin/connexion`, `/admin` (tableau de bord, déconnexion), `/admin/utilisateurs` (owner : liste + création).
+
+### Premier déploiement
+
+```bash
+export DATABASE_URL=… DATABASE_AUTH_TOKEN=…
+npm run db:migrate
+ADMIN_PASSWORD='<mot de passe >= 12 caractères>' npm run admin:create -- --email erwann@… --name "Erwann" --role owner
+```
+
+Répéter pour Ti Pierre et Akan (un mot de passe par compte, jamais en argument ni committé).
+
 ## Variables d'environnement
 
-Aucune pour l'instant. Voir `.env.example` ; ne jamais committer de secret.
+| Variable | Rôle |
+|---|---|
+| `DATABASE_URL` | URL libSQL (défaut `file:./data/kalyos.db`) |
+| `DATABASE_AUTH_TOKEN` | Jeton Turso (base distante uniquement) |
+| `ADMIN_PASSWORD` | Lue uniquement par `admin:create` |
+
+Pas de `SESSION_SECRET` : les sessions sont des jetons aléatoires hachés en base. Voir `.env.example`.
 
 ## Déploiement
 
@@ -66,4 +99,5 @@ Hébergeur à confirmer par Fable.
 ## CI
 
 `.github/workflows/ci.yml` : lint, typecheck, tests unitaires, build, puis e2e Playwright,
-sur chaque push et chaque pull request.
+sur chaque push et chaque pull request. Les e2e préparent leur propre base (`data/e2e.db` : migrations puis
+comptes de test créés par `admin:create`, mot de passe de test défini dans `playwright.config.ts`).
