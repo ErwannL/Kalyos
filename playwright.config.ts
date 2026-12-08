@@ -3,6 +3,7 @@ import { defineConfig } from "@playwright/test";
 
 const localChromium = "/opt/pw-browsers/chromium";
 const PORT = 3100;
+const ASCENDRYA_PORT = 3199;
 
 // Base dédiée aux e2e, recréée à chaque lancement. Mot de passe de test uniquement ici.
 export const E2E_PASSWORD = "e2e-password-not-secret";
@@ -28,11 +29,27 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     launchOptions: existsSync(localChromium) ? { executablePath: localChromium } : {},
   },
-  webServer: {
-    command: `${prepare} && npm run build && npx next start -p ${PORT}`,
-    env: { DATABASE_URL: E2E_DB, UPLOAD_DIR: E2E_UPLOADS },
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-  },
+  webServer: [
+    {
+      // Faux serveur Ascendrya (mêmes routes que l'admin d'idleproject).
+      command: "node e2e/fake-ascendrya.mjs",
+      env: { FAKE_ASCENDRYA_PORT: String(ASCENDRYA_PORT) },
+      url: `http://localhost:${ASCENDRYA_PORT}/api/admin/stats`,
+      reuseExistingServer: !process.env.CI,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
+    },
+    {
+      command: `${prepare} && npm run build && npx next start -p ${PORT}`,
+      env: {
+        DATABASE_URL: E2E_DB,
+        UPLOAD_DIR: E2E_UPLOADS,
+        ASCENDRYA_API_URL: `http://localhost:${ASCENDRYA_PORT}`,
+        ASCENDRYA_ADMIN_USERNAME: "kalyos-e2e",
+        ASCENDRYA_ADMIN_PASSWORD: "fake-ascendrya-password",
+      },
+      url: `http://localhost:${PORT}`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
+    },
+  ],
 });

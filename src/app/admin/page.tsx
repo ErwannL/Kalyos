@@ -23,6 +23,9 @@ export default async function AdminPage() {
         <li>
           <Link href="/admin/medias">Médias</Link>
         </li>
+        <li>
+          <Link href="/admin/ascendrya">Ascendrya</Link>
+        </li>
       </ul>
       {user.role === "owner" && (
         <p>

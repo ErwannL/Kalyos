@@ -135,3 +135,28 @@ Hébergeur à confirmer par Fable.
 `.github/workflows/ci.yml` : lint, typecheck, tests unitaires, build, puis e2e Playwright,
 sur chaque push et chaque pull request. Les e2e préparent leur propre base (`data/e2e.db` : migrations, seed du contenu, puis
 comptes de test créés par `admin:create`, mot de passe de test défini dans `playwright.config.ts`).
+
+## Liaison Ascendrya (carte 201)
+
+La page `/admin/ascendrya` (tout utilisateur connecté) affiche les préinscriptions d'Ascendrya lues en direct
+via l'API d'admin d'Ascendrya : total, 7 derniers jours, répartition par langue, comptes, actifs 24 h / 7 j, et la
+liste paginée (50 par page, filtre de langue). Rien n'est stocké dans Kalyos (`cache: 'no-store'`). Les e-mails sont
+masqués (`j***@exemple.fr`) pour le rôle `editor` et en clair pour `owner` (minimisation RGPD).
+
+| Variable | Rôle |
+|---|---|
+| `ASCENDRYA_API_URL` | URL d'Ascendrya (défaut `https://ascendrya.com`) |
+| `ASCENDRYA_ADMIN_USERNAME` | Nom du compte admin dédié |
+| `ASCENDRYA_ADMIN_PASSWORD` | Son mot de passe (secret du déploiement uniquement) |
+
+Procédure recommandée :
+
+1. Dans l'admin d'Ascendrya, créer un compte dédié `kalyos` avec un mot de passe fort.
+2. Le connecter une première fois depuis l'admin d'Ascendrya et changer le mot de passe (tant qu'il doit être
+   changé, l'API répond 403 et Kalyos affiche un message explicite).
+3. Mettre `ASCENDRYA_ADMIN_USERNAME` et `ASCENDRYA_ADMIN_PASSWORD` dans les secrets du déploiement Kalyos.
+
+Les sessions d'Ascendrya sont en mémoire (12 h, perdues au redémarrage) : le client Kalyos se connecte à la demande
+et se reconnecte une fois sur 401. Sans variables, la page indique que l'intégration n'est pas configurée ; si
+Ascendrya est injoignable (timeout 8 s), un message s'affiche sans faire planter la page. Les e2e utilisent un faux
+serveur (`e2e/fake-ascendrya.mjs`, port 3199).
