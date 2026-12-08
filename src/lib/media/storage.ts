@@ -24,12 +24,15 @@ export const STORAGE_KEY_PATTERN = /^[a-f0-9]{32}\.(png|jpg|webp|avif)$/;
 export class LocalStorage implements MediaStorage {
   private readonly root: string;
 
-  constructor(dir = process.env.UPLOAD_DIR || "data/uploads") {
+  constructor(
+    dir = process.env.UPLOAD_DIR || "data/uploads",
+    private readonly keyPattern: RegExp = STORAGE_KEY_PATTERN,
+  ) {
     this.root = resolve(/*turbopackIgnore: true*/ dir);
   }
 
   private path(key: string): string {
-    if (!STORAGE_KEY_PATTERN.test(key)) throw new Error("Clé de stockage invalide.");
+    if (!this.keyPattern.test(key)) throw new Error("Clé de stockage invalide.");
     return join(this.root, key);
   }
 
@@ -49,7 +52,7 @@ export class LocalStorage implements MediaStorage {
 
   /** Spécifique au stockage local : lecture pour le route handler. Renvoie null si absent. */
   async read(key: string): Promise<Buffer | null> {
-    if (!STORAGE_KEY_PATTERN.test(key)) return null;
+    if (!this.keyPattern.test(key)) return null;
     try {
       return await readFile(this.path(key));
     } catch (e) {

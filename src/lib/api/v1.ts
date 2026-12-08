@@ -77,8 +77,8 @@ export async function requirePlayerToken(req: Request, game?: string): Promise<V
   return verified;
 }
 
-/** Lit le corps JSON d'une requête, avec une limite d'octets (413 `payload_too_large` au-delà). */
-export async function readJsonBody(req: Request, maxBytes: number): Promise<unknown> {
+/** Lit le corps brut d'une requête, avec une limite d'octets (413 `payload_too_large` au-delà, arrêt dès dépassement). */
+export async function readBodyBytes(req: Request, maxBytes: number): Promise<Buffer> {
   const tooLarge = () => new ApiError(413, "payload_too_large", `Corps trop volumineux (${maxBytes} octets maximum).`);
   const declared = Number(req.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
@@ -97,8 +97,14 @@ export async function readJsonBody(req: Request, maxBytes: number): Promise<unkn
       chunks.push(value);
     }
   }
+  return Buffer.concat(chunks);
+}
+
+/** Lit le corps JSON d'une requête, avec une limite d'octets (413 `payload_too_large` au-delà). */
+export async function readJsonBody(req: Request, maxBytes: number): Promise<unknown> {
+  const bytes = await readBodyBytes(req, maxBytes);
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(bytes.toString("utf8"));
   } catch {
     throw new ApiError(400, "invalid_request", "Corps JSON invalide.");
   }

@@ -270,3 +270,93 @@ export const leaderboardScores = sqliteTable(
 export type CloudSave = typeof cloudSaves.$inferSelect;
 export type Achievement = typeof achievements.$inferSelect;
 export type Leaderboard = typeof leaderboards.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Crash reports et télémétrie (carte 203).
+// ---------------------------------------------------------------------------
+
+// Clé d'ingestion d'un jeu (crash reports Unreal, télémétrie sans jeton joueur). Table dédiée plutôt qu'une colonne de
+// `games` : ainsi le secret ne peut pas fuiter par une ligne `Game` passée à un composant (vitrine, formulaire admin).
+export const crashIngestKeys = sqliteTable("crash_ingest_keys", {
+  gameId: text("game_id")
+    .primaryKey()
+    .references(() => games.id, { onDelete: "cascade" }),
+  key: text("key").notNull(),
+  rotatedAt: integer("rotated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const CRASH_STATUSES = ["nouveau", "en-cours", "résolu", "ignoré"] as const;
+export type CrashStatus = (typeof CRASH_STATUSES)[number];
+
+// Groupe de crashs : même jeu, même signature (hash des 5 premières frames normalisées + type de crash).
+export const crashGroups = sqliteTable(
+  "crash_groups",
+  {
+    id: text("id").primaryKey(),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    signature: text("signature").notNull(),
+    title: text("title").notNull(),
+    crashType: text("crash_type").notNull(),
+    // Pile du premier rapport du groupe (tronquée), pour l'affichage.
+    callStack: text("call_stack").notNull().default(""),
+    status: text("status", { enum: CRASH_STATUSES }).notNull().default("nouveau"),
+    firstSeenAt: integer("first_seen_at", { mode: "timestamp_ms" }).notNull(),
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull(),
+    count: integer("count").notNull().default(1),
+  },
+  (t) => [
+    uniqueIndex("crash_groups_game_signature_unique").on(t.gameId, t.signature),
+    index("crash_groups_last_seen_idx").on(t.lastSeenAt),
+  ],
+);
+
+// Rapport individuel. L'archive brute est dans un MediaStorage dédié (clé aléatoire, jamais servie publiquement).
+export const crashReports = sqliteTable(
+  "crash_reports",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => crashGroups.id, { onDelete: "cascade" }),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    appVersion: text("app_version").notNull(),
+    platform: text("platform").notNull(),
+    engineVersion: text("engine_version").notNull(),
+    buildVersion: text("build_version").notNull().default(""),
+    errorMessage: text("error_message").notNull().default(""),
+    // CrashGUID du CrashContext : idempotence (renvoi du même rapport par le client). Nul si absent.
+    crashGuid: text("crash_guid"),
+    receivedAt: integer("received_at", { mode: "timestamp_ms" }).notNull(),
+    storageKey: text("storage_key").notNull(),
+    archiveSize: integer("archive_size").notNull(),
+  },
+  (t) => [
+    // Unique par jeu (et non globalement) : la clé d'un jeu ne peut pas « réserver » un GUID chez un autre jeu.
+    uniqueIndex("crash_reports_game_guid_unique").on(t.gameId, t.crashGuid),
+    index("crash_reports_group_idx").on(t.groupId, t.receivedAt),
+    index("crash_reports_game_version_idx").on(t.gameId, t.appVersion),
+  ],
+);
+
+// Télémétrie agrégée : un compteur par jour (UTC) / jeu / version / plateforme / nom d'événement. Aucun identifiant.
+export const telemetryDaily = sqliteTable(
+  "telemetry_daily",
+  {
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    version: text("version").notNull(),
+    platform: text("platform").notNull(),
+    name: text("name").notNull(),
+    count: integer("count").notNull(),
+  },
+  (t) => [uniqueIndex("telemetry_daily_unique").on(t.gameId, t.day, t.version, t.platform, t.name)],
+);
+
+export type CrashGroup = typeof crashGroups.$inferSelect;
+export type CrashReport = typeof crashReports.$inferSelect;

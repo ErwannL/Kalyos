@@ -36,6 +36,13 @@
       "when": 1796749364913,
       "tag": "0004_great_synch",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796750993436,
+      "tag": "0005_crash_telemetry",
+      "breakpoints": true
     }
   ]
 }
