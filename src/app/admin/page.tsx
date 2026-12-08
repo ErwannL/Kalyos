@@ -39,6 +39,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <li><Link href="/admin/bugs">Bugs</Link></li>
           <li><Link href="/admin/ascendrya">Ascendrya</Link></li>
           <li><Link href="/admin/abonnements">Abonnements</Link></li>
+          <li><Link href="/admin/localize">Localize</Link></li>
         </ul>
       </nav>
       {user.role === "owner" && (

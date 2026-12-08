@@ -526,3 +526,49 @@ main:focus {
   height: 1px;
   overflow: hidden;
 }
+
+/* Kalyos Localize */
+.loc-entries {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.loc-entry {
+  padding: 0.75rem;
+  border: 1px solid #2a3560;
+  border-radius: 0.5rem;
+}
+.loc-entry-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.loc-state {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.loc-context,
+.loc-source {
+  margin: 0.4rem 0;
+  white-space: pre-wrap;
+}
+.loc-context {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.loc-entry-form {
+  display: grid;
+  gap: 0.4rem;
+}
+.loc-entry-form textarea,
+.loc-entry-form input,
+.loc-entry-form select {
+  padding: 0.5rem;
+  font: inherit;
+  border-radius: 0.375rem;
+  border: 1px solid var(--muted);
+}
+.loc-translate {
+  margin-block: 1rem;
+}
