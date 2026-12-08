@@ -59,6 +59,8 @@ export default defineConfig({
         // Mailer en mémoire + route de test des e-mails : e2e uniquement, jamais en production.
         MAILER: "memory",
         E2E_TEST_ROUTES: "1",
+        // Traducteur factice de Localize (aucun appel à l'API Anthropic) : e2e uniquement.
+        LOCALIZE_TRANSLATOR: "fake",
         SITE_URL: `http://localhost:${PORT}`,
         UPLOAD_DIR: E2E_UPLOADS,
         CRASH_UPLOAD_DIR: E2E_CRASH,
