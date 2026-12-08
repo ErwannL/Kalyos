@@ -353,3 +353,28 @@ consentement, date de consentement, jetons de confirmation et de désinscription
   production. Le seed ne remplace l'ancien texte provisoire que si la page n'a jamais été éditée depuis l'admin.
 - **Écart** : seul l'e-mail de confirmation existe pour l'instant (pas d'envoi de newsletter) ; le lien de désinscription devra figurer
   dans tout futur envoi, ce qui suppose de conserver un jeton récupérable (aujourd'hui seul son hash est en base).
+
+## Kalyos Localize (carte 206)
+
+Admin `/admin/localize` (tout membre du staff ; suppression réservée à `owner`) : projets (= séries de la mémoire, liables à un jeu),
+import de fichiers de textes Unreal, grille d'entrées filtrable avec édition manuelle (états `à-traduire`, `traduit-ia`, `relu`),
+traduction IA, mémoire de série (glossaire, personnages, expressions récurrentes) et export. Migration `drizzle/0008_*`.
+
+- **Mémoire de série vendorisée** : `src/lib/localize/series-memory/` est une copie de `manga/packages/series-memory`
+  (commit 7eab568) ; ne pas la modifier ici sans reporter le changement dans le module partagé. Store libSQL :
+  `src/lib/localize/db-store.ts` (`loc_projects`, `loc_characters`, `loc_glossary`, `loc_expressions`).
+- **Formats** (`src/lib/localize/formats/`) : CSV String Table (`Key,SourceString`, colonnes supplémentaires, guillemets, virgules et
+  sauts de ligne dans les champs, BOM et fins de ligne conservés) et PO du Localization Dashboard (`msgctxt` = « Namespace,Key »,
+  commentaires, multilignes, échappements). Le contenu original est stocké (`loc_files`) ; l'export le réécrit en ne remplaçant que
+  les cibles modifiées : sans modification, le fichier exporté est identique octet pour octet. CSV : la cible est la colonne portant le
+  code de la langue cible (ex. `fr`) ; absente, elle est ajoutée en dernière colonne dès qu'une cible est renseignée. PO : les formes
+  plurielles et l'en-tête ne sont pas traduits (conservés tels quels). Une traduction déjà présente à l'import est marquée `relu`.
+  Upload : `.csv` ou `.po`, 5 Mo maximum, UTF-8 valide sans NUL, structure vérifiée.
+- **Traduction IA** : SDK officiel `@anthropic-ai/sdk`, côté serveur uniquement. Seulement sur clic (sélection ou fichier), après
+  affichage d'une estimation de tokens à confirmer ; lots de 20 entrées, `max_tokens` proportionnel au lot (plafond 2048),
+  réponse JSON validée par zod, placeholders Unreal (`{0}`, `{Name}`, `<Tag>…</>`) vérifiés (entrée refusée sinon), puis
+  ConsistencyChecker (termes verrouillés corrigés). Les entrées `relu` ne sont jamais écrasées ; 100 entrées par clic au plus.
+- **Quota** : table `ai_usage` (membre, jour UTC, tokens, coût estimé) ; `LOCALIZE_DAILY_TOKEN_LIMIT` (défaut 50 000) vérifié avant
+  l'appel, refus clair si dépassé.
+- Variables : `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `LOCALIZE_MODEL` (défaut `claude-haiku-5-5`), `LOCALIZE_DAILY_TOKEN_LIMIT`,
+  `LOCALIZE_TRANSLATOR=fake` (tests uniquement). Les tests n'appellent jamais l'API : le client est mocké.
