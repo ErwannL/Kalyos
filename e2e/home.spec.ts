@@ -18,10 +18,14 @@ test("sans WebGL, le mode est lite", async ({ baseURL }) => {
   try {
     const page = await browser.newPage();
     await page.goto(baseURL ?? "http://localhost:3100");
-    await expect(page.locator("main")).toHaveAttribute("data-render-mode", "lite");
-    // Laisse le temps à la détection de se terminer, le mode doit rester lite.
-    await page.waitForTimeout(500);
-    await expect(page.locator("main")).toHaveAttribute("data-render-mode", "lite");
+    const main = page.locator("main");
+    await expect(main).toHaveAttribute("data-render-ready", "true");
+    await expect(main).toHaveAttribute("data-render-mode", "lite");
+    const webglAvailable = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      return Boolean(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+    });
+    expect(webglAvailable).toBe(false);
   } finally {
     await browser.close();
   }
