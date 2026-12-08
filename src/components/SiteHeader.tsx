@@ -17,6 +17,9 @@ export default function SiteHeader() {
           <li>
             <Link href="/jeux">Jeux</Link>
           </li>
+          <li>
+            <Link href="/compte">Mon compte</Link>
+          </li>
         </ul>
       </nav>
     </header>
