@@ -11,11 +11,11 @@ export type LoginResult =
   | { status: 400 | 401 }
   | { status: 429; retryAfter: number };
 
-export async function attemptLogin(db: Db, input: unknown, ip: string, now = new Date()): Promise<LoginResult> {
+export async function attemptLogin(db: Db, input: unknown, ip: string | null, now = new Date()): Promise<LoginResult> {
   const parsed = loginSchema.safeParse(input);
   if (!parsed.success) return { status: 400 };
   const { email, password } = parsed.data;
-  const keys = [emailKey(email), ipKey(ip)];
+  const keys = ip ? [emailKey(email), ipKey(ip)] : [emailKey(email)];
 
   const retryAfter = await retryAfterSeconds(db, keys, now);
   if (retryAfter > 0) return { status: 429, retryAfter };

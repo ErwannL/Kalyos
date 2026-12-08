@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
   }
-  const result = await attemptLogin(getDb(), body, clientIp(h.get("x-forwarded-for"), h.get("x-real-ip")));
+  const result = await attemptLogin(getDb(), body, clientIp((n) => h.get(n)));
   switch (result.status) {
     case 200:
       (await cookies()).set(SESSION_COOKIE, result.token, sessionCookieOptions(result.expiresAt));

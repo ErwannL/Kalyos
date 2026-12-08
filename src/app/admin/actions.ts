@@ -9,6 +9,8 @@ import { LOGIN_PATH, requireRole } from "@/lib/auth/guards";
 import { SESSION_COOKIE, revokeSession } from "@/lib/auth/session";
 import { EmailTakenError, createUser } from "@/lib/auth/users";
 
+// Pas de requireUser() : se déconnecter ne demande aucun privilège. Sans session valide l'action ne
+// fait que supprimer un jeton inexistant et renvoyer vers la connexion (idempotent, rien d'exposé).
 export async function logoutAction() {
   const jar = await cookies();
   await revokeSession(getDb(), jar.get(SESSION_COOKIE)?.value);

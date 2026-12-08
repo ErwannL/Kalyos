@@ -66,7 +66,9 @@ CHROME_PATH=/opt/pw-browsers/chromium npx lighthouse http://localhost:3000 \
 - Mots de passe : argon2id (`@node-rs/argon2`). Session : jeton aléatoire de 32 octets dans le cookie
   `kalyos_session` (HttpOnly, Secure en production, SameSite=Lax, Path=/, 7 jours) ; seul son hash est en base.
 - Login : `POST /api/auth/login` (contrôle de l'en-tête Origin), 5 échecs / 15 min par e-mail et par IP -> 429.
-  L'IP vient de `x-forwarded-for` : l'hébergeur doit poser cet en-tête de façon fiable.
+  La limite par IP n'est active que si `TRUST_PROXY_HEADER` vaut `x-real-ip` (Vercel) ou `x-forwarded-for`
+  (entrée la plus à droite, ajoutée par le proxy de confiance) ; vide, seule la limite par e-mail s'applique
+  (avertissement au démarrage en production).
 - Contrôle d'accès côté serveur : `requireUser()` / `requireRole('owner')` (`src/lib/auth/guards.ts`) dans chaque
   page et Server Action. Sans session, `/admin/*` redirige vers `/admin/connexion` ; un rôle insuffisant donne un 403.
   CSRF : Server Actions (vérification d'origine de Next) et vérification d'Origin sur le route handler.
@@ -88,6 +90,7 @@ Répéter pour Ti Pierre et Akan (un mot de passe par compte, jamais en argument
 |---|---|
 | `DATABASE_URL` | URL libSQL (défaut `file:./data/kalyos.db`) |
 | `DATABASE_AUTH_TOKEN` | Jeton Turso (base distante uniquement) |
+| `TRUST_PROXY_HEADER` | `x-real-ip` (Vercel) ou `x-forwarded-for` ; vide = pas de limite par IP |
 | `ADMIN_PASSWORD` | Lue uniquement par `admin:create` |
 
 Pas de `SESSION_SECRET` : les sessions sont des jetons aléatoires hachés en base. Voir `.env.example`.

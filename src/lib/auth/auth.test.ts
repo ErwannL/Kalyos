@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@/db/test-db";
 import { loginAttempts, sessions } from "@/db/schema";
 import { attemptLogin } from "./login";
-import { clientIp, isSameOrigin } from "./origin";
+import { clientIp, isSameOrigin, trustProxyHeader } from "./origin";
 import { hashPassword, verifyPassword } from "./password";
 import { MAX_FAILURES, WINDOW_MS, emailKey, recordFailure, retryAfterSeconds } from "./rate-limit";
 import { SESSION_DURATION_MS, createSession, getSessionUser, hashToken, revokeSession } from "./session";
@@ -116,7 +116,24 @@ describe("origine (CSRF)", () => {
     expect(isSameOrigin("https://evil.com", "kalyos.fr")).toBe(false);
     expect(isSameOrigin(null, "kalyos.fr")).toBe(false);
     expect(isSameOrigin("https://kalyos.fr", "interne:3000", "kalyos.fr")).toBe(true);
-    expect(clientIp("1.2.3.4, 5.6.7.8", null)).toBe("1.2.3.4");
+  });
+
+  it("clientIp : vide = pas d'IP, x-real-ip, x-forwarded-for = entrée de droite", () => {
+    const h: Record<string, string> = { "x-forwarded-for": "6.6.6.6, 5.6.7.8", "x-real-ip": "9.9.9.9" };
+    const get = (n: string) => h[n] ?? null;
+    expect(trustProxyHeader("")).toBeNull();
+    expect(trustProxyHeader("bidon")).toBeNull();
+    expect(clientIp(get, null)).toBeNull();
+    expect(clientIp(get, trustProxyHeader("x-real-ip"))).toBe("9.9.9.9");
+    expect(clientIp(get, trustProxyHeader("x-forwarded-for"))).toBe("5.6.7.8");
+    expect(clientIp(() => null, "x-real-ip")).toBeNull();
+  });
+
+  it("sans IP : seule la limite par e-mail s'applique", async () => {
+    const now = new Date("2026-12-08T10:00:00Z");
+    for (let i = 0; i < MAX_FAILURES; i++) await attemptLogin(db, { email: "a@test.fr", password: "x" }, null, now);
+    expect((await attemptLogin(db, { email: "a@test.fr", password: PW }, null, now)).status).toBe(429);
+    expect((await attemptLogin(db, { email: "b@test.fr", password: "x" }, null, now)).status).toBe(401);
   });
 });
 
