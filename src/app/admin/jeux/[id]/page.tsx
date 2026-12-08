@@ -22,6 +22,10 @@ export default async function EditGamePage({ params }: { params: Promise<{ id: s
       <p>
         <Link href="/admin/jeux">Retour aux jeux</Link>
       </p>
+      <p className="admin-actions">
+        <Link href={`/admin/jeux/${game.id}/succes`}>Succès</Link>
+        <Link href={`/admin/jeux/${game.id}/classements`}>Classements</Link>
+      </p>
       <GameForm game={game} medias={medias} />
       <ImportReleases gameId={game.id} repo={game.githubRepo} />
     </section>

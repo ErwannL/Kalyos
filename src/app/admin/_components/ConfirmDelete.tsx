@@ -7,10 +7,13 @@ export default function ConfirmDelete({
   action,
   id,
   name,
+  fields = {},
 }: {
   action: (formData: FormData) => Promise<void>;
   id: string;
   name: string;
+  /** Champs cachés supplémentaires envoyés avec l'action (ex. l'identifiant du jeu parent). */
+  fields?: Record<string, string>;
 }) {
   const [confirming, setConfirming] = useState(false);
   if (!confirming) {
@@ -23,6 +26,9 @@ export default function ConfirmDelete({
   return (
     <form action={action} className="admin-actions" role="group" aria-label={`Confirmer la suppression de ${name}`}>
       <input type="hidden" name="id" value={id} />
+      {Object.entries(fields).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
       <span>Supprimer « {name} » définitivement ?</span>
       <button type="submit" className="danger">
         Confirmer la suppression

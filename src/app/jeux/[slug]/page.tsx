@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import Markdown from "@/components/Markdown";
 import { STATUT_LABELS } from "@/content/labels";
 import { updateBanner } from "@/lib/github/banner";
-import { getGame, getGameReleases, getGameSlugs } from "@/lib/content/public";
+import { getGame, getGameLeaderboards, getGameReleases, getGameSlugs } from "@/lib/content/public";
 
 type Params = { slug: string };
 
@@ -28,6 +28,7 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
   const game = await getGame(slug);
   if (!game) notFound();
   const releases = await getGameReleases(game.id);
+  const leaderboards = await getGameLeaderboards(game.id);
   const banner = updateBanner(releases);
   const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" });
 
@@ -84,6 +85,39 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+      {leaderboards.length > 0 ? (
+        <section aria-labelledby="classements">
+          <h2 id="classements">Classements</h2>
+          {leaderboards.map((lb) => (
+            <div key={lb.key}>
+              <h3>{lb.name}</h3>
+              {lb.entries.length === 0 ? (
+                <p>Aucun score pour l&apos;instant.</p>
+              ) : (
+                <table className="leaderboard">
+                  <caption className="sr-only">Top 10 : {lb.name}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Rang</th>
+                      <th scope="col">Joueur</th>
+                      <th scope="col">Score</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lb.entries.map((e, i) => (
+                      <tr key={i}>
+                        <td>{e.rank}</td>
+                        <th scope="row">{e.display_name}</th>
+                        <td>{e.score}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          ))}
         </section>
       ) : null}
       <p>
