@@ -50,6 +50,13 @@
       "when": 1796751983672,
       "tag": "0006_discord_bot",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796752427508,
+      "tag": "0007_newsletter",
+      "breakpoints": true
     }
   ]
 }

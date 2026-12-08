@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import SubscribeForm from "@/components/SubscribeForm";
 import Markdown from "@/components/Markdown";
 import { STATUT_LABELS } from "@/content/labels";
 import { updateBanner } from "@/lib/github/banner";
@@ -65,6 +66,13 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
             Voir le site {new URL(game.externalUrl).hostname}
           </a>
         </p>
+      ) : null}
+      {game.status === "en-projet" ? (
+        <section aria-labelledby="preinscription">
+          <h2 id="preinscription">Préinscription</h2>
+          <p className="prose">Soyez prévenu(e) de l&apos;avancement de ce jeu.</p>
+          <SubscribeForm game={game.slug} gameName={game.name} />
+        </section>
       ) : null}
       {releases.length > 0 ? (
         <section aria-labelledby="changelog">

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "./client";
+import { and, eq, inArray } from "drizzle-orm";
 import { games, pages } from "./schema";
 import { GAMES } from "@/content/games";
 import { SEED_PAGES } from "@/content/seed-pages";
@@ -36,10 +37,19 @@ export async function seedContent(db: Db, now = new Date()): Promise<{ games: nu
   for (const page of SEED_PAGES) {
     const res = await db
       .insert(pages)
-      .values({ id: randomUUID(), ...page, published: true, updatedAt: now })
+      .values({ id: randomUUID(), slug: page.slug, title: page.title, body: page.body, published: true, updatedAt: now })
       .onConflictDoNothing({ target: pages.slug })
       .returning({ id: pages.id });
     p += res.length;
+    // Page déjà présente et encore identique à un ancien texte du seed (jamais éditée) : mise à jour. Sinon, intacte.
+    if (res.length === 0 && page.previousBodies?.length) {
+      const upd = await db
+        .update(pages)
+        .set({ title: page.title, body: page.body, updatedAt: now })
+        .where(and(eq(pages.slug, page.slug), inArray(pages.body, page.previousBodies)))
+        .returning({ id: pages.id });
+      p += upd.length;
+    }
   }
   return { games: g, pages: p };
 }

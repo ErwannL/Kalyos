@@ -1,6 +1,7 @@
 import type { Db } from "@/db/client";
 import { games } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { subscriptionCounts, type SubscriptionCount } from "@/lib/subscriptions/queries";
 import { AscendryaError, getAscendryaClient, type AscendryaClient, type PreregLang } from "@/lib/ascendrya/client";
 import {
   activePlayers,
@@ -54,6 +55,7 @@ export interface Dashboard {
   crashes: Block<{ byVersion: CrashesByVersion[]; top: TopCrashGroup[] }>;
   releases: Block<ReleaseStatus[]>;
   preregistrations: Preregistrations;
+  subscriptions: Block<SubscriptionCount[]>;
 }
 
 export interface LoadOptions {
@@ -70,7 +72,7 @@ export async function loadDashboard(db: Db, opts: LoadOptions = {}): Promise<Das
     game = g ?? null; // slug inconnu : on ignore le filtre
   }
   const f = { gameId: game?.id, now };
-  const [players, crashes, releases, preregistrations] = await Promise.all([
+  const [players, crashes, releases, preregistrations, subs] = await Promise.all([
     isolate("Joueurs", async () => {
       const [active, newByDay] = await Promise.all([activePlayers(db, f), newPlayersByDay(db, f)]);
       return { active, newByDay };
@@ -81,6 +83,8 @@ export async function loadDashboard(db: Db, opts: LoadOptions = {}): Promise<Das
     }),
     isolate("Releases", () => releaseStatuses(db, f)),
     loadPreregistrations(game?.slug, opts.ascendrya ?? getAscendryaClient()),
+    // Newsletter et préinscriptions Kalyos ; avec un jeu filtré, seulement ses préinscriptions.
+    isolate("Abonnements", () => subscriptionCounts(db, game?.id)),
   ]);
-  return { generatedAt: now, game, players, crashes, releases, preregistrations };
+  return { generatedAt: now, game, players, crashes, releases, preregistrations, subscriptions: subs };
 }

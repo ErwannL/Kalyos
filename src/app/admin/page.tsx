@@ -38,6 +38,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <li><Link href="/admin/crashs">Crashs</Link></li>
           <li><Link href="/admin/bugs">Bugs</Link></li>
           <li><Link href="/admin/ascendrya">Ascendrya</Link></li>
+          <li><Link href="/admin/abonnements">Abonnements</Link></li>
         </ul>
       </nav>
       {user.role === "owner" && (
@@ -154,6 +155,28 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         {dash.preregistrations.state === "not_configured" && <p data-testid="prereg-state">Non configuré.</p>}
         {dash.preregistrations.state === "not_applicable" && <p data-testid="prereg-state">Sans objet pour ce jeu.</p>}
         {dash.preregistrations.state === "error" && <p role="alert" className="admin-error">{dash.preregistrations.message}</p>}
+      </section>
+
+      <section aria-labelledby="b-subs" data-testid="block-subscriptions">
+        <h3 id="b-subs">Newsletter et préinscriptions</h3>
+        {dash.subscriptions.ok ? (
+          <table>
+            <thead><tr><th scope="col">Liste</th><th scope="col">Confirmés</th><th scope="col">En attente</th></tr></thead>
+            <tbody>
+              {dash.subscriptions.data.map((c) => (
+                <tr key={c.gameId ?? "newsletter"}>
+                  <th scope="row">{c.label}</th>
+                  <td>{c.confirmed}</td>
+                  <td>{c.pending}</td>
+                </tr>
+              ))}
+              {dash.subscriptions.data.length === 0 && <tr><td colSpan={3}>Aucune inscription.</td></tr>}
+            </tbody>
+          </table>
+        ) : (
+          <p role="alert" className="admin-error">{dash.subscriptions.error}</p>
+        )}
+        <p><Link href="/admin/abonnements">Voir les abonnements</Link></p>
       </section>
 
       <form action={logoutAction}>

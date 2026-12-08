@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const ROLES = ["owner", "editor"] as const;
@@ -383,3 +384,36 @@ export const bugReports = sqliteTable(
   (t) => [index("bug_reports_created_idx").on(t.createdAt)],
 );
 export type BugReport = typeof bugReports.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Newsletter et préinscriptions (carte 207). Aucune IP stockée : le rate limit passe par `login_attempts`.
+// ---------------------------------------------------------------------------
+
+export const subscriptions = sqliteTable(
+  "subscriptions",
+  {
+    id: text("id").primaryKey(),
+    // Adresse normalisée (trim + minuscules).
+    email: text("email").notNull(),
+    // null = newsletter du studio ; sinon préinscription à un jeu.
+    gameId: text("game_id").references(() => games.id, { onDelete: "cascade" }),
+    consentTextVersion: text("consent_text_version").notNull(),
+    consentAt: integer("consent_at", { mode: "timestamp_ms" }).notNull(),
+    // SHA-256 (hex) des jetons ; les jetons eux-mêmes ne sont jamais stockés.
+    confirmTokenHash: text("confirm_token_hash").notNull(),
+    confirmedAt: integer("confirmed_at", { mode: "timestamp_ms" }),
+    unsubscribeTokenHash: text("unsubscribe_token_hash").notNull(),
+    // Origine du formulaire : « accueil » ou « jeu ».
+    source: text("source").notNull(),
+    // Sert aussi de base à l'expiration du jeton de confirmation (7 jours), remis à jour à chaque nouvel envoi.
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    // NULL étant distinct en SQLite, la newsletter (game_id null) est ramenée à '' pour l'unicité.
+    uniqueIndex("subscriptions_email_game_uq").on(t.email, sql`coalesce(${t.gameId}, '')`),
+    uniqueIndex("subscriptions_confirm_hash_uq").on(t.confirmTokenHash),
+    uniqueIndex("subscriptions_unsub_hash_uq").on(t.unsubscribeTokenHash),
+    index("subscriptions_game_idx").on(t.gameId),
+  ],
+);
+export type Subscription = typeof subscriptions.$inferSelect;

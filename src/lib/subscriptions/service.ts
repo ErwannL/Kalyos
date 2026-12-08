@@ -1,0 +1,144 @@
+import { createHash, randomUUID } from "node:crypto";
+import { and, eq, isNull, lte, sql } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { games, subscriptions } from "@/db/schema";
+import { hitRateLimit } from "@/lib/platform/rate-limit";
+import { CONFIRM_TTL_MS, CONSENT_TEXT_VERSION } from "./consent";
+import { confirmationEmail, siteUrl } from "./emails";
+import type { Mailer } from "./mailer";
+import { hashToken, newToken } from "./tokens";
+import { subscribeSchema } from "./validation";
+
+export const IP_LIMIT = { max: 10, windowMs: 60 * 60 * 1000 };
+export const EMAIL_LIMIT = { max: 3, windowMs: 60 * 60 * 1000 };
+
+export type SubscribeResult =
+  | { status: "ok" }
+  | { status: "invalid"; message: string }
+  | { status: "rate_limited"; retryAfter: number };
+
+export interface SubscribeContext {
+  /** IP issue de TRUST_PROXY_HEADER, ou null (pas de limite par IP). Jamais stockée : clé de rate limit seulement. */
+  ip: string | null;
+  mailer: Mailer | null;
+  baseUrl?: string;
+  now?: Date;
+}
+
+/**
+ * Inscription (double opt-in). La réponse est la même que l'adresse soit nouvelle, en attente ou déjà confirmée :
+ * pas d'énumération. Le champ piège (`website`) rempli par un robot donne un faux succès sans rien enregistrer.
+ */
+export async function subscribe(
+  db: Db,
+  input: { email?: unknown; consent?: unknown; game?: unknown; website?: unknown },
+  ctx: SubscribeContext,
+): Promise<SubscribeResult> {
+  const now = ctx.now ?? new Date();
+  if (typeof input.website === "string" && input.website.trim() !== "") return { status: "ok" };
+
+  if (ctx.ip) {
+    const wait = await hitRateLimit(db, `sub-ip:${ctx.ip}`, IP_LIMIT.max, IP_LIMIT.windowMs, now);
+    if (wait > 0) return { status: "rate_limited", retryAfter: wait };
+  }
+  const parsed = subscribeSchema.safeParse({ email: input.email, consent: input.consent, game: input.game });
+  if (!parsed.success) return { status: "invalid", message: parsed.error.issues[0]?.message ?? "Formulaire invalide." };
+  const { email, game: slug } = parsed.data;
+
+  // La clé de rate limit ne contient qu'un hash : pas d'adresse en clair dans login_attempts.
+  const emailWait = await hitRateLimit(
+    db,
+    `sub-email:${createHash("sha256").update(email).digest("hex")}`,
+    EMAIL_LIMIT.max,
+    EMAIL_LIMIT.windowMs,
+    now,
+  );
+  if (emailWait > 0) return { status: "rate_limited", retryAfter: emailWait };
+
+  let gameId: string | null = null;
+  let gameName: string | undefined;
+  if (slug) {
+    const [g] = await db
+      .select({ id: games.id, name: games.name })
+      .from(games)
+      .where(and(eq(games.slug, slug), eq(games.status, "en-projet"), eq(games.published, true)))
+      .limit(1);
+    if (!g) return { status: "invalid", message: "Ce jeu n'est pas ouvert aux préinscriptions." };
+    gameId = g.id;
+    gameName = g.name;
+  }
+
+  const [existing] = await db
+    .select()
+    .from(subscriptions)
+    .where(and(eq(subscriptions.email, email), sql`coalesce(${subscriptions.gameId}, '') = ${gameId ?? ""}`))
+    .limit(1);
+  if (existing?.confirmedAt) return { status: "ok" }; // déjà confirmée : aucun signe visible
+
+  const confirmToken = newToken();
+  const unsubscribeToken = newToken();
+  const tokens = {
+    confirmTokenHash: hashToken(confirmToken),
+    unsubscribeTokenHash: hashToken(unsubscribeToken),
+    consentTextVersion: CONSENT_TEXT_VERSION,
+    consentAt: now,
+    createdAt: now,
+  };
+  try {
+    if (existing) {
+      await db.update(subscriptions).set(tokens).where(eq(subscriptions.id, existing.id));
+    } else {
+      await db.insert(subscriptions).values({ id: randomUUID(), email, gameId, source: gameId ? "jeu" : "accueil", ...tokens });
+    }
+  } catch (e) {
+    // Course entre deux envois simultanés (unicité) : l'autre requête s'en charge.
+    console.warn("[abonnement] écriture refusée", e instanceof Error ? e.name : "inconnue");
+    return { status: "ok" };
+  }
+
+  if (!ctx.mailer) {
+    console.warn("[abonnement] aucun mailer configuré : inscription enregistrée, e-mail de confirmation non envoyé.");
+  } else {
+    try {
+      await ctx.mailer.send({
+        to: email,
+        ...confirmationEmail({ base: ctx.baseUrl ?? siteUrl(), confirmToken, unsubscribeToken, gameName }),
+      });
+    } catch (e) {
+      console.error("[abonnement] envoi de l'e-mail de confirmation en échec", e instanceof Error ? e.name : "inconnue");
+    }
+  }
+  return { status: "ok" };
+}
+
+export type ConfirmResult = "confirmed" | "already" | "expired" | "invalid";
+
+export async function confirmSubscription(db: Db, token: string, now = new Date()): Promise<ConfirmResult> {
+  const [row] = await db.select().from(subscriptions).where(eq(subscriptions.confirmTokenHash, hashToken(token))).limit(1);
+  if (!row) return "invalid";
+  if (row.confirmedAt) return "already";
+  if (row.createdAt.getTime() + CONFIRM_TTL_MS <= now.getTime()) {
+    await db.delete(subscriptions).where(eq(subscriptions.id, row.id));
+    return "expired";
+  }
+  await db.update(subscriptions).set({ confirmedAt: now }).where(eq(subscriptions.id, row.id));
+  return "confirmed";
+}
+
+/** Désinscription : la ligne est supprimée (pas un simple drapeau). Retourne false si le jeton ne correspond à rien. */
+export async function unsubscribe(db: Db, token: string): Promise<boolean> {
+  const res = await db
+    .delete(subscriptions)
+    .where(eq(subscriptions.unsubscribeTokenHash, hashToken(token)))
+    .returning({ id: subscriptions.id });
+  return res.length > 0;
+}
+
+/** Supprime les inscriptions non confirmées dont le lien a expiré (7 jours). */
+export async function purgeExpiredSubscriptions(db: Db, now = new Date()): Promise<number> {
+  const res = await db
+    .delete(subscriptions)
+    .where(and(isNull(subscriptions.confirmedAt), lte(subscriptions.createdAt, new Date(now.getTime() - CONFIRM_TTL_MS))))
+    .returning({ id: subscriptions.id });
+  return res.length;
+}

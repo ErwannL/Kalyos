@@ -14,6 +14,7 @@
     "db:migrate": "tsx scripts/migrate.mts",
     "db:seed": "tsx scripts/seed.mts",
     "admin:create": "tsx scripts/admin-create.mts",
+    "subscriptions:purge": "tsx scripts/subscriptions-purge.mts",
     "discord:register": "tsx scripts/discord-register.mts"
   },
   "dependencies": {
@@ -21,6 +22,7 @@
     "@node-rs/argon2": "^2.2.2",
     "drizzle-orm": "^0.45.4",
     "next": "^16.5.1",
+    "nodemailer": "^10.6.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
@@ -31,6 +33,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",

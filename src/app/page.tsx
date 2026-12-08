@@ -1,6 +1,7 @@
 import Link from "next/link";
 import GameGrid from "@/components/GameGrid";
 import HomeHero from "@/components/HomeHero";
+import SubscribeForm from "@/components/SubscribeForm";
 import Reveal from "@/components/Reveal";
 import { firstParagraph, getGames, getPage } from "@/lib/content/public";
 
@@ -27,6 +28,13 @@ export default async function Home() {
           <h2 id="jeux-titre">Nos jeux</h2>
         </Reveal>
         <GameGrid games={games} />
+      </section>
+      <section className="section" aria-labelledby="newsletter-titre">
+        <Reveal>
+          <h2 id="newsletter-titre">La newsletter du studio</h2>
+          <p className="prose">Recevez les actualités de Kalyos et de ses jeux. Une adresse e-mail suffit, désinscription en un clic.</p>
+          <SubscribeForm />
+        </Reveal>
       </section>
     </>
   );

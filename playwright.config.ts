@@ -56,6 +56,10 @@ export default defineConfig({
       command: `${prepare} && npm run build && npx next start -p ${PORT}`,
       env: {
         DATABASE_URL: E2E_DB,
+        // Mailer en mémoire + route de test des e-mails : e2e uniquement, jamais en production.
+        MAILER: "memory",
+        E2E_TEST_ROUTES: "1",
+        SITE_URL: `http://localhost:${PORT}`,
         UPLOAD_DIR: E2E_UPLOADS,
         CRASH_UPLOAD_DIR: E2E_CRASH,
         GITHUB_WEBHOOK_SECRET: E2E_WEBHOOK_SECRET,
