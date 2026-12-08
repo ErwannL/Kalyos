@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Kalyos SDK",
+	"Description": "Client REST du compte joueur Kalyos : connexion, sauvegardes cloud, succès et classements (Blueprint et C++).",
+	"Category": "Online",
+	"CreatedBy": "Kalyos",
+	"CreatedByURL": "https://kalyos.example",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": false,
+	"IsBetaVersion": true,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "KalyosSDK",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}
