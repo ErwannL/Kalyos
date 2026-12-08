@@ -1,7 +1,7 @@
 import { githubReleaseListSchema, toReleaseValues, type ReleaseValues } from "./schemas";
 import { isValidRepo } from "./repo";
 
-export type GithubImportErrorCode = "invalid_repo" | "not_found" | "rate_limited" | "unavailable" | "invalid_response";
+export type GithubImportErrorCode = "invalid_repo" | "not_found" | "rate_limited" | "forbidden" | "unavailable" | "invalid_response";
 
 export class GithubImportError extends Error {
   constructor(
@@ -39,7 +39,10 @@ export async function fetchPublishedReleases(
     throw new GithubImportError("unavailable", "GitHub injoignable (réseau ou délai dépassé).");
   }
   if (res.status === 404) throw new GithubImportError("not_found", "Repo introuvable ou privé.");
-  if (res.status === 403 || res.status === 429) throw new GithubImportError("rate_limited", "Limite de l'API GitHub atteinte, réessayez plus tard.");
+  const limited = res.headers.get("x-ratelimit-remaining") === "0" || res.headers.get("retry-after") !== null;
+  if (res.status === 429 || (res.status === 403 && limited)) throw new GithubImportError("rate_limited", "Limite de l'API GitHub atteinte, réessayez plus tard.");
+  if (res.status === 403)
+    throw new GithubImportError("forbidden", "Accès au dépôt refusé par GitHub (repo privé ou jeton sans droit).");
   if (!res.ok) throw new GithubImportError("unavailable", `GitHub a répondu ${res.status}.`);
   let json: unknown;
   try {

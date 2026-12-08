@@ -108,7 +108,12 @@ describe("client d'import", () => {
   it("traduit les erreurs", async () => {
     const code = (p: Promise<unknown>) => p.then(() => "ok", (e: GithubImportError) => e.code);
     expect(await code(fetchPublishedReleases("a/b", { fetch: ok({}, 404) }))).toBe("not_found");
-    expect(await code(fetchPublishedReleases("a/b", { fetch: ok({}, 403) }))).toBe("rate_limited");
+    const with403 = (h: Record<string, string>) => vi.fn(async () => new Response("{}", { status: 403, headers: h }));
+    expect(await code(fetchPublishedReleases("a/b", { fetch: with403({ "x-ratelimit-remaining": "0" }) }))).toBe("rate_limited");
+    expect(await code(fetchPublishedReleases("a/b", { fetch: with403({ "retry-after": "60" }) }))).toBe("rate_limited");
+    expect(await code(fetchPublishedReleases("a/b", { fetch: with403({ "x-ratelimit-remaining": "42" }) }))).toBe("forbidden");
+    expect(await code(fetchPublishedReleases("a/b", { fetch: ok({}, 403) }))).toBe("forbidden");
+    expect(await code(fetchPublishedReleases("a/b", { fetch: ok({}, 429) }))).toBe("rate_limited");
     expect(await code(fetchPublishedReleases("a/b", { fetch: ok({}, 500) }))).toBe("unavailable");
     expect(await code(fetchPublishedReleases("a/b", { fetch: ok({ pas: "une liste" }) }))).toBe("invalid_response");
     expect(await code(fetchPublishedReleases("a/b", { fetch: vi.fn(async () => { throw new Error("réseau"); }) }))).toBe("unavailable");
