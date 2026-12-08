@@ -28,6 +28,7 @@ npm run dev   # http://localhost:3000
 | `npm run db:migrate` | Applique les migrations (`drizzle/`) sur `DATABASE_URL` |
 | `npm run db:seed` | Insère jeux et pages initiaux (idempotent : ne modifie jamais une ligne existante) |
 | `npm run admin:create -- --email … --name … --role owner\|editor` | Crée un compte (mot de passe dans `ADMIN_PASSWORD`) |
+| `npm run discord:register` | Enregistre les commandes slash Discord (`DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` facultatif) |
 | `npm run test:e2e` | Tests end-to-end (Playwright, build + serveur sur le port 3100) |
 
 Pour les tests e2e en local, installer Chromium une fois : `npx playwright install chromium`
@@ -199,6 +200,9 @@ construites dans les tests.
 | `CRASH_UPLOAD_DIR` | Dossier des archives de crash, non publiques (défaut `data/crash-reports`, ignoré par git) |
 | `ADMIN_PASSWORD` | Lue uniquement par `admin:create` |
 | `GITHUB_WEBHOOK_SECRET` | Secret partagé du webhook GitHub (sans lui, `/api/webhooks/github` répond 503) |
+| `DISCORD_PUBLIC_KEY` | Clé publique de l'application Discord (sans elle, `/api/discord/interactions` répond 503) |
+| `DISCORD_RELEASES_WEBHOOK_URL` | Webhook du salon d'annonces des releases |
+| `ORQEA_API_URL`, `ORQEA_API_TOKEN`, `ORQEA_BUG_LIST_ID`, `ORQEA_CREATE_CARD_PATH` | Création des cartes de bug (voir « Bot Discord ») |
 | `GITHUB_TOKEN` | Optionnel : jeton pour l'import manuel des releases (relève la limite de l'API) |
 
 Pas de `SESSION_SECRET` : les sessions sont des jetons aléatoires hachés en base. Voir `.env.example`.
@@ -272,3 +276,47 @@ Joueurs actifs 1 / 7 / 30 j = `api_tokens.last_used_at` + création des sessions
 crashs par version sur 30 j et top 5 des groupes ouverts ; dernière release par jeu ; préinscriptions Ascendrya
 (« Non configuré » sans identifiants, « Sans objet » pour un autre jeu). Graphiques SVG maison (`src/components/charts/`),
 avec `role="img"`, `aria-label` résumé et tableau de données repliable.
+
+## Bot Discord (carte 205)
+
+Mode « HTTP interactions » : pas de gateway ni de websocket, compatible serverless. Migration `drizzle/0006_*` :
+`releases.announced_at` et `bug_reports`.
+
+- **Endpoint** : `POST /api/discord/interactions`. Signature Ed25519 (`X-Signature-Ed25519`, `X-Signature-Timestamp`,
+  `DISCORD_PUBLIC_KEY`) vérifiée sur le corps brut avec `crypto.verify` de Node ; 401 si invalide, absente ou
+  de plus de 5 min ; 503 si `DISCORD_PUBLIC_KEY` manque. PING (type 1) -> PONG.
+- **Commandes** (`src/lib/discord/`) : `/stats [jeu]` (joueurs actifs 24 h / 7 j, nouveaux 7 j, crashs 7 j, dernière release,
+  agrégats seulement), `/release [jeu]`, `/bug titre description jeu [version]` (réponse éphémère avec le lien ou l'ID ;
+  5 signalements/heure par utilisateur Discord ; titre <= 100, description <= 2000). Autocomplétion de `jeu` : jeux publiés.
+  Toutes les réponses portent `allowed_mentions: {parse: []}` et les mentions sont neutralisées.
+- **Annonces** : à la publication d'une release stable (action `published`/`released`, pas prerelease, pas `edited`), le webhook GitHub
+  poste un embed (jeu, tag, extrait <= 1000 caractères, lien) via `DISCORD_RELEASES_WEBHOOK_URL`. Idempotent (`announced_at`, posé avant
+  l'envoi et remis à `null` si l'envoi échoue). Un échec est loggé et n'affecte pas la réponse au webhook GitHub. Les releases déjà en base
+  à la migration sont marquées comme annoncées.
+- **Bugs** : interface `BugTracker` (`src/lib/orqea/`). `OrqeaTracker` fait `POST {ORQEA_API_URL}{ORQEA_CREATE_CARD_PATH}` (défaut `/api/cards`)
+  avec `{list_id, title: "[Bug][<jeu>] <titre>", description}` (auteur = pseudo Discord, jeu, version), `Authorization: Bearer ORQEA_API_TOKEN`,
+  timeout 8 s, jeton jamais loggé. Sans configuration complète, ou si Orqea échoue, le bug est enregistré dans `bug_reports`
+  et visible dans `/admin/bugs`. **Écart** : l'API réelle d'Orqea n'est pas documentée ici ; chemin et corps sont des hypothèses à confirmer
+  (id/url lus dans la réponse JSON : `id`, `url`/`html_url` ou `card.id`).
+
+### Mise en place
+
+1. https://discord.com/developers/applications > New Application. Noter l'**Application ID** et la **Public Key** (General Information).
+2. Onglet Bot > Reset Token : c'est `DISCORD_BOT_TOKEN` (secret, jamais committé).
+3. Définir `DISCORD_PUBLIC_KEY` sur le déploiement, déployer, puis renseigner **Interactions Endpoint URL** =
+   `https://<domaine-kalyos>/api/discord/interactions` (Discord envoie un PING signé : la sauvegarde échoue si l'endpoint ne répond pas).
+4. Inviter le bot : OAuth2 > URL Generator, scopes `applications.commands` et `bot`.
+5. Enregistrer les commandes : `DISCORD_APPLICATION_ID=… DISCORD_BOT_TOKEN=… npm run discord:register`
+   (ajouter `DISCORD_GUILD_ID=<serveur de test>` pour un enregistrement instantané ; les commandes globales peuvent mettre du temps à apparaître).
+6. Annonces : dans le salon, Paramètres > Intégrations > Webhooks > Nouveau webhook, copier l'URL dans `DISCORD_RELEASES_WEBHOOK_URL`.
+7. Bugs : renseigner `ORQEA_API_URL`, `ORQEA_API_TOKEN`, `ORQEA_BUG_LIST_ID` (et `ORQEA_CREATE_CARD_PATH` si la route diffère).
+
+### Test manuel sur un serveur de test (non fait dans ce dépôt : aucun jeton disponible)
+
+1. Créer un serveur Discord de test, y inviter le bot, enregistrer les commandes avec `DISCORD_GUILD_ID`.
+2. `/stats`, `/stats jeu:Ascendrya`, `/release` : vérifier les embeds ; taper `/stats jeu:` et contrôler l'autocomplétion.
+3. `/bug` avec titre, description, jeu : réponse visible de vous seul avec le lien de la carte Orqea ; sans Orqea configuré, le bug apparaît dans `/admin/bugs`.
+4. Faire 6 `/bug` d'affilée : le 6e est refusé (limite 5/heure).
+5. Annonces : publier une release de test sur le repo relié (ou rejouer la livraison dans GitHub > Webhooks > Recent Deliveries) : un embed
+   apparaît une fois dans le salon ; rejouer ne le duplique pas.
+6. Tester un titre contenant `@everyone` : aucune notification.
