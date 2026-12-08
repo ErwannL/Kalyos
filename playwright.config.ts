@@ -10,10 +10,11 @@ export const E2E_PASSWORD = "e2e-password-not-secret";
 export const E2E_WEBHOOK_SECRET = "e2e-webhook-secret-not-real";
 const E2E_DB = "file:./data/e2e.db";
 const E2E_UPLOADS = "data/e2e-uploads";
+const E2E_CRASH = "data/e2e-crash";
 const seed = (email: string, name: string, role: string) =>
   `ADMIN_PASSWORD=${E2E_PASSWORD} npm run admin:create -- --email ${email} --name "${name}" --role ${role}`;
 const prepare = [
-  `rm -rf data/e2e.db data/e2e.db-* ${E2E_UPLOADS}`,
+  `rm -rf data/e2e.db data/e2e.db-* ${E2E_UPLOADS} ${E2E_CRASH}`,
   "npm run db:migrate",
   "npm run db:seed",
   seed("owner@e2e.test", "Olivia Owner", "owner"),
@@ -44,6 +45,7 @@ export default defineConfig({
       env: {
         DATABASE_URL: E2E_DB,
         UPLOAD_DIR: E2E_UPLOADS,
+        CRASH_UPLOAD_DIR: E2E_CRASH,
         GITHUB_WEBHOOK_SECRET: E2E_WEBHOOK_SECRET,
         ASCENDRYA_API_URL: `http://localhost:${ASCENDRYA_PORT}`,
         ASCENDRYA_ADMIN_USERNAME: "kalyos-e2e",
