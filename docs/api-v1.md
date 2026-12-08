@@ -29,8 +29,11 @@ Toutes les erreurs ont la même forme, avec un `Content-Type: application/json` 
 | 400 | `invalid_game` | Jeu inconnu ou non publié |
 | 401 | `invalid_credentials` | E-mail ou mot de passe incorrect |
 | 401 | `unauthorized` | Jeton absent, inconnu, expiré ou révoqué (en-tête `WWW-Authenticate: Bearer`) |
-| 403 | `forbidden_game` | Jeton valide mais émis pour un autre jeu (routes limitées à un jeu, partie 2) |
-| 429 | `rate_limited` | Trop d'échecs de connexion : 5 par 15 minutes et par e-mail (et par IP si le proxy est configuré). En-tête `Retry-After` (secondes) |
+| 403 | `forbidden_game` | Jeton valide mais émis pour un autre jeu que celui de l'URL (`/games/{slug}/…`) |
+| 404 | `not_found` | Emplacement de sauvegarde vide, succès ou classement inconnu pour ce jeu |
+| 409 | `conflict` | Sauvegarde : version attendue différente de la version du serveur (`error.server_version`) |
+| 413 | `payload_too_large` | Données de sauvegarde de plus d'1 Mo |
+| 429 | `rate_limited` | Connexion : 5 échecs par 15 minutes et par e-mail (et par IP si le proxy est configuré). Scores : plus de 30 envois par minute et par joueur. En-tête `Retry-After` (secondes) |
 | 500 | `internal_error` | Erreur serveur |
 
 ## Routes
@@ -76,9 +79,79 @@ curl -s -i -X POST https://kalyos.example/api/v1/auth/logout -H "Authorization: 
 # HTTP/1.1 204 No Content ; ensuite GET /me avec ce jeton répond 401
 ```
 
-## Pour les futures routes (sauvegardes, succès, classements)
+## Routes de jeu : `/api/v1/games/{slug}/…`
+
+Toutes exigent `Authorization: Bearer <access_token>` et un jeton **émis pour le jeu `{slug}`** : le jeton d'un
+autre jeu reçoit `403 forbidden_game`. Les données sont propres à chaque couple (joueur, jeu).
+
+### Sauvegardes cloud (10 emplacements, 0 à 9)
+
+| Route | Rôle |
+|---|---|
+| `GET /saves` | Métadonnées des emplacements utilisés : `{ "saves": [{ slot, version, checksum, size, updated_at }] }` (sans les données) |
+| `GET /saves/{slot}` | `{ slot, version, checksum, size, updated_at, data }` ; 404 si l'emplacement est vide |
+| `PUT /saves/{slot}` | Corps `{ "data": <JSON>, "version": <entier> }` ; renvoie la sauvegarde enregistrée |
+| `DELETE /saves/{slot}` | 204, idempotent |
+
+`data` est n'importe quelle valeur JSON, **1 Mo maximum** une fois sérialisée (sinon `413 payload_too_large`).
+`checksum` est le SHA-256 hexadécimal du JSON de `data` tel que stocké (le serveur re-sérialise `data` sans espaces).
+
+**Concurrence optimiste.** `version` est la version que le client a lue : `0` pour un emplacement vide. Si elle
+égale la version courante du serveur, l'écriture réussit et la version devient `version + 1`. Sinon le serveur
+répond `409 conflict` et n'écrit rien :
+
+```json
+{ "error": { "code": "conflict", "message": "La sauvegarde du serveur a changé : relisez-la avant d'écrire.", "server_version": 4 } }
+```
+
+Le jeu doit alors faire un `GET /saves/{slot}`, résoudre le conflit (garder le local, le serveur, ou fusionner),
+puis renvoyer un `PUT` avec la version lue. Créer un emplacement (`version: 0`) qui existe déjà est aussi un conflit.
+
+```bash
+curl -s -X PUT https://kalyos.example/api/v1/games/ascendrya/saves/0 \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"data":{"niveau":4,"or":120},"version":0}'
+```
+
+### Succès
+
+| Route | Rôle |
+|---|---|
+| `GET /achievements` | `{ "achievements": [{ key, hidden, name, description, unlocked, unlocked_at }] }`. Un succès **caché non débloqué** a `name` et `description` à `null` |
+| `POST /achievements/{key}/unlock` | Débloque le succès. **Idempotent** : renvoie toujours 200 avec `unlocked_at` (date du premier déblocage) et `newly_unlocked` (`false` si déjà débloqué). 404 si la clé est inconnue |
+
+Les succès sont créés dans l'admin (`/admin/jeux/{id}/succes`). Clé : `^[a-z0-9_.-]{1,64}$`.
+
+### Classements
+
+| Route | Rôle |
+|---|---|
+| `GET /leaderboards/{key}?limit=&around_me=` | `limit` de 1 à 100 (10 par défaut). Renvoie `{ leaderboard: {key, name, order}, entries: [{ rank, display_name, score, is_me }], me: {rank, score} \| null }` |
+| `POST /leaderboards/{key}/scores` | Corps `{ "score": <entier> }`. Renvoie `{ leaderboard, submitted, best, improved, rank }` |
+
+- `order` vaut `desc` (le plus grand score gagne) ou `asc` (le plus petit gagne, par exemple un chrono).
+- Chaque joueur n'a qu'un score par classement : **le meilleur selon l'ordre**. Un score moins bon est accepté
+  (200) mais `improved` vaut `false` et `best` reste inchangé.
+- `rank` : rang de compétition (les ex æquo partagent le rang : 1, 2, 2, 4).
+- `around_me=true` renvoie `limit` entrées centrées sur le joueur ; sans score pour ce joueur, c'est le top.
+- Seul le pseudo (`display_name`) est exposé, jamais l'e-mail ni l'identifiant.
+- Envoi de scores : **30 par minute et par joueur** (429 `rate_limited` avec `Retry-After`).
+
+Les classements sont créés dans l'admin (`/admin/jeux/{id}/classements`) ; le top 10 de chacun s'affiche sur
+la page publique `/jeux/{slug}`.
+
+## RGPD
+
+L'export JSON du compte (`/compte/export`) inclut `cloud_saves`, `achievements` et `leaderboard_scores`. La
+suppression du compte supprime en cascade sauvegardes, succès débloqués et scores.
+
+## SDK Unreal
+
+Un plugin Unreal Engine 5 (C++/Blueprint) enveloppe cette API : voir [`sdk/unreal/KalyosSDK/README.md`](../sdk/unreal/KalyosSDK/README.md).
+
+## Pour les futures routes
 
 Dans un route handler sous `src/app/api/v1/`, envelopper le handler avec `withApi` et appeler
 `requirePlayerToken(req, game?)` (`src/lib/api/v1.ts`). Avec un slug en second argument, le jeton doit avoir
-été émis pour ce jeu (sinon 403 `forbidden_game`). Toute route ajoutée doit figurer dans `openapi/v1.yaml`
-(un test unitaire le vérifie).
+été émis pour ce jeu (sinon 403 `forbidden_game`). `readJsonBody(req, maxBytes)` lit un corps JSON borné (413).
+Toute route ajoutée doit figurer dans `openapi/v1.yaml` (un test unitaire le vérifie).

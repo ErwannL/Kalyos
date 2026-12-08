@@ -134,6 +134,19 @@ Compte Kalyos unique pour les joueurs, séparé du staff (tables `players`, `pla
   [`openapi/v1.yaml`](openapi/v1.yaml) ; un test unitaire vérifie que chaque route de `src/app/api/v1` y figure.
   Pour les prochaines routes : `withApi` + `requirePlayerToken(req, game?)` dans `src/lib/api/v1.ts`. Pas de CORS.
 
+## Plateforme joueurs (carte 202, partie 2) : données de jeu
+
+Migration `drizzle/0004_*` : `cloud_saves`, `achievements`, `player_achievements`, `leaderboards`, `leaderboard_scores`
+(suppression en cascade avec le joueur ou le jeu ; incluses dans l'export RGPD).
+
+- API (toutes sous `/api/v1/games/{slug}/`, jeton du jeu exigé, sinon 403 `forbidden_game`) : sauvegardes cloud
+  (10 emplacements, 1 Mo, concurrence optimiste par `version`, 409 `conflict`), succès (déblocage idempotent, succès
+  cachés masqués), classements (meilleur score selon l'ordre `desc`/`asc`, rang, `around_me`, 30 scores/min/joueur).
+  Détails dans [`docs/api-v1.md`](docs/api-v1.md) et [`openapi/v1.yaml`](openapi/v1.yaml).
+- Admin : `/admin/jeux/{id}/succes` et `/admin/jeux/{id}/classements` (créer, éditer ; supprimer : owner seulement).
+- Page publique `/jeux/{slug}` : top 10 de chaque classement (pseudos seulement).
+- SDK Unreal Engine 5 : [`sdk/unreal/KalyosSDK/`](sdk/unreal/KalyosSDK/README.md) (non compilé dans ce dépôt).
+
 ## Variables d'environnement
 
 | Variable | Rôle |
