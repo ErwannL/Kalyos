@@ -1,4 +1,5 @@
 import type { Db } from "@/db/client";
+import { announceRelease } from "@/lib/discord/announce";
 import { planReleaseEvent, pingEventSchema, releaseEventSchema } from "./schemas";
 import { verifySignature } from "./signature";
 import { deleteReleaseByGithubId, findGameByRepo, upsertRelease } from "./store";
@@ -20,6 +21,8 @@ export async function handleGithubWebhook(args: {
   rawBody: string;
   signature: string | null;
   event: string | null;
+  /** Annonce Discord (injectable pour les tests) ; ne doit jamais faire échouer le webhook. */
+  announce?: (githubReleaseId: number) => Promise<unknown>;
 }): Promise<WebhookResult> {
   const { db, secret, rawBody, signature, event } = args;
   if (!secret) return res(503, "Webhook non configuré.");
@@ -51,7 +54,16 @@ export async function handleGithubWebhook(args: {
   const game = await findGameByRepo(db, parsed.data.repository.full_name);
   if (!game) return res(202, "Repo inconnu, ignoré.");
 
-  if (plan.kind === "upsert") await upsertRelease(db, game.id, plan.values);
-  else await deleteReleaseByGithubId(db, game.id, plan.githubReleaseId);
+  if (plan.kind === "upsert") {
+    await upsertRelease(db, game.id, plan.values);
+    // Annonce seulement à la publication d'une release stable (pas sur `edited`) ; idempotente via announced_at.
+    if ((parsed.data.action === "published" || parsed.data.action === "released") && !plan.values.prerelease) {
+      try {
+        await (args.announce ?? ((id: number) => announceRelease({ db, githubReleaseId: id })))(plan.values.githubReleaseId);
+      } catch (e) {
+        console.error("Annonce Discord en échec.", e instanceof Error ? e.name : "inconnue");
+      }
+    }
+  } else await deleteReleaseByGithubId(db, game.id, plan.githubReleaseId);
   return res(200, plan.kind === "upsert" ? "Release enregistrée." : "Release supprimée.", game.slug);
 }

@@ -13,7 +13,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.mts",
     "db:seed": "tsx scripts/seed.mts",
-    "admin:create": "tsx scripts/admin-create.mts"
+    "admin:create": "tsx scripts/admin-create.mts",
+    "discord:register": "tsx scripts/discord-register.mts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

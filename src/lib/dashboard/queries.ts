@@ -181,3 +181,12 @@ export async function releaseStatuses(db: Db, f: DashboardFilter = {}): Promise<
   });
 }
 
+
+/** Nombre de rapports de crash reçus sur les `days` derniers jours (borne incluse). */
+export async function crashCountSince(db: Db, f: DashboardFilter = {}, days = 7): Promise<number> {
+  const now = f.now ?? new Date();
+  const conds: SQL[] = [gte(crashReports.receivedAt, new Date(now.getTime() - days * DAY_MS))];
+  if (f.gameId) conds.push(eq(crashReports.gameId, f.gameId));
+  const [row] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(crashReports).where(and(...conds));
+  return row?.n ?? 0;
+}
