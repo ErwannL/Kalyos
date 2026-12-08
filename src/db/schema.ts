@@ -91,6 +91,8 @@ export const releases = sqliteTable(
     publishedAt: integer("published_at", { mode: "timestamp_ms" }).notNull(),
     prerelease: integer("prerelease", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    // Date de l'annonce Discord (null = pas encore annoncée) : sert à l'idempotence.
+    announcedAt: integer("announced_at", { mode: "timestamp_ms" }),
   },
   (t) => [index("releases_game_published_idx").on(t.gameId, t.publishedAt)],
 );
@@ -360,3 +362,24 @@ export const telemetryDaily = sqliteTable(
 
 export type CrashGroup = typeof crashGroups.$inferSelect;
 export type CrashReport = typeof crashReports.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Bot Discord (carte 205) : signalements de bug de repli (quand Orqea n'est pas joignable).
+// ---------------------------------------------------------------------------
+
+export const bugReports = sqliteTable(
+  "bug_reports",
+  {
+    id: text("id").primaryKey(),
+    gameId: text("game_id").references(() => games.id, { onDelete: "set null" }),
+    gameName: text("game_name").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    // Pseudo Discord uniquement (aucun e-mail, aucun identifiant).
+    author: text("author").notNull(),
+    source: text("source").notNull().default("discord"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("bug_reports_created_idx").on(t.createdAt)],
+);
+export type BugReport = typeof bugReports.$inferSelect;

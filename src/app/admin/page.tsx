@@ -36,6 +36,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <li><Link href="/admin/pages">Pages</Link></li>
           <li><Link href="/admin/medias">Médias</Link></li>
           <li><Link href="/admin/crashs">Crashs</Link></li>
+          <li><Link href="/admin/bugs">Bugs</Link></li>
           <li><Link href="/admin/ascendrya">Ascendrya</Link></li>
         </ul>
       </nav>
