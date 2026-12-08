@@ -7,7 +7,7 @@ La scène 3D arrive au lot 2.
 
 ## Installation
 
-Prérequis : Node.js 20 ou plus, npm.
+Prérequis : Node.js 22 ou plus, npm.
 
 ```bash
 npm ci
