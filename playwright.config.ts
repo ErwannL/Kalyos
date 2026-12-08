@@ -7,6 +7,7 @@ const ASCENDRYA_PORT = 3199;
 
 // Base dédiée aux e2e, recréée à chaque lancement. Mot de passe de test uniquement ici.
 export const E2E_PASSWORD = "e2e-password-not-secret";
+export const E2E_WEBHOOK_SECRET = "e2e-webhook-secret-not-real";
 const E2E_DB = "file:./data/e2e.db";
 const E2E_UPLOADS = "data/e2e-uploads";
 const seed = (email: string, name: string, role: string) =>
@@ -43,6 +44,7 @@ export default defineConfig({
       env: {
         DATABASE_URL: E2E_DB,
         UPLOAD_DIR: E2E_UPLOADS,
+        GITHUB_WEBHOOK_SECRET: E2E_WEBHOOK_SECRET,
         ASCENDRYA_API_URL: `http://localhost:${ASCENDRYA_PORT}`,
         ASCENDRYA_ADMIN_USERNAME: "kalyos-e2e",
         ASCENDRYA_ADMIN_PASSWORD: "fake-ascendrya-password",
