@@ -201,11 +201,16 @@ export async function deletePlayerAccount(db: Db, playerId: string, password: un
     await recordFailure(db, [key], now);
     return { status: 401 };
   }
-  await db.delete(apiTokens).where(eq(apiTokens.playerId, playerId));
-  await db.delete(playerSessions).where(eq(playerSessions.playerId, playerId));
-  // Sauvegardes, succès débloqués et scores partent avec le joueur (ON DELETE CASCADE).
-  await db.delete(players).where(eq(players.id, playerId));
-  await db.delete(loginAttempts).where(eq(loginAttempts.key, scoreLimitKey(playerId)));
+  // Suppression explicite (indépendante des cascades du pilote), atomique : données de jeu, sessions, jetons.
+  await db.transaction(async (tx) => {
+    await tx.delete(cloudSaves).where(eq(cloudSaves.playerId, playerId));
+    await tx.delete(playerAchievements).where(eq(playerAchievements.playerId, playerId));
+    await tx.delete(leaderboardScores).where(eq(leaderboardScores.playerId, playerId));
+    await tx.delete(apiTokens).where(eq(apiTokens.playerId, playerId));
+    await tx.delete(playerSessions).where(eq(playerSessions.playerId, playerId));
+    await tx.delete(loginAttempts).where(eq(loginAttempts.key, scoreLimitKey(playerId)));
+    await tx.delete(players).where(eq(players.id, playerId));
+  });
   await clearFailures(db, [key]);
   return { status: 204 };
 }

@@ -14,6 +14,9 @@ export function createDb(url: string, authToken?: string) {
     if (path && path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   }
   const client = createClient({ url, authToken: authToken || undefined });
+  // SQLite désactive les clés étrangères par défaut : on l'impose à l'ouverture (cascades RGPD).
+  // libSQL les active déjà ; ceinture et bretelles, sans bloquer la création (sync) : erreur ignorée (Turso).
+  void client.execute("PRAGMA foreign_keys = ON").catch(() => undefined);
   return drizzle(client, { schema });
 }
 

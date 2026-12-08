@@ -5,15 +5,18 @@ import { eq } from "drizzle-orm";
 import {
   MAX_SAVE_BYTES,
   achievements,
+  apiTokens,
   cloudSaves,
   games,
   leaderboardScores,
   leaderboards,
   loginAttempts,
   playerAchievements,
+  playerSessions,
   players,
 } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
+import { sql } from "drizzle-orm";
 import { deletePlayerAccount, exportPlayerData, registerPlayer } from "@/lib/players/accounts";
 import { createApiToken } from "@/lib/players/tokens";
 import { GET as getSave, PUT as putSave, DELETE as deleteSave } from "@/app/api/v1/games/[slug]/saves/[slot]/route";
@@ -448,14 +451,32 @@ describe("RGPD : export et suppression", () => {
     expect((await db.select().from(playerAchievements)).map((s) => s.playerId)).toEqual([b.player.id]);
     expect((await db.select().from(leaderboardScores)).map((s) => s.playerId)).toEqual([b.player.id]);
     expect((await db.select().from(loginAttempts)).filter((r) => r.key.includes(a.player.id))).toHaveLength(0);
+    // Aucune ligne ne référence plus le joueur, dans aucune table.
+    const mine = (rows: { playerId: string }[]) => rows.filter((r) => r.playerId === a.player.id);
+    expect(mine(await db.select().from(cloudSaves))).toHaveLength(0);
+    expect(mine(await db.select().from(playerAchievements))).toHaveLength(0);
+    expect(mine(await db.select().from(leaderboardScores))).toHaveLength(0);
+    expect(mine(await db.select().from(apiTokens))).toHaveLength(0);
+    expect(mine(await db.select().from(playerSessions))).toHaveLength(0);
     // Les définitions du jeu restent.
     expect(await db.select().from(achievements)).toHaveLength(1);
     expect(await db.select().from(leaderboards)).toHaveLength(1);
   });
 
+  it("les clés étrangères sont actives (PRAGMA foreign_keys = 1)", async () => {
+    const r = await db.get<{ foreign_keys: number }>(sql`PRAGMA foreign_keys`);
+    expect(r.foreign_keys).toBe(1);
+    const { createDb } = await import("@/db/client");
+    const fresh = createDb(":memory:");
+    expect((await fresh.$client.execute("PRAGMA foreign_keys")).rows[0]?.foreign_keys).toBe(1);
+  });
+
   it("supprimer un jeu supprime en cascade ses données", async () => {
     await populate();
     await db.delete(games).where(eq(games.id, "g-ascendrya"));
+    expect(await db.select().from(apiTokens)).toHaveLength(0);
+    expect(await db.select().from(leaderboards)).toHaveLength(0);
+    expect(await db.select().from(playerAchievements)).toHaveLength(0);
     expect(await db.select().from(cloudSaves)).toHaveLength(0);
     expect(await db.select().from(achievements)).toHaveLength(0);
     expect(await db.select().from(leaderboardScores)).toHaveLength(0);
