@@ -62,6 +62,7 @@ export async function saveGame(
     genre: input.genre,
     accentColor: input.accentColor,
     externalUrl: input.externalUrl,
+    githubRepo: input.githubRepo,
     coverMediaId: input.coverMediaId,
     placeholder: input.placeholder,
     published: input.published,

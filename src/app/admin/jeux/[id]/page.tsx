@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth/guards";
 import { getGameById } from "@/lib/content/games";
 import { listMedia } from "@/lib/media/upload";
 import GameForm from "../GameForm";
+import ImportReleases from "../ImportReleases";
 
 export const metadata: Metadata = { title: "Éditer un jeu", robots: { index: false, follow: false } };
 
@@ -22,6 +23,7 @@ export default async function EditGamePage({ params }: { params: Promise<{ id: s
         <Link href="/admin/jeux">Retour aux jeux</Link>
       </p>
       <GameForm game={game} medias={medias} />
+      <ImportReleases gameId={game.id} repo={game.githubRepo} />
     </section>
   );
 }

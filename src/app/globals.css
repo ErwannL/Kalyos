@@ -416,3 +416,21 @@ main:focus {
   font-size: 1.5rem;
   font-weight: 700;
 }
+
+.update-banner {
+  margin: 0 0 1rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--card-accent, #8ab4ff);
+  border-radius: 8px;
+}
+.changelog {
+  list-style: none;
+  padding: 0;
+}
+.changelog li {
+  margin-bottom: 1.5rem;
+}
+.changelog small {
+  opacity: 0.7;
+  font-weight: normal;
+}

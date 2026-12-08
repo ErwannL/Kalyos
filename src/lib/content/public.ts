@@ -4,7 +4,8 @@
  * puis régénérée (ISR / revalidatePath).
  */
 import { getDb } from "@/db/client";
-import type { Page } from "@/db/schema";
+import type { Page, Release } from "@/db/schema";
+import { listReleases } from "@/lib/github/store";
 import { getPublishedGame, listPublishedGames, type GameWithCover } from "./games";
 import { getPublishedPage, listPublishedPageSlugs } from "./pages";
 
@@ -25,6 +26,9 @@ export const getGame = (slug: string): Promise<GameWithCover | null> =>
 
 export const getPage = (slug: string): Promise<Page | null> =>
   safe(`page ${slug}`, null, () => getPublishedPage(getDb(), slug));
+
+export const getGameReleases = (gameId: string): Promise<Release[]> =>
+  safe(`releases ${gameId}`, [], () => listReleases(getDb(), gameId, 10));
 
 export const getGameSlugs = async (): Promise<string[]> => (await getGames()).map((g) => g.slug);
 

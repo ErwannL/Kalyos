@@ -5,8 +5,10 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { requireRole, requireUser } from "@/lib/auth/guards";
 import { NotFoundError, SlugTakenError } from "@/lib/content/errors";
-import { deleteGame, moveGame, saveGame, setGamePublished } from "@/lib/content/games";
+import { deleteGame, getGameById, moveGame, saveGame, setGamePublished } from "@/lib/content/games";
 import { revalidateGames } from "@/lib/content/revalidate";
+import { fetchPublishedReleases, GithubImportError } from "@/lib/github/client";
+import { upsertRelease } from "@/lib/github/store";
 import { gameSchema, idSchema } from "@/lib/content/validation";
 
 export type SaveGameState = { error?: string; values?: Record<string, string> };
@@ -26,6 +28,7 @@ export async function saveGameAction(_prev: SaveGameState, formData: FormData): 
     genre: values.genre ?? "",
     accentColor: values.accentColor ?? "",
     externalUrl: values.externalUrl ?? "",
+    githubRepo: values.githubRepo ?? "",
     coverMediaId: values.coverMediaId ?? "",
     placeholder: values.placeholder ?? null,
     published: values.published ?? null,
@@ -69,4 +72,24 @@ export async function deleteGameAction(formData: FormData): Promise<void> {
 
 function revalidatePathAdmin() {
   revalidatePath("/admin/jeux");
+}
+
+export type ImportReleasesState = { error?: string; message?: string };
+
+export async function importReleasesAction(_prev: ImportReleasesState, formData: FormData): Promise<ImportReleasesState> {
+  await requireUser();
+  const id = idSchema.parse(formData.get("id"));
+  const db = getDb();
+  const game = await getGameById(db, id);
+  if (!game) return { error: "Jeu introuvable." };
+  if (!game.githubRepo) return { error: "Aucun repo GitHub lié : enregistrez-le d'abord." };
+  try {
+    const list = await fetchPublishedReleases(game.githubRepo, { token: process.env.GITHUB_TOKEN });
+    for (const r of list) await upsertRelease(db, game.id, r);
+    revalidateGames(game.slug);
+    return { message: `${list.length} release(s) importée(s) depuis ${game.githubRepo}.` };
+  } catch (e) {
+    if (e instanceof GithubImportError) return { error: e.message };
+    throw e;
+  }
 }

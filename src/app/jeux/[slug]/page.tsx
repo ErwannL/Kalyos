@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import Markdown from "@/components/Markdown";
 import { STATUT_LABELS } from "@/content/labels";
-import { getGame, getGameSlugs } from "@/lib/content/public";
+import { updateBanner } from "@/lib/github/banner";
+import { getGame, getGameReleases, getGameSlugs } from "@/lib/content/public";
 
 type Params = { slug: string };
 
@@ -26,9 +27,20 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
   const { slug } = await params;
   const game = await getGame(slug);
   if (!game) notFound();
+  const releases = await getGameReleases(game.id);
+  const banner = updateBanner(releases);
+  const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" });
 
   return (
     <article className="section" style={{ "--card-accent": game.accentColor } as React.CSSProperties}>
+      {banner ? (
+        <p className="update-banner" role="status">
+          Mise à jour disponible :{" "}
+          <a href={banner.htmlUrl} rel="noopener noreferrer">
+            {banner.tag}
+          </a>
+        </p>
+      ) : null}
       <p className="game-card-status">{STATUT_LABELS[game.status]}</p>
       <h1>{game.name}</h1>
       <p className="game-card-genre">{game.genre}</p>
@@ -52,6 +64,27 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
             Voir le site {new URL(game.externalUrl).hostname}
           </a>
         </p>
+      ) : null}
+      {releases.length > 0 ? (
+        <section aria-labelledby="changelog">
+          <h2 id="changelog">Changelog</h2>
+          <ul className="changelog">
+            {releases.map((r) => (
+              <li key={r.id}>
+                <h3>
+                  <a href={r.htmlUrl} rel="noopener noreferrer">
+                    {r.name}
+                  </a>{" "}
+                  <small>
+                    {r.tag}
+                    {r.prerelease ? " (préversion)" : ""} · {dateFmt.format(r.publishedAt)}
+                  </small>
+                </h3>
+                {r.bodyMarkdown.trim() ? <Markdown>{r.bodyMarkdown}</Markdown> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       <p>
         <Link href="/jeux">Tous les jeux</Link>

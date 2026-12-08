@@ -31,6 +31,15 @@ export default function GameForm({ game, medias }: { game?: Game; medias: Media[
       <input id="accentColor" name="accentColor" type="color" defaultValue={val("accentColor", game?.accentColor ?? "#8ab4ff")} />
       <label htmlFor="externalUrl">Lien externe (https, facultatif)</label>
       <input id="externalUrl" name="externalUrl" type="url" defaultValue={val("externalUrl", game?.externalUrl ?? "")} />
+      <label htmlFor="githubRepo">Repo GitHub (owner/nom, facultatif)</label>
+      <input
+        id="githubRepo"
+        name="githubRepo"
+        maxLength={140}
+        placeholder="ErwannL/idleproject"
+        pattern="[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+"
+        defaultValue={val("githubRepo", game?.githubRepo ?? "")}
+      />
       <label htmlFor="coverMediaId">Image de couverture</label>
       <select id="coverMediaId" name="coverMediaId" defaultValue={val("coverMediaId", game?.coverMediaId ?? "")}>
         <option value="">Aucune</option>

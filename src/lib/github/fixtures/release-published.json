@@ -1,0 +1,33 @@
+{
+  "action": "published",
+  "release": {
+    "url": "https://api.github.com/repos/ErwannL/idleproject/releases/200039001",
+    "assets_url": "https://api.github.com/repos/ErwannL/idleproject/releases/200039001/assets",
+    "html_url": "https://github.com/ErwannL/idleproject/releases/tag/v10.39.0",
+    "id": 200039001,
+    "author": { "login": "ErwannL", "id": 1234567, "type": "User", "site_admin": false },
+    "node_id": "RE_kwDOExample",
+    "tag_name": "v10.39.0",
+    "target_commitish": "main",
+    "name": "Ascendrya 10.39.0",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-12-08T09:00:00Z",
+    "published_at": "2026-12-08T09:05:00Z",
+    "assets": [],
+    "tarball_url": "https://api.github.com/repos/ErwannL/idleproject/tarball/v10.39.0",
+    "zipball_url": "https://api.github.com/repos/ErwannL/idleproject/zipball/v10.39.0",
+    "body": "## Nouveautés\n\n- Nouvelle ascension\n- Équilibrage des prestiges\n\n<script>window.__xss=1</script>"
+  },
+  "repository": {
+    "id": 987654321,
+    "node_id": "R_kgDOExample",
+    "name": "idleproject",
+    "full_name": "ErwannL/idleproject",
+    "private": false,
+    "owner": { "login": "ErwannL", "id": 1234567, "type": "User" },
+    "html_url": "https://github.com/ErwannL/idleproject",
+    "default_branch": "main"
+  },
+  "sender": { "login": "ErwannL", "id": 1234567, "type": "User" }
+}

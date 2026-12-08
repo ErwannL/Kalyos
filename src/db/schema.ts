@@ -63,6 +63,8 @@ export const games = sqliteTable(
     genre: text("genre").notNull(),
     accentColor: text("accent_color").notNull(),
     externalUrl: text("external_url"),
+    // Repo GitHub lié (`owner/name`), pour le changelog et le webhook de releases.
+    githubRepo: text("github_repo"),
     coverMediaId: text("cover_media_id").references(() => media.id, { onDelete: "set null" }),
     // Jeu provisoire dont le contenu reste à définir.
     placeholder: integer("placeholder", { mode: "boolean" }).notNull().default(false),
@@ -71,6 +73,26 @@ export const games = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [index("games_published_order_idx").on(t.published, t.sortOrder)],
+);
+
+// Releases GitHub publiées d'un jeu (jamais les brouillons).
+export const releases = sqliteTable(
+  "releases",
+  {
+    id: text("id").primaryKey(),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    githubReleaseId: integer("github_release_id").notNull().unique(),
+    tag: text("tag").notNull(),
+    name: text("name").notNull(),
+    bodyMarkdown: text("body_markdown").notNull().default(""),
+    htmlUrl: text("html_url").notNull(),
+    publishedAt: integer("published_at", { mode: "timestamp_ms" }).notNull(),
+    prerelease: integer("prerelease", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("releases_game_published_idx").on(t.gameId, t.publishedAt)],
 );
 
 export const pages = sqliteTable("pages", {
@@ -84,5 +106,6 @@ export const pages = sqliteTable("pages", {
 });
 
 export type Game = typeof games.$inferSelect;
+export type Release = typeof releases.$inferSelect;
 export type Page = typeof pages.$inferSelect;
 export type Media = typeof media.$inferSelect;

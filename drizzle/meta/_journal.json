@@ -15,6 +15,13 @@
       "when": 1796746872725,
       "tag": "0001_damp_the_stranger",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796748066764,
+      "tag": "0002_curly_skullbuster",
+      "breakpoints": true
     }
   ]
 }

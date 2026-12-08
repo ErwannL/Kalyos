@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { GAME_STATUSES } from "@/db/schema";
+import { githubRepoSchema } from "@/lib/github/repo";
 
 /** Slugs qui entrent en collision avec des routes existantes de l'application. */
 export const RESERVED_PAGE_SLUGS = ["admin", "api", "jeux", "media"];
@@ -57,6 +58,7 @@ export const gameSchema = z.object({
   genre: z.string().trim().min(1, "Genre requis.").max(60, "Genre trop long."),
   accentColor: hexColor,
   externalUrl: httpsUrl.default(null),
+  githubRepo: githubRepoSchema.default(null),
   coverMediaId: optionalId.default(null),
   placeholder: checkbox,
   published: checkbox,
