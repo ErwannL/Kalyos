@@ -25,6 +25,7 @@ const build = process.env.DEMO_SKIP_BUILD === "1" ? "" : "npm run build && ";
 export default defineConfig({
   testDir: "./demo",
   testMatch: "demo.spec.ts",
+  testIgnore: "video/**",
   outputDir: "demo/out/test-results",
   fullyParallel: false,
   workers: 1,
