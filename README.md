@@ -422,8 +422,8 @@ Mode « HTTP interactions » : pas de gateway ni de websocket, compatible server
 
 Table `subscriptions` (migration `drizzle/0007_*`) : e-mail normalisé, `game_id` (null = newsletter du studio), version du texte de
 consentement, date de consentement, jetons de confirmation et de désinscription **hachés** (SHA-256), `source`. Unique sur
-(e-mail, jeu). Aucune adresse IP n'est stockée : l'anti-abus passe par le rate limit (`login_attempts`, clés `sub-ip:` et
-`sub-email:` + hash de l'adresse).
+(e-mail, jeu). Aucune adresse IP n'est stockée avec l'inscription : l'anti-abus passe par le rate limit (`login_attempts`, clés `sub-ip:` et
+`sub-email:` + hash de l'adresse) ; l'IP n'y vit que le temps de la fenêtre et ces lignes sont purgées au bout de 24 h.
 
 - **Formulaire** : `src/components/SubscribeForm.tsx`, sur l'accueil (newsletter) et sur `/jeux/[slug]` des jeux au statut `en-projet`
   (préinscription). E-mail + case de consentement non pré-cochée (texte : `src/lib/subscriptions/consent.ts`, versionné) + champ piège.
