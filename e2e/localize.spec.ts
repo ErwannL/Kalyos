@@ -54,7 +54,7 @@ test("traduction IA factice : traduit-ia et glossaire verrouillé respecté ; re
 
   await page.setInputFiles("#file", { name: "fake.csv", mimeType: "text/csv", buffer: Buffer.from("\x89PNG\u0000\u0001", "latin1") });
   await page.getByRole("button", { name: "Importer" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.locator("main").getByRole("alert")).toBeVisible();
 
   await page.goto(`${projectUrl}/memoire`);
   await page.waitForLoadState("networkidle");
