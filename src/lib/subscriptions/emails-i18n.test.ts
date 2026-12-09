@@ -42,10 +42,13 @@ describe("e-mails transactionnels dans la langue de l'abonnement (carte 273, lot
     expect(en.text).toContain("The Kalyos team");
     expect(en.text).toContain("valid for 7 days");
     expect(en.text).not.toMatch(/Bonjour|Se désinscrire|L'équipe/);
-    for (const url of ["https://k.test/abonnement/confirmer?token=ctok", "https://k.test/abonnement/desinscrire?token=utok", "https://k.test/confidentialite"]) {
-      expect(en.text).toContain(url);
-      expect(fr.text).toContain(url);
-    }
+    // Recette #285 : les liens d'un e-mail anglais mènent aux pages /en (confirmation et désinscription dans la langue de l'abonné).
+    expect(en.text).toContain("https://k.test/en/abonnement/confirmer?token=ctok");
+    expect(en.text).toContain("https://k.test/en/abonnement/desinscrire?token=utok");
+    expect(fr.text).toContain("https://k.test/abonnement/confirmer?token=ctok");
+    expect(fr.text).toContain("https://k.test/abonnement/desinscrire?token=utok");
+    expect(en.text).not.toMatch(/k\.test\/abonnement/);
+    for (const m of [en, fr]) expect(m.text).toContain("https://k.test/confidentialite");
     // Les en-têtes List-Unsubscribe ne dépendent pas de la langue.
     expect(en.headers).toEqual(fr.headers);
     expect(en.text).not.toMatch(/@/);

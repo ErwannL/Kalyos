@@ -432,9 +432,15 @@ export default function CubeScene({ trackRef, faces, panels, watchFps, onState, 
     // Les textures sont dessinées avec Fraunces / JetBrains Mono : on attend leur chargement avant le premier rendu.
     let cancelled = false;
     let dispose: (() => void) | undefined;
-    void loadCubeFonts().then((fonts) => {
-      if (!cancelled) dispose = initScene(host, track, fonts, { faces, panels, watchFps, cb });
-    });
+    // Recette #285 : si le contexte WebGL ne peut finalement pas être créé (pilote, limite de contextes) ou si la scène
+    // échoue à l'initialisation, on bascule en version légère au lieu de laisser un fond vide.
+    void loadCubeFonts()
+      .then((fonts) => {
+        if (!cancelled) dispose = initScene(host, track, fonts, { faces, panels, watchFps, cb });
+      })
+      .catch(() => {
+        if (!cancelled) cb.current.onLowFps();
+      });
     return () => {
       cancelled = true;
       dispose?.();

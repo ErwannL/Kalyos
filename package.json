@@ -17,11 +17,11 @@
     "video:pub": "VIDEO=pub playwright test -c playwright.video.config.ts",
     "demo:publish": "node scripts/demo-publish.mjs",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx scripts/migrate.mts",
-    "db:seed": "tsx scripts/seed.mts",
-    "admin:create": "tsx scripts/admin-create.mts",
-    "subscriptions:purge": "tsx scripts/subscriptions-purge.mts",
-    "discord:register": "tsx scripts/discord-register.mts",
+    "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.mts",
+    "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.mts",
+    "admin:create": "tsx --env-file-if-exists=.env.local scripts/admin-create.mts",
+    "subscriptions:purge": "tsx --env-file-if-exists=.env.local scripts/subscriptions-purge.mts",
+    "discord:register": "tsx --env-file-if-exists=.env.local scripts/discord-register.mts",
     "vendor:series-memory": "tsx scripts/vendor-series-memory.mts"
   },
   "dependencies": {
