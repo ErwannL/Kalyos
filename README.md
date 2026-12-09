@@ -398,7 +398,7 @@ traduction IA, mémoire de série (glossaire, personnages, expressions récurren
 
 ### Copie figée de @manga/series-memory
 
-`vendor/series-memory/` contient, à l'identique, `src/`, `migrations/`, `package.json` et `tsconfig.build.json` de
+`vendor/series-memory/` contient, à l'identique, `src/`, `migrations/`, `package.json`, `tsconfig.build.json` et les tests sans dépendance au pipeline ni à Postgres (`test/`) de
 `packages/series-memory` du repo Manga (https://github.com/ErwannL/Manga) au commit indiqué dans `vendor/series-memory/VENDORED.md`
 (version, commit complet, SHA-256 de chaque fichier). **Ne jamais la modifier** : le test `vendored-series-memory.test.ts` échoue
 si un fichier diffère. Le code importe `@manga/series-memory` (point d'entrée unique, pas d'import profond).

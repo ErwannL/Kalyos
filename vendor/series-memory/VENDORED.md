@@ -19,4 +19,7 @@ Ne jamais modifier ces fichiers : `npm test` recalcule les SHA-256 ci-dessous. M
 - `src/pg-store.ts` : 43da7e92bcfc0d488996c1e16816648fcec45c3c4e60979c085949b93a064c83
 - `src/store.ts` : cfe14d83e38d2694a25487fb288789c79bd21ce4445dbf825ec22906bc3a26d2
 - `src/text.ts` : b8a99e2184b063b9617a3658441182024621b828d8373b615a52a6827e579816
+- `test/consistency.test.ts` : 926abc137725f6982ddbc7ff0f0248cb38210a2ddd1bc27056ea6e745572f72b
+- `test/memory.test.ts` : 225f361381ead29626c0114527c79895b4cb4a16f630c1a1e03410135619a484
+- `test/public-api.test.ts` : 4816e379f58bdafa135df72b89c2269aef11f55c34d5ccd767db8b973c75937f
 - `tsconfig.build.json` : 0b9f34bdc22816f91107b36a6fef112243dabb973d4859e4bdf4481622e0ac0c

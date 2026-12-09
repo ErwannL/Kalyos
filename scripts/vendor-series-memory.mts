@@ -12,7 +12,8 @@ import { dirname, join, relative } from "node:path";
 
 const SOURCE_URL = "https://github.com/ErwannL/Manga";
 const PKG = "packages/series-memory";
-const ENTRIES = ["src", "migrations", "package.json", "tsconfig.build.json"];
+const TESTS = ["consistency", "memory", "public-api"].map((t) => `test/${t}.test.ts`); // ni criterion (pipeline Manga) ni pg-store (Postgres)
+const ENTRIES = ["src", "migrations", "package.json", "tsconfig.build.json", ...TESTS];
 
 const root = join(import.meta.dirname, "..");
 const dest = join(root, "vendor", "series-memory");
