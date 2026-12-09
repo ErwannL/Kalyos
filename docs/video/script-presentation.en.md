@@ -22,7 +22,7 @@ The demo uses **no real service**: Ascendrya (fake server), GitHub (locally sign
 
 Kalyos is the studio's website. A three-dimensional home page that introduces the studio and its games. Content appears as you scroll. And if the computer can't keep up, or the visitor prefers less motion, the site switches by itself to a light version, with no 3D. One page presents the studio, and every game has its own. When a version is released on GitHub, the changelog is published on the game's page, with an "Update available" banner. For the newsletter, consent is explicit, and every sign-up is confirmed by e-mail. One account for all the studio's games. For the team, an admin with two roles: games, pages and media are created and published there. Ascendrya's pre-registrations can be read there, and incoming crash reports are sorted by version. E-mail addresses are only shown in clear to owners. A dashboard brings together players, crashes, releases and pre-registrations. Kalyos Localize imports the texts of an Unreal game and offers an assisted translation, after an estimate you must confirm. Every access to personal data is recorded in a log, reserved for owners.
 
-About 200 words, 1 min 20 to 1 min 30 at a relaxed pace.
+About 180 words, 1 min 20 to 1 min 30 at a relaxed pace.
 
 ## What the script deliberately leaves out
 
