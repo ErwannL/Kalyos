@@ -115,8 +115,8 @@ Répéter pour Ti Pierre et Akan (un mot de passe par compte, jamais en argument
   `X-Content-Type-Options: nosniff`, `Cache-Control: public, max-age=31536000, immutable`).
 - Upload : PNG, JPEG, WebP, AVIF uniquement, vérifiés par octets magiques (l'extension et le type client sont
   ignorés ; SVG refusé), 5 Mo maximum, nom de stockage aléatoire (32 hex). Limite des Server Actions portée à 6 Mo.
-- Production sur Vercel : le disque n'est pas persistant. Point d'extension documenté dans `storage.ts` pour une
-  implémentation Vercel Blob (non implémentée) ; en attendant, utiliser un hébergement avec volume persistant.
+- Production sur Vercel : le disque n'est pas persistant. Avec `BLOB_READ_WRITE_TOKEN`, `BlobStorage` (Vercel Blob) remplace
+  automatiquement `LocalStorage` (voir « Mise en service »).
 
 ## Plateforme joueurs (carte 202, partie 1)
 
@@ -225,12 +225,15 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
    - Settings > General > Node.js Version : **22.x** (le projet exige `>= 22.12`).
    - Install Command : `npm ci` (lance `postinstall`, qui compile la copie figée de `@manga/series-memory`, indispensable au build).
    - Build Command : `npm run build`. Output : défaut. Aucune base n'est nécessaire au build.
-   - **BLOQUANT sur Vercel : médias et archives de crash.** Le disque de Vercel n'est pas persistant (lecture seule, hors `/tmp` qui
-     s'efface), et l'adaptateur **Vercel Blob n'est pas implémenté** (seul `LocalStorage` existe : `src/lib/media/storage.ts`). Conséquences
-     sur Vercel tel quel : le téléversement de médias (`/admin/medias`) échoue ou perd ses fichiers, et les archives de crash Unreal
-     (`POST /api/crash/unreal/…`) ne peuvent pas être stockées ; le reste du site (pages, comptes, API joueurs, newsletter, Discord, GitHub) fonctionne.
-     Il faut, avant d'ouvrir les médias et les crashs : soit une carte « adaptateur `BlobStorage` » (package `@vercel/blob`, variable
-     `BLOB_READ_WRITE_TOKEN`, à demander à Fable), soit un hébergement avec volume persistant (alors `UPLOAD_DIR` et `CRASH_UPLOAD_DIR` pointent dessus).
+   - **Stockage Vercel Blob (médias et archives de crash).** Le disque de Vercel n'est pas persistant : sur Vercel, créez dans l'onglet Storage
+     un store **Blob public** (médias) et reliez-le au projet : Vercel pose `BLOB_READ_WRITE_TOKEN`, ce qui active automatiquement `BlobStorage`
+     (`src/lib/media/blob-storage.ts`). Sans cette variable, `LocalStorage` reste utilisé (dev, ou hébergement à volume persistant).
+     Les médias sont publics et servis depuis le CDN Blob ; la suppression d'un média supprime aussi le blob.
+     Archives de crash : **recommandé**, un second store Blob **privé** dont le jeton va dans `BLOB_CRASH_READ_WRITE_TOKEN` (accès `private`,
+     jamais d'URL publique ; la route admin `/admin/crashs/rapport/<id>` relaie le contenu après contrôle de session). Sans ce second jeton, les archives
+     sont écrites dans le store public sous `crash/<32 hex aléatoires>.cr1` : chemin non devinable, jamais affiché ni renvoyé hors base,
+     relayé par la seule route admin. **Limite :** ce chemin reste une URL publique qui n'est protégée que par son caractère aléatoire ; toute
+     fuite de la base ou des journaux l'exposerait.
    - Settings > Environment Variables : saisir toutes les variables de l'étape 4 (environnement Production).
 2. **Turso : créer la base.**
    - turso.tech > créer une base (`kalyos`), région proche de la région Vercel des fonctions.
@@ -252,8 +255,9 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
    - `SMTP_URL` = `smtps://utilisateur:motdepasse@<serveur-smtp>:465` et `MAIL_FROM` = `"Kalyos <no-reply@votre-domaine>"` : identifiants du **serveur de messagerie d'Erwann**
      (hôte, port et compte SMTP donnés par votre hébergeur de messagerie ; encoder en pourcent les caractères spéciaux du mot de passe). Sans ces deux variables,
      les inscriptions sont enregistrées mais aucun e-mail de confirmation ne part (avertissement dans `/admin/abonnements`). Vérifier SPF et DKIM du domaine expéditeur.
-   - `UPLOAD_DIR`, `CRASH_UPLOAD_DIR` : dossiers des médias et des archives de crash (défauts `data/uploads` et `data/crash-reports`). Ne servent que sur un hébergement
-     à volume persistant (voir l'étape 1 : bloquant sur Vercel).
+   - `BLOB_READ_WRITE_TOKEN`, `BLOB_CRASH_READ_WRITE_TOKEN` (recommandé) : stores Vercel Blob (étape 1).
+   - `UPLOAD_DIR`, `CRASH_UPLOAD_DIR` : dossiers des médias et des archives de crash (défauts `data/uploads` et `data/crash-reports`). Ne servent que sans
+     `BLOB_READ_WRITE_TOKEN` (hébergement à volume persistant).
    - `ASCENDRYA_API_URL` (`https://ascendrya.com`), `ASCENDRYA_ADMIN_USERNAME` (`kalyos`), `ASCENDRYA_ADMIN_PASSWORD` : étape 5.
    - `GITHUB_WEBHOOK_SECRET` : à générer (`openssl rand -hex 32`), même valeur à l'étape 6. `GITHUB_TOKEN` (facultatif) : github.com > Settings > Developer settings >
      Fine-grained tokens, lecture seule des repos publics ; relève la limite de l'API pour « Importer les releases ».
@@ -305,7 +309,7 @@ Test de dérive : toute nouvelle table liée à `players` doit être couverte pa
 Reportés : **CSP** (nécessite des nonces pour les scripts inline de Next et la scène Three.js : à cadrer avec Fable) ; les inscriptions
 newsletter ne sont pas rattachées au compte joueur (consentement et désinscription distincts, par e-mail : ni exportées ni supprimées avec le
 compte, à décider) ; pas de limite d'écriture par joueur sur les sauvegardes cloud (bornées à 10 emplacements de 1 Mo) ;
-**Vercel Blob** non implémenté (voir « Mise en service »).
+archives de crash dans un store Blob public si `BLOB_CRASH_READ_WRITE_TOKEN` est absent (voir « Mise en service »).
 
 ## CI
 
