@@ -6,7 +6,7 @@ import { SeriesMemoryService } from "@manga/series-memory";
 import { MAX_OUTPUT_TOKENS, TranslationError, maxTokensFor, planBatches } from "./translator";
 
 vi.mock("server-only", () => ({}));
-const { AnthropicTranslator, DEFAULT_MODEL } = await import("./anthropic");
+const { AnthropicTranslator, DEFAULT_MODEL, createAnthropicClient } = await import("./anthropic");
 
 let memory: SeriesMemoryService;
 beforeEach(async () => {
@@ -119,5 +119,31 @@ describe("AnthropicTranslator (client mocké, aucun appel réseau)", () => {
     });
     expect(out.items).toEqual([{ id: "b", text: "Bonjour <b>toi</>" }]);
     expect(out.rejected).toEqual([{ id: "a", reason: expect.stringContaining("{0}") }]);
+  });
+});
+
+describe("authentification de l'API (aucun appel réseau : fetch factice)", () => {
+  it("envoie la clé en x-api-key, jamais en Authorization: Bearer", async () => {
+    const seen: Headers[] = [];
+    const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers));
+      return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "m", content: [], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "jeton-bearer-a-ignorer");
+    const c = createAnthropicClient("cle-de-test", fakeFetch);
+    await c.messages.create({ model: "m", max_tokens: 1, system: "s", messages: [{ role: "user", content: "x" }] });
+    vi.unstubAllEnvs();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.get("x-api-key")).toBe("cle-de-test");
+    expect(seen[0]?.get("authorization")).toBeNull();
+  });
+
+  it("sans ANTHROPIC_API_KEY, le client par défaut est refusé avec un message clair", () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    expect(() => new AnthropicTranslator()).toThrow(TranslationError);
+    vi.unstubAllEnvs();
   });
 });

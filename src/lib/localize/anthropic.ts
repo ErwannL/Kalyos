@@ -37,10 +37,27 @@ const ResponseSchema = z.object({
 });
 
 export interface AnthropicTranslatorOptions {
-  /** Défaut : client officiel, qui lit ANTHROPIC_API_KEY (et ANTHROPIC_BASE_URL) dans l'environnement. */
+  /** Défaut : client officiel (ANTHROPIC_API_KEY envoyée en `x-api-key`, ANTHROPIC_BASE_URL lue par le SDK). */
   client?: MessagesClient;
   /** Défaut : LOCALIZE_MODEL, sinon `claude-haiku-5-5`. */
   model?: string;
+}
+
+/**
+ * Client officiel configuré pour envoyer la clé dans l'en-tête `x-api-key`. Le SDK, lui, place `apiKey` dans
+ * `Authorization: Bearer …` : l'API de production l'a refusé (401) lors de l'essai réel. On passe donc la clé en en-tête
+ * explicite, sans `Authorization`, et on ignore ANTHROPIC_AUTH_TOKEN (qui produirait aussi un Bearer).
+ * `fetchImpl` ne sert qu'aux tests (aucun appel réseau).
+ */
+export function createAnthropicClient(apiKey: string, fetchImpl?: typeof fetch): MessagesClient {
+  return new Anthropic({
+    apiKey: null,
+    authToken: null,
+    defaultHeaders: { "x-api-key": apiKey, Authorization: null },
+    maxRetries: 1,
+    timeout: 60_000,
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+  }) as unknown as MessagesClient;
 }
 
 export class AnthropicTranslator implements Translator {
@@ -49,7 +66,12 @@ export class AnthropicTranslator implements Translator {
 
   constructor(options: AnthropicTranslatorOptions = {}) {
     this.model = options.model ?? (process.env.LOCALIZE_MODEL?.trim() || DEFAULT_MODEL);
-    this.client = options.client ?? (new Anthropic({ maxRetries: 1, timeout: 60_000 }) as unknown as MessagesClient);
+    if (options.client) this.client = options.client;
+    else {
+      const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+      if (!apiKey) throw new TranslationError("Traduction IA non configurée : ANTHROPIC_API_KEY est absente de l'environnement du serveur.");
+      this.client = createAnthropicClient(apiKey);
+    }
   }
 
   async translate(req: TranslateRequest): Promise<TranslateOutput> {
