@@ -1,5 +1,7 @@
 # Kalyos
 
+**[Voir la démo (captures et vidéo)](docs/demo/README.md)**
+
 Site du studio Kalyos : vitrine publique (Next.js, App Router, TypeScript strict, Three.js, bascule automatique entre le mode `3d` et le mode `lite`
 sans WebGL, FPS < 30 ou `prefers-reduced-motion`), admin centrale (jeux, pages, médias, presse, crashs, abonnements, Localize), plateforme joueurs,
 liaisons GitHub et Ascendrya, bot Discord. Site public en français (racine) et en anglais (`/en`).
