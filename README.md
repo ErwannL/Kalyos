@@ -505,7 +505,7 @@ traduction IA, mémoire de série (glossaire, personnages, expressions récurren
 - **Traduction IA** : SDK officiel `@anthropic-ai/sdk`, côté serveur uniquement. Seulement sur clic (sélection ou fichier), après
   affichage d'une estimation de tokens à confirmer ; lots de 20 entrées, `max_tokens` proportionnel au lot (plafond 2048),
   réponse JSON validée par zod, placeholders Unreal (`{0}`, `{Name}`, `<Tag>…</>`) vérifiés (entrée refusée sinon), puis
-  ConsistencyChecker (termes verrouillés corrigés). Les entrées `relu` ne sont jamais écrasées ; 100 entrées par clic au plus.
+  ConsistencyChecker (termes verrouillés corrigés). Les entrées `relu` ne sont jamais écrasées, ni aucune entrée modifiée pendant l'appel (verrou optimiste sur `updatedAt`, état et cible : comptée « ignorée (modifiée pendant la traduction) » et signalée dans le panneau) ; 100 entrées par clic au plus.
 - **Quota** : table `ai_usage` (membre, jour UTC, tokens, coût estimé) ; `LOCALIZE_DAILY_TOKEN_LIMIT` (défaut 50 000) vérifié avant
   l'appel, refus clair si dépassé.
 - Variables : `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `LOCALIZE_MODEL` (défaut `claude-haiku-5-5`), `LOCALIZE_DAILY_TOKEN_LIMIT`,

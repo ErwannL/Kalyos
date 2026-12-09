@@ -145,4 +145,32 @@ describe("traduction", () => {
     const { rows } = await listEntries(db, fileId);
     expect(rows.map((x) => x.state)).toEqual(["traduit-ia", "à-traduire", "à-traduire"]);
   });
+
+  it("verrou optimiste : une entrée modifiée ou relue pendant l'appel n'est jamais écrasée, et est signalée", async () => {
+    const { fileId } = await upload();
+    const { rows } = await listEntries(db, fileId);
+    const fake = new FakeTranslator();
+    const translator: Translator = {
+      translate: async (req) => {
+        // Pendant l'appel : un humain relit la 1re entrée, édite la 2e (reste « à traduire »).
+        await updateEntry(db, rows[0]!.id, { target: "Ouvre la porte", state: "relu", notes: "" });
+        await updateEntry(db, rows[1]!.id, { target: "Salut {0}, <b>ami</>", state: "à-traduire", notes: "n" });
+        return fake.translate(req);
+      },
+    };
+    const r = await translateEntries(db, { userId: "u1", fileId, translator });
+    expect(r.translated).toBe(1);
+    expect(r.conflicts.map((c) => c.id).sort()).toEqual([rows[0]!.id, rows[1]!.id].sort());
+    expect(r.conflicts).toHaveLength(2);
+    const after = (await listEntries(db, fileId)).rows;
+    expect(after[0]).toMatchObject({ state: "relu", target: "Ouvre la porte" });
+    expect(after[1]).toMatchObject({ state: "à-traduire", target: "Salut {0}, <b>ami</>" });
+    expect(after[2]!.state).toBe("traduit-ia");
+  });
+
+  it("sans édition concurrente : aucun conflit", async () => {
+    const { fileId } = await upload();
+    const r = await translateEntries(db, { userId: "u1", fileId, translator: new FakeTranslator() });
+    expect(r).toMatchObject({ translated: 3, conflicts: [] });
+  });
 });

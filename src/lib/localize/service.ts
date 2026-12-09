@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { LOC_STATES, locEntries, locFiles, locProjects, type LocState } from "@/db/schema";
@@ -215,7 +215,7 @@ export async function exportFileContent(db: Db, fileId: string) {
 
 async function eligible(db: Db, fileId: string, entryIds?: string[]) {
   const rows = await db
-    .select({ id: locEntries.id, source: locEntries.source, state: locEntries.state })
+    .select({ id: locEntries.id, source: locEntries.source, state: locEntries.state, target: locEntries.target, updatedAt: locEntries.updatedAt })
     .from(locEntries)
     .where(
       entryIds
@@ -225,7 +225,10 @@ async function eligible(db: Db, fileId: string, entryIds?: string[]) {
     .orderBy(asc(locEntries.position));
   // Une entrée relue n'est jamais écrasée ; une source vide n'a rien à traduire.
   const todo = rows.filter((r) => r.state !== "relu" && r.source.trim() !== "");
-  return { items: todo.slice(0, MAX_ENTRIES_PER_RUN).map((r): TranslateItem => ({ id: r.id, source: r.source })), skipped: rows.length - todo.length, truncated: todo.length > MAX_ENTRIES_PER_RUN };
+  const picked = todo.slice(0, MAX_ENTRIES_PER_RUN);
+  // `seen` : état lu avant l'appel au modèle, base du verrou optimiste à l'écriture.
+  const seen = new Map(picked.map((r) => [r.id, { state: r.state, target: r.target, updatedAt: r.updatedAt }]));
+  return { items: picked.map((r): TranslateItem => ({ id: r.id, source: r.source })), seen, skipped: rows.length - todo.length, truncated: todo.length > MAX_ENTRIES_PER_RUN };
 }
 
 export interface TranslationEstimate {
@@ -268,6 +271,8 @@ export async function estimateTranslation(db: Db, input: { userId: string; fileI
 export interface TranslationResult {
   translated: number;
   rejected: Array<RejectedItem & { key: string }>;
+  /** Entrées ignorées car modifiées ou relues pendant l'appel au modèle (la traduction IA ne les écrase pas). */
+  conflicts: Array<{ id: string; key: string }>;
   warnings: number;
   truncated: boolean;
 }
@@ -282,12 +287,12 @@ export async function translateEntries(
 ): Promise<TranslationResult> {
   const now = input.now ?? new Date();
   const estimate = await estimateTranslation(db, { ...input, now });
-  if (estimate.entries === 0) return { translated: 0, rejected: [], warnings: 0, truncated: false };
+  if (estimate.entries === 0) return { translated: 0, rejected: [], conflicts: [], warnings: 0, truncated: false };
   await assertQuota(db, input.userId, estimate.totalTokens, now);
 
   const file = (await getFile(db, input.fileId))!;
   const project = (await getProject(db, file.projectId))!;
-  const { items, truncated } = await eligible(db, file.id, input.entryIds);
+  const { items, seen, truncated } = await eligible(db, file.id, input.entryIds);
   const out = await input.translator.translate({
     sourceLang: project.sourceLang ?? undefined,
     targetLang: file.targetLang,
@@ -296,14 +301,37 @@ export async function translateEntries(
     onUsage: (u) => recordUsage(db, input.userId, u, now),
   });
   const at = new Date();
+  // Verrou optimiste : l'UPDATE n'a lieu que si l'entrée est encore dans l'état lu avant l'appel (updatedAt, état, cible ;
+  // l'état et la cible couvrent deux éditions dans la même milliseconde) et jamais sur une entrée « relu ».
+  let translated = 0;
+  const conflictIds: string[] = [];
   for (const t of out.items) {
-    await db.update(locEntries).set({ target: t.text, state: "traduit-ia", updatedAt: at }).where(and(eq(locEntries.id, t.id), eq(locEntries.fileId, file.id)));
+    const before = seen.get(t.id);
+    if (!before) continue; // Id inconnu de cette exécution : jamais écrit.
+    const rows = await db
+      .update(locEntries)
+      .set({ target: t.text, state: "traduit-ia", updatedAt: at })
+      .where(
+        and(
+          eq(locEntries.id, t.id),
+          eq(locEntries.fileId, file.id),
+          eq(locEntries.updatedAt, before.updatedAt),
+          eq(locEntries.state, before.state),
+          eq(locEntries.target, before.target),
+          ne(locEntries.state, "relu"),
+        ),
+      )
+      .returning({ id: locEntries.id });
+    if (rows.length === 1) translated++;
+    else conflictIds.push(t.id);
   }
-  const keys = out.rejected.length
-    ? new Map((await db.select({ id: locEntries.id, key: locEntries.key }).from(locEntries).where(inArray(locEntries.id, out.rejected.map((r) => r.id)))).map((r) => [r.id, r.key]))
+  const keyIds = [...out.rejected.map((r) => r.id), ...conflictIds];
+  const keys = keyIds.length
+    ? new Map((await db.select({ id: locEntries.id, key: locEntries.key }).from(locEntries).where(inArray(locEntries.id, keyIds))).map((r) => [r.id, r.key]))
     : new Map<string, string>();
   return {
-    translated: out.items.length,
+    translated,
+    conflicts: conflictIds.map((id) => ({ id, key: keys.get(id) ?? id })),
     rejected: out.rejected.map((r) => ({ ...r, key: keys.get(r.id) ?? r.id })),
     warnings: out.warnings.length,
     truncated,

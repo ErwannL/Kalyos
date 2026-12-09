@@ -75,6 +75,8 @@ export default function TranslatePanel({ fileId }: { fileId: string }) {
         <p role="status">
           {result.translated} entrée(s) traduite(s) par l&apos;IA
           {result.warnings > 0 ? `, ${result.warnings} avertissement(s) de cohérence` : ""}.
+          {result.conflicts.length > 0 &&
+            ` Ignorée(s) (modifiée(s) pendant la traduction) : ${result.conflicts.map((r) => r.key).join(", ")}.`}
           {result.rejected.length > 0 && ` Refusées (placeholders) : ${result.rejected.map((r) => r.key).join(", ")}.`}
         </p>
       )}
