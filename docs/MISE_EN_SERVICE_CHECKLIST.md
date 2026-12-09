@@ -140,7 +140,9 @@ Dans les commandes, remplacez `$URL` par cette adresse. Les commandes `npm run �
 
 15. [ ] **Orqea (facultatif).** Voir le tableau de l'étape 5. **CONTRÔLE** : `/bug` dans Discord renvoie le lien d'une carte ; sinon le bug apparaît dans `/admin/bugs` (rien n'est perdu).
 
-16. [ ] **Relire les textes légaux** (`/admin/pages` : `mentions-legales` « À compléter », `confidentialite`).
+16. [ ] **Vrai CrashReportClient (Unreal).** Dans le projet UE5 du jeu, régler `DataRouterUrl` (DefaultEngine.ini, section `[CrashReportClient]`) sur l'URL affichée dans `/admin/jeux` pour le jeu, de la forme `https://<domaine>/api/crash/unreal/<slug-du-jeu>/<clé>` (voir docs/api-v1.md, section crash), puis provoquer un crash volontaire dans un build de test (commande console `debug crash`). **CONTRÔLE** : le CrashReportClient envoie le rapport, et celui-ci apparaît dans `/admin/crashs`, rangé sous la bonne version.
+
+17. [ ] **Relire les textes légaux** (`/admin/pages` : `mentions-legales` « À compléter », `confidentialite`).
     **CONTRÔLE** : plus aucune mention « À compléter » sur `/mentions-legales` (`curl -s $URL/mentions-legales | grep -c "À compléter"` → `0`).
 
 ## Ce qui fera passer les cartes en Fait

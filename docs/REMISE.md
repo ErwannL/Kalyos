@@ -85,7 +85,7 @@ Aucune de ces intégrations n'a été exécutée contre le vrai service (tout es
 | Stores Vercel Blob réels | Jamais (adaptateur testé avec des faux jetons : `src/lib/media/blob-storage.test.ts`) | checklist étapes 3, 4 et « #238 » |
 | SMTP réel | Jamais (mailer en mémoire) | checklist étape 9 |
 
-**Exception : Localize avec la vraie clé Claude a réussi, une seule fois, avec quelques tokens.** Le commit associé est `59baa79` (« clé Claude lue aussi dans CLAUDE_API_KEY et URL officielle forcée »), qui suit le correctif `bae559e` d'un premier essai réel en 401 (clé envoyée dans le mauvais en-tête). Cette information vient de la demande de remise ; le dépôt ne contient **que** ces commits correctifs, aucune trace de la sortie de l'essai : le succès lui-même est donc **non vérifié par le dépôt**, et il n'a pas été rejoué depuis (ni en production). Pour le reproduire : checklist, variable `ANTHROPIC_API_KEY`, puis « Traduire (IA) » dans `/admin/localize`.
+**Exception : Localize avec la vraie clé Claude a réussi, une seule fois, avec quelques tokens.** Le commit associé est `59baa79` (« clé Claude lue aussi dans CLAUDE_API_KEY et URL officielle forcée »), qui suit le correctif `bae559e` d'un premier essai réel en 401 (clé envoyée dans le mauvais en-tête). Preuve : commentaire du 9 déc. sur la carte Orqea #206 (HTTP 200, « Hello » → « Bonjour », 18 tokens en entrée et 5 en sortie), puis carte passée en « Fait ». La traduction complète d'un fichier n'a pas été rejouée en réel, ni en production. Pour le reproduire : checklist, variable `ANTHROPIC_API_KEY`, puis « Traduire (IA) » dans `/admin/localize`.
 
 ## e) Vidéos et captures
 

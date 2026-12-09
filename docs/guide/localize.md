@@ -2,7 +2,7 @@
 
 Localize sert à traduire les textes des jeux Unreal : on importe un fichier, on traduit (à la main ou avec l'IA), on réexporte le même fichier avec les traductions. Accessible à tous les membres ; la suppression d'un projet ou d'un fichier est réservée à l'owner.
 
-> **Non testé en réel** : la traduction IA n'a jamais été jouée de bout en bout avec une vraie clé Claude dans ce dépôt. La démo et les tests utilisent un traducteur factice (il préfixe simplement le texte par `[fr]`). Un premier essai réel avait d'ailleurs échoué en 401 (clé envoyée dans le mauvais en-tête) ; le code a été corrigé mais pas re-testé contre l'API. Faites l'essai (étape 11 de la mise en service du README) avant de compter dessus. L'import, l'édition et l'export marchent sans clé.
+> **Testé en réel une fois** : un appel minimal à l'API Claude (modèle `claude-haiku-5-5`, 18 tokens en entrée, 5 en sortie, réponse HTTP 200) a réussi le 9 déc. 2026 avec la configuration exacte du client Localize, après le correctif du commit `59baa79` (clé lue aussi dans `CLAUDE_API_KEY`, URL officielle forcée). La traduction complète d'un fichier n'a pas été rejouée en réel ; la démo et les tests utilisent un traducteur factice (il préfixe le texte par `[fr]`). L'import, l'édition et l'export marchent sans clé.
 
 ## 1. Créer un projet
 
