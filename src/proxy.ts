@@ -2,18 +2,37 @@ import { NextResponse, type NextRequest } from "next/server";
 import { LANG_HEADER, PATH_HEADER, isFrOnlyPath, splitLang } from "@/i18n/config";
 
 /**
+ * Origine (scheme + host + port éventuel) de `BLOB_PUBLIC_BASE_URL`, pour `img-src`. Chemin, requête et identifiants sont écartés.
+ * Une valeur invalide (non https, illisible, avec identifiants) renvoie `null` et un avertissement.
+ */
+export function blobPublicOrigin(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" || !u.hostname || u.username || u.password || !/^[a-z0-9.-]+$/i.test(u.hostname)) throw new Error("invalide");
+    return u.origin;
+  } catch {
+    console.warn("[csp] BLOB_PUBLIC_BASE_URL invalide : ignorée pour img-src (attendu : https://hôte).");
+    return null;
+  }
+}
+
+// Calculée une fois : l'avertissement n'est émis qu'au démarrage, pas à chaque requête.
+const BLOB_ORIGIN = blobPublicOrigin(process.env.BLOB_PUBLIC_BASE_URL);
+
+/**
  * Construit la Content-Security-Policy d'une requête. Pure, donc testable.
  * - `strict-dynamic` : seuls les scripts portant le nonce (et ceux qu'ils chargent) s'exécutent.
  * - `'unsafe-eval'` : développement seulement (React reconstruit les piles d'erreur serveur avec eval).
  * - `style-src 'unsafe-inline'` : les attributs `style=""` (React, Three.js, graphiques) ne peuvent pas porter de nonce ;
  *   le risque est limité car les scripts restent verrouillés par le nonce.
  */
-export function buildCsp(nonce: string, isDev: boolean): string {
+export function buildCsp(nonce: string, isDev: boolean, blobOrigin: string | null = BLOB_ORIGIN): string {
   const directives = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://*.public.blob.vercel-storage.com",
+    `img-src 'self' data: blob: https://*.public.blob.vercel-storage.com${blobOrigin ? ` ${blobOrigin}` : ""}`,
     "font-src 'self'",
     "connect-src 'self'",
     "object-src 'none'",
