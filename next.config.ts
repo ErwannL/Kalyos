@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-/** En-têtes de sécurité de toutes les routes. La CSP (nonces pour les scripts inline de Next) est reportée : voir le README. */
+/** En-têtes de sécurité de toutes les routes. La CSP, avec nonce par requête, est posée par src/proxy.ts (hors routes machine-à-machine). */
 export const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
