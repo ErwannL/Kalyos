@@ -18,6 +18,9 @@ export default function SiteHeader() {
             <Link href="/jeux">Jeux</Link>
           </li>
           <li>
+            <Link href="/presse">Presse</Link>
+          </li>
+          <li>
             <Link href="/compte">Mon compte</Link>
           </li>
         </ul>

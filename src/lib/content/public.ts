@@ -8,6 +8,7 @@ import type { Page, Release } from "@/db/schema";
 import { listPublicLeaderboards } from "@/lib/platform/leaderboards";
 import { listReleases } from "@/lib/github/store";
 import { getPublishedGame, listPublishedGames, type GameWithCover } from "./games";
+import { getPressPublic, type PressPublic } from "./press";
 import { getPublishedPage, listPublishedPageSlugs } from "./pages";
 
 
@@ -33,6 +34,9 @@ export const getGameReleases = (gameId: string): Promise<Release[]> =>
 
 export const getGameLeaderboards = (gameId: string) =>
   safe(`classements ${gameId}`, [], () => listPublicLeaderboards(getDb(), gameId, 10));
+
+export const getPress = (): Promise<PressPublic> =>
+  safe("presse", { studioText: "", contact: "", games: [], kit: [] }, () => getPressPublic(getDb()));
 
 export const getGameSlugs = async (): Promise<string[]> => (await getGames()).map((g) => g.slug);
 

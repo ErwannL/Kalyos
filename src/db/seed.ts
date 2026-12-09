@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "./client";
 import { and, eq, inArray } from "drizzle-orm";
-import { games, pages } from "./schema";
+import { games, pages, pressSettings } from "./schema";
 import { GAMES } from "@/content/games";
 import { SEED_PAGES } from "@/content/seed-pages";
 
@@ -51,5 +51,10 @@ export async function seedContent(db: Db, now = new Date()): Promise<{ games: nu
       p += upd.length;
     }
   }
+  // Espace presse : contact « À compléter » ; la présentation reste vide (reprise du texte de la page « studio »).
+  await db
+    .insert(pressSettings)
+    .values({ id: "main", studioText: "", contact: "À compléter", updatedAt: now })
+    .onConflictDoNothing({ target: pressSettings.id });
   return { games: g, pages: p };
 }

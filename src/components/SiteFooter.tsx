@@ -7,6 +7,9 @@ export default function SiteFooter() {
       <nav aria-label="Pied de page">
         <ul className="nav-list">
           <li>
+            <Link href="/presse">Presse</Link>
+          </li>
+          <li>
             <Link href="/mentions-legales">Mentions légales</Link>
           </li>
           <li>

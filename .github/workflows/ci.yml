@@ -51,10 +51,18 @@ jobs:
             --chrome-flags="--headless --no-sandbox --disable-webgl --disable-3d-apis" \
             --only-categories=performance --output=json --output-path=./lighthouse.json --quiet
           node scripts/lighthouse-check.mjs lighthouse.json 80
+      - name: Lighthouse (mode dégradé, mobile) sur /presse
+        run: |
+          export CHROME_PATH="$(node -e "console.log(require('@playwright/test').chromium.executablePath())")"
+          npx --yes lighthouse@12 http://localhost:3300/presse \
+            --chrome-flags="--headless --no-sandbox --disable-webgl --disable-3d-apis" \
+            --only-categories=performance --output=json --output-path=./lighthouse-presse.json --quiet
+          node scripts/lighthouse-check.mjs lighthouse-presse.json 80
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lighthouse
           path: |
             lighthouse.json
+            lighthouse-presse.json
             next.log

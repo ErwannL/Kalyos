@@ -8,6 +8,7 @@ const localChromium = "/opt/pw-browsers/chromium";
 const PUBLIC_PAGES = [
   "/",
   "/studio",
+  "/presse",
   "/jeux",
   "/jeux/ascendrya",
   "/jeux/projet-2",
@@ -24,6 +25,7 @@ const ADMIN_PAGES = [
   "/admin/jeux/nouveau",
   "/admin/pages",
   "/admin/medias",
+  "/admin/presse",
   "/admin/utilisateurs",
   "/admin/crashs",
   "/admin/abonnements",
@@ -84,7 +86,7 @@ test.describe("accessibilité WCAG 2 A/AA (axe)", () => {
 
 test.describe("mobile 375×812 : pas de débordement horizontal", () => {
   test.use({ viewport: { width: 375, height: 812 } });
-  for (const path of ["/", "/studio", "/jeux", "/jeux/ascendrya", "/compte/connexion"]) {
+  for (const path of ["/", "/studio", "/presse", "/jeux", "/jeux/ascendrya", "/compte/connexion"]) {
     test(path, async ({ page }) => {
       await page.goto(path);
       await page.waitForLoadState("networkidle");

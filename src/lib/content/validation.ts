@@ -3,7 +3,7 @@ import { GAME_STATUSES } from "@/db/schema";
 import { githubRepoSchema } from "@/lib/github/repo";
 
 /** Slugs qui entrent en collision avec des routes existantes de l'application. */
-export const RESERVED_PAGE_SLUGS = ["admin", "api", "jeux", "media"];
+export const RESERVED_PAGE_SLUGS = ["admin", "api", "jeux", "media", "presse"];
 
 const slug = z
   .string()
@@ -77,3 +77,13 @@ export type PageInput = z.infer<typeof pageSchema>;
 export const idSchema = z.string().trim().min(1).max(64);
 
 export const mediaAltSchema = z.string().trim().min(1, "Texte alternatif requis.").max(300, "Texte alternatif trop long.");
+
+// Espace presse : textes Markdown et sélections (cases à cocher envoyant plusieurs valeurs sous le même nom).
+const idList = z.array(z.string().trim().min(1).max(64)).max(100, "Trop d'éléments sélectionnés.").transform((a) => [...new Set(a)]);
+export const pressSchema = z.object({
+  studioText: z.string().max(10_000, "Présentation trop longue.").default(""),
+  contact: z.string().max(2_000, "Contact trop long.").default(""),
+  mediaIds: idList.default([]),
+  gameIds: idList.default([]),
+});
+export type PressInput = z.infer<typeof pressSchema>;

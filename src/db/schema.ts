@@ -111,6 +111,34 @@ export const pages = sqliteTable("pages", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// Espace presse (carte 262) : réglages uniques (ligne « main ») + sélections ordonnées de médias et de jeux.
+// Les médias du kit sont uniquement des médias existants de l'admin ; supprimer un média ou un jeu le retire de la sélection.
+export const pressSettings = sqliteTable("press_settings", {
+  id: text("id").primaryKey(),
+  // Markdown ; vide = reprise du premier paragraphe de la page « studio ».
+  studioText: text("studio_text").notNull().default(""),
+  // Markdown ; vide = « À compléter » à l'affichage.
+  contact: text("contact").notNull().default(""),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const pressKitMedia = sqliteTable("press_kit_media", {
+  mediaId: text("media_id")
+    .primaryKey()
+    .references(() => media.id, { onDelete: "cascade" }),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+// Aucune ligne = tous les jeux publiés sont présentés.
+export const pressGames = sqliteTable("press_games", {
+  gameId: text("game_id")
+    .primaryKey()
+    .references(() => games.id, { onDelete: "cascade" }),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+export type PressSettings = typeof pressSettings.$inferSelect;
+
 export type Game = typeof games.$inferSelect;
 export type Release = typeof releases.$inferSelect;
 export type Page = typeof pages.$inferSelect;
