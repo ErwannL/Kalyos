@@ -1,3 +1,5 @@
+import { adminT } from "@/i18n/admin";
+import type { Lang } from "@/i18n/config";
 import { linePoints, pathFromPoints, ticks } from "@/lib/dashboard/chart-scale";
 
 export interface LineSeries {
@@ -12,11 +14,17 @@ const H = 260;
 const BOX = { left: 40, right: 624, top: 16, bottom: 216 };
 
 /** Courbes SVG accessibles : résumé en `aria-label`, données équivalentes dans un tableau repliable. */
-export function LineChart({ id, title, labels, series, testId }: { id: string; title: string; labels: string[]; series: LineSeries[]; testId?: string }) {
+export function LineChart({ id, title, labels, series, testId, lang }: { id: string; title: string; labels: string[]; series: LineSeries[]; testId?: string; lang: Lang }) {
+  const t = adminT(lang);
   const peak = Math.max(0, ...series.flatMap((s) => s.values));
   const grid = ticks(peak);
   const yMax = grid[grid.length - 1]!;
-  const summary = `${title} : ${series.map((s) => `${s.name}, total ${s.values.reduce((a, b) => a + b, 0)}, maximum ${Math.max(0, ...s.values)}`).join(" ; ")}. Période du ${labels[0] ?? "?"} au ${labels[labels.length - 1] ?? "?"}.`;
+  const summary = t.charts.lineSummary(
+    title,
+    series.map((s) => t.charts.seriesSummary(s.name, s.values.reduce((a, b) => a + b, 0), Math.max(0, ...s.values))).join(" ; "),
+    labels[0] ?? "?",
+    labels[labels.length - 1] ?? "?",
+  );
   const yOf = (v: number) => BOX.bottom - (v / yMax) * (BOX.bottom - BOX.top);
   const step = Math.max(1, Math.ceil(labels.length / 6));
   return (
@@ -53,12 +61,12 @@ export function LineChart({ id, title, labels, series, testId }: { id: string; t
         ))}
       </svg>
       <details>
-        <summary>Données du graphique « {title} »</summary>
+        <summary>{t.charts.dataOf(title)}</summary>
         <table data-testid={testId ? `${testId}-table` : undefined}>
           <caption className="sr-only">{title}</caption>
           <thead>
             <tr>
-              <th scope="col">Jour</th>
+              <th scope="col">{t.charts.day}</th>
               {series.map((s) => (
                 <th key={s.name} scope="col">
                   {s.name}

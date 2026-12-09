@@ -1,3 +1,4 @@
+import { localizeAdminMessage } from "@/i18n/admin";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth/guards";
 import { NotFoundError } from "@/lib/content/errors";
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 // Export : l'original avec seulement les cibles remplacées (BOM et fins de ligne conservés).
 export async function GET(_req: Request, { params }: { params: Promise<{ fileId: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const { fileId } = await params;
   try {
     const out = await exportFileContent(getDb(), fileId);
@@ -21,7 +22,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ fileId:
       },
     });
   } catch (e) {
-    if (e instanceof NotFoundError) return new Response("Fichier introuvable.", { status: 404 });
+    if (e instanceof NotFoundError) return new Response(localizeAdminMessage(user.locale, e.message), { status: 404 });
     throw e;
   }
 }

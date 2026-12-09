@@ -2,10 +2,13 @@
 
 import { useActionState, useState } from "react";
 import type { Media } from "@/db/schema";
+import { adminT } from "@/i18n/admin";
+import type { Lang } from "@/i18n/config";
 import ConfirmDelete from "../_components/ConfirmDelete";
 import { deleteMediaAction, updateAltAction, type MediaState } from "./actions";
 
-export default function MediaRow({ media, url, canDelete }: { media: Media; url: string; canDelete: boolean }) {
+export default function MediaRow({ media, url, canDelete, lang }: { media: Media; url: string; canDelete: boolean; lang: Lang }) {
+  const t = adminT(lang);
   const [state, action, pending] = useActionState<MediaState, FormData>(updateAltAction, {});
   const [copied, setCopied] = useState(false);
 
@@ -16,7 +19,7 @@ export default function MediaRow({ media, url, canDelete }: { media: Media; url:
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt("Copiez l'URL :", full);
+      window.prompt(t.media.copyPrompt, full);
     }
   }
 
@@ -32,31 +35,31 @@ export default function MediaRow({ media, url, canDelete }: { media: Media; url:
         <code>{url}</code>
         <br />
         <small>
-          {media.mime}, {Math.ceil(media.size / 1024)} Ko
+          {media.mime}, {t.media.sizeKo(Math.ceil(media.size / 1024))}
         </small>
       </td>
       <td>
         <form action={action} className="admin-form">
           <input type="hidden" name="id" value={media.id} />
-          <label htmlFor={`alt-${media.id}`}>Texte alternatif</label>
+          <label htmlFor={`alt-${media.id}`}>{t.media.alt}</label>
           <input id={`alt-${media.id}`} name="alt" required maxLength={300} defaultValue={media.alt} />
           <button type="submit" className="secondary" disabled={pending}>
-            Enregistrer le texte
+            {t.media.saveAlt}
           </button>
           {state.error && (
             <span role="alert" className="admin-error">
               {state.error}
             </span>
           )}
-          {state.ok && <span role="status">Enregistré.</span>}
+          {state.ok && <span role="status">{t.common.saved}</span>}
         </form>
       </td>
       <td>
         <div className="admin-actions">
-          <button type="button" className="secondary" onClick={copy} aria-label={`Copier l'URL de ${media.filename}`}>
-            {copied ? "Copié" : "Copier l'URL"}
+          <button type="button" className="secondary" onClick={copy} aria-label={t.media.copyLabel(media.filename)}>
+            {copied ? t.media.copied : t.media.copy}
           </button>
-          {canDelete && <ConfirmDelete action={deleteMediaAction} id={media.id} name={media.filename} />}
+          {canDelete && <ConfirmDelete action={deleteMediaAction} id={media.id} name={media.filename} lang={lang} />}
         </div>
       </td>
     </tr>

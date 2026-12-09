@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { adminT, localizeAdminMessage } from "@/i18n/admin";
 import { getDb } from "@/db/client";
 import { requireRole, requireUser } from "@/lib/auth/guards";
 import { NotFoundError } from "@/lib/content/errors";
@@ -41,7 +42,7 @@ const nullable = (s: string): string | null => (s.trim() === "" ? null : s.trim(
 // Projets --------------------------------------------------------------------------------------------------------
 
 export async function createProjectAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
   const parsed = projectSchema.safeParse({
     name: text(fd, "name"),
     sourceLang: nullable(text(fd, "sourceLang")),
@@ -49,7 +50,7 @@ export async function createProjectAction(_prev: FormState, fd: FormData): Promi
     gameId: nullable(text(fd, "gameId")),
     description: nullable(text(fd, "description")),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Données invalides." };
+  if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? "") };
   const id = await createProject(getDb(), parsed.data);
   revalidatePath("/admin/localize");
   redirect(`/admin/localize/${id}`);
@@ -67,16 +68,17 @@ export async function deleteProjectAction(fd: FormData): Promise<void> {
 
 export async function uploadFileAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
+  const t = adminT(user.locale).errors;
   const projectId = idSchema.safeParse(fd.get("projectId"));
   const file = fd.get("file");
-  if (!projectId.success) return { error: "Projet invalide." };
-  if (!(file instanceof File) || file.size === 0) return { error: "Choisissez un fichier." };
+  if (!projectId.success) return { error: t.invalidProject };
+  if (!(file instanceof File) || file.size === 0) return { error: t.chooseFile };
   // Contrôle de taille avant de lire le contenu en mémoire.
-  if (file.size > MAX_LOCALIZE_FILE_BYTES) return { error: "Fichier trop volumineux (5 Mo maximum)." };
+  if (file.size > MAX_LOCALIZE_FILE_BYTES) return { error: t.fileTooLarge };
   try {
     await importFile(getDb(), { projectId: projectId.data, filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()), userId: user.id });
   } catch (e) {
-    if (e instanceof ImportError || e instanceof NotFoundError) return { error: e.message };
+    if (e instanceof ImportError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
   }
   revalidatePath(`/admin/localize/${projectId.data}`);
@@ -95,7 +97,7 @@ export async function deleteFileAction(fd: FormData): Promise<void> {
 // Entrées --------------------------------------------------------------------------------------------------------
 
 export async function updateEntryAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
   const id = idSchema.safeParse(fd.get("id"));
   const parsed = entryUpdateSchema.safeParse({
     // Un textarea soumet des fins de ligne CRLF : on revient à LF.
@@ -103,12 +105,12 @@ export async function updateEntryAction(_prev: FormState, fd: FormData): Promise
     state: text(fd, "state"),
     notes: text(fd, "notes"),
   });
-  if (!id.success || !parsed.success) return { error: parsed.success ? "Entrée invalide." : (parsed.error.issues[0]?.message ?? "Données invalides.") };
+  if (!id.success || !parsed.success) return { error: parsed.success ? adminT(user.locale).errors.invalidEntry : localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? "") };
   try {
     const fileId = await updateEntry(getDb(), id.data, parsed.data);
     revalidatePath(`/admin/localize/fichiers/${fileId}`);
   } catch (e) {
-    if (e instanceof NotFoundError) return { error: e.message };
+    if (e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
   }
   return { ok: true };
@@ -121,11 +123,11 @@ const idsSchema = z.array(idSchema).max(1000).optional();
 export async function estimateAction(fileId: string, entryIds?: string[]): Promise<{ estimate?: TranslationEstimate; error?: string }> {
   const user = await requireUser();
   const ids = idsSchema.safeParse(entryIds);
-  if (!ids.success) return { error: "Sélection invalide." };
+  if (!ids.success) return { error: adminT(user.locale).errors.invalidSelection };
   try {
     return { estimate: await estimateTranslation(getDb(), { userId: user.id, fileId: idSchema.parse(fileId), entryIds: ids.data?.length ? ids.data : undefined }) };
   } catch (e) {
-    if (e instanceof NotFoundError) return { error: e.message };
+    if (e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
   }
 }
@@ -133,7 +135,7 @@ export async function estimateAction(fileId: string, entryIds?: string[]): Promi
 export async function translateAction(fileId: string, entryIds?: string[]): Promise<{ result?: TranslationResult; error?: string }> {
   const user = await requireUser();
   const ids = idsSchema.safeParse(entryIds);
-  if (!ids.success) return { error: "Sélection invalide." };
+  if (!ids.success) return { error: adminT(user.locale).errors.invalidSelection };
   try {
     const result = await translateEntries(getDb(), {
       userId: user.id,
@@ -144,10 +146,10 @@ export async function translateAction(fileId: string, entryIds?: string[]): Prom
     revalidatePath(`/admin/localize/fichiers/${fileId}`);
     return { result };
   } catch (e) {
-    if (e instanceof QuotaExceededError || e instanceof TranslationError || e instanceof NotFoundError) return { error: e.message };
+    if (e instanceof QuotaExceededError || e instanceof TranslationError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     // Erreur du fournisseur (réseau, clé refusée…) : message générique, détail uniquement dans les journaux serveur.
     console.error("[localize] échec de la traduction IA", e instanceof Error ? e.name : "inconnue");
-    return { error: "La traduction a échoué (service d'IA indisponible). Réessayez plus tard." };
+    return { error: adminT(user.locale).errors.translateFailed };
   }
 }
 
@@ -160,16 +162,16 @@ async function memoryContext(fd: FormData) {
 }
 
 async function guarded(fd: FormData, fn: (ctx: Awaited<ReturnType<typeof memoryContext>>) => Promise<void>): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
   try {
     const ctx = await memoryContext(fd);
     await fn(ctx);
     revalidatePath(`/admin/localize/${ctx.project.id}/memoire`);
     return { ok: true };
   } catch (e) {
-    if (e instanceof NotFoundError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0]?.message ?? "Données invalides." };
-    if (e instanceof Error && !/^SQLITE|libsql|Failed query/i.test(e.message)) return { error: e.message };
+    if (e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
+    if (e instanceof z.ZodError) return { error: localizeAdminMessage(user.locale, e.issues[0]?.message ?? "") };
+    if (e instanceof Error && !/^SQLITE|libsql|Failed query/i.test(e.message)) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
   }
 }

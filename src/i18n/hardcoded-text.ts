@@ -31,6 +31,14 @@ export const ALLOWED_STRINGS: Record<string, string> = {
   "Europe/Paris": "Fuseau horaire IANA.",
   "fr-FR": "Locale Intl.",
   "mentions-legales": "Slug d'URL de page éditoriale.",
+  jeu: "Nom du paramètre d'URL (?jeu=…) et clé de filtre du journal d'audit, jamais affichés tels quels.",
+  Jeu: "Objet de NotFoundError (« Jeu introuvable. »), message de la couche métier traduit par localizeAdminMessage.",
+  "Journal : écriture impossible": "Message de journal serveur (console.error), jamais affiché dans l'interface.",
+  "[localize] échec de la traduction IA": "Message de journal serveur (console.error), jamais affiché dans l'interface.",
+  "ErwannL/idleproject": "Exemple de repo GitHub (placeholder), identique dans toutes les langues.",
+  "Config/DefaultEngine.ini": "Chemin de fichier Unreal affiché dans une balise <code>.",
+  "[CrashReportClient]": "Nom de section de fichier de configuration Unreal affiché dans une balise <code>.",
+  "à-traduire": "Valeur de l'énumération LOC_STATES (clé de comptage), affichée via le dictionnaire.",
 };
 
 /** Mots courants du français (hors mots qui sont aussi de l'anglais courant : « a », « on », « as »). */

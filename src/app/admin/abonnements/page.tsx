@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { getDb } from "@/db/client";
@@ -9,10 +8,12 @@ import { maskEmail } from "@/lib/ascendrya/mask";
 import { isMailerConfigured } from "@/lib/subscriptions/mailer";
 import { listSubscriptions, subscriptionCounts } from "@/lib/subscriptions/queries";
 import ConfirmDelete from "../_components/ConfirmDelete";
+import { adminT } from "@/i18n/admin";
+import { adminMetadata } from "@/i18n/admin-server";
 import { deleteSubscriptionAction } from "./actions";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Abonnements (admin)", robots: { index: false, follow: false } };
+export const generateMetadata = adminMetadata((t) => t.meta.subscriptions);
 
 const fmt = (d: Date) => d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -23,6 +24,10 @@ export default async function AdminSubscriptionsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireUser();
+  const t = adminT(user.locale);
+  const s18 = t.subscriptions;
+  // Libellé de liste : les jeux gardent leur nom (donnée) ; la newsletter du studio est un libellé d'interface.
+  const listLabel = (c: { gameId: string | null; label: string }) => (c.gameId === null ? s18.newsletterList : c.label);
   const isOwner = user.role === "owner";
   const sp = await searchParams;
   const db = getDb();
@@ -52,32 +57,31 @@ export default async function AdminSubscriptionsPage({
 
   return (
     <section className="admin-card admin-wide">
-      <h1>Abonnements</h1>
+      <h1>{s18.title}</h1>
       <p className="admin-actions">
-        <Link href="/admin">Tableau de bord</Link>
+        <Link href="/admin">{t.common.dashboard}</Link>
         {/* Téléchargement (route handler), pas une navigation de page. */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        {isOwner ? <a href="/admin/abonnements/export">Exporter les confirmés (CSV)</a> : null}
+        {isOwner ? <a href="/admin/abonnements/export">{s18.export}</a> : null}
       </p>
       {!isMailerConfigured() && (
         <p role="alert" className="admin-error" data-testid="mailer-warning">
-          Aucun envoi d&apos;e-mail n&apos;est configuré (SMTP_URL et MAIL_FROM) : les inscriptions sont enregistrées, mais les e-mails de
-          confirmation ne partent pas : elles resteront en attente et seront supprimées après 7 jours (cron quotidien de purge, ou à la prochaine inscription).
+          {s18.mailerWarning}
         </p>
       )}
       <table data-testid="sub-counts">
-        <caption className="sr-only">Abonnements par liste</caption>
+        <caption className="sr-only">{s18.countsCaption}</caption>
         <thead>
           <tr>
-            <th scope="col">Liste</th>
-            <th scope="col">Confirmés</th>
-            <th scope="col">En attente</th>
+            <th scope="col">{s18.list}</th>
+            <th scope="col">{s18.confirmed}</th>
+            <th scope="col">{s18.pending}</th>
           </tr>
         </thead>
         <tbody>
           {counts.map((c) => (
             <tr key={c.gameId ?? "newsletter"}>
-              <th scope="row">{c.label}</th>
+              <th scope="row">{listLabel(c)}</th>
               <td>{c.confirmed}</td>
               <td>{c.pending}</td>
             </tr>
@@ -87,10 +91,10 @@ export default async function AdminSubscriptionsPage({
 
       <form method="get" action="/admin/abonnements" className="admin-actions">
         <label>
-          Liste{" "}
+          {s18.listFilter}{" "}
           <select name="jeu" defaultValue={jeu ?? ""}>
-            <option value="">Toutes</option>
-            <option value="newsletter">Newsletter du studio</option>
+            <option value="">{t.common.allFeminine}</option>
+            <option value="newsletter">{s18.newsletterList}</option>
             {gameList.map((g) => (
               <option key={g.slug} value={g.slug}>
                 {g.name}
@@ -98,50 +102,52 @@ export default async function AdminSubscriptionsPage({
             ))}
           </select>
         </label>
-        <button type="submit">Filtrer</button>
+        <button type="submit">{t.common.filter}</button>
       </form>
 
       <p>
-        {list.total} inscription(s){!clear ? (isOwner ? " — adresses masquées : journal indisponible" : " — adresses masquées pour le rôle éditeur") : ""}.
+        {s18.count(list.total)}{!clear ? (isOwner ? s18.maskedAudit : s18.masked) : ""}.
       </p>
       <table data-testid="sub-list">
         <thead>
           <tr>
-            <th scope="col">E-mail</th>
-            <th scope="col">Liste</th>
-            <th scope="col">Statut</th>
-            <th scope="col">Inscrit le</th>
-            {isOwner ? <th scope="col">Action</th> : null}
+            <th scope="col">{t.common.email}</th>
+            <th scope="col">{s18.list}</th>
+            <th scope="col">{t.common.status}</th>
+            <th scope="col">{s18.subscribedOn}</th>
+            <th scope="col">{s18.emailLang}</th>
+            {isOwner ? <th scope="col">{t.common.action}</th> : null}
           </tr>
         </thead>
         <tbody>
           {list.items.map((s) => (
             <tr key={s.id}>
               <td>{clear ? s.email : maskEmail(s.email)}</td>
-              <td>{s.label}</td>
-              <td>{s.confirmedAt ? "Confirmé" : "En attente"}</td>
+              <td>{listLabel(s)}</td>
+              <td>{s.confirmedAt ? s18.statusConfirmed : s18.statusPending}</td>
               <td>{fmt(s.createdAt)}</td>
+              <td>{t.locale.names[s.locale]}</td>
               {isOwner ? (
                 <td>
-                  <ConfirmDelete action={deleteSubscriptionAction} id={s.id} name={maskEmail(s.email)} />
+                  <ConfirmDelete action={deleteSubscriptionAction} id={s.id} name={maskEmail(s.email)} lang={user.locale} />
                 </td>
               ) : null}
             </tr>
           ))}
           {list.items.length === 0 && (
             <tr>
-              <td colSpan={isOwner ? 5 : 4}>Aucune inscription.</td>
+              <td colSpan={isOwner ? 6 : 5}>{s18.none}</td>
             </tr>
           )}
         </tbody>
       </table>
       {list.pages > 1 && (
-        <nav aria-label="Pagination" className="admin-actions">
-          {page > 1 && <Link href={href(page - 1)}>Précédent</Link>}
+        <nav aria-label={t.common.pagination} className="admin-actions">
+          {page > 1 && <Link href={href(page - 1)}>{t.common.previous}</Link>}
           <span>
-            Page {Math.min(page, list.pages)} / {list.pages}
+            {t.common.pageOf(Math.min(page, list.pages), list.pages)}
           </span>
-          {page < list.pages && <Link href={href(page + 1)}>Suivant</Link>}
+          {page < list.pages && <Link href={href(page + 1)}>{t.common.next}</Link>}
         </nav>
       )}
     </section>

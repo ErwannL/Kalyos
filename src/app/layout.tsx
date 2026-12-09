@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: "Kalyos", template: "%s | Kalyos" },
     description: t.meta.siteDescription,
   } satisfies Metadata;
-  // Pas de version anglaise de l'admin.
+  // Admin : la langue vient de la préférence de l'utilisateur, pas de l'URL (pas de hreflang ni de canonical).
   if (isFrOnlyPath(path)) return base;
   // Textes légaux : français seulement. `/en/...` affiche l'original avec un avis ; la version de référence est la française.
   if (isLegalPath(path)) {

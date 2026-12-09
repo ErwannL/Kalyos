@@ -1,3 +1,4 @@
+import { adminT } from "@/i18n/admin";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth/guards";
 import { getCrashReport } from "@/lib/crash/queries";
@@ -7,12 +8,12 @@ export const dynamic = "force-dynamic";
 
 // Téléchargement de l'archive brute : session staff obligatoire, jamais en cache, jamais en ligne.
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const { id } = await params;
   const report = await getCrashReport(getDb(), id);
   const storage = getCrashStorage();
   const bytes = report?.storageKey && storage ? await storage.read(report.storageKey) : null;
-  if (!report || !bytes) return new Response("Introuvable", { status: 404 });
+  if (!report || !bytes) return new Response(adminT(user.locale).crashes.notFoundReport, { status: 404 });
   const safeName = (report.crashGuid ?? report.id).replace(/[^A-Za-z0-9_.-]/g, "_");
   return new Response(new Uint8Array(bytes), {
     headers: {

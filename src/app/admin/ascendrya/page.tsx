@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/guards";
 import {
@@ -12,25 +11,13 @@ import {
 import { getDb } from "@/db/client";
 import { recordAscendryaView } from "@/lib/audit";
 import { maskEmail } from "@/lib/ascendrya/mask";
+import { adminT } from "@/i18n/admin";
+import { adminMetadata } from "@/i18n/admin-server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Ascendrya (admin)", robots: { index: false, follow: false } };
+export const generateMetadata = adminMetadata((t) => t.meta.ascendrya);
 
 const PAGE_SIZE = 50;
-const LANG_LABELS: Record<PreregLang, string> = { fr: "Français", en: "Anglais", unknown: "Inconnue" };
-
-const ERROR_MESSAGES: Record<string, string> = {
-  not_configured:
-    "L'intégration Ascendrya n'est pas configurée : renseignez ASCENDRYA_ADMIN_USERNAME et ASCENDRYA_ADMIN_PASSWORD (voir le README).",
-  invalid_credentials: "Ascendrya a refusé les identifiants du compte dédié. Vérifiez les secrets du déploiement.",
-  must_change_password:
-    "Le compte dédié doit d'abord changer son mot de passe depuis l'admin d'Ascendrya, puis les secrets doivent être mis à jour.",
-  rate_limited: "Ascendrya limite les tentatives de connexion. Réessayez dans quelques minutes.",
-  audit_unavailable:
-    "Le journal des consultations est indisponible : les adresses en clair ne sont pas affichées. Réessayez plus tard.",
-  unavailable: "Ascendrya est momentanément indisponible. Réessayez plus tard.",
-  invalid_response: "Ascendrya a renvoyé une réponse inattendue.",
-};
 
 function parseLang(v: string | string[] | undefined): PreregLang | undefined {
   const s = Array.isArray(v) ? v[0] : v;
@@ -59,6 +46,9 @@ export default async function AscendryaPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireUser();
+  const t = adminT(user.locale);
+  const a18 = t.ascendrya;
+  const langLabels: Record<PreregLang, string> = { fr: a18.french, en: a18.english, unknown: a18.unknown };
   const sp = await searchParams;
   const lang = parseLang(sp.lang);
   const page = parsePage(sp.page);
@@ -92,65 +82,65 @@ export default async function AscendryaPage({
 
   return (
     <section className="admin-card admin-wide">
-      <h1>Ascendrya</h1>
+      <h1>{a18.title}</h1>
       <p className="admin-actions">
-        <Link href="/admin">Tableau de bord</Link>
+        <Link href="/admin">{t.common.dashboard}</Link>
       </p>
       {errorCode && (
         <p role="alert" className="admin-error">
-          {ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.unavailable}
+          {a18.errors[errorCode] ?? a18.errors.unavailable}
         </p>
       )}
       {stats && prereg && (
         <>
-          <h2>Chiffres clés</h2>
+          <h2>{a18.keyFigures}</h2>
           <dl className="admin-stats">
-            <div><dt>Préinscriptions</dt><dd data-testid="stat-total">{stats.preregistrations}</dd></div>
-            <div><dt>Préinscriptions (7 jours)</dt><dd data-testid="stat-7d">{stats.preregistrations7d}</dd></div>
-            <div><dt>Français</dt><dd>{prereg.byLang.fr}</dd></div>
-            <div><dt>Anglais</dt><dd>{prereg.byLang.en}</dd></div>
-            <div><dt>Langue inconnue</dt><dd>{prereg.byLang.unknown}</dd></div>
-            <div><dt>Comptes joueurs</dt><dd>{stats.accounts}</dd></div>
-            <div><dt>Actifs (24 h)</dt><dd>{stats.active24h}</dd></div>
-            <div><dt>Actifs (7 jours)</dt><dd>{stats.active7d}</dd></div>
+            <div><dt>{a18.prereg}</dt><dd data-testid="stat-total">{stats.preregistrations}</dd></div>
+            <div><dt>{a18.prereg7d}</dt><dd data-testid="stat-7d">{stats.preregistrations7d}</dd></div>
+            <div><dt>{a18.french}</dt><dd>{prereg.byLang.fr}</dd></div>
+            <div><dt>{a18.english}</dt><dd>{prereg.byLang.en}</dd></div>
+            <div><dt>{a18.unknownLang}</dt><dd>{prereg.byLang.unknown}</dd></div>
+            <div><dt>{a18.accounts}</dt><dd>{stats.accounts}</dd></div>
+            <div><dt>{a18.active24h}</dt><dd>{stats.active24h}</dd></div>
+            <div><dt>{a18.active7d}</dt><dd>{stats.active7d}</dd></div>
           </dl>
 
-          <h2>Préinscriptions</h2>
-          {!clear && <p>Les adresses e-mail sont masquées pour votre rôle.</p>}
-          <nav aria-label="Filtre de langue" className="admin-actions">
-            <Link href={href(undefined, 1)} aria-current={!lang ? "page" : undefined}>Toutes</Link>
+          <h2>{a18.prereg}</h2>
+          {!clear && <p>{a18.masked}</p>}
+          <nav aria-label={a18.langFilter} className="admin-actions">
+            <Link href={href(undefined, 1)} aria-current={!lang ? "page" : undefined}>{t.common.allFeminine}</Link>
             {PREREG_LANGS.map((l) => (
               <Link key={l} href={href(l, 1)} aria-current={lang === l ? "page" : undefined}>
-                {LANG_LABELS[l]}
+                {langLabels[l]}
               </Link>
             ))}
           </nav>
           <table>
-            <caption className="sr-only">Préinscriptions Ascendrya</caption>
+            <caption className="sr-only">{a18.caption}</caption>
             <thead>
               <tr>
-                <th scope="col">E-mail</th>
-                <th scope="col">Langue</th>
-                <th scope="col">Consentement</th>
+                <th scope="col">{t.common.email}</th>
+                <th scope="col">{a18.language}</th>
+                <th scope="col">{a18.consent}</th>
               </tr>
             </thead>
             <tbody>
               {prereg.items.map((it, i) => (
                 <tr key={`${page}-${i}`}>
                   <td>{clear ? it.email : maskEmail(it.email)}</td>
-                  <td>{LANG_LABELS[(PREREG_LANGS as readonly string[]).includes(it.lang ?? "") ? (it.lang as PreregLang) : "unknown"]}</td>
+                  <td>{langLabels[(PREREG_LANGS as readonly string[]).includes(it.lang ?? "") ? (it.lang as PreregLang) : "unknown"]}</td>
                   <td>{fmtDate(it.consentAt)}{it.consentVersion ? ` (${it.consentVersion})` : ""}</td>
                 </tr>
               ))}
               {prereg.items.length === 0 && (
-                <tr><td colSpan={3}>Aucune préinscription.</td></tr>
+                <tr><td colSpan={3}>{a18.none}</td></tr>
               )}
             </tbody>
           </table>
           <p className="admin-actions">
-            {page > 1 && <Link href={href(lang, page - 1)}>Page précédente</Link>}
-            <span>Page {page} / {pages} ({prereg.matching} résultat{prereg.matching > 1 ? "s" : ""})</span>
-            {page < pages && <Link href={href(lang, page + 1)}>Page suivante</Link>}
+            {page > 1 && <Link href={href(lang, page - 1)}>{t.common.previousPage}</Link>}
+            <span>{a18.results(page, pages, prereg.matching)}</span>
+            {page < pages && <Link href={href(lang, page + 1)}>{t.common.nextPage}</Link>}
           </p>
         </>
       )}

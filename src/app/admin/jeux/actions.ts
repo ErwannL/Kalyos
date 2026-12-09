@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { adminT, localizeAdminMessage } from "@/i18n/admin";
 import { getDb } from "@/db/client";
 import { requireRole, requireUser } from "@/lib/auth/guards";
 import { NotFoundError, SlugTakenError } from "@/lib/content/errors";
@@ -16,7 +17,7 @@ export type SaveGameState = { error?: string; values?: Record<string, string> };
 const text = (fd: FormData) => Object.fromEntries([...fd.entries()].map(([k, v]) => [k, typeof v === "string" ? v : ""]));
 
 export async function saveGameAction(_prev: SaveGameState, formData: FormData): Promise<SaveGameState> {
-  await requireUser();
+  const user = await requireUser();
   const values = text(formData);
   const parsed = gameSchema.safeParse({
     id: values.id ?? "",
@@ -33,12 +34,12 @@ export async function saveGameAction(_prev: SaveGameState, formData: FormData): 
     placeholder: values.placeholder ?? null,
     published: values.published ?? null,
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Données invalides.", values };
+  if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? ""), values };
   try {
     const { game, previousSlug } = await saveGame(getDb(), parsed.data);
     revalidateGames(game.slug, previousSlug);
   } catch (e) {
-    if (e instanceof SlugTakenError || e instanceof NotFoundError) return { error: e.message, values };
+    if (e instanceof SlugTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message), values };
     throw e;
   }
   redirect("/admin/jeux");
@@ -77,19 +78,20 @@ function revalidatePathAdmin() {
 export type ImportReleasesState = { error?: string; message?: string };
 
 export async function importReleasesAction(_prev: ImportReleasesState, formData: FormData): Promise<ImportReleasesState> {
-  await requireUser();
+  const user = await requireUser();
+  const t = adminT(user.locale);
   const id = idSchema.parse(formData.get("id"));
   const db = getDb();
   const game = await getGameById(db, id);
-  if (!game) return { error: "Jeu introuvable." };
-  if (!game.githubRepo) return { error: "Aucun repo GitHub lié : enregistrez-le d'abord." };
+  if (!game) return { error: t.errors.gameNotFound };
+  if (!game.githubRepo) return { error: t.errors.noRepo };
   try {
     const list = await fetchPublishedReleases(game.githubRepo, { token: process.env.GITHUB_TOKEN });
     for (const r of list) await upsertRelease(db, game.id, r);
     revalidateGames(game.slug);
-    return { message: `${list.length} release(s) importée(s) depuis ${game.githubRepo}.` };
+    return { message: t.games.releases.imported(list.length, game.githubRepo) };
   } catch (e) {
-    if (e instanceof GithubImportError) return { error: e.message };
+    if (e instanceof GithubImportError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
   }
 }

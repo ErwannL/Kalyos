@@ -1,9 +1,9 @@
 import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/db/client";
-import { users } from "@/db/schema";
+import { users, type Locale } from "@/db/schema";
 import { hashPassword } from "./password";
-import { createUserSchema, type CreateUserInput } from "./validation";
+import { createUserSchema, localeSchema, type CreateUserInput } from "./validation";
 
 export class EmailTakenError extends Error {
   constructor() {
@@ -33,4 +33,11 @@ export function listUsers(db: Db) {
     .select({ id: users.id, email: users.email, name: users.name, role: users.role, createdAt: users.createdAt })
     .from(users)
     .orderBy(desc(users.createdAt));
+}
+
+/** Enregistre la langue de l'interface d'admin de l'utilisateur (valeur validée : « fr » ou « en »). */
+export async function setUserLocale(db: Db, userId: string, locale: unknown): Promise<Locale> {
+  const value = localeSchema.parse(locale);
+  await db.update(users).set({ locale: value }).where(eq(users.id, userId));
+  return value;
 }

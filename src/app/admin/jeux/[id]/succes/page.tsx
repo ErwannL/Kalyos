@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
@@ -8,9 +7,11 @@ import { getGameById } from "@/lib/content/games";
 import { listGameAchievements } from "@/lib/platform/admin";
 import ConfirmDelete from "../../../_components/ConfirmDelete";
 import { deleteAchievementAction } from "../../actions-donnees";
+import { adminT } from "@/i18n/admin";
+import { adminMetadata } from "@/i18n/admin-server";
 import { AchievementForm } from "../DataForms";
 
-export const metadata: Metadata = { title: "Succès (admin)", robots: { index: false, follow: false } };
+export const generateMetadata = adminMetadata((t) => t.meta.achievements);
 
 export default async function AdminAchievementsPage({
   params,
@@ -20,6 +21,8 @@ export default async function AdminAchievementsPage({
   searchParams: Promise<{ edit?: string; enregistre?: string }>;
 }) {
   const user = await requireUser();
+  const t = adminT(user.locale);
+  const a18 = t.achievements;
   const { id } = await params;
   const { edit, enregistre } = await searchParams;
   const db = getDb();
@@ -29,23 +32,23 @@ export default async function AdminAchievementsPage({
   const editing = items.find((a) => a.id === edit);
   return (
     <section className="admin-card admin-wide">
-      <h1>Succès de {game.name}</h1>
+      <h1>{a18.title(game.name)}</h1>
       <p className="admin-actions">
-        <Link href={`/admin/jeux/${game.id}`}>Retour au jeu</Link>
-        <Link href={`/admin/jeux/${game.id}/classements`}>Classements</Link>
+        <Link href={`/admin/jeux/${game.id}`}>{a18.backToGame}</Link>
+        <Link href={`/admin/jeux/${game.id}/classements`}>{t.games.leaderboards}</Link>
       </p>
-      {enregistre && <p role="status">Succès enregistré.</p>}
+      {enregistre && <p role="status">{a18.saved}</p>}
       {items.length === 0 ? (
-        <p>Aucun succès pour ce jeu.</p>
+        <p>{a18.none}</p>
       ) : (
         <table>
-          <caption className="sr-only">Succès du jeu</caption>
+          <caption className="sr-only">{a18.caption}</caption>
           <thead>
             <tr>
-              <th scope="col">Clé</th>
-              <th scope="col">Nom</th>
-              <th scope="col">Caché</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{a18.key}</th>
+              <th scope="col">{t.common.name}</th>
+              <th scope="col">{a18.hidden}</th>
+              <th scope="col">{t.common.actions}</th>
             </tr>
           </thead>
           <tbody>
@@ -55,14 +58,14 @@ export default async function AdminAchievementsPage({
                   <code>{a.key}</code>
                 </th>
                 <td>{a.name}</td>
-                <td>{a.hidden ? "Oui" : "Non"}</td>
+                <td>{a.hidden ? t.common.yes : t.common.no}</td>
                 <td>
                   <div className="admin-actions">
-                    <Link href={`/admin/jeux/${game.id}/succes?edit=${a.id}`} aria-label={`Éditer ${a.name}`}>
-                      Éditer
+                    <Link href={`/admin/jeux/${game.id}/succes?edit=${a.id}`} aria-label={t.games.editLabel(a.name)}>
+                      {t.common.edit}
                     </Link>
                     {canDelete(user.role) && (
-                      <ConfirmDelete action={deleteAchievementAction} id={a.id} name={a.name} fields={{ gameId: game.id }} />
+                      <ConfirmDelete action={deleteAchievementAction} id={a.id} name={a.name} lang={user.locale} fields={{ gameId: game.id }} />
                     )}
                   </div>
                 </td>
@@ -71,7 +74,7 @@ export default async function AdminAchievementsPage({
           </tbody>
         </table>
       )}
-      <AchievementForm key={editing?.id ?? "new"} gameId={game.id} achievement={editing} />
+      <AchievementForm key={editing?.id ?? "new"} gameId={game.id} achievement={editing} lang={user.locale} />
     </section>
   );
 }

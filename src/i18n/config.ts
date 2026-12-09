@@ -19,7 +19,10 @@ export const LANG_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 export const EN_PREFIX = "/en";
 
-/** Pages réservées au français (admin, API, médias) : `/en/...` y renvoie sans préfixe. */
+/**
+ * Pages sans préfixe de langue (admin, API, médias) : `/en/...` y renvoie sans préfixe. L'admin a quand même une version
+ * anglaise, choisie par la préférence `users.locale` de l'utilisateur staff (voir `getLang` dans server.ts), pas par l'URL.
+ */
 const FR_ONLY_PREFIXES = ["/admin", "/api", "/media"];
 
 /** Pages éditoriales juridiques : français seulement. `/en/...` affiche l'original français avec un avis. */

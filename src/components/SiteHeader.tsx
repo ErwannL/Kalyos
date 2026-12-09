@@ -29,7 +29,7 @@ export default async function SiteHeader() {
           <li>
             <Link href={l("/compte")}>{t.common.account}</Link>
           </li>
-          {/* Pas de version anglaise de l'admin : pas de sélecteur. */}
+          {/* Admin : la langue est une préférence du compte staff, pas de sélecteur d'URL. */}
           {isFrOnlyPath(path) ? null : (
             <li>
               <LanguageSwitcher lang={lang} path={path} label={t.language.switcherLabel} names={t.language.names} />

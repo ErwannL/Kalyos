@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { localizeAdminMessage } from "@/i18n/admin";
 import { getDb } from "@/db/client";
 import { requireRole, requireUser } from "@/lib/auth/guards";
 import { NotFoundError, SlugTakenError } from "@/lib/content/errors";
@@ -12,7 +13,7 @@ import { idSchema, pageSchema } from "@/lib/content/validation";
 export type SavePageState = { error?: string; values?: Record<string, string> };
 
 export async function savePageAction(_prev: SavePageState, formData: FormData): Promise<SavePageState> {
-  await requireUser();
+  const user = await requireUser();
   const values = Object.fromEntries([...formData.entries()].map(([k, v]) => [k, typeof v === "string" ? v : ""]));
   const parsed = pageSchema.safeParse({
     id: values.id ?? "",
@@ -21,12 +22,12 @@ export async function savePageAction(_prev: SavePageState, formData: FormData): 
     body: values.body ?? "",
     published: values.published ?? null,
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Données invalides.", values };
+  if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? ""), values };
   try {
     const { page, previousSlug } = await savePage(getDb(), parsed.data);
     revalidatePages(page.slug, previousSlug);
   } catch (e) {
-    if (e instanceof SlugTakenError || e instanceof NotFoundError) return { error: e.message, values };
+    if (e instanceof SlugTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message), values };
     throw e;
   }
   redirect("/admin/pages");

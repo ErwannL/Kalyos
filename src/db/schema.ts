@@ -4,6 +4,10 @@ import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqli
 export const ROLES = ["owner", "editor"] as const;
 export type Role = (typeof ROLES)[number];
 
+/** Langues de l'interface (carte 273) : préférence des utilisateurs staff, langue des abonnements. Le français est la référence. */
+export const LOCALES = ["fr", "en"] as const;
+export type Locale = (typeof LOCALES)[number];
+
 export const AUDIT_ACTIONS = ["view_clear", "export_csv", "delete_crash_group"] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -13,6 +17,8 @@ export const users = sqliteTable("users", {
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ROLES }).notNull(),
+  // Langue de l'interface d'admin (préférence de l'utilisateur, modifiable depuis l'admin).
+  locale: text("locale", { enum: LOCALES }).notNull().default("fr"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
@@ -447,6 +453,8 @@ export const subscriptions = sqliteTable(
     unsubscribeTokenHash: text("unsubscribe_token_hash").notNull(),
     // Origine du formulaire : « accueil » ou « jeu ».
     source: text("source").notNull(),
+    // Langue de l'inscription : celle des e-mails transactionnels (défaut fr pour les lignes existantes).
+    locale: text("locale", { enum: LOCALES }).notNull().default("fr"),
     // Sert aussi de base à l'expiration du jeton de confirmation (7 jours), remis à jour à chaque nouvel envoi.
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },

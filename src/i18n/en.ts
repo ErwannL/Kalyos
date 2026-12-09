@@ -1,3 +1,4 @@
+import { adminEn } from "./admin-en";
 import type { Dictionary } from "./fr";
 
 /** Traduction anglaise. Typée `Dictionary` (forme de `fr.ts`) : une clé manquante ou en trop est une erreur de typage. */
@@ -198,5 +199,19 @@ export const en: Dictionary = {
     passwordLong: "Password too long.",
     registerConsent: "You must accept the privacy policy to create an account.",
     passwordMissing: "Password required.",
+  },
+  admin: adminEn,
+  email: {
+    greeting: "Hello,",
+    confirmSubjectGame: (game: string) => `Confirm your pre-registration for ${game}`,
+    confirmSubjectNewsletter: "Confirm your subscription to the Kalyos newsletter",
+    objectGame: (game: string) => `your pre-registration for "${game}"`,
+    objectNewsletter: "your subscription to the Kalyos newsletter",
+    confirmIntro: (object: string, days: number) =>
+      `Someone (hopefully you) asked for ${object}. To confirm, open this link (valid for ${days} days):`,
+    confirmOutro: "Without confirmation, your address will be deleted automatically. If this was not you, ignore this message.",
+    unsubscribeIntro: "Unsubscribe at any time, in one click (removes your address from our records):",
+    privacy: "Privacy policy",
+    signature: "The Kalyos team",
   },
 };

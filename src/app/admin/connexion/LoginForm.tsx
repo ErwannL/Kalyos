@@ -2,8 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { adminT } from "@/i18n/admin";
+import type { Lang } from "@/i18n/config";
 
-export default function LoginForm() {
+export default function LoginForm({ lang }: { lang: Lang }) {
+  const t = adminT(lang);
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -24,10 +27,20 @@ export default function LoginForm() {
         router.refresh();
         return;
       }
-      const body = (await res.json().catch(() => null)) as { error?: string } | null;
-      setError(body?.error ?? "Connexion impossible.");
+      // Le message vient du statut HTTP (l'API répond en français) : il est affiché dans la langue de l'interface.
+      setError(
+        res.status === 401
+          ? t.login.invalidCredentials
+          : res.status === 400
+            ? t.login.badRequest
+            : res.status === 429
+              ? t.login.tooManyAttempts
+              : res.status === 403
+                ? t.login.forbiddenOrigin
+                : t.login.failed,
+      );
     } catch {
-      setError("Connexion impossible.");
+      setError(t.login.failed);
     } finally {
       setPending(false);
     }
@@ -35,9 +48,9 @@ export default function LoginForm() {
 
   return (
     <form className="admin-form" onSubmit={onSubmit} noValidate>
-      <label htmlFor="email">Adresse e-mail</label>
+      <label htmlFor="email">{t.common.emailAddress}</label>
       <input id="email" name="email" type="email" autoComplete="username" required />
-      <label htmlFor="password">Mot de passe</label>
+      <label htmlFor="password">{t.common.password}</label>
       <input id="password" name="password" type="password" autoComplete="current-password" required />
       {error && (
         <p role="alert" className="admin-error">
@@ -45,7 +58,7 @@ export default function LoginForm() {
         </p>
       )}
       <button type="submit" disabled={pending}>
-        {pending ? "Connexion…" : "Se connecter"}
+        {pending ? t.login.pending : t.login.submit}
       </button>
     </form>
   );

@@ -29,7 +29,7 @@ export interface SubscribeContext {
   baseUrl?: string;
   /** Abonnement depuis un compte joueur : la ligne lui est rattachée. Une ligne qui n'est pas à lui n'est jamais modifiée. */
   playerId?: string;
-  /** Langue du texte de consentement affiché (défaut : français). */
+  /** Langue du texte de consentement affiché et des e-mails (défaut : français). Enregistrée avec l'abonnement. */
   lang?: Lang;
   now?: Date;
 }
@@ -97,6 +97,8 @@ export async function subscribe(
     consentTextVersion: consentVersion(ctx.lang),
     consentAt: now,
     createdAt: now,
+    // Langue de l'inscription : celle des e-mails (un nouvel envoi dans l'autre langue met la ligne à jour).
+    locale: ctx.lang ?? "fr",
   };
   try {
     if (existing) {
@@ -116,7 +118,7 @@ export async function subscribe(
     try {
       await ctx.mailer.send({
         to: email,
-        ...confirmationEmail({ base: ctx.baseUrl ?? siteUrl(), confirmToken, unsubscribeToken, gameName }),
+        ...confirmationEmail({ base: ctx.baseUrl ?? siteUrl(), confirmToken, unsubscribeToken, gameName, lang: ctx.lang }),
       });
     } catch (e) {
       console.error("[abonnement] envoi de l'e-mail de confirmation en échec", e instanceof Error ? e.name : "inconnue");

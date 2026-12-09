@@ -1,3 +1,5 @@
+import { adminT } from "@/i18n/admin";
+import type { Lang } from "@/i18n/config";
 import { barLayout, ticks } from "@/lib/dashboard/chart-scale";
 
 const W = 640;
@@ -10,14 +12,18 @@ export function BarChart({
   items,
   color = "#8ab4ff",
   testId,
-  valueLabel = "Rapports",
+  valueLabel,
+  lang,
 }: {
   title: string;
   items: { label: string; value: number }[];
   color?: string;
   testId?: string;
+  /** Libellé de la colonne des valeurs (défaut : « Rapports »). */
   valueLabel?: string;
+  lang: Lang;
 }) {
+  const t = adminT(lang);
   const grid = ticks(Math.max(0, ...items.map((i) => i.value)));
   const yMax = grid[grid.length - 1]!;
   const bars = barLayout(
@@ -27,7 +33,7 @@ export function BarChart({
   );
   const yOf = (v: number) => BOX.bottom - (v / yMax) * (BOX.bottom - BOX.top);
   const total = items.reduce((a, b) => a + b.value, 0);
-  const summary = `${title} : ${total} au total. ${items.map((i) => `${i.label} : ${i.value}`).join(", ")}.`;
+  const summary = t.charts.barSummary(title, total, items.map((i) => `${i.label} : ${i.value}`).join(", "));
   return (
     <figure className="chart" data-testid={testId}>
       <figcaption>{title}</figcaption>
@@ -50,13 +56,13 @@ export function BarChart({
         ))}
       </svg>
       <details>
-        <summary>Données du graphique « {title} »</summary>
+        <summary>{t.charts.dataOf(title)}</summary>
         <table data-testid={testId ? `${testId}-table` : undefined}>
           <caption className="sr-only">{title}</caption>
           <thead>
             <tr>
-              <th scope="col">Version</th>
-              <th scope="col">{valueLabel}</th>
+              <th scope="col">{t.charts.version}</th>
+              <th scope="col">{valueLabel ?? t.charts.reports}</th>
             </tr>
           </thead>
           <tbody>

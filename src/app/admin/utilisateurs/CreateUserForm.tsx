@@ -1,32 +1,35 @@
 "use client";
 
 import { useActionState } from "react";
+import { adminT } from "@/i18n/admin";
+import type { Lang } from "@/i18n/config";
 import { createUserAction, type CreateUserState } from "../actions";
 
-export default function CreateUserForm() {
+export default function CreateUserForm({ lang }: { lang: Lang }) {
+  const t = adminT(lang);
   const [state, action, pending] = useActionState<CreateUserState, FormData>(createUserAction, {});
   return (
     <form className="admin-form" action={action} noValidate>
-      <h2>Créer un compte</h2>
-      <label htmlFor="name">Nom</label>
+      <h2>{t.users.createTitle}</h2>
+      <label htmlFor="name">{t.common.name}</label>
       <input id="name" name="name" required maxLength={100} />
-      <label htmlFor="email">Adresse e-mail</label>
+      <label htmlFor="email">{t.common.emailAddress}</label>
       <input id="email" name="email" type="email" autoComplete="off" required />
-      <label htmlFor="role">Rôle</label>
+      <label htmlFor="role">{t.common.role}</label>
       <select id="role" name="role" defaultValue="editor">
-        <option value="editor">Éditeur</option>
-        <option value="owner">Propriétaire</option>
+        <option value="editor">{t.common.editor}</option>
+        <option value="owner">{t.common.owner}</option>
       </select>
-      <label htmlFor="password">Mot de passe (12 caractères minimum)</label>
+      <label htmlFor="password">{t.users.password}</label>
       <input id="password" name="password" type="password" autoComplete="new-password" minLength={12} required />
       {state.error && (
         <p role="alert" className="admin-error">
           {state.error}
         </p>
       )}
-      {state.ok && <p role="status">Compte créé.</p>}
+      {state.ok && <p role="status">{t.users.created}</p>}
       <button type="submit" disabled={pending}>
-        Créer le compte
+        {t.users.create}
       </button>
     </form>
   );

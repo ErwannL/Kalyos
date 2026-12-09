@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
@@ -8,11 +7,13 @@ import { canDelete } from "@/lib/auth/permissions";
 import { getFile, getProject, listEntries, stateCounts } from "@/lib/localize/service";
 import ConfirmDelete from "../../../_components/ConfirmDelete";
 import { deleteFileAction } from "../../actions";
+import { adminT } from "@/i18n/admin";
+import { adminMetadata } from "@/i18n/admin-server";
 import EntryForm from "../../EntryForm";
 import TranslatePanel from "../../TranslatePanel";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Fichier Localize (admin)", robots: { index: false, follow: false } };
+export const generateMetadata = adminMetadata((t) => t.meta.localizeFile);
 
 const first = (v: string | string[] | undefined): string => (Array.isArray(v) ? (v[0] ?? "") : (v ?? ""));
 
@@ -24,6 +25,9 @@ export default async function FilePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireUser();
+  const t = adminT(user.locale);
+  const l18 = t.localize;
+  const f18 = l18.file;
   const { fileId } = await params;
   const sp = await searchParams;
   const db = getDb();
@@ -49,65 +53,63 @@ export default async function FilePage({
       <p className="admin-actions">
         <Link href={`/admin/localize/${project.id}`}>{project.name}</Link>
         <a href={`/admin/localize/fichiers/${fileId}/export`} download>
-          Exporter le fichier
+          {f18.export}
         </a>
       </p>
       <p>
-        {file.format.toUpperCase()} · {project.sourceLang ?? "?"} → {file.targetLang} · à traduire : {counts["à-traduire"]} · traduit par l&apos;IA :{" "}
-        {counts["traduit-ia"]} · relu : {counts.relu}
+        {f18.summary(file.format.toUpperCase(), project.sourceLang ?? "?", file.targetLang, counts["à-traduire"], counts["traduit-ia"], counts.relu)}
       </p>
       <p>
-        Cochez des entrées pour ne traduire que la sélection ; sans sélection, le bouton traduit les entrées « à-traduire » du fichier. Les entrées
-        « relu » ne sont jamais écrasées.
+        {f18.help}
       </p>
-      <TranslatePanel fileId={fileId} />
+      <TranslatePanel fileId={fileId} lang={user.locale} />
 
-      <form method="get" className="admin-actions" aria-label="Filtrer les entrées">
+      <form method="get" className="admin-actions" aria-label={f18.filterLabel}>
         <label>
-          État{" "}
+          {f18.state}{" "}
           <select name="etat" defaultValue={state ?? ""}>
-            <option value="">Tous</option>
+            <option value="">{t.common.all}</option>
             {LOC_STATES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {l18.states[s] ?? s}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Recherche <input name="q" defaultValue={q} maxLength={200} />
+          {f18.search} <input name="q" defaultValue={q} maxLength={200} />
         </label>
         <button type="submit" className="secondary">
-          Filtrer
+          {t.common.filter}
         </button>
       </form>
 
       <p>
-        {total} entrée(s) — page {page} / {pages}
+        {f18.total(total, page, pages)}
       </p>
       <ul className="loc-entries">
         {rows.map((e) => (
           <li key={e.id} className="loc-entry" data-key={e.key}>
             <div className="loc-entry-head">
               <label>
-                <input type="checkbox" data-select-entry value={e.id} aria-label={`Sélectionner ${e.key}`} />
+                <input type="checkbox" data-select-entry value={e.id} aria-label={f18.select(e.key)} />
               </label>
-              <code>{e.key}</code> <span className="loc-state">{e.state}</span>
+              <code>{e.key}</code> <span className="loc-state">{l18.states[e.state] ?? e.state}</span>
             </div>
             {e.context && <p className="loc-context">{e.context}</p>}
             <p className="loc-source" lang={project.sourceLang ?? undefined}>
               {e.source}
             </p>
-            <EntryForm key={`${e.state}|${e.updatedAt.getTime()}`} entry={e} />
+            <EntryForm key={`${e.state}|${e.updatedAt.getTime()}`} entry={e} lang={user.locale} />
           </li>
         ))}
       </ul>
-      {rows.length === 0 && <p>Aucune entrée.</p>}
-      <nav className="admin-actions" aria-label="Pagination">
-        {page > 1 && <Link href={href(page - 1)}>Page précédente</Link>}
-        {page < pages && <Link href={href(page + 1)}>Page suivante</Link>}
+      {rows.length === 0 && <p>{f18.noEntries}</p>}
+      <nav className="admin-actions" aria-label={t.common.pagination}>
+        {page > 1 && <Link href={href(page - 1)}>{t.common.previousPage}</Link>}
+        {page < pages && <Link href={href(page + 1)}>{t.common.nextPage}</Link>}
       </nav>
-      {canDelete(user.role) && <ConfirmDelete action={deleteFileAction} id={fileId} name={file.name} />}
+      {canDelete(user.role) && <ConfirmDelete action={deleteFileAction} id={fileId} name={file.name} lang={user.locale} />}
     </section>
   );
 }

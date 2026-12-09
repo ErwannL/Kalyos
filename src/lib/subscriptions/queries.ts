@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { games, subscriptions } from "@/db/schema";
+import { games, subscriptions, type Locale } from "@/db/schema";
 import { toCsv } from "./csv";
 
 export interface SubscriptionCount {
@@ -41,7 +41,11 @@ export const PAGE_SIZE = 50;
 export interface SubscriptionRow {
   id: string;
   email: string;
+  /** null = newsletter du studio. */
+  gameId: string | null;
   label: string;
+  /** Langue de l'inscription (celle des e-mails). */
+  locale: Locale;
   confirmedAt: Date | null;
   createdAt: Date;
 }
@@ -59,6 +63,7 @@ export async function listSubscriptions(db: Db, opts: { page: number; gameId?: s
       email: subscriptions.email,
       gameName: games.name,
       gameId: subscriptions.gameId,
+      locale: subscriptions.locale,
       confirmedAt: subscriptions.confirmedAt,
       createdAt: subscriptions.createdAt,
     })
@@ -71,6 +76,8 @@ export async function listSubscriptions(db: Db, opts: { page: number; gameId?: s
   const items: SubscriptionRow[] = rows.map((r) => ({
     id: r.id,
     email: r.email,
+    gameId: r.gameId,
+    locale: r.locale,
     label: r.gameId ? (r.gameName ?? "Jeu supprimé") : "Newsletter du studio",
     confirmedAt: r.confirmedAt,
     createdAt: r.createdAt,

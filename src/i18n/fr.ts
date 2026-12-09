@@ -1,3 +1,4 @@
+import { adminFr } from "./admin-fr";
 import type { Widen } from "./types";
 
 /**
@@ -204,6 +205,21 @@ export const fr = {
     passwordLong: "Mot de passe trop long.",
     registerConsent: "Vous devez accepter la politique de confidentialité pour créer un compte.",
     passwordMissing: "Mot de passe requis.",
+  },
+  admin: adminFr,
+  /** E-mails transactionnels : langue de l'abonnement. Les URL et en-têtes List-Unsubscribe ne sont jamais traduits. */
+  email: {
+    greeting: "Bonjour,",
+    confirmSubjectGame: (game: string) => `Confirmez votre préinscription à ${game}`,
+    confirmSubjectNewsletter: "Confirmez votre inscription à la newsletter Kalyos",
+    objectGame: (game: string) => `votre préinscription à « ${game} »`,
+    objectNewsletter: "votre inscription à la newsletter de Kalyos",
+    confirmIntro: (object: string, days: number) =>
+      `Quelqu'un (vous, nous l'espérons) a demandé ${object}. Pour confirmer, ouvrez ce lien (valable ${days} jours) :`,
+    confirmOutro: "Sans confirmation, votre adresse sera supprimée automatiquement. Si ce n'est pas vous, ignorez ce message.",
+    unsubscribeIntro: "Se désinscrire à tout moment, en un clic (supprime votre adresse de nos fichiers) :",
+    privacy: "Politique de confidentialité",
+    signature: "L'équipe Kalyos",
   },
 };
 

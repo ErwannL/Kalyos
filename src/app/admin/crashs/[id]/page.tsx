@@ -1,18 +1,21 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { CRASH_STATUSES } from "@/db/schema";
 import { requireUser } from "@/lib/auth/guards";
 import { crashCountsByVersion, getCrashGroup, recentCrashReports } from "@/lib/crash/queries";
+import { adminT } from "@/i18n/admin";
+import { adminMetadata } from "@/i18n/admin-server";
 import { deleteCrashGroupAction, setCrashStatusAction } from "../actions";
 
-export const metadata: Metadata = { title: "Crash (admin)", robots: { index: false, follow: false } };
+export const generateMetadata = adminMetadata((t) => t.meta.crash);
 
 const fmt = (d: Date) => d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
 
 export default async function AdminCrashDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
+  const t = adminT(user.locale);
+  const c18 = t.crashes;
   const { id } = await params;
   const db = getDb();
   const group = await getCrashGroup(db, id);
@@ -22,57 +25,57 @@ export default async function AdminCrashDetailPage({ params }: { params: Promise
     <section className="admin-card admin-wide">
       <h1>{group.title}</h1>
       <p className="admin-actions">
-        <Link href="/admin/crashs">Retour aux crashs</Link>
+        <Link href="/admin/crashs">{c18.back}</Link>
       </p>
       <dl className="admin-stats">
         <div>
-          <dt>Jeu</dt>
+          <dt>{t.common.game}</dt>
           <dd>{group.gameName}</dd>
         </div>
         <div>
-          <dt>Occurrences</dt>
+          <dt>{c18.occurrences}</dt>
           <dd>{group.count}</dd>
         </div>
         <div>
-          <dt>Première</dt>
+          <dt>{c18.first}</dt>
           <dd>{fmt(group.firstSeenAt)}</dd>
         </div>
         <div>
-          <dt>Dernière</dt>
+          <dt>{c18.last}</dt>
           <dd>{fmt(group.lastSeenAt)}</dd>
         </div>
       </dl>
       <form action={setCrashStatusAction} className="admin-actions">
         <input type="hidden" name="id" value={group.id} />
-        <label htmlFor="status">Statut</label>
+        <label htmlFor="status">{t.common.status}</label>
         <select id="status" name="status" defaultValue={group.status}>
           {CRASH_STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s}
+              {c18.statuses[s] ?? s}
             </option>
           ))}
         </select>
-        <button type="submit">Enregistrer le statut</button>
+        <button type="submit">{c18.saveStatus}</button>
       </form>
 
       {user.role === "owner" && (
         <form action={deleteCrashGroupAction} className="admin-actions">
           <input type="hidden" name="id" value={group.id} />
-          <button type="submit">Supprimer ce groupe et ses rapports</button>
+          <button type="submit">{c18.deleteGroup}</button>
         </form>
       )}
 
-      <h2>Pile</h2>
+      <h2>{c18.stack}</h2>
       {/* Texte du client : rendu comme texte par React (échappé), jamais comme HTML. */}
-      <pre data-testid="call-stack">{group.callStack || "Pile indisponible."}</pre>
+      <pre data-testid="call-stack">{group.callStack || c18.stackUnavailable}</pre>
 
-      <h2>Versions touchées</h2>
+      <h2>{c18.versionsHit}</h2>
       <table>
-        <caption className="sr-only">Rapports du groupe par version</caption>
+        <caption className="sr-only">{c18.versionsCaption}</caption>
         <thead>
           <tr>
-            <th scope="col">Version</th>
-            <th scope="col">Rapports</th>
+            <th scope="col">{t.common.version}</th>
+            <th scope="col">{c18.reports}</th>
           </tr>
         </thead>
         <tbody>
@@ -85,17 +88,17 @@ export default async function AdminCrashDetailPage({ params }: { params: Promise
         </tbody>
       </table>
 
-      <h2>Derniers rapports</h2>
+      <h2>{c18.lastReports}</h2>
       <table>
-        <caption className="sr-only">Derniers rapports du groupe</caption>
+        <caption className="sr-only">{c18.lastReportsCaption}</caption>
         <thead>
           <tr>
-            <th scope="col">Reçu</th>
-            <th scope="col">Version</th>
-            <th scope="col">Plateforme</th>
-            <th scope="col">Moteur</th>
-            <th scope="col">Message</th>
-            <th scope="col">Archive</th>
+            <th scope="col">{c18.received}</th>
+            <th scope="col">{t.common.version}</th>
+            <th scope="col">{c18.platform}</th>
+            <th scope="col">{c18.engine}</th>
+            <th scope="col">{c18.message}</th>
+            <th scope="col">{c18.archive}</th>
           </tr>
         </thead>
         <tbody>
@@ -110,10 +113,10 @@ export default async function AdminCrashDetailPage({ params }: { params: Promise
                 {/* Route handler (pas de <Link>) : téléchargement d'un fichier, pas une navigation. */}
                 {r.storageKey ? (
                   <a href={`/admin/crashs/rapport/${r.id}`} download>
-                    Télécharger ({Math.ceil(r.archiveSize / 1024)} Ko)
+                    {c18.download(Math.ceil(r.archiveSize / 1024))}
                   </a>
                 ) : (
-                  <span>archive non conservée (store privé non configuré)</span>
+                  <span>{c18.noArchive}</span>
                 )}
               </td>
             </tr>

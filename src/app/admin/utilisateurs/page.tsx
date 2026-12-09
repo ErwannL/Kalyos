@@ -1,28 +1,30 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import { adminT } from "@/i18n/admin";
+import { adminMetadata } from "@/i18n/admin-server";
 import { getDb } from "@/db/client";
 import { requireRole } from "@/lib/auth/guards";
 import { listUsers } from "@/lib/auth/users";
 import CreateUserForm from "./CreateUserForm";
 
-export const metadata: Metadata = { title: "Utilisateurs", robots: { index: false, follow: false } };
+export const generateMetadata = adminMetadata((t) => t.meta.users);
 
 export default async function UtilisateursPage() {
-  await requireRole("owner");
+  const user = await requireRole("owner");
+  const t = adminT(user.locale);
   const all = await listUsers(getDb());
   return (
     <section className="admin-card">
-      <h1>Utilisateurs</h1>
+      <h1>{t.users.title}</h1>
       <p>
-        <Link href="/admin">Retour au tableau de bord</Link>
+        <Link href="/admin">{t.common.backToDashboard}</Link>
       </p>
       <table>
-        <caption className="sr-only">Comptes de l&apos;admin</caption>
+        <caption className="sr-only">{t.users.caption}</caption>
         <thead>
           <tr>
-            <th scope="col">Nom</th>
-            <th scope="col">E-mail</th>
-            <th scope="col">Rôle</th>
+            <th scope="col">{t.common.name}</th>
+            <th scope="col">{t.common.email}</th>
+            <th scope="col">{t.common.role}</th>
           </tr>
         </thead>
         <tbody>
@@ -30,12 +32,12 @@ export default async function UtilisateursPage() {
             <tr key={u.id}>
               <td>{u.name}</td>
               <td>{u.email}</td>
-              <td>{u.role === "owner" ? "Propriétaire" : "Éditeur"}</td>
+              <td>{u.role === "owner" ? t.common.owner : t.common.editor}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <CreateUserForm />
+      <CreateUserForm lang={user.locale} />
     </section>
   );
 }

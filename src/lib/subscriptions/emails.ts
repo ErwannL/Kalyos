@@ -1,3 +1,5 @@
+import { DEFAULT_LANG, type Lang } from "@/i18n/config";
+import { getDictionary } from "@/i18n";
 import { CONFIRM_TTL_MS } from "./consent";
 
 /** URL publique du site pour les liens des e-mails (jamais déduite d'un en-tête de requête). */
@@ -11,29 +13,31 @@ export const unsubscribeUrl = (base: string, token: string) => `${base}/abonneme
 /** Point d'entrée POST « un clic » (RFC 8058) pour les clients de messagerie. */
 export const oneClickUnsubscribeUrl = (base: string, token: string) => `${base}/api/abonnement/desinscrire?token=${encodeURIComponent(token)}`;
 
-export function confirmationEmail(opts: { base: string; confirmToken: string; unsubscribeToken: string; gameName?: string }) {
+export function confirmationEmail(opts: { base: string; confirmToken: string; unsubscribeToken: string; gameName?: string; lang?: Lang }) {
+  const t = getDictionary(opts.lang ?? DEFAULT_LANG).email;
   const days = Math.round(CONFIRM_TTL_MS / 86_400_000);
-  const objet = opts.gameName ? `votre préinscription à « ${opts.gameName} »` : "votre inscription à la newsletter de Kalyos";
+  const object = opts.gameName ? t.objectGame(opts.gameName) : t.objectNewsletter;
   return {
+    // En-têtes indépendants de la langue.
     headers: {
       "List-Unsubscribe": `<${oneClickUnsubscribeUrl(opts.base, opts.unsubscribeToken)}>`,
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
-    subject: opts.gameName ? `Confirmez votre préinscription à ${opts.gameName}` : "Confirmez votre inscription à la newsletter Kalyos",
+    subject: opts.gameName ? t.confirmSubjectGame(opts.gameName) : t.confirmSubjectNewsletter,
     text: [
-      "Bonjour,",
+      t.greeting,
       "",
-      `Quelqu'un (vous, nous l'espérons) a demandé ${objet}. Pour confirmer, ouvrez ce lien (valable ${days} jours) :`,
+      t.confirmIntro(object, days),
       confirmUrl(opts.base, opts.confirmToken),
       "",
-      "Sans confirmation, votre adresse sera supprimée automatiquement. Si ce n'est pas vous, ignorez ce message.",
+      t.confirmOutro,
       "",
-      "Se désinscrire à tout moment, en un clic (supprime votre adresse de nos fichiers) :",
+      t.unsubscribeIntro,
       unsubscribeUrl(opts.base, opts.unsubscribeToken),
       "",
-      `Politique de confidentialité : ${opts.base}/confidentialite`,
+      `${t.privacy} : ${opts.base}/confidentialite`,
       "",
-      "L'équipe Kalyos",
+      t.signature,
     ].join("\n"),
   };
 }

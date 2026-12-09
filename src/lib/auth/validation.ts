@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ROLES } from "@/db/schema";
+import { LOCALES, ROLES } from "@/db/schema";
 
 export const MIN_PASSWORD_LENGTH = 12;
 
@@ -21,3 +21,6 @@ export const createUserSchema = z.object({
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
+
+/** Préférence de langue de l'interface d'admin. */
+export const localeSchema = z.enum(LOCALES, { error: "Langue invalide." });

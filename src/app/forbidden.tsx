@@ -1,11 +1,13 @@
 import Link from "next/link";
+import { getAdminT } from "@/i18n/admin-server";
 
-export default function Forbidden() {
+export default async function Forbidden() {
+  const { t } = await getAdminT();
   return (
     <section className="admin-card">
-      <h1>Accès refusé</h1>
-      <p>Votre rôle ne permet pas d&apos;accéder à cette page.</p>
-      <Link href="/admin">Retour au tableau de bord</Link>
+      <h1>{t.forbidden.title}</h1>
+      <p>{t.forbidden.text}</p>
+      <Link href="/admin">{t.forbidden.back}</Link>
     </section>
   );
 }

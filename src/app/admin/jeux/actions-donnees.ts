@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { localizeAdminMessage } from "@/i18n/admin";
 import { getDb } from "@/db/client";
 import { requireRole, requireUser } from "@/lib/auth/guards";
 import { NotFoundError } from "@/lib/content/errors";
@@ -23,14 +24,14 @@ async function loadGame(formData: FormData) {
 }
 
 export async function saveAchievementAction(_prev: DataFormState, formData: FormData): Promise<DataFormState> {
-  await requireUser();
+  const user = await requireUser();
   const game = await loadGame(formData);
   const parsed = achievementSchema.safeParse(text(formData));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Données invalides." };
+  if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? "") };
   try {
     await saveAchievement(getDb(), game.id, parsed.data);
   } catch (e) {
-    if (e instanceof KeyTakenError || e instanceof NotFoundError) return { error: e.message };
+    if (e instanceof KeyTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
   }
   revalidatePath(`/admin/jeux/${game.id}/succes`);
@@ -38,14 +39,14 @@ export async function saveAchievementAction(_prev: DataFormState, formData: Form
 }
 
 export async function saveLeaderboardAction(_prev: DataFormState, formData: FormData): Promise<DataFormState> {
-  await requireUser();
+  const user = await requireUser();
   const game = await loadGame(formData);
   const parsed = leaderboardSchema.safeParse(text(formData));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Données invalides." };
+  if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? "") };
   try {
     await saveLeaderboard(getDb(), game.id, parsed.data);
   } catch (e) {
-    if (e instanceof KeyTakenError || e instanceof NotFoundError) return { error: e.message };
+    if (e instanceof KeyTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
   }
   revalidateGames(game.slug);

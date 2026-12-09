@@ -1,14 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { adminT } from "@/i18n/admin";
+import { INTL_LOCALE, type Lang } from "@/i18n/config";
 import { useState, useTransition } from "react";
 import { estimateAction, translateAction } from "./actions";
 import type { TranslationEstimate, TranslationResult } from "@/lib/localize/service";
 
-const nf = new Intl.NumberFormat("fr-FR");
-
 /** Traduction IA : uniquement sur clic, avec estimation des tokens à confirmer avant tout appel au modèle. */
-export default function TranslatePanel({ fileId }: { fileId: string }) {
+export default function TranslatePanel({ fileId, lang }: { fileId: string; lang: Lang }) {
+  const t = adminT(lang).localize.translate;
+  const nf = new Intl.NumberFormat(INTL_LOCALE[lang]);
   const router = useRouter();
   const [pending, start] = useTransition();
   const [estimate, setEstimate] = useState<TranslationEstimate | null>(null);
@@ -24,9 +26,9 @@ export default function TranslatePanel({ fileId }: { fileId: string }) {
       setResult(null);
       const sel = selected();
       const r = await estimateAction(fileId, sel);
-      if (r.error || !r.estimate) return setError(r.error ?? "Estimation impossible.");
+      if (r.error || !r.estimate) return setError(r.error ?? t.estimateFailed);
       setIds(sel);
-      if (r.estimate.entries === 0) return setError("Aucune entrée à traduire (les entrées relues ne sont jamais écrasées).");
+      if (r.estimate.entries === 0) return setError(t.nothing);
       setEstimate(r.estimate);
     });
 
@@ -44,24 +46,30 @@ export default function TranslatePanel({ fileId }: { fileId: string }) {
     <div className="loc-translate">
       {!estimate && (
         <button type="button" onClick={ask} disabled={pending}>
-          Traduire (IA)
+          {t.button}
         </button>
       )}
       {estimate && (
-        <div role="group" aria-label="Confirmer la traduction IA">
+        <div role="group" aria-label={t.confirmGroup}>
           <p>
-            {estimate.entries} entrée(s) à traduire{ids.length > 0 ? " (sélection)" : " (fichier)"} — estimation : ≈ {nf.format(estimate.totalTokens)} tokens
-            ({nf.format(estimate.inputTokens)} en entrée, {nf.format(estimate.outputTokens)} en sortie). Déjà consommé aujourd&apos;hui :{" "}
-            {nf.format(estimate.usedToday)} / {nf.format(estimate.dailyLimit)}.
-            {estimate.truncated && " Lot limité à 100 entrées : relancez pour la suite."}
-            {estimate.skipped > 0 && ` ${estimate.skipped} entrée(s) ignorée(s) (relues ou vides).`}
+            {t.estimate(
+              estimate.entries,
+              ids.length > 0 ? t.selection : t.file,
+              nf.format(estimate.totalTokens),
+              nf.format(estimate.inputTokens),
+              nf.format(estimate.outputTokens),
+              nf.format(estimate.usedToday),
+              nf.format(estimate.dailyLimit),
+            )}
+            {estimate.truncated && t.truncated}
+            {estimate.skipped > 0 && t.skipped(estimate.skipped)}
           </p>
           <div className="admin-actions">
             <button type="button" onClick={confirm} disabled={pending}>
-              Confirmer la traduction
+              {t.confirm}
             </button>
             <button type="button" className="secondary" onClick={() => setEstimate(null)} disabled={pending}>
-              Annuler
+              {adminT(lang).common.cancel}
             </button>
           </div>
         </div>
@@ -73,11 +81,10 @@ export default function TranslatePanel({ fileId }: { fileId: string }) {
       )}
       {result && (
         <p role="status">
-          {result.translated} entrée(s) traduite(s) par l&apos;IA
-          {result.warnings > 0 ? `, ${result.warnings} avertissement(s) de cohérence` : ""}.
-          {result.conflicts.length > 0 &&
-            ` Ignorée(s) (modifiée(s) pendant la traduction) : ${result.conflicts.map((r) => r.key).join(", ")}.`}
-          {result.rejected.length > 0 && ` Refusées (placeholders) : ${result.rejected.map((r) => r.key).join(", ")}.`}
+          {t.done(result.translated)}
+          {result.warnings > 0 ? t.warnings(result.warnings) : ""}.
+          {result.conflicts.length > 0 && t.conflicts(result.conflicts.map((r) => r.key).join(", "))}
+          {result.rejected.length > 0 && t.rejected(result.rejected.map((r) => r.key).join(", "))}
         </p>
       )}
     </div>
