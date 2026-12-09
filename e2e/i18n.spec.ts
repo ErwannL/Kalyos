@@ -256,4 +256,21 @@ test.describe("accessibilité et CSP sur /en", () => {
     const res = await request.get("/studio", { headers: { "x-lang": "en", "x-path": "/admin" } });
     expect(await res.text()).toContain('<html lang="fr"');
   });
+
+  for (const headers of [{ "next-router-prefetch": "1" }, { purpose: "prefetch" }] as Record<string, string>[]) {
+    test(`préchargement (${Object.keys(headers)[0]}) : x-lang, x-path et x-nonce du client sont écrasés, CSP présente`, async ({ request }) => {
+      const res = await request.get("/jeux", { headers: { ...headers, "x-lang": "en", "x-path": "/admin", "x-nonce": "forge" } });
+      expect(await res.text()).toContain('<html lang="fr"');
+      const csp = res.headers()["content-security-policy"] ?? "";
+      expect(csp).toContain("default-src 'self'");
+      const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
+      expect(nonce).toBeTruthy();
+      expect(nonce).not.toBe("forge");
+      // Et /en est réécrit aussi en préchargement.
+      const en = await request.get("/en/jeux", { headers });
+      expect(en.status()).toBe(200);
+      expect(await en.text()).toContain('<html lang="en"');
+      expect(en.headers()["content-security-policy"]).toContain("'strict-dynamic'");
+    });
+  }
 });

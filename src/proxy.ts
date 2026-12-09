@@ -39,7 +39,7 @@ export function proxy(request: NextRequest) {
 
   // Next.js lit le nonce dans l'en-tête de requête pour l'appliquer à ses scripts lors du rendu.
   const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("x-nonce", nonce); // toujours écrasé
   requestHeaders.set("Content-Security-Policy", csp);
   // Toujours écrasés : un client ne choisit pas la langue par en-tête.
   requestHeaders.set(LANG_HEADER, lang);
@@ -61,12 +61,10 @@ export const config = {
       // Ces routes gardent les en-têtes de next.config.ts.
       source:
         "/((?!api/v1|api/webhooks|api/crash|api/discord|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?|txt|xml|json|map)$).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
+      // Pas de condition `missing` sur les préchargements : le proxy doit aussi tourner dessus, sinon x-lang / x-path / x-nonce
+      // envoyés par le client ne seraient pas écrasés et la réponse n'aurait pas de CSP.
     },
-    // `/en` : aussi pour les préchargements (Link), qui doivent être réécrits vers la route sans préfixe.
+    // `/en` : redondant avec la règle ci-dessus, mais explicite (les requêtes /en/... doivent toujours être réécrites).
     { source: "/en" },
     { source: "/en/:path*" },
   ],
