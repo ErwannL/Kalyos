@@ -9,18 +9,11 @@ import { dateFormatter } from "@/i18n";
 import { getT } from "@/i18n/server";
 import { updateBanner } from "@/lib/github/banner";
 import { getStorage } from "@/lib/media/storage";
-import { getGame, getGameLeaderboards, getGameReleases, getGameSlugs } from "@/lib/content/public";
+import { getGame, getGameLeaderboards, getGameReleases } from "@/lib/content/public";
 
 type Params = { slug: string };
 
-// Pages générées à la demande si la base est vide ou inaccessible au build, puis mises en cache (ISR).
-export const revalidate = 60; // ISR (secondes) ; doit être un littéral
-export const dynamicParams = true;
-
-export async function generateStaticParams(): Promise<Params[]> {
-  return (await getGameSlugs()).map((slug) => ({ slug }));
-}
-
+// Rendu à la demande uniquement (pas de generateStaticParams ni de revalidate) : voir dynamic-rendering.test.ts.
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
   const { t } = await getT();

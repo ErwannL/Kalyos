@@ -9,7 +9,7 @@ import { listPublicLeaderboards } from "@/lib/platform/leaderboards";
 import { listReleases } from "@/lib/github/store";
 import { getPublishedGame, listPublishedGames, type GameWithCover } from "./games";
 import { getPressPublic, type PressPublic } from "./press";
-import { getPublishedPage, listPublishedPageSlugs } from "./pages";
+import { getPublishedPage } from "./pages";
 
 
 async function safe<T>(label: string, fallback: T, fn: () => Promise<T>): Promise<T> {
@@ -37,10 +37,6 @@ export const getGameLeaderboards = (gameId: string) =>
 
 export const getPress = (): Promise<PressPublic> =>
   safe("presse", { studioText: "", contact: "", games: [], kit: [] }, () => getPressPublic(getDb()));
-
-export const getGameSlugs = async (): Promise<string[]> => (await getGames()).map((g) => g.slug);
-
-export const getPageSlugs = (): Promise<string[]> => safe("pages", [], () => listPublishedPageSlugs(getDb()));
 
 /** Premier paragraphe d'un texte Markdown (extrait pour l'accueil). */
 export function firstParagraph(markdown: string): string {

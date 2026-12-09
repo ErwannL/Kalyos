@@ -4,19 +4,13 @@ import FrenchOnlyNotice from "@/components/FrenchOnlyNotice";
 import Markdown from "@/components/Markdown";
 import { isLegalPath, localizePath } from "@/i18n/config";
 import { getT } from "@/i18n/server";
-import { getPage, getPageSlugs } from "@/lib/content/public";
+import { getPage } from "@/lib/content/public";
 
 type Params = { slug: string };
 
 // Pages éditoriales (studio, mentions légales, etc.) lues en base. Les routes statiques de l'application
 // (admin, jeux, media, api) sont prioritaires sur ce segment dynamique.
-export const revalidate = 60; // ISR (secondes) ; doit être un littéral
-export const dynamicParams = true;
-
-export async function generateStaticParams(): Promise<Params[]> {
-  return (await getPageSlugs()).map((slug) => ({ slug }));
-}
-
+// Rendu à la demande uniquement (pas de generateStaticParams ni de revalidate) : voir dynamic-rendering.test.ts.
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
   const { t } = await getT();

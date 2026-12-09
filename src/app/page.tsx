@@ -8,8 +8,6 @@ import { localizePath } from "@/i18n/config";
 import { getT } from "@/i18n/server";
 import { firstParagraph, getGames, getPage } from "@/lib/content/public";
 
-export const revalidate = 60; // ISR (secondes) ; doit être un littéral
-
 export default async function Home() {
   const { lang, t } = await getT();
   const [games, studio] = await Promise.all([getGames(), getPage("studio")]);

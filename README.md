@@ -153,9 +153,11 @@ Répéter pour Ti Pierre et Akan (un mot de passe par compte, jamais en argument
 - Tables : `games`, `pages`, `media` (migration `drizzle/0001_*`). Le seed (`npm run db:seed`) crée Ascendrya,
   les 5 jeux provisoires et les pages `studio`, `mentions-legales`, `confidentialite`.
 - Couche de lecture : `src/lib/content/` (`games.ts`, `pages.ts` pour les requêtes, `public.ts` pour la vitrine,
-  `validation.ts` pour les schémas zod). Les pages publiques sont en ISR (`revalidate = 60`) et chaque
-  Server Action admin appelle `revalidatePath`. Le build n'exige pas de base : si elle est vide ou
-  inaccessible, `generateStaticParams` renvoie `[]` et les pages sont rendues à la demande (`dynamicParams`).
+  `validation.ts` pour les schémas zod). Les pages publiques sont rendues à la demande (le layout racine
+  lit les en-têtes de la requête : nonce CSP, langue) : ni `revalidate`, ni `generateStaticParams`, sinon une page
+  générée à la demande échoue en 500 (`DYNAMIC_SERVER_USAGE`) quand le build s'est fait sans base. Le build n'exige
+  pas de base ; si elle est vide ou inaccessible, les lectures renvoient une valeur vide. Chaque Server Action admin
+  appelle `revalidatePath`.
 - Markdown (descriptions de jeux, pages) : `react-markdown` sans `rehype-raw` ; le HTML brut est affiché
   comme texte et les liens `javascript:` sont neutralisés.
 - Admin : `/admin/jeux` (créer, éditer, publier/dépublier, réordonner, supprimer), `/admin/pages`,

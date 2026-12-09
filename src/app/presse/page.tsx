@@ -7,8 +7,6 @@ import { getT } from "@/i18n/server";
 import { firstParagraph, getPage, getPress } from "@/lib/content/public";
 import { getStorage } from "@/lib/media/storage";
 
-export const revalidate = 60; // ISR (secondes) ; doit être un littéral
-
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
   return { title: t.press.title, description: t.meta.pressDescription };

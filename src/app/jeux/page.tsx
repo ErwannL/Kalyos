@@ -4,8 +4,6 @@ import GameGrid from "@/components/GameGrid";
 import { getT } from "@/i18n/server";
 import { getGames } from "@/lib/content/public";
 
-export const revalidate = 60; // ISR (secondes) ; doit être un littéral
-
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
   return { title: t.common.games, description: t.meta.gamesDescription };
