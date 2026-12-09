@@ -1,9 +1,23 @@
 # Kalyos
 
-Site vitrine du studio Kalyos (Next.js, App Router, TypeScript strict, Three.js).
-Le lot 1 pose le socle : détection des capacités du navigateur et bascule automatique
-entre le mode `3d` et le mode `lite` (sans WebGL, FPS < 30 ou `prefers-reduced-motion`).
-La scène 3D d'accueil, les pages et les animations arrivent au lot 2.
+Site du studio Kalyos : vitrine publique (Next.js, App Router, TypeScript strict, Three.js, bascule automatique entre le mode `3d` et le mode `lite`
+sans WebGL, FPS < 30 ou `prefers-reduced-motion`), admin centrale (jeux, pages, médias, presse, crashs, abonnements, Localize), plateforme joueurs,
+liaisons GitHub et Ascendrya, bot Discord. Site public en français (racine) et en anglais (`/en`).
+
+**Guide d'utilisation pour les membres du studio** (pas pour les développeurs) : [`docs/guide/`](docs/guide/README.md).
+Autres documents : [API v1](docs/api-v1.md), [audit de phase 2](docs/audit-phase2.md), [démo](demo/DEMO.md), [script de présentation](docs/video/script-presentation.md).
+
+## Sommaire
+
+- [Installation](#installation) · [Scripts](#scripts)
+- [Structure du site](#structure-du-site-lot-2) · [Internationalisation](#internationalisation-du-site-public-carte-273-lot-1)
+- [Admin et authentification](#admin-et-authentification-carte-199-partie-1) · [Contenu et CRUD](#contenu-et-crud-carte-199-partie-2)
+- [Plateforme joueurs](#plateforme-joueurs-carte-202-partie-1) · [Crash reports et télémétrie](#crash-reports-et-télémétrie-carte-203)
+- [Variables d'environnement](#variables-denvironnement) · [Déploiement](#déploiement) · [Mise en service (pour Erwann)](#mise-en-service-pour-erwann)
+- [Recette](#recette-avant-mise-en-service-carte-229) · [CSP](#content-security-policy) · [CI](#ci)
+- [Liaison Ascendrya](#liaison-ascendrya-carte-201) · [Liaison GitHub](#liaison-github-carte-200) · [Tableau de bord](#tableau-de-bord-admin-admin-carte-204)
+- [Bot Discord](#bot-discord-carte-205) · [Newsletter](#newsletter-et-préinscriptions-carte-207) · [Journal et mentions légales](#journal-des-consultations-et-mentions-légales-carte-228)
+- [Kalyos Localize](#kalyos-localize-carte-206)
 
 ## Installation
 
@@ -31,6 +45,9 @@ npm run dev   # http://localhost:3000
 | `npm run subscriptions:purge` | (purge aussi faite par le cron et à chaque inscription) Supprime les inscriptions newsletter non confirmées depuis plus de 7 jours (à planifier quotidiennement) |
 | `npm run discord:register` | Enregistre les commandes slash Discord (`DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` facultatif) |
 | `npm run test:e2e` | Tests end-to-end (Playwright, build + serveur sur le port 3100) |
+| `npm run demo` | Démo filmée : vidéo et captures dans `demo/out/` (voir [`demo/DEMO.md`](demo/DEMO.md)) |
+| `npm run vendor:build` | Compile la copie figée de `@manga/series-memory` (lancé par `postinstall`) |
+| `npm run vendor:series-memory -- <sha> <clone>` | Met à jour cette copie (voir « Copie figée ») |
 
 Pour les tests e2e en local, installer Chromium une fois : `npx playwright install chromium`
 (la configuration utilise `/opt/pw-browsers/chromium` s'il existe).
@@ -44,6 +61,9 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
 | `/jeux`, `/jeux/[slug]` | Liste et fiches des jeux publiés (404 si slug inconnu ou non publié) |
 | `/[slug]` | Pages éditoriales publiées (`studio`, `mentions-legales`, `confidentialite`, pages créées dans l'admin) |
 | `/media/[key]` | Fichiers téléversés (voir « Médias ») |
+| `/presse` | Espace presse (studio, jeux, kit de presse, contact), réglé dans `/admin/presse` |
+| `/compte/*`, `/abonnement/*` | Compte joueur ; confirmation et désinscription de la newsletter |
+| `/en/...` | Version anglaise du site public (voir « Internationalisation ») |
 
 - Données : la base (voir « Contenu et CRUD »). `src/content/games.ts` et `src/content/seed-pages.ts` ne sont
   plus que la source du seed. Seul Ascendrya est réel ; « Projet 2 » à « Projet 6 » sont provisoires
@@ -181,7 +201,7 @@ Migration `drizzle/0004_*` : `cloud_saves`, `achievements`, `player_achievements
 
 - API (toutes sous `/api/v1/games/{slug}/`, jeton du jeu exigé, sinon 403 `forbidden_game`) : sauvegardes cloud
   (10 emplacements, 1 Mo, concurrence optimiste par `version`, 409 `conflict`), succès (déblocage idempotent, succès
-  cachés masqués), classements (meilleur score selon l'ordre `desc`/`asc`, rang, `around_me`, 30 scores/min/joueur).
+  cachés masqués), classements (meilleur score selon l'ordre `desc`/`asc`, rang, `around_me`, 30 scores/min/joueur, bornes min/max réglables par classement : 422 `score_out_of_range` hors bornes ; défaut 0 à 1 000 000 000). Écritures de sauvegarde limitées à `SAVE_WRITE_LIMIT_PER_MIN` (défaut 30) par minute, joueur et jeu.
   Détails dans [`docs/api-v1.md`](docs/api-v1.md) et [`openapi/v1.yaml`](openapi/v1.yaml).
 - Admin : `/admin/jeux/{id}/succes` et `/admin/jeux/{id}/classements` (créer, éditer ; supprimer : owner seulement).
 - Page publique `/jeux/{slug}` : top 10 de chaque classement (pseudos seulement).
@@ -204,7 +224,9 @@ Migration `drizzle/0005_*` : `crash_ingest_keys`, `crash_groups`, `crash_reports
   fichier et ligne retirés). Idempotence sur `CrashGUID` (par jeu). Un groupe « résolu » qui récidive repasse à « nouveau ».
 - **Stockage** : l'archive brute est écrite dans un `LocalStorage` dédié (`CRASH_UPLOAD_DIR`, défaut `data/crash-reports`,
   clé aléatoire `.cr1`), jamais servie par `/media`. Seul `/admin/crashs/rapport/{id}` la télécharge (session staff).
-  Pas de purge automatique : à prévoir si le volume grossit. Même limite que les médias en production Vercel (disque non persistant).
+  Rétention : voir la variable `CRASH_RETENTION_DAYS` (défaut 90 jours) ; le cron quotidien supprime rapports, archives et groupes vides au-delà,
+  et un owner peut supprimer un groupe depuis `/admin/crashs/{id}` (journalisé). Sur Vercel, le disque n'est pas persistant : les archives
+  exigent le store Blob privé (`BLOB_CRASH_READ_WRITE_TOKEN`).
 - **Admin** : `/admin/crashs` (filtres jeu, version, statut ; tri dernière occurrence ou compteur ; comptes par version),
   `/admin/crashs/{id}` (pile, versions touchées, derniers rapports, téléchargement, changement de statut).
 - **Télémétrie** : `POST /api/v1/games/{slug}/telemetry`, jeton joueur facultatif sinon clé d'ingestion ; 50 événements
@@ -230,22 +252,42 @@ construites dans les tests.
 
 ## Variables d'environnement
 
+Référence : [`.env.example`](.env.example) (copier en `.env.local`, ne jamais committer de secret). Toutes les variables lues par le code y figurent.
+
 | Variable | Rôle |
 |---|---|
 | `DATABASE_URL` | URL libSQL (défaut `file:./data/kalyos.db`) |
 | `DATABASE_AUTH_TOKEN` | Jeton Turso (base distante uniquement) |
 | `TRUST_PROXY_HEADER` | `x-real-ip` (Vercel) ou `x-forwarded-for` ; vide = pas de limite par IP |
+| `ADMIN_PASSWORD` | Lue uniquement par `admin:create` (ne pas la mettre sur Vercel) |
+| `SITE_URL` | URL publique sans slash final, pour les liens des e-mails |
+| `SMTP_URL`, `MAIL_FROM` | Envoi des e-mails de confirmation (sans eux, inscriptions enregistrées mais aucun e-mail) |
+| `CRON_SECRET` | Secret du cron quotidien `/api/cron/purge-abonnements` (sans lui : 503, rien n'est purgé) |
+| `BLOB_READ_WRITE_TOKEN` | Store Vercel Blob **public** (médias) ; défini = `BlobStorage` remplace le disque |
+| `BLOB_CRASH_READ_WRITE_TOKEN` | Store Vercel Blob **privé** des archives de crash ; sans lui, aucune archive n'est conservée sur Vercel |
+| `BLOB_PUBLIC_BASE_URL` | Facultatif : origine publique du store des médias si elle ne se déduit pas du jeton |
 | `UPLOAD_DIR` | Dossier des médias téléversés (défaut `data/uploads`, ignoré par git) |
 | `CRASH_UPLOAD_DIR` | Dossier des archives de crash, non publiques (défaut `data/crash-reports`, ignoré par git) |
-| `CRASH_RETENTION_DAYS` | Conservation des crash reports en jours (défaut 90). Le cron quotidien supprime au-delà rapports, archives et groupes vides ; l'owner peut aussi supprimer un groupe (`/admin/crashs/{id}`, journalisé) |
-| `ADMIN_PASSWORD` | Lue uniquement par `admin:create` |
+| `CRASH_RETENTION_DAYS` | Conservation des crash reports en jours (défaut 90, entier de 1 à 3650). Le cron quotidien supprime au-delà rapports, archives et groupes vides ; l'owner peut aussi supprimer un groupe (`/admin/crashs/{id}`, journalisé) |
+| `SAVE_WRITE_LIMIT_PER_MIN` | Écritures de sauvegarde cloud (PUT/DELETE) par minute, joueur et jeu ; entier ≥ 1, défaut 30 ; au-delà 429 + `Retry-After` |
+| `ASCENDRYA_API_URL`, `ASCENDRYA_ADMIN_USERNAME`, `ASCENDRYA_ADMIN_PASSWORD` | Liaison Ascendrya (voir plus bas) |
 | `GITHUB_WEBHOOK_SECRET` | Secret partagé du webhook GitHub (sans lui, `/api/webhooks/github` répond 503) |
+| `GITHUB_TOKEN` | Optionnel : jeton pour l'import manuel des releases (relève la limite de l'API) |
 | `DISCORD_PUBLIC_KEY` | Clé publique de l'application Discord (sans elle, `/api/discord/interactions` répond 503) |
 | `DISCORD_RELEASES_WEBHOOK_URL` | Webhook du salon d'annonces des releases |
+| `DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | Uniquement pour `npm run discord:register` (jamais lues par le site) |
 | `ORQEA_API_URL`, `ORQEA_API_TOKEN`, `ORQEA_BUG_LIST_ID`, `ORQEA_CREATE_CARD_PATH` | Création des cartes de bug (voir « Bot Discord ») |
-| `GITHUB_TOKEN` | Optionnel : jeton pour l'import manuel des releases (relève la limite de l'API) |
+| `ANTHROPIC_API_KEY` | Clé de l'API Claude pour Localize (serveur uniquement) |
+| `CLAUDE_API_KEY` | Repli si `ANTHROPIC_API_KEY` est vide |
+| `LOCALIZE_ANTHROPIC_BASE_URL` | URL de l'API (défaut `https://api.anthropic.com`). `ANTHROPIC_BASE_URL` est **ignorée** volontairement |
+| `LOCALIZE_MODEL` | Modèle (défaut `claude-haiku-5-5`) |
+| `LOCALIZE_DAILY_TOKEN_LIMIT` | Quota journalier de tokens par membre du staff (défaut 50000) |
+| `MAILER`, `E2E_TEST_ROUTES`, `LOCALIZE_TRANSLATOR` | **Tests uniquement**, jamais en production |
 
-Pas de `SESSION_SECRET` : les sessions sont des jetons aléatoires hachés en base. Voir `.env.example`.
+**`locale` n'est pas une variable d'environnement** : c'est une colonne de base de données. `users.locale` (`fr` par défaut) est la langue de l'admin de chaque membre du
+staff (réglée depuis le tableau de bord) et `subscriptions.locale` la langue des e-mails d'un abonné (voir « Internationalisation »). Aucune variable à définir.
+
+Pas de `SESSION_SECRET` : les sessions sont des jetons aléatoires hachés en base.
 
 ## Déploiement
 
@@ -287,11 +329,12 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
      Discord, webhook) : seules restent les limites par e-mail, par jeu, par joueur et la limite globale de la newsletter.
    - `SITE_URL` = l'URL publique définitive, sans slash final (ex. `https://kalyos.example`) : sert aux liens des e-mails de confirmation. À renseigner à la main, jamais déduite.
    - `CRON_SECRET` : une chaîne aléatoire de votre choix (`openssl rand -hex 32`). Vercel l'envoie en `Authorization: Bearer` au cron quotidien
-     de `vercel.json` (`/api/cron/purge-abonnements`, 03:17 UTC), qui purge les inscriptions non confirmées, le journal de plus d'un an et les compteurs de rate limit périmés. Sans elle, la route répond 503.
+     de `vercel.json` (`/api/cron/purge-abonnements`, 03:17 UTC), qui purge les inscriptions non confirmées, le journal de plus d'un an, les compteurs de rate limit périmés et les crash reports de plus de `CRASH_RETENTION_DAYS` jours (défaut 90, avec leurs archives). Sans elle, la route répond 503 et rien n'est purgé.
    - `SMTP_URL` = `smtps://utilisateur:motdepasse@<serveur-smtp>:465` et `MAIL_FROM` = `"Kalyos <no-reply@votre-domaine>"` : identifiants du **serveur de messagerie d'Erwann**
      (hôte, port et compte SMTP donnés par votre hébergeur de messagerie ; encoder en pourcent les caractères spéciaux du mot de passe). Sans ces deux variables,
      les inscriptions sont enregistrées mais aucun e-mail de confirmation ne part (avertissement dans `/admin/abonnements`). Vérifier SPF et DKIM du domaine expéditeur.
-   - `BLOB_READ_WRITE_TOKEN`, `BLOB_CRASH_READ_WRITE_TOKEN` (requis pour conserver les archives de crash) : stores Vercel Blob (étape 1).
+   - `BLOB_READ_WRITE_TOKEN`, `BLOB_CRASH_READ_WRITE_TOKEN` (requis pour conserver les archives de crash) : stores Vercel Blob (étape 1). `BLOB_PUBLIC_BASE_URL` : facultatif.
+   - `CRASH_RETENTION_DAYS` (défaut 90) et `SAVE_WRITE_LIMIT_PER_MIN` (défaut 30) : facultatives, à ne définir que pour changer le défaut.
    - `UPLOAD_DIR`, `CRASH_UPLOAD_DIR` : dossiers des médias et des archives de crash (défauts `data/uploads` et `data/crash-reports`). Ne servent que sans
      `BLOB_READ_WRITE_TOKEN` (hébergement à volume persistant).
    - `ASCENDRYA_API_URL` (`https://ascendrya.com`), `ASCENDRYA_ADMIN_USERNAME` (`kalyos`), `ASCENDRYA_ADMIN_PASSWORD` : étape 5.
@@ -302,7 +345,7 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
      `DISCORD_RELEASES_WEBHOOK_URL` : salon d'annonces > Modifier le salon > Intégrations > Webhooks > Nouveau webhook > Copier l'URL (`https://discord.com/api/webhooks/<id>/<jeton>`).
      Seules `DISCORD_PUBLIC_KEY` et `DISCORD_RELEASES_WEBHOOK_URL` vont sur Vercel ; `DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN` et `DISCORD_GUILD_ID` ne servent qu'à `discord:register` (étape 7).
    - `ORQEA_API_URL`, `ORQEA_API_TOKEN`, `ORQEA_BUG_LIST_ID`, `ORQEA_CREATE_CARD_PATH` : étape 8.
-   - `ANTHROPIC_API_KEY`, `LOCALIZE_MODEL` (défaut `claude-haiku-5-5`), `LOCALIZE_DAILY_TOKEN_LIMIT` (défaut `50000` tokens par membre et par jour), `ANTHROPIC_BASE_URL` (facultatif, proxy) : étape 9.
+   - `ANTHROPIC_API_KEY` (repli : `CLAUDE_API_KEY`), `LOCALIZE_MODEL` (défaut `claude-haiku-5-5`), `LOCALIZE_DAILY_TOKEN_LIMIT` (défaut `50000` tokens par membre et par jour), `LOCALIZE_ANTHROPIC_BASE_URL` (facultatif, proxy ; `ANTHROPIC_BASE_URL` est ignorée) : étape 9.
    - **Ne jamais définir en production** : `MAILER`, `E2E_TEST_ROUTES`, `LOCALIZE_TRANSLATOR` (réservées aux tests ; le code les ignore en production réelle, mais ne les posez pas).
    - Redéployer après toute modification de variables. Puis vérifier : `/admin/connexion` (connexion avec chacun des trois comptes), `/` en navigation privée, `/mentions-legales` et `/confidentialite`.
 5. **Ascendrya : compte « kalyos ».**
@@ -322,7 +365,7 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
 9. **Clé Claude (Kalyos Localize).** console.anthropic.com > API keys > créer une clé dédiée, avec une limite de dépense, puis la saisir comme `ANTHROPIC_API_KEY`.
    **Le secret doit être envoyé en en-tête `x-api-key`**, pas en `Authorization: Bearer` : l'appel réel de recette a reçu un **401** parce que le SDK (1.18) mettait la clé en
    `Authorization: Bearer`. Le code envoie désormais `x-api-key` (`createAnthropicClient`, `src/lib/localize/anthropic.ts`, testé sans réseau) et ignore `ANTHROPIC_AUTH_TOKEN`.
-   N'utilisez donc que `ANTHROPIC_API_KEY` ; si vous passez par un proxy (`ANTHROPIC_BASE_URL`), il doit transmettre `x-api-key` tel quel. Sans clé, seul le bouton « Traduire (IA) » est refusé.
+   N'utilisez donc que `ANTHROPIC_API_KEY` (ou `CLAUDE_API_KEY`) ; si vous passez par un proxy (`LOCALIZE_ANTHROPIC_BASE_URL`), il doit transmettre `x-api-key` tel quel. Sans clé, seul le bouton « Traduire (IA) » est refusé.
 10. **Relire les textes légaux** avant d'ouvrir au public : `/mentions-legales` (adresse, contact, hébergeur « À compléter ») et `/confidentialite` (rédigée par l'équipe de développement, sans relecture juridique). Ils s'éditent dans `/admin/pages`.
 11. **Essais réels à faire ensuite** (rien de tout cela n'a été exécuté contre de vrais services dans ce dépôt) :
     - **Release `idleproject`** : publier une release de test (ou rejouer une livraison dans GitHub > Webhooks > Recent Deliveries) : le changelog et le bandeau « Mise à jour disponible » apparaissent sur `/jeux/ascendrya`, et l'annonce Discord part une seule fois.
@@ -342,8 +385,8 @@ Audit contre les règles communes (accès, validation, rate limiting, secrets, l
 embarque ses paramètres) ; `MAILER=memory|console` ignoré en production réelle ; en-têtes de sécurité (`next.config.ts`) et CSP à nonce (voir « Content Security Policy ») ; clé Anthropic en `x-api-key`.
 Test de dérive : toute nouvelle table liée à `players` doit être couverte par l'export et la suppression du compte.
 
-Reportés : pas de limite d'écriture par joueur sur les sauvegardes cloud (bornées à 10 emplacements de 1 Mo) ;
-sans `BLOB_CRASH_READ_WRITE_TOKEN`, les archives de crash ne sont pas conservées sur Vercel (voir « Mise en service »).
+Reportés en #229, traités depuis : limite d'écriture des sauvegardes cloud (`SAVE_WRITE_LIMIT_PER_MIN`, défaut 30 par minute) et conservation des archives de crash
+(store Blob privé `BLOB_CRASH_READ_WRITE_TOKEN`, voir « Mise en service »). Reste : les essais réels listés à l'étape 11 de la mise en service.
 
 ## Content Security Policy
 
@@ -511,7 +554,7 @@ consentement, date de consentement, jetons de confirmation et de désinscription
 - **Journal** : table `audit_log` (migration `drizzle/0009_*` : `user_id` du staff, `action`, `target`, `row_count`, `filters` JSON court,
   `created_at`). Il consigne (1) chaque affichage **en clair** de `/admin/ascendrya` par un `owner`, après chargement réussi (nombre de
   lignes affichées, filtres `page` et `langue`) ; si l'écriture échoue, les adresses ne sont pas affichées ; (2) chaque export CSV des abonnés
-  (`/admin/abonnements/export`, nombre de lignes ; si l'écriture échoue, l'export n'est pas livré). La vue masquée de l'`editor` n'est pas
+  (`/admin/abonnements/export`, nombre de lignes ; si l'écriture échoue, l'export n'est pas livré) ; (3) la suppression d'un groupe de crashs par un owner. La vue masquée de l'`editor` n'est pas
   journalisée. Le journal ne contient jamais d'e-mail : seules les clés `page`, `lang`, `jeu` et des valeurs courtes (`[a-z0-9_-]`) sont
   acceptées (`src/lib/audit/index.ts`).
 - **Consultation** : `/admin/journal` (`owner` uniquement, 403 sinon), liste paginée (50) : qui (nom du staff), quand, action, cible, lignes,
@@ -544,9 +587,8 @@ traduction IA, mémoire de série (glossaire, personnages, expressions récurren
   ConsistencyChecker (termes verrouillés corrigés). Les entrées `relu` ne sont jamais écrasées, ni aucune entrée modifiée pendant l'appel (verrou optimiste sur `updatedAt`, état et cible : comptée « ignorée (modifiée pendant la traduction) » et signalée dans le panneau) ; 100 entrées par clic au plus.
 - **Quota** : table `ai_usage` (membre, jour UTC, tokens, coût estimé) ; `LOCALIZE_DAILY_TOKEN_LIMIT` (défaut 50 000) vérifié avant
   l'appel, refus clair si dépassé.
-- Variables : `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `LOCALIZE_MODEL` (défaut `claude-haiku-5-5`), `LOCALIZE_DAILY_TOKEN_LIMIT`,
-  `LOCALIZE_TRANSLATOR=fake` (tests uniquement). Les tests n'appellent jamais l'API : le client est mocké.
-
+- Variables : `ANTHROPIC_API_KEY` (repli `CLAUDE_API_KEY`), `LOCALIZE_ANTHROPIC_BASE_URL` (`ANTHROPIC_BASE_URL` est ignorée), `LOCALIZE_MODEL` (défaut `claude-haiku-5-5`), `LOCALIZE_DAILY_TOKEN_LIMIT`,
+  `LOCALIZE_TRANSLATOR=fake` (tests uniquement). Les tests n'appellent jamais l'API : le client est mocké. Guide d'utilisation : [`docs/guide/localize.md`](docs/guide/localize.md).
 ### Copie figée de @manga/series-memory
 
 `vendor/series-memory/` contient, à l'identique, `src/`, `migrations/`, `package.json`, `tsconfig.build.json` et les tests sans dépendance au pipeline ni à Postgres (`test/`) de
