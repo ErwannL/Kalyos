@@ -56,7 +56,9 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
 ### Performance (Lighthouse)
 
 Mesure locale en mode dégradé (`next start`, Chromium headless avec `--disable-webgl --disable-3d-apis`,
-preset mobile par défaut) : performance **97** (FCP 0,8 s, LCP 0,8 s, CLS 0). Commande :
+preset mobile par défaut) : performance **97** au lot 2, puis **96** à la recette (carte 229 : Lighthouse 12.8.2, FCP 0,8 s, LCP 2,4 s,
+TBT 180 ms, CLS 0). Le job CI `lighthouse` rejoue cette mesure sur `/` à chaque push et échoue sous 80
+(`scripts/lighthouse-check.mjs`). Commande :
 
 ```bash
 CHROME_PATH=/opt/pw-browsers/chromium npx lighthouse http://localhost:3000 \
@@ -210,11 +212,105 @@ Pas de `SESSION_SECRET` : les sessions sont des jetons aléatoires hachés en ba
 
 ## Déploiement
 
-Hébergeur à confirmer par Fable.
+Voir « Mise en service (pour Erwann) » ci-dessous. Hébergement retenu à ce stade : Vercel + Turso (décision provisoire, à confirmer par Fable).
+
+## Mise en service (pour Erwann)
+
+Une seule liste, dans l'ordre. Chaque variable apparaît une fois, avec l'endroit où trouver sa valeur. Rien ne dépend de votre PC :
+les commandes `npm run …` des étapes 2, 3 et 7 se lancent depuis n'importe quel terminal avec Node 22 (une session Claude Code web convient)
+après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
+
+1. **Vercel : créer le projet.**
+   - vercel.com > Add New > Project > importer `ErwannL/Kalyos`. Framework : Next.js (détecté).
+   - Settings > General > Node.js Version : **22.x** (le projet exige `>= 22.12`).
+   - Install Command : `npm ci` (lance `postinstall`, qui compile la copie figée de `@manga/series-memory`, indispensable au build).
+   - Build Command : `npm run build`. Output : défaut. Aucune base n'est nécessaire au build.
+   - **BLOQUANT sur Vercel : médias et archives de crash.** Le disque de Vercel n'est pas persistant (lecture seule, hors `/tmp` qui
+     s'efface), et l'adaptateur **Vercel Blob n'est pas implémenté** (seul `LocalStorage` existe : `src/lib/media/storage.ts`). Conséquences
+     sur Vercel tel quel : le téléversement de médias (`/admin/medias`) échoue ou perd ses fichiers, et les archives de crash Unreal
+     (`POST /api/crash/unreal/…`) ne peuvent pas être stockées ; le reste du site (pages, comptes, API joueurs, newsletter, Discord, GitHub) fonctionne.
+     Il faut, avant d'ouvrir les médias et les crashs : soit une carte « adaptateur `BlobStorage` » (package `@vercel/blob`, variable
+     `BLOB_READ_WRITE_TOKEN`, à demander à Fable), soit un hébergement avec volume persistant (alors `UPLOAD_DIR` et `CRASH_UPLOAD_DIR` pointent dessus).
+   - Settings > Environment Variables : saisir toutes les variables de l'étape 4 (environnement Production).
+2. **Turso : créer la base.**
+   - turso.tech > créer une base (`kalyos`), région proche de la région Vercel des fonctions.
+   - `DATABASE_URL` : l'URL `libsql://<base>-<org>.turso.io` (tableau de bord Turso > la base > URL, ou `turso db show kalyos --url`).
+   - `DATABASE_AUTH_TOKEN` : `turso db tokens create kalyos` (jeton secret, jamais committé).
+   - Appliquer le schéma : `DATABASE_URL=… DATABASE_AUTH_TOKEN=… npm run db:migrate`.
+   - Pré-remplir le contenu : `npm run db:seed` (idempotent : Ascendrya, projets provisoires 2 à 6, pages studio, mentions légales, confidentialité).
+3. **Comptes admin : `admin:create` trois fois** (Erwann `owner`, Ti Pierre et Akan `editor` ou `owner` selon décision). Un mot de passe de
+   12 caractères minimum par compte, lu uniquement dans l'environnement :
+   `ADMIN_PASSWORD='…' npm run admin:create -- --email … --name "Erwann" --role owner`, puis idem pour les deux autres.
+   `ADMIN_PASSWORD` n'est lue que par cette commande : ne pas la mettre sur Vercel.
+4. **Variables d'environnement Vercel, une par une** (modèle : `.env.example`) :
+   - `DATABASE_URL`, `DATABASE_AUTH_TOKEN` : étape 2.
+   - `TRUST_PROXY_HEADER` = `x-real-ip` (Vercel pose cet en-tête). Sans elle, plus aucune limite par IP (connexions, inscriptions, crashs,
+     Discord, webhook) : seules restent les limites par e-mail, par jeu, par joueur et la limite globale de la newsletter.
+   - `SITE_URL` = l'URL publique définitive, sans slash final (ex. `https://kalyos.example`) : sert aux liens des e-mails de confirmation. À renseigner à la main, jamais déduite.
+   - `CRON_SECRET` : une chaîne aléatoire de votre choix (`openssl rand -hex 32`). Vercel l'envoie en `Authorization: Bearer` au cron quotidien
+     de `vercel.json` (`/api/cron/purge-abonnements`, 03:17 UTC), qui purge les inscriptions non confirmées, le journal de plus d'un an et les compteurs de rate limit périmés. Sans elle, la route répond 503.
+   - `SMTP_URL` = `smtps://utilisateur:motdepasse@<serveur-smtp>:465` et `MAIL_FROM` = `"Kalyos <no-reply@votre-domaine>"` : identifiants du **serveur de messagerie d'Erwann**
+     (hôte, port et compte SMTP donnés par votre hébergeur de messagerie ; encoder en pourcent les caractères spéciaux du mot de passe). Sans ces deux variables,
+     les inscriptions sont enregistrées mais aucun e-mail de confirmation ne part (avertissement dans `/admin/abonnements`). Vérifier SPF et DKIM du domaine expéditeur.
+   - `UPLOAD_DIR`, `CRASH_UPLOAD_DIR` : dossiers des médias et des archives de crash (défauts `data/uploads` et `data/crash-reports`). Ne servent que sur un hébergement
+     à volume persistant (voir l'étape 1 : bloquant sur Vercel).
+   - `ASCENDRYA_API_URL` (`https://ascendrya.com`), `ASCENDRYA_ADMIN_USERNAME` (`kalyos`), `ASCENDRYA_ADMIN_PASSWORD` : étape 5.
+   - `GITHUB_WEBHOOK_SECRET` : à générer (`openssl rand -hex 32`), même valeur à l'étape 6. `GITHUB_TOKEN` (facultatif) : github.com > Settings > Developer settings >
+     Fine-grained tokens, lecture seule des repos publics ; relève la limite de l'API pour « Importer les releases ».
+   - `DISCORD_PUBLIC_KEY` : Developer Portal > l'application > General Information > Public Key. `DISCORD_APPLICATION_ID` : même page (Application ID).
+     `DISCORD_BOT_TOKEN` : onglet Bot > Reset Token. `DISCORD_GUILD_ID` (facultatif) : Discord > Paramètres avancés > Mode développeur, puis clic droit sur le serveur de test > Copier l'identifiant.
+     `DISCORD_RELEASES_WEBHOOK_URL` : salon d'annonces > Modifier le salon > Intégrations > Webhooks > Nouveau webhook > Copier l'URL (`https://discord.com/api/webhooks/<id>/<jeton>`).
+     Seules `DISCORD_PUBLIC_KEY` et `DISCORD_RELEASES_WEBHOOK_URL` vont sur Vercel ; `DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN` et `DISCORD_GUILD_ID` ne servent qu'à `discord:register` (étape 7).
+   - `ORQEA_API_URL`, `ORQEA_API_TOKEN`, `ORQEA_BUG_LIST_ID`, `ORQEA_CREATE_CARD_PATH` : étape 8.
+   - `ANTHROPIC_API_KEY`, `LOCALIZE_MODEL` (défaut `claude-haiku-5-5`), `LOCALIZE_DAILY_TOKEN_LIMIT` (défaut `50000` tokens par membre et par jour), `ANTHROPIC_BASE_URL` (facultatif, proxy) : étape 9.
+   - **Ne jamais définir en production** : `MAILER`, `E2E_TEST_ROUTES`, `LOCALIZE_TRANSLATOR` (réservées aux tests ; le code les ignore en production réelle, mais ne les posez pas).
+   - Redéployer après toute modification de variables. Puis vérifier : `/admin/connexion` (connexion avec chacun des trois comptes), `/` en navigation privée, `/mentions-legales` et `/confidentialite`.
+5. **Ascendrya : compte « kalyos ».**
+   - Dans l'admin d'Ascendrya (`https://ascendrya.com/admin`), créer un compte dédié `kalyos` avec un mot de passe fort.
+   - Le connecter une première fois depuis l'admin d'Ascendrya et changer son mot de passe (tant qu'il doit être changé, l'API répond 403).
+   - Renseigner `ASCENDRYA_API_URL`, `ASCENDRYA_ADMIN_USERNAME=kalyos` et `ASCENDRYA_ADMIN_PASSWORD` dans Vercel, redéployer, puis ouvrir `/admin/ascendrya` : les préinscriptions s'affichent.
+6. **Webhook GitHub sur `idleproject`.** github.com/ErwannL/idleproject > Settings > Webhooks > Add webhook : Payload URL `https://<domaine-kalyos>/api/webhooks/github`,
+   Content type `application/json`, Secret = `GITHUB_WEBHOOK_SECRET`, événement unique **Releases**. La livraison `ping` doit être verte (200).
+   Dans `/admin/jeux`, ouvrir Ascendrya, renseigner « Repo GitHub » = `ErwannL/idleproject`, puis « Importer les releases » pour l'historique.
+7. **Application Discord + `discord:register`.** Suivre « Bot Discord > Mise en place » plus bas : créer l'application, définir **Interactions Endpoint URL** =
+   `https://<domaine-kalyos>/api/discord/interactions` (Discord envoie un PING signé : le site doit déjà être déployé avec `DISCORD_PUBLIC_KEY`), inviter le bot (scopes
+   `applications.commands` et `bot`), puis enregistrer les commandes :
+   `DISCORD_APPLICATION_ID=… DISCORD_BOT_TOKEN=… DISCORD_GUILD_ID=<serveur de test> npm run discord:register` (sans `DISCORD_GUILD_ID` : commandes globales, plus lentes à apparaître).
+8. **Orqea (cartes `/bug`).** `ORQEA_API_URL` : URL de base d'Orqea ; `ORQEA_API_TOKEN` : jeton d'API (Orqea > réglages du compte > jetons d'API) ; `ORQEA_BUG_LIST_ID` :
+   identifiant de la colonne qui recevra les bugs (visible dans l'URL ou l'API de la colonne) ; `ORQEA_CREATE_CARD_PATH` : route de création de carte (défaut `/api/cards`).
+   **À confirmer :** chemin et corps de la requête sont des hypothèses (voir « Bot Discord »). Tant qu'Orqea n'est pas joignable ou configuré, les bugs sont gardés en base et lisibles dans `/admin/bugs` (rien n'est perdu).
+9. **Clé Claude (Kalyos Localize).** console.anthropic.com > API keys > créer une clé dédiée, avec une limite de dépense, puis la saisir comme `ANTHROPIC_API_KEY`.
+   **Le secret doit être envoyé en en-tête `x-api-key`**, pas en `Authorization: Bearer` : l'appel réel de recette a reçu un **401** parce que le SDK (1.18) mettait la clé en
+   `Authorization: Bearer`. Le code envoie désormais `x-api-key` (`createAnthropicClient`, `src/lib/localize/anthropic.ts`, testé sans réseau) et ignore `ANTHROPIC_AUTH_TOKEN`.
+   N'utilisez donc que `ANTHROPIC_API_KEY` ; si vous passez par un proxy (`ANTHROPIC_BASE_URL`), il doit transmettre `x-api-key` tel quel. Sans clé, seul le bouton « Traduire (IA) » est refusé.
+10. **Relire les textes légaux** avant d'ouvrir au public : `/mentions-legales` (adresse, contact, hébergeur « À compléter ») et `/confidentialite` (rédigée par l'équipe de développement, sans relecture juridique). Ils s'éditent dans `/admin/pages`.
+11. **Essais réels à faire ensuite** (rien de tout cela n'a été exécuté contre de vrais services dans ce dépôt) :
+    - **Release `idleproject`** : publier une release de test (ou rejouer une livraison dans GitHub > Webhooks > Recent Deliveries) : le changelog et le bandeau « Mise à jour disponible » apparaissent sur `/jeux/ascendrya`, et l'annonce Discord part une seule fois.
+    - **Vrai crash Unreal** : dans `/admin/jeux/<id>` (owner), générer la clé d'ingestion, copier la ligne `DataRouterUrl` dans `DefaultEngine.ini` d'un build avec crash reporter, provoquer un crash : il apparaît classé dans `/admin/crashs`. À faire seulement une fois le stockage persistant en place (étape 1).
+    - **Plugin UE5** : installer `sdk/unreal/KalyosSDK` dans un projet UE5 (voir son README), se connecter avec un compte joueur, écrire et relire une sauvegarde, débloquer un succès, envoyer un score.
+    - **Serveur Discord de test** : suivre « Bot Discord > Test manuel » (`/stats`, `/release`, `/bug`, limite de 5 signalements par heure, `@everyone` neutralisé).
+    - **Appel Claude** : dans `/admin/localize`, importer un petit CSV, lancer « Traduire (IA) » sur 2 ou 3 entrées après l'estimation : la traduction doit revenir sans 401 et la consommation apparaître dans le quota.
+    - **Newsletter** : s'inscrire avec une vraie adresse, recevoir l'e-mail de confirmation via le SMTP d'Erwann, confirmer, puis se désinscrire.
+    - **Lighthouse** : le job CI `lighthouse` doit rester vert (≥ 80) ; refaire une mesure sur l'URL de production.
+
+## Recette avant mise en service (carte 229)
+
+Audit contre les règles communes (accès, validation, rate limiting, secrets, logs, RGPD). Corrigés avec tests (`src/lib/recette/recette.test.ts`,
+`src/lib/localize/anthropic.test.ts`) : clés de `login_attempts` hachées (plus d'e-mail en clair) et purge de ces compteurs au bout de 24 h
+(ils portent aussi des IP) ; limite globale de la newsletter sans IP de confiance ; limite par IP sur `/api/discord/interactions` et
+`/api/webhooks/github` ; corps bornés (4 Kio) sur les deux routes de connexion ; `withApi` ne journalise plus l'erreur complète (une erreur SQL
+embarque ses paramètres) ; `MAILER=memory|console` ignoré en production réelle ; en-têtes de sécurité (`next.config.ts`) ; clé Anthropic en `x-api-key`.
+Test de dérive : toute nouvelle table liée à `players` doit être couverte par l'export et la suppression du compte.
+
+Reportés : **CSP** (nécessite des nonces pour les scripts inline de Next et la scène Three.js : à cadrer avec Fable) ; les inscriptions
+newsletter ne sont pas rattachées au compte joueur (consentement et désinscription distincts, par e-mail : ni exportées ni supprimées avec le
+compte, à décider) ; pas de limite d'écriture par joueur sur les sauvegardes cloud (bornées à 10 emplacements de 1 Mo) ;
+**Vercel Blob** non implémenté (voir « Mise en service »).
 
 ## CI
 
-`.github/workflows/ci.yml` : lint, typecheck, tests unitaires, build, puis e2e Playwright,
+`.github/workflows/ci.yml` : job `ci` (lint, typecheck, tests unitaires, build, puis e2e Playwright, dont les contrôles d'accessibilité
+axe WCAG 2 A/AA, le mobile 375×812, le clavier et le mode sans WebGL avec `prefers-reduced-motion`) et job `lighthouse` (performance >= 80 en mode dégradé),
 sur chaque push et chaque pull request. Les e2e préparent leur propre base (`data/e2e.db` : migrations, seed du contenu, puis
 comptes de test créés par `admin:create`, mot de passe de test défini dans `playwright.config.ts`).
 
