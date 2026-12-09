@@ -13,6 +13,35 @@ const CONFIDENTIALITE_V0 = `Texte provisoire, à compléter.
 
 Ce site ne collecte actuellement aucune donnée personnelle. La politique complète (finalités, durées, droits RGPD) sera rédigée avant l'ouverture de comptes ou de formulaires.`;
 
+const CONFIDENTIALITE_V1 = `*Texte à faire relire avant mise en production (complétez notamment l'adresse de contact).*
+
+Le studio Kalyos (Erwann, Ti Pierre et Akan) est responsable du traitement des données décrites ci-dessous.
+
+## Newsletter et préinscriptions
+
+- **Données collectées** : votre adresse e-mail, la liste choisie (newsletter du studio ou préinscription à un jeu), la date et la version du texte de votre consentement. Aucune autre donnée n'est demandée, et nous ne conservons pas votre adresse IP.
+- **Finalité** : vous envoyer des informations sur le studio ou sur le jeu auquel vous vous êtes préinscrit(e) (annonces, ouverture des tests, sorties), environ un message par mois au plus.
+- **Base légale** : votre consentement, donné en cochant la case du formulaire puis en confirmant votre adresse par e-mail (double confirmation).
+- **Durée de conservation** : tant que vous ne vous désinscrivez pas. Une adresse non confirmée dans les 7 jours est supprimée automatiquement.
+- **Destinataires** : les membres du studio habilités. Les e-mails sont envoyés par notre prestataire technique d'envoi, qui agit sur nos instructions.
+- **Désinscription** : à tout moment, en un clic, grâce au lien présent dans chaque e-mail. Votre adresse est alors supprimée (pas simplement désactivée).
+
+## Compte joueur
+
+Si vous créez un compte joueur, nous traitons votre e-mail, votre pseudo, un mot de passe haché (jamais en clair) et la progression de vos parties (sauvegardes, succès, scores) pour faire fonctionner vos jeux. La base légale est votre consentement et l'exécution du service demandé. Vous pouvez exporter vos données et supprimer votre compte depuis la page « Mon compte ».
+
+## Rapports de crash
+
+Si un jeu envoie un rapport de crash, il contient des informations techniques (version du jeu, système, trace d'erreur) pour corriger les bugs (intérêt légitime). Il n'est pas utilisé pour vous identifier.
+
+## Vos droits
+
+Vous disposez des droits d'accès, de rectification, d'effacement, d'opposition, de limitation et de portabilité, ainsi que du droit de retirer votre consentement à tout moment. Pour les exercer, écrivez-nous : **[adresse de contact à compléter]**. Vous pouvez aussi saisir la CNIL (www.cnil.fr) si vous estimez que vos droits ne sont pas respectés.`;
+
+const MENTIONS_V0 = `Texte provisoire, à compléter.
+
+Éditeur : studio Kalyos (Erwann, Ti Pierre et Akan). Hébergeur, directeur de la publication et coordonnées : à compléter.`;
+
 export const SEED_PAGES: SeedPage[] = [
   {
     slug: "studio",
@@ -30,17 +59,21 @@ export const SEED_PAGES: SeedPage[] = [
   {
     slug: "mentions-legales",
     title: "Mentions légales",
+    previousBodies: [MENTIONS_V0],
     body: `Texte provisoire, à compléter.
 
-Éditeur : studio Kalyos (Erwann, Ti Pierre et Akan). Hébergeur, directeur de la publication et coordonnées : à compléter.`,
+- **Éditeur et directeur de la publication** : Erwann Laplante (studio Kalyos : Erwann, Ti Pierre et Akan).
+- **Adresse** : À compléter.
+- **Contact** : À compléter.
+- **Hébergeur** : À compléter.`,
   },
   {
     slug: "confidentialite",
     title: "Politique de confidentialité",
-    previousBodies: [CONFIDENTIALITE_V0],
+    previousBodies: [CONFIDENTIALITE_V0, CONFIDENTIALITE_V1],
     body: `*Texte à faire relire avant mise en production (complétez notamment l'adresse de contact).*
 
-Le studio Kalyos (Erwann, Ti Pierre et Akan) est responsable du traitement des données décrites ci-dessous.
+Le responsable du traitement des données décrites ci-dessous est Erwann Laplante, éditeur du site, pour le studio Kalyos (Erwann, Ti Pierre et Akan).
 
 ## Newsletter et préinscriptions
 
@@ -48,7 +81,7 @@ Le studio Kalyos (Erwann, Ti Pierre et Akan) est responsable du traitement des d
 - **Finalité** : vous envoyer des informations sur le studio ou sur le jeu auquel vous vous êtes préinscrit(e) (annonces, ouverture des tests, sorties), environ un message par mois au plus.
 - **Base légale** : votre consentement, donné en cochant la case du formulaire puis en confirmant votre adresse par e-mail (double confirmation).
 - **Durée de conservation** : tant que vous ne vous désinscrivez pas. Une adresse non confirmée dans les 7 jours est supprimée automatiquement.
-- **Destinataires** : les membres du studio habilités. Les e-mails sont envoyés par notre prestataire technique d'envoi, qui agit sur nos instructions.
+- **Destinataires** : les membres du studio habilités. Les e-mails sont envoyés depuis le serveur de messagerie du studio, sans fournisseur tiers d'envoi.
 - **Désinscription** : à tout moment, en un clic, grâce au lien présent dans chaque e-mail. Votre adresse est alors supprimée (pas simplement désactivée).
 
 ## Compte joueur

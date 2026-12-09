@@ -340,7 +340,8 @@ consentement, date de consentement, jetons de confirmation et de désinscription
   Purge des inscriptions non confirmées au bout de 7 jours : `purgeExpiredSubscriptions`, appelée à chaque inscription, par
   `npm run subscriptions:purge` et par le cron quotidien `GET /api/cron/purge-abonnements` (`vercel.json`, `Authorization: Bearer
   ${CRON_SECRET}` comparé en temps constant, 503 sans `CRON_SECRET`). Décision provisoire : hébergement Vercel (à confirmer par Fable).
-- **Envoi** : interface `Mailer` (`src/lib/subscriptions/mailer/`). `SMTP_URL` + `MAIL_FROM` -> SMTP (nodemailer) ; sinon `ConsoleMailer`
+- **Envoi** : interface `Mailer` (`src/lib/subscriptions/mailer/`). L'adaptateur SMTP existant suffit : `SMTP_URL` + `MAIL_FROM` pointent vers
+  le serveur de messagerie d'Erwann, sans fournisseur tiers d'envoi (donc aucun sous-traitant à citer à ce titre). `SMTP_URL` + `MAIL_FROM` -> SMTP (nodemailer) ; sinon `ConsoleMailer`
   hors production (adresse masquée dans les logs). En production sans SMTP, l'inscription est enregistrée mais aucun e-mail ne part, et
   `/admin/abonnements` affiche un avertissement. `SITE_URL` donne l'URL publique des liens (jamais déduite des en-têtes).
 - **Admin** : `/admin/abonnements` (tout utilisateur connecté) : comptes par liste (confirmés / en attente), liste paginée (50) filtrable,
@@ -349,10 +350,27 @@ consentement, date de consentement, jetons de confirmation et de désinscription
 - **Tests e2e** : `MAILER=memory` et `E2E_TEST_ROUTES=1` (posés par `playwright.config.ts`) exposent les e-mails sur `/api/test/mails`
   (404 sans `E2E_TEST_ROUTES=1`). **Ne jamais définir ces variables en production.**
 - **Texte légal à relire** : la page `/confidentialite` (seed `src/content/seed-pages.ts`) a été rédigée par l'équipe de développement,
-  sans relecture juridique. Elle doit être relue et complétée (adresse de contact, prestataire d'envoi, mentions légales) avant la mise en
+  sans relecture juridique. Elle doit être relue et complétée (adresse de contact, mentions légales) avant la mise en
   production. Le seed ne remplace l'ancien texte provisoire que si la page n'a jamais été éditée depuis l'admin.
 - **Écart** : seul l'e-mail de confirmation existe pour l'instant (pas d'envoi de newsletter) ; le lien de désinscription devra figurer
   dans tout futur envoi, ce qui suppose de conserver un jeton récupérable (aujourd'hui seul son hash est en base).
+
+## Journal des consultations et mentions légales (carte 228)
+
+- **Journal** : table `audit_log` (migration `drizzle/0009_*` : `user_id` du staff, `action`, `target`, `row_count`, `filters` JSON court,
+  `created_at`). Il consigne (1) chaque affichage **en clair** de `/admin/ascendrya` par un `owner`, après chargement réussi (nombre de
+  lignes affichées, filtres `page` et `langue`) ; si l'écriture échoue, les adresses ne sont pas affichées ; (2) chaque export CSV des abonnés
+  (`/admin/abonnements/export`, nombre de lignes ; si l'écriture échoue, l'export n'est pas livré). La vue masquée de l'`editor` n'est pas
+  journalisée. Le journal ne contient jamais d'e-mail : seules les clés `page`, `lang`, `jeu` et des valeurs courtes (`[a-z0-9_-]`) sont
+  acceptées (`src/lib/audit/index.ts`).
+- **Consultation** : `/admin/journal` (`owner` uniquement, 403 sinon), liste paginée (50) : qui (nom du staff), quand, action, cible, lignes,
+  filtres. Lien depuis le tableau de bord pour l'`owner`.
+- **Rétention** : un an. `purgeExpiredSubscriptions` (appelée par le cron quotidien `GET /api/cron/purge-abonnements`, par
+  `npm run subscriptions:purge` et à chaque inscription) supprime aussi les entrées de `audit_log` de plus d'un an. Si le compte staff est
+  supprimé, ses entrées restent, sans auteur.
+- **Mentions légales** : le seed de `mentions-legales` indique « Éditeur et directeur de la publication : Erwann Laplante » ; adresse, contact
+  et hébergeur restent « À compléter ». `/confidentialite` désigne le même responsable du traitement. Les deux pages ne sont mises à jour par le
+  seed que si elles n'ont jamais été éditées (`previousBodies`).
 
 ## Kalyos Localize (carte 206)
 
