@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
+import PageTransitions from "@/components/PageTransitions";
 import LanguageSuggestion from "@/components/LanguageSuggestion";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
@@ -74,6 +75,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {children}
         </main>
         <SiteFooter />
+        <PageTransitions />
       </body>
     </html>
   );

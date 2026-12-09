@@ -26,6 +26,7 @@ export const ALLOWED_STRINGS: Record<string, string> = {
   "studio-titre": "Identifiant HTML.",
   "jeux-titre": "Identifiant HTML.",
   "newsletter-titre": "Identifiant HTML.",
+  "presse-accueil": "Identifiant HTML.",
   "en-cours": "Valeur de l'énumération GameStatus (donnée, pas un texte affiché).",
   "en-projet": "Valeur de l'énumération GameStatus (donnée, pas un texte affiché).",
   "Europe/Paris": "Fuseau horaire IANA.",
