@@ -1,7 +1,7 @@
 import { and, asc, eq, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { locCharacters, locExpressions, locGlossary, locProjects } from "@/db/schema";
-import type { Character, GlossaryEntry, RecurringExpression, Series } from "./series-memory/model";
+import type { Character, GlossaryEntry, RecurringExpression, Series } from "@manga/series-memory";
 import {
   parseCharacter,
   parseExpression,
@@ -10,7 +10,7 @@ import {
   termKey,
   type SeriesInput,
   type SeriesMemoryStore,
-} from "./series-memory/store";
+} from "@manga/series-memory";
 
 type CharacterIn = Parameters<SeriesMemoryStore["upsertCharacter"]>[0];
 type GlossaryIn = Parameters<SeriesMemoryStore["upsertGlossaryEntry"]>[0];

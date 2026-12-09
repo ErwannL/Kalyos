@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth/guards";
 import { canDelete } from "@/lib/auth/permissions";
 import { DrizzleSeriesMemoryStore } from "@/lib/localize/db-store";
 import { getProject } from "@/lib/localize/service";
+import { GLOSSARY_CATEGORIES } from "@manga/series-memory";
 import ConfirmDelete from "../../../_components/ConfirmDelete";
 import { deleteCharacterAction, deleteExpressionAction, deleteGlossaryAction } from "../../actions";
 import { CharacterForm, ExpressionForm, GlossaryForm } from "./MemoryForms";
@@ -56,7 +57,7 @@ export default async function MemoryPage({ params }: { params: Promise<{ id: str
               <td>
                 <details>
                   <summary>Modifier</summary>
-                  <GlossaryForm projectId={id} lang={lang} entry={g} />
+                  <GlossaryForm projectId={id} lang={lang} categories={GLOSSARY_CATEGORIES} entry={g} />
                 </details>
                 {del && <ConfirmDelete action={deleteGlossaryAction} id={g.id} name={g.sourceTerm} fields={fields} />}
               </td>
@@ -64,7 +65,7 @@ export default async function MemoryPage({ params }: { params: Promise<{ id: str
           ))}
         </tbody>
       </table>
-      <GlossaryForm projectId={id} lang={lang} />
+      <GlossaryForm projectId={id} lang={lang} categories={GLOSSARY_CATEGORIES} />
 
       <h2>Personnages</h2>
       <table>

@@ -1,5 +1,5 @@
-import type { ConsistencyIssue } from "./series-memory/consistency";
-import type { SeriesMemoryService } from "./series-memory/memory";
+import type { ConsistencyIssue } from "@manga/series-memory";
+import type { SeriesMemoryService } from "@manga/series-memory";
 
 export const MAX_BATCH_ENTRIES = 20;
 /** Plafond de `max_tokens` par appel. */

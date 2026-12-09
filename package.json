@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "postinstall": "node scripts/vendor-build.mjs",
+    "vendor:build": "node scripts/vendor-build.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -15,7 +17,8 @@
     "db:seed": "tsx scripts/seed.mts",
     "admin:create": "tsx scripts/admin-create.mts",
     "subscriptions:purge": "tsx scripts/subscriptions-purge.mts",
-    "discord:register": "tsx scripts/discord-register.mts"
+    "discord:register": "tsx scripts/discord-register.mts",
+    "vendor:series-memory": "tsx scripts/vendor-series-memory.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

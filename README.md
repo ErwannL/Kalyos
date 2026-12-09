@@ -378,9 +378,8 @@ Admin `/admin/localize` (tout membre du staff ; suppression réservée à `owner
 import de fichiers de textes Unreal, grille d'entrées filtrable avec édition manuelle (états `à-traduire`, `traduit-ia`, `relu`),
 traduction IA, mémoire de série (glossaire, personnages, expressions récurrentes) et export. Migration `drizzle/0008_*`.
 
-- **Mémoire de série vendorisée** : `src/lib/localize/series-memory/` est une copie de `manga/packages/series-memory`
-  (commit 7eab568) ; ne pas la modifier ici sans reporter le changement dans le module partagé. Store libSQL :
-  `src/lib/localize/db-store.ts` (`loc_projects`, `loc_characters`, `loc_glossary`, `loc_expressions`).
+- **Mémoire de série** : `@manga/series-memory` 1.0.0, copie figée (voir ci-dessous). Store libSQL :
+  `src/lib/localize/db-store.ts` (`loc_projects`, `loc_characters`, `loc_glossary`, `loc_expressions`), qui implémente `SeriesMemoryStore`.
 - **Formats** (`src/lib/localize/formats/`) : CSV String Table (`Key,SourceString`, colonnes supplémentaires, guillemets, virgules et
   sauts de ligne dans les champs, BOM et fins de ligne conservés) et PO du Localization Dashboard (`msgctxt` = « Namespace,Key »,
   commentaires, multilignes, échappements). Le contenu original est stocké (`loc_files`) ; l'export le réécrit en ne remplaçant que
@@ -396,3 +395,17 @@ traduction IA, mémoire de série (glossaire, personnages, expressions récurren
   l'appel, refus clair si dépassé.
 - Variables : `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `LOCALIZE_MODEL` (défaut `claude-haiku-5-5`), `LOCALIZE_DAILY_TOKEN_LIMIT`,
   `LOCALIZE_TRANSLATOR=fake` (tests uniquement). Les tests n'appellent jamais l'API : le client est mocké.
+
+### Copie figée de @manga/series-memory
+
+`vendor/series-memory/` contient, à l'identique, `src/`, `migrations/`, `package.json` et `tsconfig.build.json` de
+`packages/series-memory` du repo Manga (https://github.com/ErwannL/Manga) au commit indiqué dans `vendor/series-memory/VENDORED.md`
+(version, commit complet, SHA-256 de chaque fichier). **Ne jamais la modifier** : le test `vendored-series-memory.test.ts` échoue
+si un fichier diffère. Le code importe `@manga/series-memory` (point d'entrée unique, pas d'import profond).
+
+- Consommation : `npm ci` lance `postinstall` (`scripts/vendor-build.mjs`) qui compile la copie (`tsc -p vendor/series-memory/tsconfig.build.json`
+  vers `vendor/series-memory/dist/`, ignoré par git) puis l'installe dans `node_modules/@manga/series-memory`. Relancer à la main : `npm run vendor:build`.
+  `vendor/` est exclu du lint et du typecheck du projet (la copie est typée par son propre tsconfig, d'où `tsconfig.base.json`, identique à celui de Manga).
+- Mise à jour : `npm run vendor:series-memory -- <sha> <chemin-du-clone-manga>` (ou `MANGA_REPO=...`) recopie les fichiers depuis ce commit
+  (git archive, jamais le HEAD) et régénère `VENDORED.md` ; puis `npm run vendor:build`, tests, et commit. Un changement cassant se décide
+  avec Fable (carte `inter-projets`), pas ici.

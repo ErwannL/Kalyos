@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@/db/test-db";
 import { locCharacters, locFiles, locGlossary, locProjects } from "@/db/schema";
 import { DrizzleSeriesMemoryStore } from "./db-store";
-import { SeriesMemoryService } from "./series-memory/memory";
+import { SeriesMemoryService } from "@manga/series-memory";
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
 let store: DrizzleSeriesMemoryStore;

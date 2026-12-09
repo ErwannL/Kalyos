@@ -1,4 +1,3 @@
-// Copie de manga/packages/series-memory (commit 7eab568). Ne pas modifier ici sans reporter dans le module partagé.
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const LATIN_EDGE = /^[\p{Script=Latin}\p{N}]/u;

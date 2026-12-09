@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { checkPlaceholders } from "./placeholders";
 import { buildSystemPrompt, buildUserPrompt } from "./prompt";
-import type { ConsistencyIssue } from "./series-memory/consistency";
+import type { ConsistencyIssue } from "@manga/series-memory";
 import {
   TranslationError,
   maxTokensFor,

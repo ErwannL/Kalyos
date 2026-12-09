@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@/db/test-db";
 import { DrizzleSeriesMemoryStore } from "./db-store";
-import { SeriesMemoryService } from "./series-memory/memory";
+import { SeriesMemoryService } from "@manga/series-memory";
 import { MAX_OUTPUT_TOKENS, TranslationError, maxTokensFor, planBatches } from "./translator";
 
 vi.mock("server-only", () => ({}));

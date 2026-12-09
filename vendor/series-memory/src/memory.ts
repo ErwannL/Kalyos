@@ -1,8 +1,7 @@
-// Copie de manga/packages/series-memory (commit 7eab568). Ne pas modifier ici sans reporter dans le module partagé.
-import { ConsistencyChecker, type ConsistencyIssue, type EnforceInput } from './consistency';
-import type { Character } from './model';
-import type { SeriesMemoryStore } from './store';
-import { containsTerm, termRegex } from './text';
+import { ConsistencyChecker, type ConsistencyIssue, type EnforceInput } from './consistency.js';
+import type { Character } from './model.js';
+import type { SeriesMemoryStore } from './store.js';
+import { containsTerm, termRegex } from './text.js';
 
 /** Entrée de rappel : forme structurellement identique à `SeriesMemoryEntry` du pipeline. */
 export interface RecallEntry {

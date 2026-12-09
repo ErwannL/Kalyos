@@ -1,4 +1,3 @@
-// Copie de manga/packages/series-memory (commit 7eab568). Ne pas modifier ici sans reporter dans le module partagé.
 import { z } from 'zod';
 
 /** Code de langue libre (ex. `ja`, `fr`) : le cœur ne dépend d'aucune liste de langues. */

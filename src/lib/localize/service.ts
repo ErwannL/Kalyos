@@ -6,7 +6,7 @@ import { NotFoundError } from "@/lib/content/errors";
 import { DrizzleSeriesMemoryStore } from "./db-store";
 import { exportFile, inspectUpload } from "./formats";
 import { buildSystemPrompt, buildUserPrompt } from "./prompt";
-import { SeriesMemoryService } from "./series-memory/memory";
+import { SeriesMemoryService } from "@manga/series-memory";
 import { QuotaExceededError, assertQuota, dailyTokenLimit, recordUsage, tokensUsedToday } from "./usage";
 import {
   estimateOutputTokens,

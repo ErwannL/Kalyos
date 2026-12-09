@@ -1,6 +1,5 @@
-// Copie de manga/packages/series-memory (commit 7eab568). Ne pas modifier ici sans reporter dans le module partagé.
-import type { GlossaryEntry } from './model';
-import { containsTerm, replaceTerm } from './text';
+import type { GlossaryEntry } from './model.js';
+import { containsTerm, replaceTerm } from './text.js';
 
 export interface CheckItem {
   id: string;

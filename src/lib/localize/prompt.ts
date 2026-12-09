@@ -1,4 +1,4 @@
-import type { RecallEntry } from "./series-memory/memory";
+import type { RecallEntry } from "@manga/series-memory";
 import type { TranslateItem } from "./translator";
 
 export function buildSystemPrompt(opts: { sourceLang?: string; targetLang: string; memory: RecallEntry[] }): string {

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { GLOSSARY_CATEGORIES } from "./series-memory/model";
-import type { Character, GlossaryEntry, RecurringExpression } from "./series-memory/model";
-import { termKey } from "./series-memory/store";
+import { GLOSSARY_CATEGORIES } from "@manga/series-memory";
+import type { Character, GlossaryEntry, RecurringExpression } from "@manga/series-memory";
+import { termKey } from "@manga/series-memory";
 
 /** Valeur d'un champ texte de formulaire ("" si absent ou fichier). */
 const str = (fd: FormData, name: string): string => {

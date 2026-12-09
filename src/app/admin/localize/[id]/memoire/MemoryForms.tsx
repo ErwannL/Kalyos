@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { GLOSSARY_CATEGORIES, type Character, type GlossaryEntry, type RecurringExpression } from "@/lib/localize/series-memory/model";
+// Types uniquement : le point d'entrée du paquet embarque du code serveur (node:fs, node:crypto), à ne pas importer à l'exécution côté client.
+import type { Character, GlossaryEntry, RecurringExpression } from "@manga/series-memory";
 import { saveCharacterAction, saveExpressionAction, saveGlossaryAction, type FormState } from "../../actions";
 
 function Status({ state }: { state: FormState }) {
@@ -17,7 +18,7 @@ function Status({ state }: { state: FormState }) {
   );
 }
 
-export function GlossaryForm({ projectId, lang, entry }: { projectId: string; lang: string; entry?: GlossaryEntry }) {
+export function GlossaryForm({ projectId, lang, categories, entry }: { projectId: string; lang: string; categories: readonly string[]; entry?: GlossaryEntry }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveGlossaryAction, {});
   const p = entry ? `g-${entry.id}` : "g-new";
   return (
@@ -30,7 +31,7 @@ export function GlossaryForm({ projectId, lang, entry }: { projectId: string; la
       <input id={`${p}-tr`} name="translation" required maxLength={200} defaultValue={entry?.translations[lang] ?? ""} />
       <label htmlFor={`${p}-cat`}>Catégorie</label>
       <select id={`${p}-cat`} name="category" defaultValue={entry?.category ?? "other"}>
-        {GLOSSARY_CATEGORIES.map((c) => (
+        {categories.map((c) => (
           <option key={c} value={c}>
             {c}
           </option>
