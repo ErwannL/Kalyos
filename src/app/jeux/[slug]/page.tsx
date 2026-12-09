@@ -5,6 +5,7 @@ import SubscribeForm from "@/components/SubscribeForm";
 import Markdown from "@/components/Markdown";
 import { STATUT_LABELS } from "@/content/labels";
 import { updateBanner } from "@/lib/github/banner";
+import { getStorage } from "@/lib/media/storage";
 import { getGame, getGameLeaderboards, getGameReleases, getGameSlugs } from "@/lib/content/public";
 
 type Params = { slug: string };
@@ -47,8 +48,8 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
       <h1>{game.name}</h1>
       <p className="game-card-genre">{game.genre}</p>
       {game.coverKey ? (
-        // eslint-disable-next-line @next/next/no-img-element -- fichier servi par /media, dimensions inconnues
-        <img className="game-cover" src={`/media/${game.coverKey}`} alt={game.coverAlt ?? ""} />
+        // eslint-disable-next-line @next/next/no-img-element -- fichier servi par /media, dimensions inconnues, URL locale ou Blob
+        <img className="game-cover" src={getStorage().url(game.coverKey)} alt={game.coverAlt ?? ""} />
       ) : null}
       {game.placeholder ? (
         <p className="prose">Bientôt dévoilé</p>

@@ -1,15 +1,11 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { BlobStorage, createVercelBlobClient, publicBaseUrlFromToken } from "./blob-storage";
 
 /**
- * Stockage des fichiers téléversés.
- *
- * Point d'extension (Vercel Blob) : le disque local n'est pas persistant sur Vercel. Pour la production
- * serverless, ajouter une classe `BlobStorage implements MediaStorage` (package `@vercel/blob`) dont
- * `put` appelle `put(key, bytes, { access: "public", contentType })`, `delete` appelle `del(url)` et `url`
- * renvoie l'URL publique du blob ; puis la choisir dans `getStorage()` (ex. selon `BLOB_READ_WRITE_TOKEN`).
- * Le route handler `/media/[key]` ne sert que `LocalStorage` : avec un stockage distant, `url()` renvoie
- * directement l'URL du CDN et le handler n'est plus utilisé. Non implémenté ici.
+ * Stockage des fichiers téléversés. En production serverless (Vercel), le disque n'est pas persistant :
+ * `getStorage()` choisit `BlobStorage` (Vercel Blob, accès public, `url()` = URL du CDN) si `BLOB_READ_WRITE_TOKEN`
+ * est défini, sinon `LocalStorage`. Le route handler `/media/[key]` redirige alors vers le Blob.
  */
 export interface MediaStorage {
   put(key: string, bytes: Uint8Array, mime: string): Promise<void>;
@@ -21,7 +17,12 @@ export interface MediaStorage {
 /** Clé de stockage : 32 caractères hexadécimaux aléatoires + extension. Jamais dérivée du nom d'origine. */
 export const STORAGE_KEY_PATTERN = /^[a-f0-9]{32}\.(png|jpg|webp|avif)$/;
 
-export class LocalStorage implements MediaStorage {
+/** Stockage relisible côté serveur (relais d'une route protégée). */
+export interface ReadableStorage extends MediaStorage {
+  read(key: string): Promise<Buffer | null>;
+}
+
+export class LocalStorage implements ReadableStorage {
   private readonly root: string;
 
   constructor(
@@ -62,9 +63,19 @@ export class LocalStorage implements MediaStorage {
   }
 }
 
-let instance: LocalStorage | undefined;
+let instance: ReadableStorage | undefined;
 
-export function getStorage(): LocalStorage {
-  instance ??= new LocalStorage();
+export function getStorage(): ReadableStorage {
+  if (!instance) {
+    const token = process.env.BLOB_READ_WRITE_TOKEN;
+    instance = token
+      ? new BlobStorage(createVercelBlobClient(token), {
+          access: "public",
+          prefix: "media/",
+          keyPattern: STORAGE_KEY_PATTERN,
+          publicBaseUrl: process.env.BLOB_PUBLIC_BASE_URL || publicBaseUrlFromToken(token) || undefined,
+        })
+      : new LocalStorage();
+  }
   return instance;
 }

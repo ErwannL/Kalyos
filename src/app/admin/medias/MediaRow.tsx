@@ -5,13 +5,12 @@ import type { Media } from "@/db/schema";
 import ConfirmDelete from "../_components/ConfirmDelete";
 import { deleteMediaAction, updateAltAction, type MediaState } from "./actions";
 
-export default function MediaRow({ media, canDelete }: { media: Media; canDelete: boolean }) {
+export default function MediaRow({ media, url, canDelete }: { media: Media; url: string; canDelete: boolean }) {
   const [state, action, pending] = useActionState<MediaState, FormData>(updateAltAction, {});
   const [copied, setCopied] = useState(false);
-  const url = `/media/${media.storageKey}`;
 
   async function copy() {
-    const full = `${window.location.origin}${url}`;
+    const full = url.startsWith("/") ? `${window.location.origin}${url}` : url;
     try {
       await navigator.clipboard.writeText(full);
       setCopied(true);

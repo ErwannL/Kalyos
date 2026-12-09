@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth/guards";
 import { canDelete } from "@/lib/auth/permissions";
 import { listMedia } from "@/lib/media/upload";
+import { getStorage } from "@/lib/media/storage";
 import MediaRow from "./MediaRow";
 import UploadForm from "./UploadForm";
 
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: "Médias (admin)", robots: { index: f
 
 export default async function AdminMediasPage() {
   const user = await requireUser();
+  const storage = getStorage();
   const medias = await listMedia(getDb());
   return (
     <section className="admin-card admin-wide">
@@ -31,7 +33,7 @@ export default async function AdminMediasPage() {
         </thead>
         <tbody>
           {medias.map((m) => (
-            <MediaRow key={m.id} media={m} canDelete={canDelete(user.role)} />
+            <MediaRow key={m.id} media={m} url={storage.url(m.storageKey)} canDelete={canDelete(user.role)} />
           ))}
         </tbody>
       </table>
