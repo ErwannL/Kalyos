@@ -23,6 +23,32 @@ jobs:
       # Le build ci-dessus tourne sans base : les pages publiques se génèrent à la demande.
       - run: npm run test:e2e
 
+  # La démo (vidéo et captures) tourne à chaque push : si elle casse, la CI le dit. Le build se fait volontairement sans base
+  # (comme sur un hébergeur) : c'est ce qui a révélé les 500 DYNAMIC_SERVER_USAGE sur /studio et /jeux/<slug>.
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      # Le build est déjà fait ci-dessus : la config de démo ne le refait pas.
+      - run: npm run demo
+        env:
+          DEMO_SKIP_BUILD: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo
+          path: |
+            demo/out/*.png
+            demo/out/test-results/**/*.webm
+          if-no-files-found: warn
+
   # Critère du lot « mode dégradé » : performance Lighthouse >= 80 sans WebGL (version 2D légère), preset mobile.
   lighthouse:
     runs-on: ubuntu-latest
