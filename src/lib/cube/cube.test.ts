@@ -178,3 +178,20 @@ describe("transition de page", () => {
     expect(transitionTarget({ ...base, href: "/studio" }, o, "/admin/pages")).toBeNull();
   });
 });
+
+describe("polices des textures", () => {
+  it("lit les familles next/font via les variables CSS, avec repli", async () => {
+    const { FALLBACK_FONTS, readFonts } = await import("./theme");
+    expect(readFonts(() => "")).toEqual(FALLBACK_FONTS);
+    const vars: Record<string, string> = {
+      "--font-display": "'__display_a1b2c3', 'Georgia', 'Times New Roman', serif",
+      "--font-mono": "'__mono_d4e5f6', ui-monospace, monospace",
+    };
+    const f = readFonts((n) => vars[n] ?? "");
+    expect(f.display).toContain("__display_a1b2c3");
+    expect(f.mono).toContain("__mono_d4e5f6");
+    expect(f.text).toBe(FALLBACK_FONTS.text);
+    // Une valeur douteuse (injection de syntaxe) est ignorée.
+    expect(readFonts(() => "x; } body { color: red").display).toBe(FALLBACK_FONTS.display);
+  });
+});
