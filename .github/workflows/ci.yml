@@ -22,3 +22,39 @@ jobs:
       # Migrations, seed du contenu (db:seed) et comptes de test sont lancés par la config Playwright (base data/e2e.db).
       # Le build ci-dessus tourne sans base : les pages publiques se génèrent à la demande.
       - run: npm run test:e2e
+
+  # Critère du lot « mode dégradé » : performance Lighthouse >= 80 sans WebGL (version 2D légère), preset mobile.
+  lighthouse:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: file:./data/lighthouse.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run db:migrate && npm run db:seed
+      - run: npm run build
+      - name: Démarrer next start
+        run: |
+          nohup npx next start -p 3300 > next.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:3300/ > /dev/null && exit 0; sleep 1; done
+          cat next.log
+          exit 1
+      - name: Lighthouse (mode dégradé, mobile) sur /
+        run: |
+          export CHROME_PATH="$(node -e "console.log(require('@playwright/test').chromium.executablePath())")"
+          npx --yes lighthouse@12 http://localhost:3300/ \
+            --chrome-flags="--headless --no-sandbox --disable-webgl --disable-3d-apis" \
+            --only-categories=performance --output=json --output-path=./lighthouse.json --quiet
+          node scripts/lighthouse-check.mjs lighthouse.json 80
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse
+          path: |
+            lighthouse.json
+            next.log
