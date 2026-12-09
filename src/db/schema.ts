@@ -4,6 +4,9 @@ import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqli
 export const ROLES = ["owner", "editor"] as const;
 export type Role = (typeof ROLES)[number];
 
+export const AUDIT_ACTIONS = ["view_clear", "export_csv"] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   email: text("email").notNull().unique(),
@@ -548,3 +551,21 @@ export const aiUsage = sqliteTable(
   (t) => [uniqueIndex("ai_usage_user_day_uq").on(t.userId, t.day)],
 );
 export type LocEntry = typeof locEntries.$inferSelect;
+
+// Journal des consultations de données personnelles par le staff (RGPD). Ne contient jamais d'e-mail :
+// seulement l'action, la cible, le nombre de lignes et des filtres courts (page, langue, jeu).
+export const auditLog = sqliteTable(
+  "audit_log",
+  {
+    id: text("id").primaryKey(),
+    // Le compte staff peut être supprimé : l'entrée est conservée, sans auteur.
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    action: text("action", { enum: AUDIT_ACTIONS }).notNull(),
+    target: text("target").notNull(),
+    rowCount: integer("row_count").notNull(),
+    filters: text("filters").notNull().default("{}"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("audit_log_created_idx").on(t.createdAt)],
+);
+export type AuditEntry = typeof auditLog.$inferSelect;

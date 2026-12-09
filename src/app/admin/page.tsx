@@ -45,6 +45,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       {user.role === "owner" && (
         <p>
           <Link href="/admin/utilisateurs">Gérer les utilisateurs</Link>
+          {" · "}
+          <Link href="/admin/journal">Journal des consultations</Link>
         </p>
       )}
 

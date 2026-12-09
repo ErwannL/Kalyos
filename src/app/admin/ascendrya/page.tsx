@@ -9,6 +9,8 @@ import {
   type AscendryaStats,
   type PreregLang,
 } from "@/lib/ascendrya/client";
+import { getDb } from "@/db/client";
+import { recordAscendryaView } from "@/lib/audit";
 import { maskEmail } from "@/lib/ascendrya/mask";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +26,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   must_change_password:
     "Le compte dédié doit d'abord changer son mot de passe depuis l'admin d'Ascendrya, puis les secrets doivent être mis à jour.",
   rate_limited: "Ascendrya limite les tentatives de connexion. Réessayez dans quelques minutes.",
+  audit_unavailable:
+    "Le journal des consultations est indisponible : les adresses en clair ne sont pas affichées. Réessayez plus tard.",
   unavailable: "Ascendrya est momentanément indisponible. Réessayez plus tard.",
   invalid_response: "Ascendrya a renvoyé une réponse inattendue.",
 };
@@ -74,6 +78,16 @@ export default async function AscendryaPage({
   }
 
   const clear = user.role === "owner";
+  if (clear && prereg) {
+    // Les adresses en clair ne sont affichées qu'une fois la consultation journalisée.
+    try {
+      await recordAscendryaView(getDb(), user, { rowCount: prereg.items.length, page, lang });
+    } catch {
+      console.error("Journal : écriture impossible");
+      prereg = null;
+      errorCode = "audit_unavailable";
+    }
+  }
   const pages = prereg ? Math.max(1, Math.ceil(prereg.matching / PAGE_SIZE)) : 1;
 
   return (

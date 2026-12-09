@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, eq, isNull, lte, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { games, subscriptions } from "@/db/schema";
+import { purgeOldAudit } from "@/lib/audit";
 import { hitRateLimit } from "@/lib/platform/rate-limit";
 import { CONFIRM_TTL_MS, CONSENT_TEXT_VERSION } from "./consent";
 import { confirmationEmail, siteUrl } from "./emails";
@@ -136,8 +137,12 @@ export async function unsubscribe(db: Db, token: string): Promise<boolean> {
   return res.length > 0;
 }
 
-/** Supprime les inscriptions non confirmées dont le lien a expiré (7 jours). */
+/**
+ * Supprime les inscriptions non confirmées dont le lien a expiré (7 jours). Purge aussi le journal des
+ * consultations (`audit_log`) au-delà d'un an ; la valeur retournée ne compte que les inscriptions.
+ */
 export async function purgeExpiredSubscriptions(db: Db, now = new Date()): Promise<number> {
+  await purgeOldAudit(db, now);
   const res = await db
     .delete(subscriptions)
     .where(and(isNull(subscriptions.confirmedAt), lte(subscriptions.createdAt, new Date(now.getTime() - CONFIRM_TTL_MS))))

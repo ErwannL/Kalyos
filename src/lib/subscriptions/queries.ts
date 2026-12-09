@@ -80,6 +80,11 @@ export async function listSubscriptions(db: Db, opts: { page: number; gameId?: s
 
 /** Export CSV des abonnements CONFIRMÉS uniquement (les adresses en attente ne sont jamais exportées). */
 export async function confirmedSubscriptionsCsv(db: Db): Promise<string> {
+  return (await confirmedSubscriptionsExport(db)).csv;
+}
+
+/** Comme `confirmedSubscriptionsCsv`, avec le nombre de lignes exportées (pour le journal). */
+export async function confirmedSubscriptionsExport(db: Db): Promise<{ csv: string; rowCount: number }> {
   const rows = await db
     .select({
       email: subscriptions.email,
@@ -93,7 +98,7 @@ export async function confirmedSubscriptionsCsv(db: Db): Promise<string> {
     .leftJoin(games, eq(games.id, subscriptions.gameId))
     .where(and(isNotNull(subscriptions.confirmedAt)))
     .orderBy(asc(subscriptions.email));
-  return toCsv(
+  const csv = toCsv(
     ["email", "liste", "consentement", "confirmation", "version_texte"],
     rows.map((r) => [
       r.email,
@@ -103,6 +108,7 @@ export async function confirmedSubscriptionsCsv(db: Db): Promise<string> {
       r.version,
     ]),
   );
+  return { csv, rowCount: rows.length };
 }
 
 export async function deleteSubscription(db: Db, id: string): Promise<boolean> {
