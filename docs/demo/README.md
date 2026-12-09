@@ -1,8 +1,27 @@
-# Démo Kalyos : captures et vidéo
+# Démo Kalyos : vidéos et captures
 
 > Fichier généré par `npm run demo:publish` : ne pas l'éditer à la main.
 
-[Voir la vidéo de la démo (kalyos-demo.webm, 55 s, 8,7 Mo)](kalyos-demo.webm)
+## Vidéos
+
+Deux vidéos MP4 (1920×1080, 30 i/s constantes, H.264) rendues **image par image** : le temps est piloté (mode capture, `?capture=1` avec `E2E_TEST_ROUTES=1`), donc elles restent fluides même si le rendu WebGL logiciel est lent. Les titres, sous-titres, curseur et anneaux de clic sont dessinés en HTML/CSS (identité « Atelier de jeu »). Les données sont simulées : mention « Données de démonstration » permanente dans la démo.
+
+| Vidéo | Pour quoi faire | Fichier |
+|---|---|---|
+| **Démo guidée** : dix chapitres, un par fonctionnalité, actions lentes et sous-titrées | comprendre le produit | [kalyos-demo.mp4](kalyos-demo.mp4) (131 s, 20,7 Mo) |
+| **Pub** : plans courts, caméra dans le cube, transitions en quart de tour, gros titres | donner envie | [kalyos-pub.mp4](kalyos-pub.mp4) (30 s, 9,4 Mo) |
+
+[![Affiche de la démo](kalyos-demo-affiche.png)](kalyos-demo.mp4)
+
+[![Affiche de la pub](kalyos-pub-affiche.png)](kalyos-pub.mp4)
+
+Captures clés de la pub : [01-un-studio](pub/01-un-studio.png) · [02-rotation](pub/02-rotation.png) · [03-des-mondes](pub/03-des-mondes.png) · [04-zoom-dans-la-scene](pub/04-zoom-dans-la-scene.png) · [05-un-seul-compte](pub/05-un-seul-compte.png) · [06-logo-et-adresse](pub/06-logo-et-adresse.png).
+
+**Musique à ajouter au montage** : les vidéos sont livrées sans musique (aucun droit disponible). L'adresse affichée en fin de pub est un espace réservé, `kalyos.example` : à remplacer (`VIDEO_SITE_URL=... npm run video:pub`).
+
+Régénérer : `npm run video:demo` et `npm run video:pub` (plusieurs minutes chacune ; `VIDEO_SKIP_BUILD=1` saute le build), ou le workflow manuel « Vidéos » (`videos.yml`, artefact `videos`). Contrôle de fluidité : `node scripts/video-report.mjs docs/demo/kalyos-demo.mp4 docs/demo/kalyos-pub.mp4` (ffprobe : cadence constante ; mpdecimate : images dupliquées). Détails : [demo/DEMO.md](../../demo/DEMO.md#vidéos-mp4-image-par-image).
+
+## Captures
 
 41 captures d'un parcours public puis d'un parcours admin, rejoués dans un vrai navigateur (1280 px de large). Aucun appel externe réel : Ascendrya (faux serveur), GitHub (webhook signé en local), Claude (traducteur factice) et e-mails (en mémoire). Détails et limites : [demo/DEMO.md](../../demo/DEMO.md).
 

@@ -1,6 +1,6 @@
 # Kalyos
 
-**[Voir la démo (captures et vidéo)](docs/demo/README.md)**
+**[Voir les vidéos (démo guidée et pub) et les captures](docs/demo/README.md)**
 
 Site du studio Kalyos : vitrine publique (Next.js, App Router, TypeScript strict, Three.js, bascule automatique entre le mode `3d` et le mode `lite`
 sans WebGL, FPS < 30 ou `prefers-reduced-motion`), admin centrale (jeux, pages, médias, presse, crashs, abonnements, Localize), plateforme joueurs,
@@ -47,6 +47,7 @@ npm run dev   # http://localhost:3000
 | `npm run subscriptions:purge` | (purge aussi faite par le cron et à chaque inscription) Supprime les inscriptions newsletter non confirmées depuis plus de 7 jours (à planifier quotidiennement) |
 | `npm run discord:register` | Enregistre les commandes slash Discord (`DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` facultatif) |
 | `npm run test:e2e` | Tests end-to-end (Playwright, build + serveur sur le port 3100) |
+| `npm run video:demo` · `npm run video:pub` | Vidéos MP4 rendues image par image dans `docs/demo/` (voir [`docs/demo/README.md`](docs/demo/README.md)) |
 | `npm run demo` | Démo filmée : vidéo et captures dans `demo/out/` (voir [`demo/DEMO.md`](demo/DEMO.md)) |
 | `npm run vendor:build` | Compile la copie figée de `@manga/series-memory` (lancé par `postinstall`) |
 | `npm run vendor:series-memory -- <sha> <clone>` | Met à jour cette copie (voir « Copie figée ») |

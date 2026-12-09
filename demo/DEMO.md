@@ -64,3 +64,14 @@ Parcours admin :
 - **Plugin UE5 non compilé** : le SDK/plugin Unreal n'a jamais été compilé ni essayé dans un vrai projet Unreal ; seul l'endpoint REST est testé.
 - **SMTP à configurer** : la démo utilise un mailer en mémoire ; en production, il faut renseigner un serveur SMTP pour que les e-mails partent.
 - La 3D n'apparaît que si le poste de rendu a WebGL ; sur un runner sans GPU, la capture d'accueil sera en mode léger (c'est signalé dans son nom).
+
+## Vidéos MP4 (image par image)
+
+`npm run video:demo` (90 à 150 s, dix chapitres) et `npm run video:pub` (25 à 40 s) produisent `docs/demo/kalyos-demo.mp4` et `docs/demo/kalyos-pub.mp4` (1920×1080, 30 i/s constantes, H.264 yuv420p, CRF 20 plafonné en débit, faststart), plus les affiches PNG et les captures clés `docs/demo/pub/`. Ces vidéos remplacent l'ancien enregistrement temps réel (webm), qui saccadait sous rendu logiciel.
+
+- **Temps piloté.** Le moteur (`demo/video/engine.ts`) dessine une image à la fois : le temps est le numéro d'image divisé par 30, jamais l'horloge. Une page lente à charger ou un rendu WebGL logiciel de 300 ms n'abîment donc pas la fluidité.
+- **Mode capture.** `?capture=1` n'agit que si le serveur tourne avec `E2E_TEST_ROUTES=1` (jamais en production : sans cette variable, `CaptureBridge` ne fait rien, même avec le paramètre). Il pose `html[data-capture="1"]` (animations et transitions CSS figées), arrête la boucle temps réel du cube et expose `window.__kalyosSetTime(t)` (dessine une image) et `window.__kalyosCapture.setCube({ pos, zoom, mx, my })`. Tests : `src/lib/capture.test.ts`, `src/components/CaptureBridge.test.tsx`, `e2e/capture.spec.ts`.
+- **Calque.** Titres, sous-titres, curseur, anneaux de clic, cartons de chapitre et mention « Données de démonstration » sont du HTML/CSS injecté (`demo/video/overlay.ts`), avec Fraunces et JetBrains Mono. Les transitions de la pub (quart de tour de cube) sont jouées dans une page dédiée (`demo/video/transition.ts`).
+- **Variables.** `VIDEO_SKIP_BUILD=1` (pas de build), `VIDEO_OUT` (dossier de sortie, `docs/demo` par défaut), `VIDEO_SITE_URL` (adresse de fin de pub, `kalyos.example` par défaut).
+- **Contrôle.** `node scripts/video-report.mjs <mp4>...` : durée, taille, cadence constante (ffprobe) et images dupliquées (mpdecimate). Les images dupliquées restantes sont les pauses de lecture de la démo (page fixe).
+- **CI.** Workflow manuel `videos.yml` (artefact `videos`, rapport de fluidité inclus). Ports 3111/3112, bases `data/video-*.db`.
