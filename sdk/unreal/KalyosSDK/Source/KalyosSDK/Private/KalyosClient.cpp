@@ -83,7 +83,13 @@ UKalyosClient* UKalyosClient::CreateKalyosClient(UObject* Outer, const FString& 
 
 FString UKalyosClient::ServerUrl(const FString& Path) const
 {
-	return Base + Path;
+	FString Root = BaseUrl;
+	Root.TrimStartAndEndInline();
+	while (Root.EndsWith(TEXT("/")))
+	{
+		Root.LeftChopInline(1);
+	}
+	return Root + Path;
 }
 
 FString UKalyosClient::GameUrl(const FString& Suffix) const
