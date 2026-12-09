@@ -61,6 +61,26 @@ export async function recordAscendryaView(
   return true;
 }
 
+/**
+ * Consultation en clair de la liste des abonnés (`/admin/abonnements`) : même donnée que l'export CSV, donc même journal.
+ * Seul le propriétaire voit les adresses en clair ; la vue masquée de l'editor n'est pas journalisée. Retourne true si une entrée a été écrite.
+ */
+export async function recordSubscriptionsView(
+  db: Db,
+  user: { id: string; role: Role },
+  v: { rowCount: number; page: number; jeu?: string },
+): Promise<boolean> {
+  if (user.role !== "owner") return false;
+  await recordAudit(db, {
+    userId: user.id,
+    action: "view_clear",
+    target: "subscriptions_list",
+    rowCount: v.rowCount,
+    filters: { page: v.page, jeu: v.jeu },
+  });
+  return true;
+}
+
 export interface AuditRow {
   id: string;
   userName: string | null;

@@ -11,6 +11,7 @@ const ACTION_LABELS = { view_clear: "Affichage en clair", export_csv: "Export CS
 const TARGET_LABELS: Record<string, string> = {
   ascendrya_preregistrations: "Préinscriptions Ascendrya",
   subscriptions_csv: "Abonnés confirmés",
+  subscriptions_list: "Liste des abonnés",
 };
 const FILTER_LABELS: Record<string, string> = { page: "page", lang: "langue", jeu: "jeu" };
 const fmt = (d: Date) => d.toISOString().replace("T", " ").slice(0, 19) + " UTC";

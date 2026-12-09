@@ -55,12 +55,16 @@ test("journal : l'affichage en clair et l'export CSV de l'owner sont consignés,
   await page.goto("/admin/journal");
   const viewsBefore = await mine("Affichage en clair", "page : 2, langue : fr").count();
   const exportsBefore = await mine("Export CSV", "Abonnés confirmés").count();
+  const listBefore = await mine("Affichage en clair", "Liste des abonnés").count();
 
   await page.goto("/admin/ascendrya?lang=fr&page=2");
   await expect(page.getByText("Page 2 / 2")).toBeVisible();
   await expect(page.getByRole("cell", { name: "filler56@exemple.fr" })).toBeVisible();
   const res = await page.request.get("/admin/abonnements/export");
   expect(res.status()).toBe(200);
+  // Audit 258 : la liste des abonnés affichée en clair est journalisée comme l'export.
+  await page.goto("/admin/abonnements");
+  await expect(page.getByTestId("sub-list")).toBeVisible();
 
   await page.goto("/admin");
   await page.getByRole("link", { name: "Journal des consultations" }).click();
@@ -68,6 +72,7 @@ test("journal : l'affichage en clair et l'export CSV de l'owner sont consignés,
   await expect(mine("Affichage en clair", "page : 2, langue : fr")).toHaveCount(viewsBefore + 1);
   await expect(mine("Affichage en clair", "page : 2, langue : fr").first()).toContainText("Préinscriptions Ascendrya");
   expect(await mine("Export CSV", "Abonnés confirmés").count()).toBeGreaterThan(exportsBefore);
+  expect(await mine("Affichage en clair", "Liste des abonnés").count()).toBeGreaterThan(listBefore);
   await expect(page.getByTestId("audit-table")).not.toContainText("@");
 
   const ctx = await browser.newContext();

@@ -4,6 +4,7 @@ import { asc } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { games } from "@/db/schema";
 import { requireUser } from "@/lib/auth/guards";
+import { recordSubscriptionsView } from "@/lib/audit";
 import { maskEmail } from "@/lib/ascendrya/mask";
 import { isMailerConfigured } from "@/lib/subscriptions/mailer";
 import { listSubscriptions, subscriptionCounts } from "@/lib/subscriptions/queries";
@@ -31,6 +32,16 @@ export default async function AdminSubscriptionsPage({
   const pageNum = Number(first(sp.page));
   const page = Number.isInteger(pageNum) && pageNum >= 1 && pageNum <= 100000 ? pageNum : 1;
   const [counts, list] = await Promise.all([subscriptionCounts(db), listSubscriptions(db, { page, gameId: filter })]);
+  // Adresses en clair (owner) : la consultation est journalisée avant l'affichage, comme l'export CSV. Écriture impossible : pas d'adresses.
+  let clear = isOwner;
+  if (isOwner) {
+    try {
+      await recordSubscriptionsView(db, user, { rowCount: list.items.length, page, jeu: filter === "newsletter" ? "newsletter" : gameList.find((g) => g.id === filter)?.slug });
+    } catch {
+      console.error("Journal : écriture impossible");
+      clear = false;
+    }
+  }
   const href = (p: number) => {
     const q = new URLSearchParams();
     if (jeu) q.set("jeu", jeu);
@@ -91,7 +102,7 @@ export default async function AdminSubscriptionsPage({
       </form>
 
       <p>
-        {list.total} inscription(s){!isOwner ? " — adresses masquées pour le rôle éditeur" : ""}.
+        {list.total} inscription(s){!clear ? (isOwner ? " — adresses masquées : journal indisponible" : " — adresses masquées pour le rôle éditeur") : ""}.
       </p>
       <table data-testid="sub-list">
         <thead>
@@ -106,7 +117,7 @@ export default async function AdminSubscriptionsPage({
         <tbody>
           {list.items.map((s) => (
             <tr key={s.id}>
-              <td>{isOwner ? s.email : maskEmail(s.email)}</td>
+              <td>{clear ? s.email : maskEmail(s.email)}</td>
               <td>{s.label}</td>
               <td>{s.confirmedAt ? "Confirmé" : "En attente"}</td>
               <td>{fmt(s.createdAt)}</td>

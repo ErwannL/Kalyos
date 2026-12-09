@@ -7,7 +7,7 @@ import { seedContent } from "@/db/seed";
 import { SEED_PAGES } from "@/content/seed-pages";
 import { confirmedSubscriptionsExport } from "@/lib/subscriptions/queries";
 import { purgeExpiredSubscriptions } from "@/lib/subscriptions/service";
-import { AUDIT_RETENTION_MS, listAudit, purgeOldAudit, recordAscendryaView, recordAudit, sanitizeFilters } from "./index";
+import { AUDIT_RETENTION_MS, listAudit, purgeOldAudit, recordAscendryaView, recordAudit, recordSubscriptionsView, sanitizeFilters } from "./index";
 
 vi.mock("server-only", () => ({}));
 
@@ -48,6 +48,15 @@ describe("journal des consultations", () => {
     const [row] = await db.select().from(auditLog);
     expect(row).toMatchObject({ action: "view_clear", target: "ascendrya_preregistrations", rowCount: 50, filters: '{"page":2,"lang":"en"}' });
     expect(JSON.stringify(row)).not.toContain("@");
+  });
+
+  it("owner : l'affichage en clair de la liste des abonnés est journalisé (audit 258), sans e-mail ; editor : non", async () => {
+    expect(await recordSubscriptionsView(db, owner, { rowCount: 20, page: 3, jeu: "projet-2" })).toBe(true);
+    expect(await recordSubscriptionsView(db, editor, { rowCount: 20, page: 1 })).toBe(false);
+    const rows = await db.select().from(auditLog);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ action: "view_clear", target: "subscriptions_list", rowCount: 20, filters: '{"page":3,"jeu":"projet-2"}' });
+    expect(JSON.stringify(rows[0])).not.toContain("@");
   });
 
   it("editor : la vue masquée n'est pas journalisée", async () => {
