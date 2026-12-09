@@ -18,7 +18,53 @@ function leaves(obj: unknown, prefix = ""): string[] {
 }
 
 /** Clés légitimement identiques en français et en anglais (noms de langues, mots identiques dans les deux). */
-const SAME_IN_BOTH = new Set(["common.studio", "games.changelog", "games.score"]);
+const SAME_IN_BOTH = new Set([
+  "common.studio",
+  "games.changelog",
+  "games.score",
+  // Admin : mots identiques en français et en anglais (cognats, noms de produit, noms d'objets).
+  "admin.common.actions",
+  "admin.common.action",
+  "admin.common.pagination",
+  "admin.common.version",
+  "admin.common.notes",
+  "admin.common.nav",
+  "admin.meta.dashboard",
+  "admin.meta.bugs",
+  "admin.meta.pages",
+  "admin.meta.crash",
+  "admin.meta.ascendrya",
+  "admin.meta.localize",
+  "admin.locale.names.fr",
+  "admin.locale.names.en",
+  "admin.dashboard.sections.pages",
+  "admin.dashboard.sections.bugs",
+  "admin.dashboard.sections.ascendrya",
+  "admin.dashboard.sections.localize",
+  "admin.dashboard.crashes.occurrences",
+  "admin.dashboard.releases.title",
+  "admin.dashboard.releases.date",
+  "admin.dashboard.releases.type",
+  "admin.dashboard.releases.stable",
+  "admin.dashboard.prereg.total",
+  "admin.charts.version",
+  "admin.journal.action",
+  "admin.journal.filterKeys.page",
+  "admin.games.publication",
+  "admin.games.form.genre",
+  "admin.games.crashKey.section",
+  "admin.achievements.description",
+  "admin.pages.title",
+  "admin.crashes.crash",
+  "admin.crashes.occurrences",
+  "admin.crashes.message",
+  "admin.crashes.archive",
+  "admin.ascendrya.title",
+  "admin.localize.title",
+  "admin.localize.format",
+  "admin.localize.memory.expression",
+  "admin.errors.things.Page",
+]);
 
 describe("dictionnaires", () => {
   it("en a exactement les mêmes clés que fr (et les mêmes types de feuille)", () => {

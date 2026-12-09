@@ -31,6 +31,8 @@ const prepare = [
   "npm run db:seed",
   seed("owner@e2e.test", "Olivia Owner", "owner"),
   seed("editor@e2e.test", "Edgar Editor", "editor"),
+  // Compte dédié au test de langue de l'admin (change de préférence : ne pas partager avec les autres specs, qui tournent en parallèle).
+  seed("intl@e2e.test", "Ida Intl", "editor"),
 ].join(" && ");
 
 export default defineConfig({

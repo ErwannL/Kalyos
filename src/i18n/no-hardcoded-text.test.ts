@@ -7,12 +7,11 @@ const SRC = join(__dirname, "..");
 
 /**
  * Fichiers exclus du contrôle (chemins relatifs à src/, séparateur `/`), avec la raison.
- * - app/admin, app/api : l'admin et les API machine n'ont qu'une version française (hors périmètre de la carte 273).
- * - app/forbidden.tsx : page d'erreur 403 de l'admin uniquement (« Retour au tableau de bord »).
- * - components/charts : graphiques du tableau de bord admin uniquement.
+ * - app/api : API machine (réponses JSON/HTTP pour les clients, pas d'interface).
  * - app/media : route de service de fichiers, aucun texte d'interface.
+ * L'admin (app/admin, forbidden.tsx, components/charts) est contrôlé depuis le lot 2 : ses textes sont dans `admin.*`.
  */
-const EXCLUDED_PREFIXES = ["app/admin/", "app/api/", "app/media/", "app/forbidden.tsx", "components/charts/"];
+const EXCLUDED_PREFIXES = ["app/api/", "app/media/"];
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -21,11 +20,14 @@ function walk(dir: string): string[] {
   });
 }
 
-/** Composants et pages publics : .tsx de components/ et app/, et les Server Actions publiques (messages renvoyés à l'interface). */
+/**
+ * Composants et pages : .tsx de components/ et app/, les Server Actions publiques et d'admin (messages renvoyés à l'interface)
+ * et les route handlers d'admin (texte des réponses d'erreur).
+ */
 function publicFiles(): string[] {
   return [...walk(join(SRC, "components")), ...walk(join(SRC, "app"))]
     .map((p) => relative(SRC, p).split(sep).join("/"))
-    .filter((f) => /\.tsx$/.test(f) || /^app\/(compte|abonnement)\/.*actions\.ts$/.test(f))
+    .filter((f) => /\.tsx$/.test(f) || /^app\/(compte|abonnement)\/.*actions\.ts$/.test(f) || /^app\/admin\/(.*\/)?(actions[^/]*|route)\.ts$/.test(f))
     .filter((f) => !/\.test\.tsx?$/.test(f))
     .filter((f) => !EXCLUDED_PREFIXES.some((p) => f.startsWith(p)));
 }
@@ -36,7 +38,21 @@ describe("aucun texte d'interface en dur dans les composants publics", () => {
     for (const f of ["app/page.tsx", "app/layout.tsx", "app/not-found.tsx", "app/jeux/[slug]/page.tsx", "app/compte/AuthForm.tsx", "components/SiteHeader.tsx", "components/HomeHero.tsx"]) {
       expect(files, f).toContain(f);
     }
-    expect(files.some((f) => f.startsWith("app/admin/"))).toBe(false);
+    // L'admin est couvert (lot 2) : pages, composants clients, actions, routes, forbidden et graphiques.
+    for (const f of [
+      "app/admin/page.tsx",
+      "app/admin/actions.ts",
+      "app/admin/connexion/LoginForm.tsx",
+      "app/admin/jeux/GameForm.tsx",
+      "app/admin/localize/actions.ts",
+      "app/admin/crashs/rapport/[id]/route.ts",
+      "app/forbidden.tsx",
+      "components/charts/BarChart.tsx",
+      "components/charts/LineChart.tsx",
+    ]) {
+      expect(files, f).toContain(f);
+    }
+    expect(files.some((f) => f.startsWith("app/api/"))).toBe(false);
   });
 
   for (const file of publicFiles()) {
@@ -60,6 +76,12 @@ describe("détecteur de texte en dur", () => {
     expect(find('export const m = "Trop de tentatives, réessayez plus tard.";')).toEqual(["french-string"]);
     expect(find("export const m = `Voir le site ${host}`;")).toEqual(["french-string"]);
     expect(find('export const m = "Accueil";')).toEqual(["french-string"]);
+  });
+
+  it("refuse un texte d'admin en dur (attribut, option, message d'action)", () => {
+    expect(find('export const A = () => <option value="owner">Propriétaire</option>;')).toEqual(["jsx-text"]);
+    expect(find('export const A = () => <button aria-label="Supprimer le jeu" />;')).toEqual(["text-attribute"]);
+    expect(find('export const e = { error: "Média invalide." };')).toEqual(["french-string"]);
   });
 
   it("accepte le dictionnaire, la marque, les identifiants et les valeurs techniques", () => {

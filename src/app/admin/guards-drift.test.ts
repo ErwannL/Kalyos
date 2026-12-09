@@ -113,6 +113,15 @@ describe("dérive des gardes admin (audit I6)", () => {
     expect(Object.keys(ALLOWED_UNGUARDED).filter((k) => !used.has(k))).toEqual([]);
   });
 
+  it("l'action de préférence de langue (setLocaleAction) est gardée et ne figure pas dans la liste blanche", () => {
+    const src = readFileSync(join(ROOT, "admin", "actions.ts"), "utf8");
+    expect(findViolations("admin/actions.ts", src).violations).toEqual([]);
+    expect(Object.keys(ALLOWED_UNGUARDED)).not.toContain("admin/actions.ts::setLocaleAction");
+    const decl = topLevelDecls(stripComments(src)).find((d) => d.name === "setLocaleAction");
+    expect(decl?.exported).toBe(true);
+    expect(decl?.body).toMatch(GUARD);
+  });
+
   it("chaque exception de la liste blanche est justifiée", () => {
     for (const [k, why] of Object.entries(ALLOWED_UNGUARDED)) expect(why.length, k).toBeGreaterThan(20);
   });

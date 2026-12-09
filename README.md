@@ -69,14 +69,15 @@ CHROME_PATH=/opt/pw-browsers/chromium npx lighthouse http://localhost:3000 \
 
 - **URL** : le français reste à la racine (aucun changement), l'anglais est sous `/en` (`/en/jeux`, `/en/compte`…).
   `src/proxy.ts` réécrit `/en/...` vers la route sans préfixe et pose les en-têtes `x-lang` / `x-path` (toujours écrasés : un client
-  ne choisit pas la langue). `/en/admin`, `/en/api` et `/en/media` renvoient (307) vers la version sans préfixe : l'admin reste en français.
+  ne choisit pas la langue). `/en/admin`, `/en/api` et `/en/media` renvoient (307) vers la version sans préfixe : l'admin garde sa langue (préférence du compte staff, voir ci-dessous).
   Le matcher du proxy couvre `/en` (préchargements compris), donc la CSP et son nonce s'appliquent à l'identique.
 - **Dictionnaires** : `src/i18n/fr.ts` est la référence ; `src/i18n/en.ts` est typé `Dictionary` (forme de `fr.ts`) : une clé
   manquante ou en trop fait échouer `npm run typecheck`. Les pages lisent la langue avec `getT()` (`src/i18n/server.ts`) ;
   les composants clients reçoivent `lang` en prop. Pour ajouter un texte : l'ajouter dans `fr.ts` puis `en.ts`.
-- **Test anti texte en dur** : `src/i18n/no-hardcoded-text.test.ts` analyse les composants et pages publics (hors `admin`, `api`, `media`,
-  `forbidden.tsx`, `components/charts`) et échoue sur du texte JSX, un attribut `aria-label`/`alt`/`title`… littéral, ou une chaîne qui
-  ressemble à du français. Heuristique : `src/i18n/hardcoded-text.ts` ; exceptions justifiées dans `ALLOWED_STRINGS`.
+- **Test anti texte en dur** : `src/i18n/no-hardcoded-text.test.ts` analyse les composants et pages (public **et admin** : `app/admin/**`,
+  `forbidden.tsx`, `components/charts`, actions et route handlers d'admin ; hors `api` et `media`) et échoue sur du texte JSX, un attribut
+  `aria-label`/`alt`/`title`… littéral, ou une chaîne qui ressemble à du français. Heuristique : `src/i18n/hardcoded-text.ts` ; exceptions
+  justifiées dans `ALLOWED_STRINGS`.
 - **Sélecteur et suggestion** : lien dans l'en-tête (`<html lang>`, `hreflang` et `rel=canonical` corrects, `x-default` = français).
   `Accept-Language` ne sert qu'à SUGGÉRER (bandeau discret, sous l'en-tête), jamais à rediriger. Le choix (clic sur le sélecteur,
   sur le bandeau ou « Non merci ») est mémorisé dans le cookie fonctionnel `kalyos_lang` (`fr` ou `en`, 1 an, `SameSite=Lax`, posé par
@@ -87,7 +88,17 @@ CHROME_PATH=/opt/pw-browsers/chromium npx lighthouse http://localhost:3000 \
 - **Textes légaux** (`mentions-legales`, `confidentialite`, `cgu`, `cgv`, voir `LEGAL_SLUGS`) : français seulement ; `/en/...` affiche
   l'original avec un avis et un lien vers la page française (canonical vers la version française).
 - **Consentement** : la version anglaise du texte de la case est un texte distinct ; la version enregistrée porte le suffixe `-en`
-  (`consentVersion`). Les e-mails de confirmation restent en français (hors périmètre du lot 1).
+  (`consentVersion`).
+- **Admin en anglais (lot 2)** : la langue est une préférence de l'utilisateur staff (colonne `users.locale`, `fr` par défaut), modifiable
+  depuis le tableau de bord (formulaire « Langue de l'interface », action `setLocaleAction`, gardée par `requireUser`). Pas de préfixe
+  `/en/admin` : `/en/admin` redirige toujours vers `/admin`. Sous `/admin`, `getLang()` (`src/i18n/server.ts`) renvoie cette préférence
+  (sans session : cookie `kalyos_lang`, sinon français). Textes dans `src/i18n/admin-fr.ts` / `admin-en.ts` (espace de noms `admin.*`,
+  même contrat de parité). Les composants clients reçoivent `lang` en prop. Les messages de la couche métier (français, partagés avec
+  l'API) passent par `localizeAdminMessage` : connus = traduits, inconnus = message générique. Les libellés d'action du journal d'audit
+  sont traduits ; les données (noms de jeux, clés, crashs, contenu éditorial) ne le sont jamais.
+- **E-mails transactionnels** : la langue est enregistrée à l'inscription (`subscriptions.locale`, `fr` pour les lignes existantes) ; le
+  e-mail de confirmation part dans cette langue (`email.*`). Un nouvel envoi dans l'autre langue met la ligne à jour. Les URL et les
+  en-têtes `List-Unsubscribe` ne changent pas.
 - Lighthouse (mode dégradé, mobile) : `/en` 98/100.
 
 ## Admin et authentification (carte 199, partie 1)
