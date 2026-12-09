@@ -12,7 +12,9 @@ npx playwright install chromium   # une seule fois, si aucun Chromium n'est déj
 npm run demo                      # construit l'application, puis joue la démo
 ```
 
-Sur GitHub : onglet Actions, workflow « Démo », « Run workflow ». La vidéo et les captures sont jointes à l'exécution (artefact `demo`).
+Sur GitHub : la démo tourne à chaque push dans le job `demo` de la CI (`ci.yml`), qui joint la vidéo et les captures (artefact `demo`). Le workflow « Démo » (`demo.yml`) reste disponible en lancement manuel. Le build de ces jobs se fait sans base de données, comme sur un hébergeur.
+
+Pour rendre le résultat visible sans télécharger d'artefact : `npm run demo:publish` copie les captures (PNG optimisés, 1280 px max, moins de 400 Ko) dans `docs/demo/captures/`, la vidéo dans `docs/demo/kalyos-demo.webm` (si moins de 15 Mo) et régénère la galerie [`docs/demo/README.md`](../docs/demo/README.md). Les libellés sont lus dans les dictionnaires `src/i18n` : ne pas les dupliquer en dur dans `demo.spec.ts`.
 
 Sorties dans `demo/out/` (ignoré par git) :
 
@@ -32,8 +34,11 @@ Parcours public :
 | `accueil-mode-degrade-force` | Mode dégradé forcé via `prefers-reduced-motion` : 2D légère, aucun canvas |
 | `studio` | Page studio |
 | `jeu-ascendrya-changelog` | Page jeu avec changelog issu d'une release GitHub (webhook mocké) et bandeau « Mise à jour disponible » |
+| `presse-avant-edition`, `presse-apres-edition` | Espace presse public avant et après édition dans l'admin |
+| `site-fr-selecteur-de-langue`, `site-en-*` | Site en anglais (`/en`) via le sélecteur de langue : jeux, page d'un jeu, accueil, newsletter |
 | `newsletter-formulaire-rempli`, `newsletter-confirmation-envoyee` | Inscription avec consentement explicite, confirmation par e-mail (double opt-in) |
 | `compte-inscription-formulaire`, `compte-joueur-tableau` | Création d'un compte joueur puis son tableau |
+| `compte-newsletter-en-attente-de-confirmation` | Abonnement à la newsletter depuis le compte joueur (double opt-in) |
 
 Parcours admin :
 
@@ -43,11 +48,15 @@ Parcours admin :
 | `admin-jeux-liste`, `admin-jeux-creation`, `admin-jeux-apres-creation` | Gestion des jeux |
 | `admin-pages-liste`, `admin-pages-edition` | Gestion des pages |
 | `admin-medias-apres-televersement` | Médias (stockage disque local, pas Blob) |
+| `admin-presse-formulaire` | Admin de l'espace presse |
+| `admin-classement-bornes-*`, `jeu-classement-top-10` | Classement avec bornes de score ; l'API refuse les scores hors bornes (422) |
 | `admin-ascendrya-preinscriptions` | Préinscriptions Ascendrya (faux serveur) |
 | `admin-crashs-par-version`, `admin-crashs-detail` | Crash reçu via l'endpoint compatible Unreal, classé par version, avec sa pile |
+| `admin-crashs-suppression-groupe-avant`, `-apres` | Suppression d'un groupe de crashs (owner) |
 | `admin-tableau-de-bord` | Tableau de bord : joueurs, crashs, releases, préinscriptions |
 | `admin-localize-projet-importe`, `admin-localize-confirmation-traduction`, `admin-localize-traduction-factice` | Localize : import CSV, traduction avec le traducteur factice (préfixe `[fr]`, pas de vraie IA) |
 | `admin-journal` | Journal des consultations |
+| `admin-en-*` | Admin en anglais (préférence de langue du compte) |
 
 ## Ce qui ne marche pas encore
 
