@@ -7,6 +7,8 @@ export default async function SiteHeader() {
   const { lang, t } = await getT();
   const path = await getRequestPath();
   const l = (p: string) => localizePath(lang, p);
+  // État actif (vert phosphore) : page courante, y compris ses sous-pages.
+  const cur = (p: string) => (p === "/" ? path === "/" : path === p || path.startsWith(`${p}/`)) ? ("page" as const) : undefined;
   return (
     <header className="site-header">
       <Link href={l("/")} className="brand">
@@ -15,19 +17,19 @@ export default async function SiteHeader() {
       <nav aria-label={t.common.mainNav}>
         <ul className="nav-list">
           <li>
-            <Link href={l("/")}>{t.common.home}</Link>
+            <Link href={l("/")} aria-current={cur("/")}>{t.common.home}</Link>
           </li>
           <li>
-            <Link href={l("/studio")}>{t.common.studio}</Link>
+            <Link href={l("/studio")} aria-current={cur("/studio")}>{t.common.studio}</Link>
           </li>
           <li>
-            <Link href={l("/jeux")}>{t.common.games}</Link>
+            <Link href={l("/jeux")} aria-current={cur("/jeux")}>{t.common.games}</Link>
           </li>
           <li>
-            <Link href={l("/presse")}>{t.common.press}</Link>
+            <Link href={l("/presse")} aria-current={cur("/presse")}>{t.common.press}</Link>
           </li>
           <li>
-            <Link href={l("/compte")}>{t.common.account}</Link>
+            <Link href={l("/compte")} aria-current={cur("/compte")}>{t.common.account}</Link>
           </li>
           {/* Admin : la langue est une préférence du compte staff, pas de sélecteur d'URL. */}
           {isFrOnlyPath(path) ? null : (

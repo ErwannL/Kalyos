@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import { connection } from "next/server";
 import LanguageSuggestion from "@/components/LanguageSuggestion";
 import SiteFooter from "@/components/SiteFooter";
@@ -10,6 +11,33 @@ import { getLang, getLangCookie, getRequestPath, getT } from "@/i18n/server";
 import { siteUrl } from "@/lib/subscriptions/emails";
 import { headers } from "next/headers";
 import "./globals.css";
+
+// Polices auto-hébergées (paquets @fontsource, sous-ensemble latin) : la CSP n'autorise que font-src 'self'.
+// Seule la display (titres) est préchargée ; deux graisses au plus par famille, font-display swap.
+const display = localFont({
+  src: [{ path: "../../node_modules/@fontsource/fraunces/files/fraunces-latin-900-italic.woff2", weight: "900", style: "italic" }],
+  variable: "--font-display",
+  display: "swap",
+  preload: true,
+  fallback: ["Georgia", "Times New Roman", "serif"],
+});
+const text = localFont({
+  src: [{ path: "../../node_modules/@fontsource/fraunces/files/fraunces-latin-400-normal.woff2", weight: "400", style: "normal" }],
+  variable: "--font-text",
+  display: "swap",
+  preload: false,
+  fallback: ["Georgia", "Times New Roman", "serif"],
+});
+const mono = localFont({
+  src: [
+    { path: "../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
+  variable: "--font-mono",
+  display: "swap",
+  preload: false,
+  fallback: ["ui-monospace", "Menlo", "Consolas", "monospace"],
+});
 
 export async function generateMetadata(): Promise<Metadata> {
   const { lang, t } = await getT();
@@ -51,8 +79,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     : suggestLanguage({ current: lang, cookie: await getLangCookie(), acceptLanguage: (await headers()).get("accept-language") });
   const tSuggested = suggested ? getDictionary(suggested).language : null;
   return (
-    <html lang={lang}>
-      <body>
+    <html lang={lang} className={`${display.variable} ${text.variable} ${mono.variable}`}>
+      <body className={path.startsWith("/admin") ? "area-admin" : undefined}>
         <a className="skip-link" href="#contenu">
           {t.common.skipLink}
         </a>
