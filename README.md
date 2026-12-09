@@ -1,5 +1,7 @@
 # Kalyos
 
+**[Remise du chantier : ce qui est livré, ce qui ne marche pas, ce qui n'a jamais été essayé en réel](docs/REMISE.md)**
+
 **[Checklist de mise en service (à cocher, avec un contrôle par étape)](docs/MISE_EN_SERVICE_CHECKLIST.md)**
 
 **[Voir les vidéos (démo guidée et pub) et les captures](docs/demo/README.md)**
