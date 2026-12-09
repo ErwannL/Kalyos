@@ -1,0 +1,38 @@
+name: Vidéos
+
+# Manuel uniquement (long : rendu image par image, plusieurs minutes) : produit les deux vidéos MP4 de présentation
+# (démo guidée et pub), leurs affiches et les captures clés. Aucun appel externe réel (Ascendrya, GitHub, Claude et e-mails simulés).
+on:
+  workflow_dispatch:
+
+jobs:
+  videos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # Le build est déjà fait : les deux configs ne le refont pas. Les deux vidéos tournent l'une après l'autre.
+      - run: npm run video:demo
+        env:
+          VIDEO_SKIP_BUILD: "1"
+          VIDEO_OUT: demo/out/videos
+      - run: npm run video:pub
+        env:
+          VIDEO_SKIP_BUILD: "1"
+          VIDEO_OUT: demo/out/videos
+      - name: Rapport de fluidité (ffprobe, mpdecimate)
+        run: node scripts/video-report.mjs demo/out/videos/kalyos-demo.mp4 demo/out/videos/kalyos-pub.mp4 | tee demo/out/videos/rapport.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: videos
+          path: demo/out/videos/**
+          if-no-files-found: warn

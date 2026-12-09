@@ -13,6 +13,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "demo": "playwright test -c playwright.demo.config.ts",
+    "video:demo": "VIDEO=demo playwright test -c playwright.video.config.ts",
+    "video:pub": "VIDEO=pub playwright test -c playwright.video.config.ts",
     "demo:publish": "node scripts/demo-publish.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.mts",

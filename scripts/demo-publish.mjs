@@ -1,12 +1,13 @@
 /**
  * Publie le résultat de la démo (demo/out/) dans docs/demo/ pour qu'il soit visible sur GitHub sans télécharger d'artefact :
  *  - docs/demo/captures/*.png : captures optimisées (largeur 1280 max, moins de 400 Ko si possible) ;
- *  - docs/demo/kalyos-demo.webm : la vidéo, si elle fait moins de 15 Mo ;
+ *  - les vidéos MP4 (kalyos-demo.mp4, kalyos-pub.mp4) et leurs affiches, produites par `npm run video:demo` / `npm run video:pub`
+ *    directement dans docs/demo/ : ce script ne les copie pas, il les décrit dans la galerie (l'ancienne vidéo .webm temps réel est supprimée : elle saccadait) ;
  *  - docs/demo/README.md : la galerie (une image Markdown par capture, avec légende, et le lien vers la vidéo).
  * Usage : npm run demo (ou récupérer l'artefact « demo » dans demo/out/), puis npm run demo:publish.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 
@@ -15,7 +16,6 @@ const DEST = "docs/demo";
 const CAPTURES = join(DEST, "captures");
 const MAX_WIDTH = 1280;
 const MAX_PNG = 400 * 1024;
-const MAX_VIDEO = 15 * 1024 * 1024;
 
 /** Légende (français) de chaque capture, par nom sans le numéro d'ordre. */
 const CAPTIONS = {
@@ -81,21 +81,6 @@ async function optimize(file) {
   return { buf: best, ok: false };
 }
 
-function findVideo() {
-  const root = join(OUT, "test-results");
-  if (!existsSync(root)) return null;
-  const stack = [root];
-  while (stack.length) {
-    const dir = stack.pop();
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) stack.push(p);
-      else if (e.name === "video.webm") return p;
-    }
-  }
-  return null;
-}
-
 function videoDuration(file) {
   const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8" });
   const s = Number.parseFloat(r.stdout ?? "");
@@ -118,19 +103,40 @@ for (const f of pngs) {
   entries.push({ file: f, name: f.replace(/^\d+-/, "").replace(/\.png$/, ""), size: buf.length });
 }
 
-let video = null;
-const src = findVideo();
+// L'ancienne vidéo temps réel (webm) saccadait : elle est remplacée par les MP4 rendus image par image.
 rmSync(join(DEST, "kalyos-demo.webm"), { force: true });
-if (src) {
-  const size = statSync(src).size;
-  if (size < MAX_VIDEO) {
-    copyFileSync(src, join(DEST, "kalyos-demo.webm"));
-    video = { size, seconds: videoDuration(src) };
-  } else {
-    console.warn(`Vidéo non copiée : ${mb(size)} (limite ${mb(MAX_VIDEO)}).`);
-  }
-} else {
-  console.warn(`Aucune vidéo trouvée dans ${OUT}/test-results/.`);
+
+/** Section « Vidéos » : durée et taille lues sur les MP4 présents (ffprobe), affiches et captures clés de la pub. */
+function videosSection() {
+  const info = (file) => {
+    const p = join(DEST, file);
+    return existsSync(p) ? { size: statSync(p).size, seconds: videoDuration(p) } : null;
+  };
+  const demo = info("kalyos-demo.mp4");
+  const pub = info("kalyos-pub.mp4");
+  const meta = (v) => (v ? `${v.seconds ? `${Math.round(v.seconds)} s, ` : ""}${mb(v.size)}` : "à générer : `npm run video:*`");
+  const keys = existsSync(join(DEST, "pub"))
+    ? readdirSync(join(DEST, "pub"))
+        .filter((f) => f.endsWith(".png"))
+        .sort()
+    : [];
+  return `## Vidéos
+
+Deux vidéos MP4 (1920×1080, 30 i/s constantes, H.264) rendues **image par image** : le temps est piloté (mode capture, \`?capture=1\` avec \`E2E_TEST_ROUTES=1\`), donc elles restent fluides même si le rendu WebGL logiciel est lent. Les titres, sous-titres, curseur et anneaux de clic sont dessinés en HTML/CSS (identité « Atelier de jeu »). Les données sont simulées : mention « Données de démonstration » permanente dans la démo.
+
+| Vidéo | Pour quoi faire | Fichier |
+|---|---|---|
+| **Démo guidée** : dix chapitres, un par fonctionnalité, actions lentes et sous-titrées | comprendre le produit | [kalyos-demo.mp4](kalyos-demo.mp4) (${meta(demo)}) |
+| **Pub** : plans courts, caméra dans le cube, transitions en quart de tour, gros titres | donner envie | [kalyos-pub.mp4](kalyos-pub.mp4) (${meta(pub)}) |
+
+[![Affiche de la démo](kalyos-demo-affiche.png)](kalyos-demo.mp4)
+
+[![Affiche de la pub](kalyos-pub-affiche.png)](kalyos-pub.mp4)
+
+${keys.length ? `Captures clés de la pub : ${keys.map((f) => `[${f.replace(/\.png$/, "")}](pub/${f})`).join(" · ")}.\n\n` : ""}**Musique à ajouter au montage** : les vidéos sont livrées sans musique (aucun droit disponible). L'adresse affichée en fin de pub est un espace réservé, \`kalyos.example\` : à remplacer (\`VIDEO_SITE_URL=... npm run video:pub\`).
+
+Régénérer : \`npm run video:demo\` et \`npm run video:pub\` (plusieurs minutes chacune ; \`VIDEO_SKIP_BUILD=1\` saute le build), ou le workflow manuel « Vidéos » (\`videos.yml\`, artefact \`videos\`). Contrôle de fluidité : \`node scripts/video-report.mjs docs/demo/kalyos-demo.mp4 docs/demo/kalyos-pub.mp4\` (ffprobe : cadence constante ; mpdecimate : images dupliquées). Détails : [demo/DEMO.md](../../demo/DEMO.md#vidéos-mp4-image-par-image).
+`;
 }
 
 const section = (title, list) =>
@@ -149,17 +155,14 @@ const isAdmin = (e) => e.name.startsWith("admin-") || e.name === "jeu-classement
 const publicPart = entries.filter((e) => !isAdmin(e));
 const adminPart = entries.filter(isAdmin);
 
-const videoLine = video
-  ? `[Voir la vidéo de la démo (kalyos-demo.webm${video.seconds ? `, ${Math.round(video.seconds)} s` : ""}, ${mb(video.size)})](kalyos-demo.webm)`
-  : "La vidéo n'a pas pu être publiée (absente ou trop lourde) : elle est jointe à l'artefact `demo` de la CI.";
-
 writeFileSync(
   join(DEST, "README.md"),
-  `# Démo Kalyos : captures et vidéo
+  `# Démo Kalyos : vidéos et captures
 
 > Fichier généré par \`npm run demo:publish\` : ne pas l'éditer à la main.
 
-${videoLine}
+${videosSection()}
+## Captures
 
 ${entries.length} captures d'un parcours public puis d'un parcours admin, rejoués dans un vrai navigateur (1280 px de large). Aucun appel externe réel : Ascendrya (faux serveur), GitHub (webhook signé en local), Claude (traducteur factice) et e-mails (en mémoire). Détails et limites : [demo/DEMO.md](../../demo/DEMO.md).
 
@@ -168,4 +171,4 @@ Pour la régénérer : \`npm run demo\` puis \`npm run demo:publish\`. La CI ex�
 ${section("Parcours public", publicPart)}${section("Parcours admin", adminPart)}`,
 );
 
-console.log(`${entries.length} captures publiées dans ${CAPTURES}/` + (video ? `, vidéo ${mb(video.size)}` : ", sans vidéo") + ".");
+console.log(`${entries.length} captures publiées dans ${CAPTURES}/` + ".");
