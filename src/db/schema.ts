@@ -337,7 +337,8 @@ export const crashReports = sqliteTable(
     // CrashGUID du CrashContext : idempotence (renvoi du même rapport par le client). Nul si absent.
     crashGuid: text("crash_guid"),
     receivedAt: integer("received_at", { mode: "timestamp_ms" }).notNull(),
-    storageKey: text("storage_key").notNull(),
+    // Nul : archive non conservée (stockage Blob privé non configuré). Les métadonnées et le groupe restent enregistrés.
+    storageKey: text("storage_key"),
     archiveSize: integer("archive_size").notNull(),
   },
   (t) => [

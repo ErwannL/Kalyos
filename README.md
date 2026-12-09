@@ -229,11 +229,10 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
      un store **Blob public** (médias) et reliez-le au projet : Vercel pose `BLOB_READ_WRITE_TOKEN`, ce qui active automatiquement `BlobStorage`
      (`src/lib/media/blob-storage.ts`). Sans cette variable, `LocalStorage` reste utilisé (dev, ou hébergement à volume persistant).
      Les médias sont publics et servis depuis le CDN Blob ; la suppression d'un média supprime aussi le blob.
-     Archives de crash : **recommandé**, un second store Blob **privé** dont le jeton va dans `BLOB_CRASH_READ_WRITE_TOKEN` (accès `private`,
-     jamais d'URL publique ; la route admin `/admin/crashs/rapport/<id>` relaie le contenu après contrôle de session). Sans ce second jeton, les archives
-     sont écrites dans le store public sous `crash/<32 hex aléatoires>.cr1` : chemin non devinable, jamais affiché ni renvoyé hors base,
-     relayé par la seule route admin. **Limite :** ce chemin reste une URL publique qui n'est protégée que par son caractère aléatoire ; toute
-     fuite de la base ou des journaux l'exposerait.
+     Archives de crash : un second store Blob **privé** est **requis** pour les conserver ; son jeton va dans `BLOB_CRASH_READ_WRITE_TOKEN`
+     (accès `private`, jamais d'URL publique ; la route admin `/admin/crashs/rapport/<id>`, derrière la session staff, relaie le contenu).
+     Sans ce jeton (avec `BLOB_READ_WRITE_TOKEN` seul), **aucune archive n'est écrite dans le store public** : l'ingestion enregistre le rapport
+     (métadonnées, version, regroupement), journalise un avertissement sans secret, et l'admin affiche « archive non conservée (store privé non configuré) ».
    - Settings > Environment Variables : saisir toutes les variables de l'étape 4 (environnement Production).
 2. **Turso : créer la base.**
    - turso.tech > créer une base (`kalyos`), région proche de la région Vercel des fonctions.
@@ -255,7 +254,7 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
    - `SMTP_URL` = `smtps://utilisateur:motdepasse@<serveur-smtp>:465` et `MAIL_FROM` = `"Kalyos <no-reply@votre-domaine>"` : identifiants du **serveur de messagerie d'Erwann**
      (hôte, port et compte SMTP donnés par votre hébergeur de messagerie ; encoder en pourcent les caractères spéciaux du mot de passe). Sans ces deux variables,
      les inscriptions sont enregistrées mais aucun e-mail de confirmation ne part (avertissement dans `/admin/abonnements`). Vérifier SPF et DKIM du domaine expéditeur.
-   - `BLOB_READ_WRITE_TOKEN`, `BLOB_CRASH_READ_WRITE_TOKEN` (recommandé) : stores Vercel Blob (étape 1).
+   - `BLOB_READ_WRITE_TOKEN`, `BLOB_CRASH_READ_WRITE_TOKEN` (requis pour conserver les archives de crash) : stores Vercel Blob (étape 1).
    - `UPLOAD_DIR`, `CRASH_UPLOAD_DIR` : dossiers des médias et des archives de crash (défauts `data/uploads` et `data/crash-reports`). Ne servent que sans
      `BLOB_READ_WRITE_TOKEN` (hébergement à volume persistant).
    - `ASCENDRYA_API_URL` (`https://ascendrya.com`), `ASCENDRYA_ADMIN_USERNAME` (`kalyos`), `ASCENDRYA_ADMIN_PASSWORD` : étape 5.
@@ -309,7 +308,7 @@ Test de dérive : toute nouvelle table liée à `players` doit être couverte pa
 Reportés : **CSP** (nécessite des nonces pour les scripts inline de Next et la scène Three.js : à cadrer avec Fable) ; les inscriptions
 newsletter ne sont pas rattachées au compte joueur (consentement et désinscription distincts, par e-mail : ni exportées ni supprimées avec le
 compte, à décider) ; pas de limite d'écriture par joueur sur les sauvegardes cloud (bornées à 10 emplacements de 1 Mo) ;
-archives de crash dans un store Blob public si `BLOB_CRASH_READ_WRITE_TOKEN` est absent (voir « Mise en service »).
+sans `BLOB_CRASH_READ_WRITE_TOKEN`, les archives de crash ne sont pas conservées sur Vercel (voir « Mise en service »).
 
 ## CI
 

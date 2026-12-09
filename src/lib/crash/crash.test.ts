@@ -187,7 +187,7 @@ describe("ingestion", () => {
     const [r] = await db.select().from(crashReports).where(eq(crashReports.crashGuid, "G-1"));
     expect(r).toMatchObject({ platform: "Windows", appVersion: "1.2.0" });
     expect(r!.storageKey).toMatch(CRASH_KEY_PATTERN);
-    expect(await storage.read(r!.storageKey)).toEqual(sampleCrashArchive({ guid: "G-1" }));
+    expect(await storage.read(r!.storageKey!)).toEqual(sampleCrashArchive({ guid: "G-1" }));
   });
 
   it("est idempotent sur le CrashGUID", async () => {

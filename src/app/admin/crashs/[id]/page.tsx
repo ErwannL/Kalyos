@@ -101,9 +101,13 @@ export default async function AdminCrashDetailPage({ params }: { params: Promise
               <td>{r.errorMessage.slice(0, 160)}</td>
               <td>
                 {/* Route handler (pas de <Link>) : téléchargement d'un fichier, pas une navigation. */}
-                <a href={`/admin/crashs/rapport/${r.id}`} download>
-                  Télécharger ({Math.ceil(r.archiveSize / 1024)} Ko)
-                </a>
+                {r.storageKey ? (
+                  <a href={`/admin/crashs/rapport/${r.id}`} download>
+                    Télécharger ({Math.ceil(r.archiveSize / 1024)} Ko)
+                  </a>
+                ) : (
+                  <span>archive non conservée (store privé non configuré)</span>
+                )}
               </td>
             </tr>
           ))}

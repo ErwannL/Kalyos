@@ -10,7 +10,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   await requireUser();
   const { id } = await params;
   const report = await getCrashReport(getDb(), id);
-  const bytes = report ? await getCrashStorage().read(report.storageKey) : null;
+  const storage = getCrashStorage();
+  const bytes = report?.storageKey && storage ? await storage.read(report.storageKey) : null;
   if (!report || !bytes) return new Response("Introuvable", { status: 404 });
   const safeName = (report.crashGuid ?? report.id).replace(/[^A-Za-z0-9_.-]/g, "_");
   return new Response(new Uint8Array(bytes), {

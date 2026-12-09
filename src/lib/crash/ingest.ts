@@ -34,7 +34,7 @@ function findContextXml(files: { name: string; data: Buffer }[]): string | null 
 
 /** Valide l'archive, la range dans le stockage et classe le rapport dans son groupe. Idempotent sur le CrashGUID. */
 export async function ingestUnrealCrash(
-  deps: { db: Db; storage: Pick<MediaStorage, "put" | "delete">; now?: Date; limits?: Cr1Limits },
+  deps: { db: Db; storage: Pick<MediaStorage, "put" | "delete"> | null; now?: Date; limits?: Cr1Limits },
   input: { game: Pick<Game, "id">; archive: Buffer; appVersion: string | null },
 ): Promise<IngestResult> {
   const { db, storage } = deps;
@@ -62,7 +62,11 @@ export async function ingestUnrealCrash(
 
   const { signature, title } = computeSignature(ctx.crashType, ctx.callStack, ctx.errorMessage);
   const storageKey = newCrashStorageKey();
-  await storage.put(storageKey, input.archive, "application/octet-stream");
+  if (storage) {
+    await storage.put(storageKey, input.archive, "application/octet-stream");
+  } else {
+    console.warn("[crash] archive non conservée : stockage privé non configuré (BLOB_CRASH_READ_WRITE_TOKEN).");
+  }
   try {
     const result = await db.transaction(async (tx) => {
       const [group] = await tx
@@ -100,14 +104,14 @@ export async function ingestUnrealCrash(
         errorMessage: ctx.errorMessage,
         crashGuid: ctx.crashGuid,
         receivedAt: now,
-        storageKey,
+        storageKey: storage ? storageKey : null,
         archiveSize: input.archive.length,
       });
       return { id, groupId: group!.id, duplicate: false };
     });
     return result;
   } catch (e) {
-    await storage.delete(storageKey).catch(() => undefined);
+    await storage?.delete(storageKey).catch(() => undefined);
     if (isUniqueViolation(e) && ctx.crashGuid) {
       // Course : le même rapport est arrivé en parallèle. La transaction annulée n'a rien compté.
       const [existing] = await db
