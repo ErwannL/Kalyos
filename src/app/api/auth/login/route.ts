@@ -1,9 +1,12 @@
 import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
+import { ApiError, readBodyBytes } from "@/lib/api/v1";
 import { attemptLogin } from "@/lib/auth/login";
 import { clientIp, isSameOrigin } from "@/lib/auth/origin";
 import { SESSION_COOKIE, sessionCookieOptions } from "@/lib/auth/session";
+
+const MAX_LOGIN_BODY_BYTES = 4096;
 
 export async function POST(request: Request) {
   const h = await headers();
@@ -12,8 +15,9 @@ export async function POST(request: Request) {
   }
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
+    body = JSON.parse((await readBodyBytes(request, MAX_LOGIN_BODY_BYTES)).toString("utf8"));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 413) return NextResponse.json({ error: "Requête trop volumineuse." }, { status: 413 });
     return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
   }
   const result = await attemptLogin(getDb(), body, clientIp((n) => h.get(n)));

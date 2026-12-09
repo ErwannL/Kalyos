@@ -169,7 +169,7 @@ async function guarded(fd: FormData, fn: (ctx: Awaited<ReturnType<typeof memoryC
   } catch (e) {
     if (e instanceof NotFoundError) return { error: e.message };
     if (e instanceof z.ZodError) return { error: e.issues[0]?.message ?? "Données invalides." };
-    if (e instanceof Error && !/^SQLITE|libsql/i.test(e.message)) return { error: e.message };
+    if (e instanceof Error && !/^SQLITE|libsql|Failed query/i.test(e.message)) return { error: e.message };
     throw e;
   }
 }

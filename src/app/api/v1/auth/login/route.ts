@@ -2,19 +2,17 @@ import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { getDb } from "@/db/client";
 import { games } from "@/db/schema";
-import { ApiError, json, withApi } from "@/lib/api/v1";
+import { ApiError, json, readJsonBody, withApi } from "@/lib/api/v1";
 import { clientIp } from "@/lib/auth/origin";
 import { authenticatePlayer } from "@/lib/players/accounts";
 import { createApiToken } from "@/lib/players/tokens";
 import { apiLoginSchema } from "@/lib/players/validation";
 
+const MAX_LOGIN_BODY_BYTES = 4096;
+
 export const POST = withApi(async (req) => {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    throw new ApiError(400, "invalid_request", "Corps JSON invalide.");
-  }
+  // Route publique : corps borné avant tout traitement.
+  const body = await readJsonBody(req, MAX_LOGIN_BODY_BYTES);
   const parsed = apiLoginSchema.safeParse(body);
   if (!parsed.success) {
     throw new ApiError(400, "invalid_request", parsed.error.issues[0]?.message ?? "Requête invalide.");

@@ -46,7 +46,8 @@ export function withApi<A extends unknown[]>(handler: (req: Request, ...args: A)
       return await handler(req, ...args);
     } catch (e) {
       if (e instanceof ApiError) return errorResponse(e);
-      console.error("[api/v1]", e);
+      // Jamais l'erreur entière : un échec SQL de Drizzle embarque la requête et ses paramètres (e-mail, hash, jeton).
+      console.error("[api/v1] erreur interne", e instanceof Error ? e.name : "inconnue");
       return errorResponse(new ApiError(500, "internal_error", "Erreur interne."));
     }
   };

@@ -15,7 +15,7 @@ import {
   type Player,
 } from "@/db/schema";
 import { hashPassword, verifyDummy, verifyPassword } from "@/lib/auth/password";
-import { clearFailures, recordFailure, retryAfterSeconds } from "@/lib/auth/rate-limit";
+import { clearFailures, hashForKey, recordFailure, retryAfterSeconds } from "@/lib/auth/rate-limit";
 import { scoreLimitKey } from "@/lib/platform/rate-limit";
 import { CONSENT_VERSION, playerLoginSchema, registerSchema } from "./validation";
 import { listLinkedGames } from "./tokens";
@@ -27,8 +27,9 @@ export class EmailTakenError extends Error {
 }
 
 // Clés de rate limiting préfixées : séparées de celles du staff (table `login_attempts` partagée).
+const loginEmailKey = (email: string) => `player-login:email:${hashForKey(email)}`;
 const loginKeys = (email: string, ip: string | null) => [
-  `player-login:email:${email}`,
+  loginEmailKey(email),
   ...(ip ? [`player-login:ip:${ip}`] : []),
 ];
 // Sans IP de confiance, une clé globale (plus large) borne quand même les inscriptions en masse.
@@ -209,6 +210,7 @@ export async function deletePlayerAccount(db: Db, playerId: string, password: un
     await tx.delete(apiTokens).where(eq(apiTokens.playerId, playerId));
     await tx.delete(playerSessions).where(eq(playerSessions.playerId, playerId));
     await tx.delete(loginAttempts).where(eq(loginAttempts.key, scoreLimitKey(playerId)));
+    await tx.delete(loginAttempts).where(eq(loginAttempts.key, loginEmailKey(player.email)));
     await tx.delete(players).where(eq(players.id, playerId));
   });
   await clearFailures(db, [key]);

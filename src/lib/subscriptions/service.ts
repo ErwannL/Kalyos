@@ -3,6 +3,7 @@ import { and, eq, isNull, lte, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { games, subscriptions } from "@/db/schema";
 import { purgeOldAudit } from "@/lib/audit";
+import { purgeStaleRateLimits } from "@/lib/auth/rate-limit";
 import { hitRateLimit } from "@/lib/platform/rate-limit";
 import { CONFIRM_TTL_MS, CONSENT_TEXT_VERSION } from "./consent";
 import { confirmationEmail, siteUrl } from "./emails";
@@ -11,6 +12,8 @@ import { hashToken, newToken } from "./tokens";
 import { subscribeSchema } from "./validation";
 
 export const IP_LIMIT = { max: 10, windowMs: 60 * 60 * 1000 };
+/** Repli sans IP de confiance : toutes les demandes partagent ce plafond. */
+export const GLOBAL_LIMIT = { max: 200, windowMs: 60 * 60 * 1000 };
 export const EMAIL_LIMIT = { max: 3, windowMs: 60 * 60 * 1000 };
 
 export type SubscribeResult =
@@ -40,10 +43,11 @@ export async function subscribe(
   await purgeExpiredSubscriptions(db, now).catch(() => undefined);
   if (typeof input.website === "string" && input.website.trim() !== "") return { status: "ok" };
 
-  if (ctx.ip) {
-    const wait = await hitRateLimit(db, `sub-ip:${ctx.ip}`, IP_LIMIT.max, IP_LIMIT.windowMs, now);
-    if (wait > 0) return { status: "rate_limited", retryAfter: wait };
-  }
+  // Sans IP de confiance (TRUST_PROXY_HEADER absent), une limite globale borne quand même l'envoi massif d'e-mails.
+  const ipWait = ctx.ip
+    ? await hitRateLimit(db, `sub-ip:${ctx.ip}`, IP_LIMIT.max, IP_LIMIT.windowMs, now)
+    : await hitRateLimit(db, "sub-global", GLOBAL_LIMIT.max, GLOBAL_LIMIT.windowMs, now);
+  if (ipWait > 0) return { status: "rate_limited", retryAfter: ipWait };
   const parsed = subscribeSchema.safeParse({ email: input.email, consent: input.consent, game: input.game });
   if (!parsed.success) return { status: "invalid", message: parsed.error.issues[0]?.message ?? "Formulaire invalide." };
   const { email, game: slug } = parsed.data;
@@ -143,6 +147,7 @@ export async function unsubscribe(db: Db, token: string): Promise<boolean> {
  */
 export async function purgeExpiredSubscriptions(db: Db, now = new Date()): Promise<number> {
   await purgeOldAudit(db, now);
+  await purgeStaleRateLimits(db, now);
   const res = await db
     .delete(subscriptions)
     .where(and(isNull(subscriptions.confirmedAt), lte(subscriptions.createdAt, new Date(now.getTime() - CONFIRM_TTL_MS))))

@@ -1,6 +1,18 @@
 import type { NextConfig } from "next";
 
+/** En-têtes de sécurité de toutes les routes. La CSP (nonces pour les scripts inline de Next) est reportée : voir le README. */
+export const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+];
+
 const nextConfig: NextConfig = {
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   reactStrictMode: true,
   // Copie figée de @manga/series-memory : chargée par Node (non bundlée), car elle lit sa migration SQL via import.meta.url.
   serverExternalPackages: ["@manga/series-memory", "@node-rs/argon2", "@libsql/client"],

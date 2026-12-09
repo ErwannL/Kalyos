@@ -10,6 +10,7 @@ import { CONFIRM_TTL_MS, consentText } from "./consent";
 import { confirmUrl, confirmationEmail, unsubscribeUrl } from "./emails";
 import { resolveMailer, type MailMessage, type Mailer } from "./mailer";
 import { ConsoleMailer } from "./mailer/console";
+import { SmtpMailer } from "./mailer/smtp";
 import { MemoryMailer, clearMemoryMessages, memoryMessages } from "./mailer/memory";
 import { confirmedSubscriptionsCsv, deleteSubscription, listSubscriptions, subscriptionCounts } from "./queries";
 import { IP_LIMIT, confirmSubscription, purgeExpiredSubscriptions, subscribe, unsubscribe } from "./service";
@@ -227,7 +228,10 @@ describe("mailers", () => {
   });
   it("résolution : memory/console forcés, SMTP si configuré, rien en production sinon", () => {
     expect(resolveMailer({ MAILER: "memory" })).toBeInstanceOf(MemoryMailer);
-    expect(resolveMailer({ MAILER: "console", NODE_ENV: "production" })).toBeInstanceOf(ConsoleMailer);
+    expect(resolveMailer({ MAILER: "console", NODE_ENV: "production", E2E_TEST_ROUTES: "1" })).toBeInstanceOf(ConsoleMailer);
+    // Production réelle : les modes de test sont ignorés (pas de liens de confirmation dans les logs ni en mémoire).
+    expect(resolveMailer({ MAILER: "console", NODE_ENV: "production" })).toBeNull();
+    expect(resolveMailer({ MAILER: "memory", NODE_ENV: "production", SMTP_URL: "smtp://localhost:2525", MAIL_FROM: "a@b.fr" })).toBeInstanceOf(SmtpMailer);
     expect(resolveMailer({ NODE_ENV: "development" })).toBeInstanceOf(ConsoleMailer);
     expect(resolveMailer({ NODE_ENV: "production" })).toBeNull();
     expect(resolveMailer({ NODE_ENV: "production", SMTP_URL: "smtp://localhost:2525" })).toBeNull(); // MAIL_FROM manquant
