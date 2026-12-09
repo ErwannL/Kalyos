@@ -38,7 +38,7 @@ export function confirmationEmail(opts: { base: string; confirmToken: string; un
       t.unsubscribeIntro,
       unsubscribeUrl(opts.base, opts.unsubscribeToken, opts.lang),
       "",
-      `${t.privacy} : ${opts.base}/confidentialite`,
+      `${t.privacy} : ${opts.base}${opts.lang === "en" ? "/en" : ""}/confidentialite`,
       "",
       t.signature,
     ].join("\n"),

@@ -45,10 +45,13 @@ describe("e-mails transactionnels dans la langue de l'abonnement (carte 273, lot
     // Recette #285 : les liens d'un e-mail anglais mènent aux pages /en (confirmation et désinscription dans la langue de l'abonné).
     expect(en.text).toContain("https://k.test/en/abonnement/confirmer?token=ctok");
     expect(en.text).toContain("https://k.test/en/abonnement/desinscrire?token=utok");
+    expect(en.text).toContain("https://k.test/en/confidentialite");
+    expect(confirmationEmail({ base: "https://k.test", confirmToken: "c", unsubscribeToken: "u" }).text).toContain("https://k.test/confidentialite");
     expect(fr.text).toContain("https://k.test/abonnement/confirmer?token=ctok");
     expect(fr.text).toContain("https://k.test/abonnement/desinscrire?token=utok");
     expect(en.text).not.toMatch(/k\.test\/abonnement/);
-    for (const m of [en, fr]) expect(m.text).toContain("https://k.test/confidentialite");
+    expect(fr.text).toContain("https://k.test/confidentialite");
+    expect(en.text).not.toMatch(/k\.test\/confidentialite/);
     // Les en-têtes List-Unsubscribe ne dépendent pas de la langue.
     expect(en.headers).toEqual(fr.headers);
     expect(en.text).not.toMatch(/@/);
