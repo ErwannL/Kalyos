@@ -145,7 +145,7 @@ Les pages d'une action destructrice n'affichent le bouton qu'à l'owner, mais la
   échoue (`export/route.ts:13`), rétention d'un an purgée par le cron, page `/admin/journal` réservée à l'owner (`journal/page.tsx:24`), vue masquée de l'editor non journalisée.
 - **B2 (Bloquant, corrigé)** : `/admin/abonnements` affichait `s.email` en clair à l'owner (ancien `page.tsx:92`) sur 50 lignes par page, filtrable par liste, sans écrire dans `audit_log`.
   C'est la même donnée que l'export CSV journalisé : le journal était contournable en paginant. Correctif : `recordSubscriptionsView` (`audit/index.ts`) appelée avant l'affichage,
-  même règle d'échec (journal indisponible : adresses masquées, `abonnements/page.tsx:27-38`), cible « Liste des abonnés » dans `/admin/journal`. Tests : unitaire
+  même règle d'échec (journal indisponible : adresses masquées, `abonnements/page.tsx:36-39`), cible « Liste des abonnés » dans `/admin/journal`. Tests : unitaire
   (`audit/audit.test.ts`, owner journalisé, editor non, aucun `@`), e2e (`e2e/ascendrya.spec.ts`, la consultation apparaît dans le journal).
 - **M6 (Mineur)** : `/admin/utilisateurs` affiche les e-mails du staff à l'owner sans journal (données du personnel, hors périmètre du journal de la carte #228).
 
