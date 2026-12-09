@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { getDb } from "@/db/client";
 import { requirePlayer } from "@/lib/players/guards";
 import { listLinkedGames } from "@/lib/players/tokens";
-import { logoutAction } from "./actions";
+import { listAvailableLists, listPlayerSubscriptions } from "@/lib/subscriptions/account";
+import { accountUnsubscribeAction, logoutAction } from "./actions";
+import NewsletterSubscribeForm from "./NewsletterSubscribeForm";
 import DeleteAccountForm from "./DeleteAccountForm";
 
 export const metadata: Metadata = { title: "Mon compte", robots: { index: false, follow: false } };
@@ -12,6 +14,8 @@ const dateFr = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "
 export default async function ComptePage() {
   const player = await requirePlayer();
   const linked = await listLinkedGames(getDb(), player.id);
+  const subs = await listPlayerSubscriptions(getDb(), player.email);
+  const available = await listAvailableLists(getDb(), player.email);
   return (
     <section className="admin-card">
       <h1>Mon compte</h1>
@@ -38,6 +42,32 @@ export default async function ComptePage() {
         </ul>
       )}
 
+      <h2>Newsletter et préinscriptions</h2>
+      <p>
+        Abonnements rattachés à l&apos;adresse de votre compte. Pour s&apos;abonner, une confirmation par e-mail est
+        demandée : l&apos;adresse du compte n&apos;est pas vérifiée à l&apos;inscription.
+      </p>
+      {subs.length === 0 ? (
+        <p>Aucun abonnement pour l&apos;instant.</p>
+      ) : (
+        <ul aria-label="Mes abonnements">
+          {subs.map((s) => (
+            <li key={s.id}>
+              {s.label} : {s.confirmedAt ? `confirmé (consentement du ${dateFr.format(s.consentAt)})` : "en attente de confirmation par e-mail"}
+              <form action={accountUnsubscribeAction}>
+                <input type="hidden" name="id" value={s.id} />
+                <button type="submit" className="secondary">
+                  Me désabonner : {s.label}
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+      {available.map((l) => (
+        <NewsletterSubscribeForm key={l.game ?? "newsletter"} game={l.game} label={l.label} />
+      ))}
+
       <h2>Mes données</h2>
       <p>
         Vous pouvez télécharger toutes les données que Kalyos détient sur vous.{" "}
@@ -55,7 +85,7 @@ export default async function ComptePage() {
 
       <h2>Supprimer mon compte</h2>
       <p>
-        Cette action est irréversible : votre profil, vos sessions et vos jetons de jeu sont supprimés immédiatement.
+        Cette action est irréversible : votre profil, vos sessions, vos jetons de jeu et vos abonnements newsletter sont supprimés immédiatement.
       </p>
       <DeleteAccountForm />
     </section>

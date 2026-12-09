@@ -305,9 +305,7 @@ Audit contre les règles communes (accès, validation, rate limiting, secrets, l
 embarque ses paramètres) ; `MAILER=memory|console` ignoré en production réelle ; en-têtes de sécurité (`next.config.ts`) et CSP à nonce (voir « Content Security Policy ») ; clé Anthropic en `x-api-key`.
 Test de dérive : toute nouvelle table liée à `players` doit être couverte par l'export et la suppression du compte.
 
-Reportés : les inscriptions
-newsletter ne sont pas rattachées au compte joueur (consentement et désinscription distincts, par e-mail : ni exportées ni supprimées avec le
-compte, à décider) ; pas de limite d'écriture par joueur sur les sauvegardes cloud (bornées à 10 emplacements de 1 Mo) ;
+Reportés : pas de limite d'écriture par joueur sur les sauvegardes cloud (bornées à 10 emplacements de 1 Mo) ;
 sans `BLOB_CRASH_READ_WRITE_TOKEN`, les archives de crash ne sont pas conservées sur Vercel (voir « Mise en service »).
 
 ## Content Security Policy
@@ -459,6 +457,13 @@ consentement, date de consentement, jetons de confirmation et de désinscription
 - **Texte légal à relire** : la page `/confidentialite` (seed `src/content/seed-pages.ts`) a été rédigée par l'équipe de développement,
   sans relecture juridique. Elle doit être relue et complétée (adresse de contact, mentions légales) avant la mise en
   production. Le seed ne remplace l'ancien texte provisoire que si la page n'a jamais été éditée depuis l'admin.
+- **Lien avec le compte joueur (carte 254, lot 3)** : sur `/compte`, le joueur voit ses abonnements (confirmés et en attente), rattachés par
+  l'**e-mail de son compte** (aucune colonne ni donnée ajoutée, pas de migration ; `src/lib/subscriptions/account.ts`). Il se désabonne en un clic
+  (Server Action POST, vérification d'Origin de Next ; la ligne n'est supprimée que si son e-mail est celui de la session) et peut s'abonner à
+  la newsletter ou à un jeu « en-projet » (case de consentement non pré-cochée, horodatée, texte versionné). **Choix : le double opt-in est conservé**
+  pour l'abonnement depuis le compte, car l'e-mail d'un compte joueur n'est pas vérifié (aucun e-mail de vérification à l'inscription) : le
+  sauter permettrait d'abonner un tiers en créant un compte avec son adresse. À revoir si une vérification d'e-mail est ajoutée. L'export RGPD
+  (`newsletter_subscriptions`) les inclut et la suppression du compte les efface dans la même transaction.
 - **Écart** : seul l'e-mail de confirmation existe pour l'instant (pas d'envoi de newsletter) ; le lien de désinscription devra figurer
   dans tout futur envoi, ce qui suppose de conserver un jeton récupérable (aujourd'hui seul son hash est en base).
 
