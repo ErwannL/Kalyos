@@ -129,12 +129,14 @@ Dans les commandes, remplacez `$URL` par cette adresse. Les commandes `npm run �
     - b. General Information > **Interactions Endpoint URL** = `https://<domaine>/api/discord/interactions` > Save.
     - **CONTRÔLE b** : Discord enregistre sans erreur (il envoie un PING signé ; un échec affiche « could not be verified »).
     - c. Inviter le bot : OAuth2 > URL Generator, scopes `applications.commands` et `bot`, ouvrir l'URL générée, choisir le serveur de test.
+    - **CONTRÔLE c** : le bot apparaît dans la liste des membres du serveur de test.
     - d. Enregistrer les commandes depuis un terminal (secrets en variables d'environnement du terminal, pas dans un fichier committé ; `DISCORD_GUILD_ID` = clic droit sur le serveur de test > Copier l'identifiant, mode développeur activé) :
       ```bash
       DISCORD_APPLICATION_ID=… DISCORD_BOT_TOKEN=… DISCORD_GUILD_ID=… npm run discord:register
       ```
     - **CONTRÔLE d** : `3 commande(s) enregistrée(s) sur le serveur de test.` et, dans Discord, taper `/` propose `/stats`, `/release` et `/bug`.
     - e. Annonces : `DISCORD_RELEASES_WEBHOOK_URL` (étape 5) renseigné et redéployé.
+    - **CONTRÔLE e** : `curl -s -o /dev/null -w '%{http_code}\n' -H 'content-type: application/json' -d '{"content":"Test Kalyos"}' "$DISCORD_RELEASES_WEBHOOK_URL"` → `204`, et le message « Test Kalyos » apparaît dans le salon d'annonces.
 
 15. [ ] **Orqea (facultatif).** Voir le tableau de l'étape 5. **CONTRÔLE** : `/bug` dans Discord renvoie le lien d'une carte ; sinon le bug apparaît dans `/admin/bugs` (rien n'est perdu).
 
