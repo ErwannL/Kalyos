@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import * as THREE from "three";
+import { getCubeOverride, isCaptureActive, registerCaptureFrame } from "@/lib/capture";
 import { LowFpsMonitor } from "@/lib/cube/fps";
 import {
   CUBE_FACES,
@@ -55,6 +56,8 @@ type SceneInput = Pick<Props, "faces" | "panels" | "watchFps"> & {
 };
 
 function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, { faces, panels, watchFps, cb }: SceneInput): () => void {
+  // Mode capture (vidéos) : pas de boucle temps réel ni d'aimantation, une image est dessinée à chaque setTime(t).
+  const capture = isCaptureActive();
   const palette = readPaletteFromDocument();
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
@@ -282,7 +285,7 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
     raf = requestAnimationFrame(frame);
   };
   function invalidate() {
-    if (running) return;
+    if (capture || running) return;
     running = true;
     last = performance.now();
     monitor.reset();
@@ -308,6 +311,7 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
   const onScroll = () => {
     const p = readScroll();
     invalidate();
+    if (capture) return;
     window.clearTimeout(snapTimer);
     snapTimer = window.setTimeout(() => {
       const target = snapProgress(p);
@@ -372,8 +376,28 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
   cur.zoom = tgt.zoom;
   apply();
   renderer.render(scene, camera);
+  // Capture : chaque setTime(t) pose le cube sur sa cible (scroll, pointeur ou surcharge) et dessine une image, sans lissage.
+  const unregisterCapture = capture
+    ? registerCaptureFrame(() => {
+        readScroll();
+        const o = getCubeOverride();
+        if (o) {
+          if (o.pos !== undefined) tgt.pos = o.pos;
+          if (o.zoom !== undefined) tgt.zoom = o.zoom;
+          if (o.mx !== undefined) tgt.mx = o.mx;
+          if (o.my !== undefined) tgt.my = o.my;
+        }
+        cur.pos = tgt.pos;
+        cur.zoom = tgt.zoom;
+        cur.mx = tgt.mx;
+        cur.my = tgt.my;
+        apply();
+        renderer.render(scene, camera);
+      })
+    : null;
 
   return () => {
+    unregisterCapture?.();
     running = false;
     cancelAnimationFrame(raf);
     window.clearTimeout(snapTimer);

@@ -1637,3 +1637,14 @@ tbody tr:hover {
     overflow-x: auto;
   }
 }
+
+/* ---------- Mode capture (E2E_TEST_ROUTES=1 et ?capture=1 seulement, voir src/lib/capture.ts) ----------
+   Rendu déterministe image par image : plus aucune animation ni transition en temps réel. */
+html[data-capture="1"] *,
+html[data-capture="1"] *::before,
+html[data-capture="1"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+  caret-color: transparent !important;
+}

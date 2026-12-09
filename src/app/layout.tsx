@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { connection } from "next/server";
+import CaptureBridge from "@/components/CaptureBridge";
 import PageTransitions from "@/components/PageTransitions";
 import LanguageSuggestion from "@/components/LanguageSuggestion";
 import SiteFooter from "@/components/SiteFooter";
@@ -104,6 +105,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </main>
         <SiteFooter />
         <PageTransitions />
+        <CaptureBridge enabled={process.env.E2E_TEST_ROUTES === "1"} />
       </body>
     </html>
   );

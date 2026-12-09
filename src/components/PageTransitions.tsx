@@ -50,6 +50,7 @@ export default function PageTransitions() {
     const doc = document as VTDocument;
     const onClick = (e: MouseEvent) => {
       if (typeof doc.startViewTransition !== "function" || prefersReducedMotion()) return;
+      if (document.documentElement.dataset.capture === "1") return; // capture déterministe : pas de transition en temps réel
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!a) return;
       const target = transitionTarget(
