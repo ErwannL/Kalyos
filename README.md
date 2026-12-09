@@ -302,13 +302,21 @@ Audit contre les règles communes (accès, validation, rate limiting, secrets, l
 `src/lib/localize/anthropic.test.ts`) : clés de `login_attempts` hachées (plus d'e-mail en clair) et purge de ces compteurs au bout de 24 h
 (ils portent aussi des IP) ; limite globale de la newsletter sans IP de confiance ; limite par IP sur `/api/discord/interactions` et
 `/api/webhooks/github` ; corps bornés (4 Kio) sur les deux routes de connexion ; `withApi` ne journalise plus l'erreur complète (une erreur SQL
-embarque ses paramètres) ; `MAILER=memory|console` ignoré en production réelle ; en-têtes de sécurité (`next.config.ts`) ; clé Anthropic en `x-api-key`.
+embarque ses paramètres) ; `MAILER=memory|console` ignoré en production réelle ; en-têtes de sécurité (`next.config.ts`) et CSP à nonce (voir « Content Security Policy ») ; clé Anthropic en `x-api-key`.
 Test de dérive : toute nouvelle table liée à `players` doit être couverte par l'export et la suppression du compte.
 
-Reportés : **CSP** (nécessite des nonces pour les scripts inline de Next et la scène Three.js : à cadrer avec Fable) ; les inscriptions
+Reportés : les inscriptions
 newsletter ne sont pas rattachées au compte joueur (consentement et désinscription distincts, par e-mail : ni exportées ni supprimées avec le
 compte, à décider) ; pas de limite d'écriture par joueur sur les sauvegardes cloud (bornées à 10 emplacements de 1 Mo) ;
 sans `BLOB_CRASH_READ_WRITE_TOKEN`, les archives de crash ne sont pas conservées sur Vercel (voir « Mise en service »).
+
+## Content Security Policy
+
+`src/proxy.ts` génère un nonce par requête et pose `Content-Security-Policy` et `x-nonce` : `default-src 'self'`, `script-src 'self' 'nonce-…' 'strict-dynamic'`
+(`'unsafe-eval'` en développement seulement), `style-src 'self' 'unsafe-inline'` (attributs `style` de React, Three.js et des graphiques, qui ne portent pas de nonce),
+images `'self' data: blob:` et `*.public.blob.vercel-storage.com`, `connect-src`, `font-src` `'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `upgrade-insecure-requests` en production.
+Le layout racine est rendu dynamiquement (`connection()`), car un nonce exige un rendu à chaque requête. Le proxy ignore `api/v1`, `api/webhooks`, `api/crash`, `api/discord`
+et les assets statiques, qui gardent les en-têtes de `next.config.ts`. Test : `e2e/csp.spec.ts` (0 violation sur l'accueil, une page jeu, la connexion et le tableau de bord admin).
 
 ## CI
 

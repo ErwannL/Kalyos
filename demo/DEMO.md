@@ -53,7 +53,6 @@ Parcours admin :
 
 - **Aucun test réel** contre GitHub, Discord, Ascendrya ni Vercel Blob : tout est mocké ou stocké sur disque. Les intégrations n'ont été vérifiées que contre ces simulations.
 - **Plugin UE5 non compilé** : le SDK/plugin Unreal n'a jamais été compilé ni essayé dans un vrai projet Unreal ; seul l'endpoint REST est testé.
-- **CSP absente** : aucune Content-Security-Policy n'est envoyée.
 - **Newsletter non liée au compte joueur** : s'inscrire à la newsletter et avoir un compte sont deux choses indépendantes, aucune passerelle entre elles.
 - **SMTP à configurer** : la démo utilise un mailer en mémoire ; en production, il faut renseigner un serveur SMTP pour que les e-mails partent.
 - La 3D n'apparaît que si le poste de rendu a WebGL ; sur un runner sans GPU, la capture d'accueil sera en mode léger (c'est signalé dans son nom).
