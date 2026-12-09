@@ -77,13 +77,14 @@ body {
 }
 
 body {
+  position: relative;
   overflow-x: hidden;
 }
 
 /* Grain papier : statique (rien d'animé, donc rien à couper en reduced-motion) */
 body::before {
   content: "";
-  position: fixed;
+  position: absolute; /* couvre toute la hauteur du document, sans couture ni repaint au scroll */
   inset: 0;
   z-index: 90;
   pointer-events: none;
