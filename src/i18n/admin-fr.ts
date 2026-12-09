@@ -405,6 +405,7 @@ export const adminFr = {
     archive: "Archive",
     download: (kb: number) => `Télécharger (${kb} Ko)`,
     noArchive: "archive non conservée (store privé non configuré)",
+    archiveFailed: "archive non conservée : échec du stockage",
     notFoundReport: "Introuvable",
     statuses: { nouveau: "nouveau", "en-cours": "en cours", "résolu": "résolu", "ignoré": "ignoré" } as Record<string, string>,
   },

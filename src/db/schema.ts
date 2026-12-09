@@ -381,6 +381,8 @@ export const crashReports = sqliteTable(
     // Nul : archive non conservée (stockage Blob privé non configuré). Les métadonnées et le groupe restent enregistrés.
     storageKey: text("storage_key"),
     archiveSize: integer("archive_size").notNull(),
+    // Vrai : le store privé est configuré mais l'écriture a échoué (archive non conservée, rapport enregistré quand même).
+    archiveFailed: integer("archive_failed", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [
     // Unique par jeu (et non globalement) : la clé d'un jeu ne peut pas « réserver » un GUID chez un autre jeu.

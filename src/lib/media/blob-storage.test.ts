@@ -160,6 +160,20 @@ describe("intégration avec client factice (sans réseau)", () => {
     warn.mockRestore();
   });
 
+  it("échec du store privé : rapport enregistré sans archive, avertissement sans secret", async () => {
+    const db = await createTestDb();
+    await seedGame(db);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const failing = { put: async () => { throw new Error("boom vercel_blob_rw_Priv_secret"); }, delete: async () => undefined };
+    const r = await ingestUnrealCrash({ db, storage: failing }, { game: GAME, archive: sampleCrashArchive({ guid: "F-1" }), appVersion: "1.0.0" });
+    const [row] = await db.select().from(crashReports);
+    expect(row).toMatchObject({ id: r.id, storageKey: null, archiveFailed: true });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toMatch(/échec du stockage/);
+    expect(String(warn.mock.calls[0]![0])).not.toContain("secret");
+    warn.mockRestore();
+  });
+
   it("getCrashStorage : jamais de store public (null sans jeton privé), privé si jeton crash", async () => {
     const prev = { ...process.env };
     try {

@@ -62,8 +62,17 @@ export async function ingestUnrealCrash(
 
   const { signature, title } = computeSignature(ctx.crashType, ctx.callStack, ctx.errorMessage);
   const storageKey = newCrashStorageKey();
+  let stored = false;
+  let archiveFailed = false;
   if (storage) {
-    await storage.put(storageKey, input.archive, "application/octet-stream");
+    try {
+      await storage.put(storageKey, input.archive, "application/octet-stream");
+      stored = true;
+    } catch (e) {
+      // Le rapport reste utile sans l'archive : on n'échoue pas l'ingestion. Seul le nom de l'erreur est journalisé (pas de secret).
+      archiveFailed = true;
+      console.warn(`[crash] archive non conservée : échec du stockage (${e instanceof Error ? e.name : "erreur"}).`);
+    }
   } else {
     console.warn("[crash] archive non conservée : stockage privé non configuré (BLOB_CRASH_READ_WRITE_TOKEN).");
   }
@@ -104,14 +113,15 @@ export async function ingestUnrealCrash(
         errorMessage: ctx.errorMessage,
         crashGuid: ctx.crashGuid,
         receivedAt: now,
-        storageKey: storage ? storageKey : null,
+        storageKey: stored ? storageKey : null,
         archiveSize: input.archive.length,
+        archiveFailed,
       });
       return { id, groupId: group!.id, duplicate: false };
     });
     return result;
   } catch (e) {
-    await storage?.delete(storageKey).catch(() => undefined);
+    if (stored) await storage?.delete(storageKey).catch(() => undefined);
     if (isUniqueViolation(e) && ctx.crashGuid) {
       // Course : le même rapport est arrivé en parallèle. La transaction annulée n'a rien compté.
       const [existing] = await db

@@ -116,7 +116,7 @@ export default async function AdminCrashDetailPage({ params }: { params: Promise
                     {c18.download(Math.ceil(r.archiveSize / 1024))}
                   </a>
                 ) : (
-                  <span>{c18.noArchive}</span>
+                  <span>{r.archiveFailed ? c18.archiveFailed : c18.noArchive}</span>
                 )}
               </td>
             </tr>

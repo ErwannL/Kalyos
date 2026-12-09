@@ -400,6 +400,7 @@ export const adminEn: AdminDictionary = {
     archive: "Archive",
     download: (kb: number) => `Download (${kb} KB)`,
     noArchive: "archive not kept (private store not configured)",
+    archiveFailed: "archive not kept: storage failure",
     notFoundReport: "Not found",
     statuses: { nouveau: "new", "en-cours": "in progress", "résolu": "resolved", "ignoré": "ignored" },
   },
