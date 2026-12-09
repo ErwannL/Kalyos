@@ -4,7 +4,7 @@ import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqli
 export const ROLES = ["owner", "editor"] as const;
 export type Role = (typeof ROLES)[number];
 
-export const AUDIT_ACTIONS = ["view_clear", "export_csv"] as const;
+export const AUDIT_ACTIONS = ["view_clear", "export_csv", "delete_crash_group"] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export const users = sqliteTable("users", {

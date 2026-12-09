@@ -201,6 +201,7 @@ construites dans les tests.
 | `TRUST_PROXY_HEADER` | `x-real-ip` (Vercel) ou `x-forwarded-for` ; vide = pas de limite par IP |
 | `UPLOAD_DIR` | Dossier des médias téléversés (défaut `data/uploads`, ignoré par git) |
 | `CRASH_UPLOAD_DIR` | Dossier des archives de crash, non publiques (défaut `data/crash-reports`, ignoré par git) |
+| `CRASH_RETENTION_DAYS` | Conservation des crash reports en jours (défaut 90). Le cron quotidien supprime au-delà rapports, archives et groupes vides ; l'owner peut aussi supprimer un groupe (`/admin/crashs/{id}`, journalisé) |
 | `ADMIN_PASSWORD` | Lue uniquement par `admin:create` |
 | `GITHUB_WEBHOOK_SECRET` | Secret partagé du webhook GitHub (sans lui, `/api/webhooks/github` répond 503) |
 | `DISCORD_PUBLIC_KEY` | Clé publique de l'application Discord (sans elle, `/api/discord/interactions` répond 503) |

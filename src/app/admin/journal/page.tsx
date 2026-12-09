@@ -7,7 +7,7 @@ import { listAudit } from "@/lib/audit";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Journal des consultations", robots: { index: false, follow: false } };
 
-const ACTION_LABELS = { view_clear: "Affichage en clair", export_csv: "Export CSV" } as const;
+const ACTION_LABELS = { view_clear: "Affichage en clair", export_csv: "Export CSV", delete_crash_group: "Suppression d'un groupe de crashs" } as const;
 const TARGET_LABELS: Record<string, string> = {
   ascendrya_preregistrations: "Préinscriptions Ascendrya",
   subscriptions_csv: "Abonnés confirmés",

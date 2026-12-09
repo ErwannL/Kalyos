@@ -41,7 +41,7 @@ describe("route cron de purge", () => {
     await add("recente", new Date());
     const res = await cron.GET(req("Bearer s3cret"));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ purged: 1 });
+    expect(await res.json()).toMatchObject({ purged: 1 });
     expect(await db.select().from(subscriptions)).toHaveLength(1);
   });
   it("checkCronAuth", () => {

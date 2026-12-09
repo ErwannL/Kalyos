@@ -5,14 +5,14 @@ import { getDb } from "@/db/client";
 import { CRASH_STATUSES } from "@/db/schema";
 import { requireUser } from "@/lib/auth/guards";
 import { crashCountsByVersion, getCrashGroup, recentCrashReports } from "@/lib/crash/queries";
-import { setCrashStatusAction } from "../actions";
+import { deleteCrashGroupAction, setCrashStatusAction } from "../actions";
 
 export const metadata: Metadata = { title: "Crash (admin)", robots: { index: false, follow: false } };
 
 const fmt = (d: Date) => d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
 
 export default async function AdminCrashDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const { id } = await params;
   const db = getDb();
   const group = await getCrashGroup(db, id);
@@ -54,6 +54,13 @@ export default async function AdminCrashDetailPage({ params }: { params: Promise
         </select>
         <button type="submit">Enregistrer le statut</button>
       </form>
+
+      {user.role === "owner" && (
+        <form action={deleteCrashGroupAction} className="admin-actions">
+          <input type="hidden" name="id" value={group.id} />
+          <button type="submit">Supprimer ce groupe et ses rapports</button>
+        </form>
+      )}
 
       <h2>Pile</h2>
       {/* Texte du client : rendu comme texte par React (échappé), jamais comme HTML. */}

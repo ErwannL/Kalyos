@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@/db/test-db";
-import { games, pages, subscriptions, type Role } from "@/db/schema";
+import { auditLog, crashGroups, games, pages, subscriptions, users, type Role } from "@/db/schema";
 import { saveGame } from "@/lib/content/games";
 import { savePage } from "@/lib/content/pages";
 import { gameSchema, pageSchema } from "@/lib/content/validation";
@@ -25,6 +25,7 @@ vi.mock("@/db/client", async (orig) => ({ ...(await orig<typeof import("@/db/cli
 
 const { deleteGameAction, togglePublishedAction } = await import("./jeux/actions");
 const { deletePageAction } = await import("./pages/actions");
+const { deleteCrashGroupAction } = await import("./crashs/actions");
 const { deleteSubscriptionAction } = await import("./abonnements/actions");
 
 const fd = (o: Record<string, string>) => {
@@ -75,5 +76,18 @@ describe("permissions de suppression", () => {
     role = "owner";
     await deleteSubscriptionAction(fd({ id: "s1" }));
     expect(await db.select().from(subscriptions)).toHaveLength(0);
+  });
+
+  it("un editor ne peut pas supprimer un groupe de crashs, un owner oui (avec entrée d'audit)", async () => {
+    const now = new Date();
+    await db.insert(users).values({ id: "u", email: "o@x.fr", name: "O", passwordHash: "x", role: "owner", createdAt: now });
+    await db.insert(games).values({ id: "gc", slug: "gc", name: "G", pitch: "p", status: "en-cours", genre: "g", accentColor: "#000000", published: true, updatedAt: now });
+    await db.insert(crashGroups).values({ id: "cg1", gameId: "gc", signature: "s", title: "t", crashType: "c", firstSeenAt: now, lastSeenAt: now, count: 1 });
+    await expect(deleteCrashGroupAction(fd({ id: "cg1" }))).rejects.toBe(FORBIDDEN);
+    expect(await db.select().from(crashGroups)).toHaveLength(1);
+    role = "owner";
+    await deleteCrashGroupAction(fd({ id: "cg1" }));
+    expect(await db.select().from(crashGroups)).toHaveLength(0);
+    expect((await db.select().from(auditLog)).map((a) => a.action)).toEqual(["delete_crash_group"]);
   });
 });
