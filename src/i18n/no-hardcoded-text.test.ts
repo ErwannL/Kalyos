@@ -35,7 +35,7 @@ function publicFiles(): string[] {
 describe("aucun texte d'interface en dur dans les composants publics", () => {
   it("couvre bien les pages et composants publics", () => {
     const files = publicFiles();
-    for (const f of ["app/page.tsx", "app/layout.tsx", "app/not-found.tsx", "app/jeux/[slug]/page.tsx", "app/compte/AuthForm.tsx", "components/SiteHeader.tsx", "components/HomeHero.tsx"]) {
+    for (const f of ["app/page.tsx", "app/layout.tsx", "app/not-found.tsx", "app/jeux/[slug]/page.tsx", "app/compte/AuthForm.tsx", "components/SiteHeader.tsx", "components/CubeHome.tsx"]) {
       expect(files, f).toContain(f);
     }
     // L'admin est couvert (lot 2) : pages, composants clients, actions, routes, forbidden et graphiques.

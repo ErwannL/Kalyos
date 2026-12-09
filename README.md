@@ -70,8 +70,14 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
 - Données : la base (voir « Contenu et CRUD »). `src/content/games.ts` et `src/content/seed-pages.ts` ne sont
   plus que la source du seed. Seul Ascendrya est réel ; « Projet 2 » à « Projet 6 » sont provisoires
   (`placeholder`), publiés, à remplacer depuis l'admin.
-- Scène 3D : `src/components/HeroScene.tsx`, chargée via `next/dynamic` (`ssr: false`) uniquement
-  en mode `3d` : three n'est ni dans le bundle initial ni chargé en mode `lite`.
+- Cube Kalyos (accueil) : `src/components/CubeHome.tsx` (HUD, contenu HTML réel) et `src/components/CubeScene.tsx`
+  (Three.js, chargé via `next/dynamic` avec `ssr: false` uniquement en mode `3d`). Cinq faces (logo, studio, jeux,
+  presse, newsletter) pilotées par le scroll, puis zoom dans le cube et scène intérieure avec les jeux. Rendu à la
+  demande, DPR plafonné à 1,75, bascule en `lite` sous 30 fps pendant 2 s. Logique pure dans `src/lib/cube/`.
+  `?render=3d` force le mode 3D (sans mesure de FPS), `?render=lite` force le mode dégradé. Les couleurs viennent des
+  variables CSS `--color-*` (repli encre / os / vermillon / phosphore).
+- Transitions de page en cube : `src/components/PageTransitions.tsx` (API View Transitions, sinon animation CSS 3D,
+  560 ms, désactivée en `prefers-reduced-motion`) ; styles dans `src/components/cube.css`.
 - Animations au scroll : `src/lib/reveal.ts` + `src/components/Reveal.tsx` (IntersectionObserver,
   désactivées en `prefers-reduced-motion`, contenu visible sans JS).
 

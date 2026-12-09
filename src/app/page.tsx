@@ -1,50 +1,82 @@
 import Link from "next/link";
 import FrenchOnlyNotice from "@/components/FrenchOnlyNotice";
 import GameGrid from "@/components/GameGrid";
-import HomeHero from "@/components/HomeHero";
+import CubeHome from "@/components/CubeHome";
 import SubscribeForm from "@/components/SubscribeForm";
 import Reveal from "@/components/Reveal";
 import { localizePath } from "@/i18n/config";
 import { getT } from "@/i18n/server";
 import { firstParagraph, getGames, getPage } from "@/lib/content/public";
 
+
 export default async function Home() {
   const { lang, t } = await getT();
   const [games, studio] = await Promise.all([getGames(), getPage("studio")]);
+  const studioText = studio ? firstParagraph(studio.body) : "";
   return (
-    <>
-      <HomeHero lang={lang} />
-      <section className="section numbered" aria-labelledby="studio-titre">
-        <Reveal>
-          <h2 id="studio-titre">{t.home.studioTitle}</h2>
-          {studio ? (
-            <>
-              <FrenchOnlyNotice lang={lang} />
-              <p className="prose" lang="fr">
-                {firstParagraph(studio.body)}
+    <CubeHome
+      lang={lang}
+      studioText={studioText}
+      games={games.map((g) => ({
+        slug: g.slug,
+        name: g.name,
+        genre: g.genre,
+        pitch: g.pitch,
+        status: g.status,
+        accentColor: g.accentColor,
+      }))}
+      sections={{
+        studio: (
+          <section className="section numbered" aria-labelledby="studio-titre">
+            <Reveal>
+              <h2 id="studio-titre">{t.home.studioTitle}</h2>
+              {studio ? (
+                <>
+                  <FrenchOnlyNotice lang={lang} />
+                  <p className="prose" lang="fr">
+                    {studioText}
+                  </p>
+                </>
+              ) : null}
+              <p>
+                <Link className="btn" href={localizePath(lang, "/studio")}>
+                  {t.home.studioMore}
+                </Link>
               </p>
-            </>
-          ) : null}
-          <p>
-            <Link className="btn" href={localizePath(lang, "/studio")}>
-              {t.home.studioMore}
-            </Link>
-          </p>
-        </Reveal>
-      </section>
-      <section className="section numbered" aria-labelledby="jeux-titre">
-        <Reveal>
-          <h2 id="jeux-titre">{t.home.gamesTitle}</h2>
-        </Reveal>
-        <GameGrid games={games} lang={lang} />
-      </section>
-      <section className="section numbered" aria-labelledby="newsletter-titre">
-        <Reveal>
-          <h2 id="newsletter-titre">{t.home.newsletterTitle}</h2>
-          <p className="prose">{t.home.newsletterIntro}</p>
-          <SubscribeForm lang={lang} />
-        </Reveal>
-      </section>
-    </>
+            </Reveal>
+          </section>
+        ),
+        games: (
+          <section className="section numbered" aria-labelledby="jeux-titre">
+            <Reveal>
+              <h2 id="jeux-titre">{t.home.gamesTitle}</h2>
+            </Reveal>
+            <GameGrid games={games} lang={lang} />
+          </section>
+        ),
+        press: (
+          <section className="section numbered" aria-labelledby="presse-accueil">
+            <Reveal>
+              <h2 id="presse-accueil">{t.home.pressTitle}</h2>
+              <p className="prose">{t.home.pressIntro}</p>
+              <p>
+                <Link className="btn" href={localizePath(lang, "/presse")}>
+                  {t.home.pressMore}
+                </Link>
+              </p>
+            </Reveal>
+          </section>
+        ),
+        newsletter: (
+          <section className="section numbered" aria-labelledby="newsletter-titre">
+            <Reveal>
+              <h2 id="newsletter-titre">{t.home.newsletterTitle}</h2>
+              <p className="prose">{t.home.newsletterIntro}</p>
+              <SubscribeForm lang={lang} />
+            </Reveal>
+          </section>
+        ),
+      }}
+    />
   );
 }
