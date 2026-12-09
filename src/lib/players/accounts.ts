@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
   achievements,
@@ -16,7 +16,7 @@ import {
 } from "@/db/schema";
 import { hashPassword, verifyDummy, verifyPassword } from "@/lib/auth/password";
 import { clearFailures, hashForKey, recordFailure, retryAfterSeconds } from "@/lib/auth/rate-limit";
-import { scoreLimitKey } from "@/lib/platform/rate-limit";
+import { saveWriteKeyPrefix, scoreLimitKey } from "@/lib/platform/rate-limit";
 import { CONSENT_VERSION, playerLoginSchema, registerSchema } from "./validation";
 import { listLinkedGames } from "./tokens";
 
@@ -210,6 +210,7 @@ export async function deletePlayerAccount(db: Db, playerId: string, password: un
     await tx.delete(apiTokens).where(eq(apiTokens.playerId, playerId));
     await tx.delete(playerSessions).where(eq(playerSessions.playerId, playerId));
     await tx.delete(loginAttempts).where(eq(loginAttempts.key, scoreLimitKey(playerId)));
+    await tx.delete(loginAttempts).where(like(loginAttempts.key, `${saveWriteKeyPrefix(playerId)}%`));
     await tx.delete(loginAttempts).where(eq(loginAttempts.key, loginEmailKey(player.email)));
     await tx.delete(players).where(eq(players.id, playerId));
   });

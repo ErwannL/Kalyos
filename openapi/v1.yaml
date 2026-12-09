@@ -203,6 +203,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "429":
+          description: Plus de 30 écritures de sauvegarde par minute pour ce joueur sur ce jeu (rate_limited, réglable par SAVE_WRITE_LIMIT_PER_MIN)
+          headers:
+            Retry-After:
+              description: Secondes à attendre
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
     delete:
       operationId: deleteSave
       summary: Supprime une sauvegarde (idempotent)
@@ -226,6 +237,17 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: Jeton émis pour un autre jeu (forbidden_game)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Plus de 30 écritures de sauvegarde par minute pour ce joueur sur ce jeu (rate_limited, réglable par SAVE_WRITE_LIMIT_PER_MIN)
+          headers:
+            Retry-After:
+              description: Secondes à attendre
+              schema:
+                type: integer
           content:
             application/json:
               schema:

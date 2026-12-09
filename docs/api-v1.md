@@ -33,7 +33,7 @@ Toutes les erreurs ont la même forme, avec un `Content-Type: application/json` 
 | 404 | `not_found` | Emplacement de sauvegarde vide, succès ou classement inconnu pour ce jeu |
 | 409 | `conflict` | Sauvegarde : version attendue différente de la version du serveur (`error.server_version`) |
 | 413 | `payload_too_large` | Données de sauvegarde de plus d'1 Mo |
-| 429 | `rate_limited` | Connexion : 5 échecs par 15 minutes et par e-mail (et par IP si le proxy est configuré). Scores : plus de 30 envois par minute et par joueur. En-tête `Retry-After` (secondes) |
+| 429 | `rate_limited` | Connexion : 5 échecs par 15 minutes et par e-mail (et par IP si le proxy est configuré). Scores : plus de 30 envois par minute et par joueur. Sauvegardes : plus de 30 écritures (`PUT`/`DELETE`) par minute pour un joueur sur un jeu (réglable, `SAVE_WRITE_LIMIT_PER_MIN`). En-tête `Retry-After` (secondes) |
 | 500 | `internal_error` | Erreur serveur |
 
 ## Routes
@@ -92,6 +92,10 @@ autre jeu reçoit `403 forbidden_game`. Les données sont propres à chaque coup
 | `GET /saves/{slot}` | `{ slot, version, checksum, size, updated_at, data }` ; 404 si l'emplacement est vide |
 | `PUT /saves/{slot}` | Corps `{ "data": <JSON>, "version": <entier> }` ; renvoie la sauvegarde enregistrée |
 | `DELETE /saves/{slot}` | 204, idempotent |
+
+Les écritures (`PUT` et `DELETE`) sont limitées à **30 par minute pour un joueur sur un jeu** (fenêtre fixe d'une minute ; valeur
+réglable côté serveur par `SAVE_WRITE_LIMIT_PER_MIN`). Au-delà : 429 `rate_limited` avec l'en-tête `Retry-After` (secondes). Les
+lectures ne sont pas limitées.
 
 `data` est n'importe quelle valeur JSON, **1 Mo maximum** une fois sérialisée (sinon `413 payload_too_large`).
 `checksum` est le SHA-256 hexadécimal du JSON de `data` tel que stocké (le serveur re-sérialise `data` sans espaces).

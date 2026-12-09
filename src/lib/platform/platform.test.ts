@@ -27,7 +27,8 @@ import { GET as getBoardRoute } from "@/app/api/v1/games/[slug]/leaderboards/[ke
 import { POST as postScoreRoute } from "@/app/api/v1/games/[slug]/leaderboards/[key]/scores/route";
 import { saveAchievement, saveLeaderboard, deleteLeaderboard, KeyTakenError } from "./admin";
 import { getLeaderboard, listPublicLeaderboards, submitScore } from "./leaderboards";
-import { SCORE_LIMIT_MAX } from "./rate-limit";
+import { SCORE_LIMIT_MAX, SAVE_WRITE_LIMIT_DEFAULT, saveWriteLimit } from "./rate-limit";
+import { putSave as putSaveDb } from "./saves";
 import { achievementSchema, leaderboardSchema } from "./validation";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
@@ -373,6 +374,41 @@ describe("classements", () => {
     expect(last?.status).toBe(429);
     expect(last?.headers.get("Retry-After")).toMatch(/^\d+$/);
     expect((await last!.json()).error.code).toBe("rate_limited");
+  });
+
+  it("rate limit des sauvegardes : 30 écritures/min puis 429, isolation joueur et jeu, fenêtre qui se rouvre", async () => {
+    const a = await newPlayer("alice", "ascendrya");
+    const b = await newPlayer("bob", "ascendrya");
+    const t0 = new Date("2026-12-08T10:00:00Z");
+    const put = (playerId: string, gameId: string, now: Date, version = 0) => putSaveDb(db, playerId, gameId, 0, { data: 1, version }, now);
+    // 30 écritures acceptées (la 1re crée, les suivantes écrasent avec la bonne version).
+    for (let i = 0; i < SAVE_WRITE_LIMIT_DEFAULT; i++) await put(a.player.id, "g-ascendrya", t0, i);
+    await expect(put(a.player.id, "g-ascendrya", new Date(t0.getTime() + 1000), 30)).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+      headers: { "Retry-After": "59" },
+    });
+    // Isolation entre joueurs et entre jeux.
+    await expect(put(b.player.id, "g-ascendrya", t0)).resolves.toBeTruthy();
+    await expect(put(a.player.id, "g-projet-2", t0)).resolves.toBeTruthy();
+    // Après la fenêtre, ça repart.
+    await expect(put(a.player.id, "g-ascendrya", new Date(t0.getTime() + 61_000), 30)).resolves.toMatchObject({ version: 31 });
+    // La clé stockée ne contient ni e-mail ni nom.
+    const keys = (await db.select().from(loginAttempts)).map((r) => r.key).filter((k) => k.startsWith("save-write:"));
+    expect(keys.join()).not.toMatch(/@|alice/);
+    // Via la route : 429 JSON uniforme avec Retry-After (jeton de bob sur ascendrya).
+    let last: Response | undefined;
+    for (let i = 0; i < SAVE_WRITE_LIMIT_DEFAULT + 1; i++) {
+      last = await call(putSave, "PUT", "/ascendrya/saves/5", { slug: "ascendrya", slot: "5" }, b.token, { data: i, version: 0 });
+    }
+    expect(last?.status).toBe(429);
+    expect(last?.headers.get("Retry-After")).toMatch(/^\d+$/);
+    expect((await last!.json()).error.code).toBe("rate_limited");
+  });
+
+  it("SAVE_WRITE_LIMIT_PER_MIN configure la limite (valeur invalide -> 30)", () => {
+    expect(saveWriteLimit({ SAVE_WRITE_LIMIT_PER_MIN: "5" })).toBe(5);
+    for (const v of [undefined, "", "0", "-3", "abc", "2.5"]) expect(saveWriteLimit({ SAVE_WRITE_LIMIT_PER_MIN: v })).toBe(30);
   });
 
   it("page publique : top 10 de chaque classement, pseudos seulement", async () => {

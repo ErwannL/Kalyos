@@ -4,6 +4,7 @@ import type { Db } from "@/db/client";
 import { MAX_SAVE_BYTES, cloudSaves, type CloudSave } from "@/db/schema";
 import { ApiError } from "@/lib/api/v1";
 import type { z } from "zod";
+import { SAVE_WRITE_WINDOW_MS, hitRateLimit, saveWriteKey, saveWriteLimit } from "./rate-limit";
 import type { putSaveSchema } from "./validation";
 
 export const sha256Hex = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -17,6 +18,14 @@ const meta = (s: CloudSave): SaveMeta => ({
   size: Buffer.byteLength(s.data, "utf8"),
   updated_at: s.updatedAt.toISOString(),
 });
+
+/** Limite les écritures (PUT et DELETE) : 429 `rate_limited` + `Retry-After` au-delà de la limite par joueur et par jeu. */
+async function enforceSaveWriteLimit(db: Db, playerId: string, gameId: string, now: Date) {
+  const wait = await hitRateLimit(db, saveWriteKey(playerId, gameId), saveWriteLimit(), SAVE_WRITE_WINDOW_MS, now);
+  if (wait > 0) {
+    throw new ApiError(429, "rate_limited", "Trop d'écritures de sauvegarde. Réessayez plus tard.", { "Retry-After": String(wait) });
+  }
+}
 
 export const saveBody = (s: CloudSave) => ({ ...meta(s), data: JSON.parse(s.data) as unknown });
 
@@ -51,6 +60,7 @@ export async function putSave(
   input: z.infer<typeof putSaveSchema>,
   now = new Date(),
 ): Promise<CloudSave> {
+  await enforceSaveWriteLimit(db, playerId, gameId, now);
   const text = JSON.stringify(input.data);
   if (Buffer.byteLength(text, "utf8") > MAX_SAVE_BYTES) {
     throw new ApiError(413, "payload_too_large", `Sauvegarde trop volumineuse (${MAX_SAVE_BYTES} octets maximum).`);
@@ -85,6 +95,7 @@ export async function putSave(
   return updated[0];
 }
 
-export async function deleteSave(db: Db, playerId: string, gameId: string, slot: number): Promise<void> {
+export async function deleteSave(db: Db, playerId: string, gameId: string, slot: number, now = new Date()): Promise<void> {
+  await enforceSaveWriteLimit(db, playerId, gameId, now);
   await db.delete(cloudSaves).where(where(playerId, gameId, slot));
 }
