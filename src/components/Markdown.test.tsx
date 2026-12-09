@@ -22,4 +22,18 @@ describe("Markdown", () => {
   it("neutralise les liens javascript:", () => {
     expect(html("[x](javascript:alert(1))")).not.toContain("javascript:");
   });
+
+  it("sur /en, les liens internes gardent le préfixe de langue ; pas l'admin, pas les liens externes", () => {
+    const md = "[jeux](/jeux) [admin](/admin/jeux) [ext](https://exemple.test/jeux) [proto](//exemple.test)";
+    const out = renderToStaticMarkup(<Markdown lang="en">{md}</Markdown>);
+    expect(out).toContain('<a href="/en/jeux">jeux</a>');
+    expect(out).toContain('<a href="/admin/jeux">admin</a>');
+    expect(out).toContain('<a href="https://exemple.test/jeux">ext</a>');
+    expect(out).toContain('<a href="//exemple.test">proto</a>');
+    expect(renderToStaticMarkup(<Markdown lang="fr">{md}</Markdown>)).toContain('<a href="/jeux">jeux</a>');
+  });
+
+  it("pose l'attribut lang du contenu", () => {
+    expect(renderToStaticMarkup(<Markdown contentLang="fr">texte</Markdown>)).toContain('lang="fr"');
+  });
 });

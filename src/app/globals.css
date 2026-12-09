@@ -572,3 +572,37 @@ main:focus {
 .loc-translate {
   margin-block: 1rem;
 }
+
+/* Sélecteur de langue : bandeau de suggestion (discret, dans le flux) et avis « contenu en français uniquement » */
+.lang-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.4rem clamp(1rem, 4vw, 3rem);
+  background: #151c3a;
+  border-bottom: 1px solid #25305a;
+  font-size: 0.9rem;
+}
+.lang-suggestion p {
+  margin: 0;
+}
+.lang-suggestion .btn {
+  padding: 0.25rem 0.75rem;
+}
+.lang-suggestion-dismiss {
+  background: none;
+  border: 0;
+  padding: 0.25rem 0.5rem;
+  color: var(--fg);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.french-only-notice {
+  margin: 0 0 1rem;
+  padding: 0.4rem 0.75rem;
+  border-left: 3px solid var(--muted);
+  color: var(--muted);
+  font-size: 0.9rem;
+}

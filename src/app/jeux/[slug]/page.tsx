@@ -3,7 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import SubscribeForm from "@/components/SubscribeForm";
 import Markdown from "@/components/Markdown";
-import { STATUT_LABELS } from "@/content/labels";
+import FrenchOnlyNotice from "@/components/FrenchOnlyNotice";
+import { localizePath } from "@/i18n/config";
+import { dateFormatter } from "@/i18n";
+import { getT } from "@/i18n/server";
 import { updateBanner } from "@/lib/github/banner";
 import { getStorage } from "@/lib/media/storage";
 import { getGame, getGameLeaderboards, getGameReleases, getGameSlugs } from "@/lib/content/public";
@@ -20,64 +23,75 @@ export async function generateStaticParams(): Promise<Params[]> {
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
+  const { t } = await getT();
   const game = await getGame(slug);
-  if (!game) return { title: "Jeu introuvable" };
-  return { title: game.name, description: game.placeholder ? "Bientôt dévoilé." : game.pitch };
+  if (!game) return { title: t.meta.gameNotFoundTitle };
+  return { title: game.name, description: game.placeholder ? t.meta.gameSoonDescription : game.pitch };
 }
 
 export default async function GamePage({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
+  const { lang, t } = await getT();
+  const g = t.games;
+  const l = (p: string) => localizePath(lang, p);
   const game = await getGame(slug);
   if (!game) notFound();
   const releases = await getGameReleases(game.id);
   const leaderboards = await getGameLeaderboards(game.id);
   const banner = updateBanner(releases);
-  const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" });
+  const dateFmt = dateFormatter(lang, "UTC");
 
   return (
     <article className="section" style={{ "--card-accent": game.accentColor } as React.CSSProperties}>
       {banner ? (
         <p className="update-banner" role="status">
-          Mise à jour disponible :{" "}
+          {g.updateAvailable}{" "}
           <a href={banner.htmlUrl} rel="noopener noreferrer">
             {banner.tag}
           </a>
         </p>
       ) : null}
-      <p className="game-card-status">{STATUT_LABELS[game.status]}</p>
+      <p className="game-card-status">{t.status[game.status]}</p>
       <h1>{game.name}</h1>
-      <p className="game-card-genre">{game.genre}</p>
+      <p className="game-card-genre" lang="fr">
+        {game.genre}
+      </p>
       {game.coverKey ? (
         // eslint-disable-next-line @next/next/no-img-element -- fichier servi par /media, dimensions inconnues, URL locale ou Blob
         <img className="game-cover" src={getStorage().url(game.coverKey)} alt={game.coverAlt ?? ""} />
       ) : null}
       {game.placeholder ? (
-        <p className="prose">Bientôt dévoilé</p>
+        <p className="prose">{g.comingSoon}</p>
       ) : (
         <>
-          <p className="prose">{game.pitch}</p>
+          <FrenchOnlyNotice lang={lang} />
+          <p className="prose" lang="fr">
+            {game.pitch}
+          </p>
           {game.description.trim() && game.description.trim() !== game.pitch ? (
-            <Markdown>{game.description}</Markdown>
+            <Markdown lang={lang} contentLang="fr">
+              {game.description}
+            </Markdown>
           ) : null}
         </>
       )}
       {game.externalUrl ? (
         <p>
           <a className="btn btn-primary" href={game.externalUrl} rel="noopener noreferrer">
-            Voir le site {new URL(game.externalUrl).hostname}
+            {g.visitSite(new URL(game.externalUrl).hostname)}
           </a>
         </p>
       ) : null}
       {game.status === "en-projet" ? (
         <section aria-labelledby="preinscription">
-          <h2 id="preinscription">Préinscription</h2>
-          <p className="prose">Soyez prévenu(e) de l&apos;avancement de ce jeu.</p>
-          <SubscribeForm game={game.slug} gameName={game.name} />
+          <h2 id="preinscription">{g.preRegistration}</h2>
+          <p className="prose">{g.preRegistrationIntro}</p>
+          <SubscribeForm game={game.slug} gameName={game.name} lang={lang} />
         </section>
       ) : null}
       {releases.length > 0 ? (
         <section aria-labelledby="changelog">
-          <h2 id="changelog">Changelog</h2>
+          <h2 id="changelog">{g.changelog}</h2>
           <ul className="changelog">
             {releases.map((r) => (
               <li key={r.id}>
@@ -87,10 +101,14 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
                   </a>{" "}
                   <small>
                     {r.tag}
-                    {r.prerelease ? " (préversion)" : ""} · {dateFmt.format(r.publishedAt)}
+                    {r.prerelease ? ` ${g.prerelease}` : ""} · {dateFmt.format(r.publishedAt)}
                   </small>
                 </h3>
-                {r.bodyMarkdown.trim() ? <Markdown>{r.bodyMarkdown}</Markdown> : null}
+                {r.bodyMarkdown.trim() ? (
+                  <Markdown lang={lang} contentLang="fr">
+                    {r.bodyMarkdown}
+                  </Markdown>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -98,20 +116,20 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
       ) : null}
       {leaderboards.length > 0 ? (
         <section aria-labelledby="classements">
-          <h2 id="classements">Classements</h2>
+          <h2 id="classements">{g.leaderboards}</h2>
           {leaderboards.map((lb) => (
             <div key={lb.key}>
               <h3>{lb.name}</h3>
               {lb.entries.length === 0 ? (
-                <p>Aucun score pour l&apos;instant.</p>
+                <p>{g.noScore}</p>
               ) : (
                 <table className="leaderboard">
-                  <caption className="sr-only">Top 10 : {lb.name}</caption>
+                  <caption className="sr-only">{g.top10(lb.name)}</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Rang</th>
-                      <th scope="col">Joueur</th>
-                      <th scope="col">Score</th>
+                      <th scope="col">{g.rank}</th>
+                      <th scope="col">{g.player}</th>
+                      <th scope="col">{g.score}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -130,7 +148,7 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
         </section>
       ) : null}
       <p>
-        <Link href="/jeux">Tous les jeux</Link>
+        <Link href={l("/jeux")}>{g.allGames}</Link>
       </p>
     </article>
   );

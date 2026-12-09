@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { LANG_HEADER, PATH_HEADER, isFrOnlyPath, splitLang } from "@/i18n/config";
 
 /**
  * Construit la Content-Security-Policy d'une requête. Pure, donc testable.
@@ -25,6 +26,14 @@ export function buildCsp(nonce: string, isDev: boolean): string {
 }
 
 export function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  // Langue : `/en/...` est réécrit vers la route sans préfixe (l'URL affichée reste `/en/...`), le français reste à la racine.
+  const { lang, path } = splitLang(pathname);
+  // Admin, API et médias n'existent qu'en français : `/en/admin` renvoie vers `/admin`.
+  if (lang === "en" && isFrOnlyPath(path)) {
+    return NextResponse.redirect(new URL(`${path}${search}`, request.url));
+  }
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = buildCsp(nonce, process.env.NODE_ENV === "development");
 
@@ -32,8 +41,14 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
+  // Toujours écrasés : un client ne choisit pas la langue par en-tête.
+  requestHeaders.set(LANG_HEADER, lang);
+  requestHeaders.set(PATH_HEADER, path);
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  const response =
+    lang === "en"
+      ? NextResponse.rewrite(new URL(`${path}${search}`, request.url), { request: { headers: requestHeaders } })
+      : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("x-nonce", nonce);
   return response;
@@ -51,5 +66,8 @@ export const config = {
         { type: "header", key: "purpose", value: "prefetch" },
       ],
     },
+    // `/en` : aussi pour les préchargements (Link), qui doivent être réécrits vers la route sans préfixe.
+    { source: "/en" },
+    { source: "/en/:path*" },
   ],
 };

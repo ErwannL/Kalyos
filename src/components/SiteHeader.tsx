@@ -1,28 +1,40 @@
 import Link from "next/link";
+import { isFrOnlyPath, localizePath } from "@/i18n/config";
+import { getRequestPath, getT } from "@/i18n/server";
+import LanguageSwitcher from "./LanguageSwitcher";
 
-export default function SiteHeader() {
+export default async function SiteHeader() {
+  const { lang, t } = await getT();
+  const path = await getRequestPath();
+  const l = (p: string) => localizePath(lang, p);
   return (
     <header className="site-header">
-      <Link href="/" className="brand">
+      <Link href={l("/")} className="brand">
         Kalyos
       </Link>
-      <nav aria-label="Navigation principale">
+      <nav aria-label={t.common.mainNav}>
         <ul className="nav-list">
           <li>
-            <Link href="/">Accueil</Link>
+            <Link href={l("/")}>{t.common.home}</Link>
           </li>
           <li>
-            <Link href="/studio">Studio</Link>
+            <Link href={l("/studio")}>{t.common.studio}</Link>
           </li>
           <li>
-            <Link href="/jeux">Jeux</Link>
+            <Link href={l("/jeux")}>{t.common.games}</Link>
           </li>
           <li>
-            <Link href="/presse">Presse</Link>
+            <Link href={l("/presse")}>{t.common.press}</Link>
           </li>
           <li>
-            <Link href="/compte">Mon compte</Link>
+            <Link href={l("/compte")}>{t.common.account}</Link>
           </li>
+          {/* Pas de version anglaise de l'admin : pas de sélecteur. */}
+          {isFrOnlyPath(path) ? null : (
+            <li>
+              <LanguageSwitcher lang={lang} path={path} label={t.language.switcherLabel} names={t.language.names} />
+            </li>
+          )}
         </ul>
       </nav>
     </header>

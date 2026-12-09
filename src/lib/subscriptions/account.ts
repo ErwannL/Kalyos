@@ -14,6 +14,10 @@ import { subscribe, type SubscribeContext, type SubscribeResult } from "./servic
  * Si l'adresse est déjà abonnée anonymement à la liste, rien n'est modifié et la réponse reste neutre (pas de fuite).
  */
 
+/** Libellés français stockés par la couche métier ; la page les remplace par la traduction. */
+export const STUDIO_LIST_LABEL = "Newsletter du studio";
+export const DELETED_GAME_LABEL = "Jeu supprimé";
+
 export interface PlayerSubscription {
   id: string;
   /** null = newsletter du studio. */
@@ -45,7 +49,7 @@ export async function listPlayerSubscriptions(db: Db, playerId: string): Promise
   return rows.map((r) => ({
     id: r.id,
     gameId: r.gameId,
-    label: r.gameId ? (r.gameName ?? "Jeu supprimé") : "Newsletter du studio",
+    label: r.gameId ? (r.gameName ?? DELETED_GAME_LABEL) : STUDIO_LIST_LABEL,
     confirmedAt: r.confirmedAt,
     consentAt: r.consentAt,
   }));
@@ -55,7 +59,7 @@ export async function listPlayerSubscriptions(db: Db, playerId: string): Promise
 export async function listAvailableLists(db: Db, playerId: string): Promise<AvailableList[]> {
   const mine = await listPlayerSubscriptions(db, playerId);
   const out: AvailableList[] = [];
-  if (!mine.some((s) => s.gameId === null)) out.push({ label: "Newsletter du studio" });
+  if (!mine.some((s) => s.gameId === null)) out.push({ label: STUDIO_LIST_LABEL });
   const open = await db
     .select({ id: games.id, slug: games.slug, name: games.name })
     .from(games)

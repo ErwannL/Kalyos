@@ -65,6 +65,31 @@ CHROME_PATH=/opt/pw-browsers/chromium npx lighthouse http://localhost:3000 \
   --chrome-flags="--headless --no-sandbox --disable-webgl --disable-3d-apis" --only-categories=performance
 ```
 
+## Internationalisation du site public (carte 273, lot 1)
+
+- **URL** : le français reste à la racine (aucun changement), l'anglais est sous `/en` (`/en/jeux`, `/en/compte`…).
+  `src/proxy.ts` réécrit `/en/...` vers la route sans préfixe et pose les en-têtes `x-lang` / `x-path` (toujours écrasés : un client
+  ne choisit pas la langue). `/en/admin`, `/en/api` et `/en/media` renvoient (307) vers la version sans préfixe : l'admin reste en français.
+  Le matcher du proxy couvre `/en` (préchargements compris), donc la CSP et son nonce s'appliquent à l'identique.
+- **Dictionnaires** : `src/i18n/fr.ts` est la référence ; `src/i18n/en.ts` est typé `Dictionary` (forme de `fr.ts`) : une clé
+  manquante ou en trop fait échouer `npm run typecheck`. Les pages lisent la langue avec `getT()` (`src/i18n/server.ts`) ;
+  les composants clients reçoivent `lang` en prop. Pour ajouter un texte : l'ajouter dans `fr.ts` puis `en.ts`.
+- **Test anti texte en dur** : `src/i18n/no-hardcoded-text.test.ts` analyse les composants et pages publics (hors `admin`, `api`, `media`,
+  `forbidden.tsx`, `components/charts`) et échoue sur du texte JSX, un attribut `aria-label`/`alt`/`title`… littéral, ou une chaîne qui
+  ressemble à du français. Heuristique : `src/i18n/hardcoded-text.ts` ; exceptions justifiées dans `ALLOWED_STRINGS`.
+- **Sélecteur et suggestion** : lien dans l'en-tête (`<html lang>`, `hreflang` et `rel=canonical` corrects, `x-default` = français).
+  `Accept-Language` ne sert qu'à SUGGÉRER (bandeau discret, sous l'en-tête), jamais à rediriger. Le choix (clic sur le sélecteur,
+  sur le bandeau ou « Non merci ») est mémorisé dans le cookie fonctionnel `kalyos_lang` (`fr` ou `en`, 1 an, `SameSite=Lax`, posé par
+  le navigateur, aucune donnée personnelle) : exempté de consentement (préférence demandée par l'utilisateur). La politique de
+  confidentialité ne liste pas les cookies, donc elle n'a pas été modifiée.
+- **Contenu saisi dans l'admin** (pages, jeux, changelog, presse) : non traduit, affiché tel quel sur `/en` avec l'avis
+  « Content available in French only. » (et `lang="fr"` sur le texte). Les liens internes de ce contenu gardent le préfixe `/en`.
+- **Textes légaux** (`mentions-legales`, `confidentialite`, `cgu`, `cgv`, voir `LEGAL_SLUGS`) : français seulement ; `/en/...` affiche
+  l'original avec un avis et un lien vers la page française (canonical vers la version française).
+- **Consentement** : la version anglaise du texte de la case est un texte distinct ; la version enregistrée porte le suffixe `-en`
+  (`consentVersion`). Les e-mails de confirmation restent en français (hors périmètre du lot 1).
+- Lighthouse (mode dégradé, mobile) : `/en` 98/100.
+
 ## Admin et authentification (carte 199, partie 1)
 
 - Base : Drizzle ORM + libSQL. Dev : fichier `data/kalyos.db` (ignoré par git, créé automatiquement) ;

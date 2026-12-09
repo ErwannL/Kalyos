@@ -5,7 +5,8 @@ import { games, subscriptions } from "@/db/schema";
 import { purgeOldAudit } from "@/lib/audit";
 import { purgeStaleRateLimits } from "@/lib/auth/rate-limit";
 import { hitRateLimit } from "@/lib/platform/rate-limit";
-import { CONFIRM_TTL_MS, CONSENT_TEXT_VERSION } from "./consent";
+import type { Lang } from "@/i18n/config";
+import { CONFIRM_TTL_MS, consentVersion } from "./consent";
 import { confirmationEmail, siteUrl } from "./emails";
 import type { Mailer } from "./mailer";
 import { hashToken, newToken } from "./tokens";
@@ -28,6 +29,8 @@ export interface SubscribeContext {
   baseUrl?: string;
   /** Abonnement depuis un compte joueur : la ligne lui est rattachée. Une ligne qui n'est pas à lui n'est jamais modifiée. */
   playerId?: string;
+  /** Langue du texte de consentement affiché (défaut : français). */
+  lang?: Lang;
   now?: Date;
 }
 
@@ -91,7 +94,7 @@ export async function subscribe(
   const tokens = {
     confirmTokenHash: hashToken(confirmToken),
     unsubscribeTokenHash: hashToken(unsubscribeToken),
-    consentTextVersion: CONSENT_TEXT_VERSION,
+    consentTextVersion: consentVersion(ctx.lang),
     consentAt: now,
     createdAt: now,
   };
