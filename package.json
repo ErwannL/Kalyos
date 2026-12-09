@@ -24,6 +24,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
+    "@fontsource/fraunces": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@libsql/client": "^0.18.0",
     "@node-rs/argon2": "^2.2.2",
     "@vercel/blob": "^2.9.0",

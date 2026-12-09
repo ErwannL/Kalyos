@@ -91,8 +91,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               title={d.players.chartTitle}
               labels={dash.players.data.newByDay.map((d) => d.day)}
               series={[
-                { name: d.players.newPlayers, color: "#8ab4ff", values: dash.players.data.newByDay.map((d) => d.count) },
-                { name: d.players.activePlayers, color: "#ffd166", dash: "6 4", values: dash.players.data.active.lastActivityByDay.map((d) => d.count) },
+                { name: d.players.newPlayers, color: "#ff4a1c", values: dash.players.data.newByDay.map((d) => d.count) },
+                { name: d.players.activePlayers, color: "#b6ff3b", dash: "6 4", values: dash.players.data.active.lastActivityByDay.map((d) => d.count) },
               ]}
             />
           </>

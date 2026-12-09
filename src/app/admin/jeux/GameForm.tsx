@@ -32,7 +32,7 @@ export default function GameForm({ game, medias, lang }: { game?: Game; medias: 
       <label htmlFor="genre">{f.genre}</label>
       <input id="genre" name="genre" required maxLength={60} defaultValue={val("genre", game?.genre ?? "")} />
       <label htmlFor="accentColor">{f.accentColor}</label>
-      <input id="accentColor" name="accentColor" type="color" defaultValue={val("accentColor", game?.accentColor ?? "#8ab4ff")} />
+      <input id="accentColor" name="accentColor" type="color" defaultValue={val("accentColor", game?.accentColor ?? "#ff4a1c")} />
       <label htmlFor="externalUrl">{f.externalUrl}</label>
       <input id="externalUrl" name="externalUrl" type="url" defaultValue={val("externalUrl", game?.externalUrl ?? "")} />
       <label htmlFor="githubRepo">{f.githubRepo}</label>

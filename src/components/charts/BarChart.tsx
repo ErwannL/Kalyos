@@ -10,7 +10,7 @@ const BOX = { left: 40, right: 624, top: 16, bottom: 200 };
 export function BarChart({
   title,
   items,
-  color = "#8ab4ff",
+  color = "#ff4a1c",
   testId,
   valueLabel,
   lang,
@@ -40,8 +40,8 @@ export function BarChart({
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} className="chart-svg">
         {grid.map((v) => (
           <g key={v}>
-            <line x1={BOX.left} x2={BOX.right} y1={yOf(v)} y2={yOf(v)} stroke="#3a4673" strokeWidth="1" />
-            <text x={BOX.left - 6} y={yOf(v) + 4} textAnchor="end" fontSize="11" fill="#c3cae6">
+            <line x1={BOX.left} x2={BOX.right} y1={yOf(v)} y2={yOf(v)} stroke="#3b362d" strokeWidth="1" />
+            <text x={BOX.left - 6} y={yOf(v) + 4} textAnchor="end" fontSize="11" fill="#bdb5a5">
               {v}
             </text>
           </g>
@@ -49,7 +49,7 @@ export function BarChart({
         {bars.map((b, i) => (
           <g key={items[i]!.label}>
             <rect x={b.x} y={b.y} width={b.width} height={b.height} fill={color} className="chart-bar" />
-            <text x={b.x + b.width / 2} y={BOX.bottom + 16} textAnchor="middle" fontSize="11" fill="#c3cae6">
+            <text x={b.x + b.width / 2} y={BOX.bottom + 16} textAnchor="middle" fontSize="11" fill="#bdb5a5">
               {items[i]!.label.length > 12 ? `${items[i]!.label.slice(0, 11)}…` : items[i]!.label}
             </text>
           </g>

@@ -14,7 +14,7 @@ export default async function Home() {
   return (
     <>
       <HomeHero lang={lang} />
-      <section className="section" aria-labelledby="studio-titre">
+      <section className="section numbered" aria-labelledby="studio-titre">
         <Reveal>
           <h2 id="studio-titre">{t.home.studioTitle}</h2>
           {studio ? (
@@ -32,13 +32,13 @@ export default async function Home() {
           </p>
         </Reveal>
       </section>
-      <section className="section" aria-labelledby="jeux-titre">
+      <section className="section numbered" aria-labelledby="jeux-titre">
         <Reveal>
           <h2 id="jeux-titre">{t.home.gamesTitle}</h2>
         </Reveal>
         <GameGrid games={games} lang={lang} />
       </section>
-      <section className="section" aria-labelledby="newsletter-titre">
+      <section className="section numbered" aria-labelledby="newsletter-titre">
         <Reveal>
           <h2 id="newsletter-titre">{t.home.newsletterTitle}</h2>
           <p className="prose">{t.home.newsletterIntro}</p>

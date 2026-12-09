@@ -24,14 +24,16 @@ export default function HomeHero({ lang }: { lang: Lang }) {
       {mode === "3d" ? <HeroScene /> : null}
       <div className="hero-content">
         <h1 id="hero-titre">Kalyos</h1>
-        <p className="hero-lead">{t.heroLead}</p>
-        <div className="hero-actions">
-          <Link className="btn btn-primary" href={localizePath(lang, "/jeux")}>
-            {t.discoverGames}
-          </Link>
-          <Link className="btn" href={localizePath(lang, "/studio")}>
-            {t.theStudio}
-          </Link>
+        <div className="hero-side">
+          <p className="hero-lead">{t.heroLead}</p>
+          <div className="hero-actions">
+            <Link className="btn btn-primary" href={localizePath(lang, "/jeux")}>
+              {t.discoverGames}
+            </Link>
+            <Link className="btn" href={localizePath(lang, "/studio")}>
+              {t.theStudio}
+            </Link>
+          </div>
         </div>
       </div>
     </section>

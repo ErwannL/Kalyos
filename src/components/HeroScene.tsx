@@ -20,8 +20,8 @@ export default function HeroScene() {
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
     camera.position.z = 9;
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-    const key = new THREE.DirectionalLight(0x8ab4ff, 2.2);
+    scene.add(new THREE.AmbientLight(0xede6d8, 0.6));
+    const key = new THREE.DirectionalLight(0xff4a1c, 2.2);
     key.position.set(4, 5, 6);
     scene.add(key);
 
@@ -31,7 +31,7 @@ export default function HeroScene() {
       new THREE.OctahedronGeometry(1.1, 0),
       new THREE.TorusGeometry(0.9, 0.22, 12, 32),
     ];
-    const colors = [0x8ab4ff, 0xc2a3ff, 0xff9ec4, 0x7ee0b5];
+    const colors = [0xff4a1c, 0xede6d8, 0xff4a1c, 0xede6d8];
     const positions: [number, number, number][] = [
       [-3.6, 0.6, 0],
       [3.4, 1.2, -1],

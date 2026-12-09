@@ -43,15 +43,15 @@ export function LineChart({ id, title, labels, series, testId, lang }: { id: str
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} className="chart-svg">
         {grid.map((v) => (
           <g key={v}>
-            <line x1={BOX.left} x2={BOX.right} y1={yOf(v)} y2={yOf(v)} stroke="#3a4673" strokeWidth="1" />
-            <text x={BOX.left - 6} y={yOf(v) + 4} textAnchor="end" fontSize="11" fill="#c3cae6">
+            <line x1={BOX.left} x2={BOX.right} y1={yOf(v)} y2={yOf(v)} stroke="#3b362d" strokeWidth="1" />
+            <text x={BOX.left - 6} y={yOf(v) + 4} textAnchor="end" fontSize="11" fill="#bdb5a5">
               {v}
             </text>
           </g>
         ))}
         {labels.map((l, i) =>
           i % step === 0 || i === labels.length - 1 ? (
-            <text key={l} x={BOX.left + (i / Math.max(1, labels.length - 1)) * (BOX.right - BOX.left)} y={BOX.bottom + 18} textAnchor="middle" fontSize="11" fill="#c3cae6">
+            <text key={l} x={BOX.left + (i / Math.max(1, labels.length - 1)) * (BOX.right - BOX.left)} y={BOX.bottom + 18} textAnchor="middle" fontSize="11" fill="#bdb5a5">
               {l.slice(5)}
             </text>
           ) : null,
