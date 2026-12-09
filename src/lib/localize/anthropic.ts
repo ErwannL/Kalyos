@@ -37,7 +37,7 @@ const ResponseSchema = z.object({
 });
 
 export interface AnthropicTranslatorOptions {
-  /** Défaut : client officiel (ANTHROPIC_API_KEY envoyée en `x-api-key`, ANTHROPIC_BASE_URL lue par le SDK). */
+  /** Défaut : client officiel (clé de `resolveAnthropicApiKey` envoyée en `x-api-key`, URL de `resolveAnthropicBaseUrl`). */
   client?: MessagesClient;
   /** Défaut : LOCALIZE_MODEL, sinon `claude-haiku-5-5`. */
   model?: string;
@@ -49,8 +49,24 @@ export interface AnthropicTranslatorOptions {
  * explicite, sans `Authorization`, et on ignore ANTHROPIC_AUTH_TOKEN (qui produirait aussi un Bearer).
  * `fetchImpl` ne sert qu'aux tests (aucun appel réseau).
  */
+export const OFFICIAL_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
+
+/** Clé lue dans ANTHROPIC_API_KEY, puis CLAUDE_API_KEY en repli (nom utilisé par les sessions du chantier). */
+export function resolveAnthropicApiKey(): string | undefined {
+  return process.env.ANTHROPIC_API_KEY?.trim() || process.env.CLAUDE_API_KEY?.trim() || undefined;
+}
+
+/**
+ * URL de l'API. ANTHROPIC_BASE_URL est volontairement ignorée : dans les sessions cloud, elle pointe vers un proxy
+ * qui refuse la clé (401). Seule LOCALIZE_ANTHROPIC_BASE_URL permet de la changer explicitement.
+ */
+export function resolveAnthropicBaseUrl(): string {
+  return process.env.LOCALIZE_ANTHROPIC_BASE_URL?.trim() || OFFICIAL_ANTHROPIC_BASE_URL;
+}
+
 export function createAnthropicClient(apiKey: string, fetchImpl?: typeof fetch): MessagesClient {
   return new Anthropic({
+    baseURL: resolveAnthropicBaseUrl(),
     apiKey: null,
     authToken: null,
     defaultHeaders: { "x-api-key": apiKey, Authorization: null },
@@ -68,8 +84,8 @@ export class AnthropicTranslator implements Translator {
     this.model = options.model ?? (process.env.LOCALIZE_MODEL?.trim() || DEFAULT_MODEL);
     if (options.client) this.client = options.client;
     else {
-      const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
-      if (!apiKey) throw new TranslationError("Traduction IA non configurée : ANTHROPIC_API_KEY est absente de l'environnement du serveur.");
+      const apiKey = resolveAnthropicApiKey();
+      if (!apiKey) throw new TranslationError("Traduction IA non configurée : ANTHROPIC_API_KEY (ou CLAUDE_API_KEY) est absente de l'environnement du serveur.");
       this.client = createAnthropicClient(apiKey);
     }
   }

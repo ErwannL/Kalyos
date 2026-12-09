@@ -1,5 +1,5 @@
 import "server-only";
-import { AnthropicTranslator } from "./anthropic";
+import { AnthropicTranslator, resolveAnthropicApiKey } from "./anthropic";
 import { FakeTranslator } from "./fake-translator";
 import { TranslationError, type Translator } from "./translator";
 
@@ -11,8 +11,8 @@ export function getTranslator(): Translator {
   if (process.env.LOCALIZE_TRANSLATOR === "fake" && (process.env.NODE_ENV !== "production" || process.env.E2E_TEST_ROUTES === "1")) {
     return new FakeTranslator();
   }
-  if (!process.env.ANTHROPIC_API_KEY?.trim()) {
-    throw new TranslationError("Traduction IA non configurée : ANTHROPIC_API_KEY est absente de l'environnement du serveur.");
+  if (!resolveAnthropicApiKey()) {
+    throw new TranslationError("Traduction IA non configurée : ANTHROPIC_API_KEY (ou CLAUDE_API_KEY) est absente de l'environnement du serveur.");
   }
   return new AnthropicTranslator();
 }
