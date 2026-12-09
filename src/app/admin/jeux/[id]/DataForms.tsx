@@ -72,6 +72,10 @@ export function LeaderboardForm({ gameId, leaderboard }: { gameId: string; leade
         <option value="desc">Décroissant (le plus grand score gagne)</option>
         <option value="asc">Croissant (le plus petit score gagne, ex. chrono)</option>
       </select>
+      <label htmlFor="l-min">Score minimum accepté (entier, 0 par défaut)</label>
+      <input id="l-min" name="minScore" inputMode="numeric" pattern="-?[0-9]+" placeholder="0" defaultValue={leaderboard?.minScore ?? ""} />
+      <label htmlFor="l-max">Score maximum accepté (entier, 1000000000 par défaut)</label>
+      <input id="l-max" name="maxScore" inputMode="numeric" pattern="-?[0-9]+" placeholder="1000000000" defaultValue={leaderboard?.maxScore ?? ""} />
       {state.error && (
         <p role="alert" className="admin-error">
           {state.error}

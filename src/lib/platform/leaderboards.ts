@@ -117,6 +117,10 @@ export async function submitScore(db: Db, gameId: string, key: string, playerId:
     throw new ApiError(429, "rate_limited", "Trop de scores envoyés. Réessayez plus tard.", { "Retry-After": String(wait) });
   }
   const lb = await findLeaderboard(db, gameId, key);
+  // Bornes du classement (0 ≤ score ≤ 1e9 par défaut) : un score hors bornes n'est jamais enregistré.
+  if (!Number.isSafeInteger(score) || score < lb.minScore || score > lb.maxScore) {
+    throw new ApiError(422, "score_out_of_range", `Score hors bornes pour ce classement (${lb.minScore} à ${lb.maxScore}).`, {}, { min: lb.minScore, max: lb.maxScore });
+  }
   const op = lb.order === "desc" ? ">" : "<";
   const written = await db
     .insert(leaderboardScores)

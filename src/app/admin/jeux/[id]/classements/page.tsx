@@ -45,6 +45,7 @@ export default async function AdminLeaderboardsPage({
               <th scope="col">Clé</th>
               <th scope="col">Nom</th>
               <th scope="col">Ordre</th>
+              <th scope="col">Bornes du score</th>
               <th scope="col">Actions</th>
             </tr>
           </thead>
@@ -56,6 +57,9 @@ export default async function AdminLeaderboardsPage({
                 </th>
                 <td>{l.name}</td>
                 <td>{l.order === "desc" ? "Décroissant" : "Croissant"}</td>
+                <td>
+                  {l.minScore} à {l.maxScore}
+                </td>
                 <td>
                   <div className="admin-actions">
                     <Link href={`/admin/jeux/${game.id}/classements?edit=${l.id}`} aria-label={`Éditer ${l.name}`}>

@@ -80,9 +80,9 @@ const addAchievement = async (gameId: string, key: string, hidden = false) => {
   await db.insert(achievements).values({ id, gameId, key, name: `Nom ${key}`, description: `Desc ${key}`, hidden, createdAt: new Date() });
   return id;
 };
-const addBoard = async (gameId: string, key: string, order: "desc" | "asc" = "desc") => {
+const addBoard = async (gameId: string, key: string, order: "desc" | "asc" = "desc", bounds: { minScore?: number; maxScore?: number } = {}) => {
   const id = randomUUID();
-  await db.insert(leaderboards).values({ id, gameId, key, name: `Classement ${key}`, order, createdAt: new Date() });
+  await db.insert(leaderboards).values({ id, gameId, key, name: `Classement ${key}`, order, createdAt: new Date(), ...bounds });
   return id;
 };
 
@@ -262,6 +262,20 @@ describe("succès", () => {
 });
 
 describe("classements", () => {
+  it("admin : bornes par défaut sûres, champs vides acceptés, min > max et non-entiers refusés, édition des bornes", async () => {
+    const base = { key: "k", name: "K", order: "desc" };
+    expect(leaderboardSchema.parse({ ...base, minScore: "", maxScore: "" })).toMatchObject({ minScore: 0, maxScore: 1_000_000_000 });
+    expect(leaderboardSchema.parse(base)).toMatchObject({ minScore: 0, maxScore: 1_000_000_000 });
+    expect(leaderboardSchema.parse({ ...base, minScore: "-50", maxScore: "50" })).toMatchObject({ minScore: -50, maxScore: 50 });
+    for (const bad of [{ minScore: "10", maxScore: "5" }, { minScore: "1.5" }, { maxScore: "abc" }, { maxScore: "1e400" }]) {
+      expect(leaderboardSchema.safeParse({ ...base, ...bad }).success).toBe(false);
+    }
+    const lb = await saveLeaderboard(db, "g-ascendrya", leaderboardSchema.parse({ ...base, minScore: "5", maxScore: "10" }));
+    expect(lb).toMatchObject({ minScore: 5, maxScore: 10 });
+    const edited = await saveLeaderboard(db, "g-ascendrya", leaderboardSchema.parse({ ...base, id: lb.id, minScore: "0", maxScore: "99" }));
+    expect(edited).toMatchObject({ minScore: 0, maxScore: 99, order: "desc" });
+  });
+
   it("garde le meilleur score selon l'ordre (desc)", async () => {
     const { player, token } = await newPlayer("alice", "ascendrya");
     await addBoard("g-ascendrya", "points", "desc");
@@ -279,7 +293,7 @@ describe("classements", () => {
 
   it("garde le meilleur score selon l'ordre (asc : le plus petit gagne), scores négatifs acceptés", async () => {
     const { token } = await newPlayer("alice", "ascendrya");
-    await addBoard("g-ascendrya", "chrono", "asc");
+    await addBoard("g-ascendrya", "chrono", "asc", { minScore: -1000 });
     const slug = "ascendrya";
     const post = async (score: number) =>
       (await call(postScoreRoute, "POST", `/${slug}/leaderboards/chrono/scores`, { slug, key: "chrono" }, token, { score })).json();
@@ -299,6 +313,35 @@ describe("classements", () => {
       expect((await post("points", body)).status).toBe(400);
     }
     expect((await post("inconnu", { score: 1 })).status).toBe(404);
+  });
+
+  it("bornes par défaut (0 à 1e9) : 422 score_out_of_range hors bornes, rien n'est enregistré", async () => {
+    const { token } = await newPlayer("alice", "ascendrya");
+    await addBoard("g-ascendrya", "points");
+    const slug = "ascendrya";
+    const post = (score: number) => call(postScoreRoute, "POST", `/${slug}/leaderboards/points/scores`, { slug, key: "points" }, token, { score });
+    for (const score of [-1, 1_000_000_001, Number.MAX_SAFE_INTEGER]) {
+      const res = await post(score);
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({ error: { code: "score_out_of_range", min: 0, max: 1_000_000_000 } });
+    }
+    expect(await db.select().from(leaderboardScores)).toHaveLength(0);
+    expect((await post(0)).status).toBe(200);
+    expect((await post(1_000_000_000)).status).toBe(200);
+  });
+
+  it("bornes personnalisées par classement, valables dans les deux sens", async () => {
+    const { token } = await newPlayer("alice", "ascendrya");
+    await addBoard("g-ascendrya", "niveau", "desc", { minScore: 1, maxScore: 50 });
+    await addBoard("g-ascendrya", "temps", "asc", { minScore: 10_000, maxScore: 3_600_000 });
+    const slug = "ascendrya";
+    const post = (key: string, score: number) => call(postScoreRoute, "POST", `/${slug}/leaderboards/${key}/scores`, { slug, key }, token, { score });
+    expect((await post("niveau", 51)).status).toBe(422);
+    expect((await post("niveau", 0)).status).toBe(422);
+    expect((await post("niveau", 50)).status).toBe(200);
+    expect((await post("temps", 9_999)).status).toBe(422);
+    expect((await post("temps", 3_600_001)).status).toBe(422);
+    expect((await post("temps", 12_345)).status).toBe(200);
   });
 
   it("rang avec ex æquo, top N, display_name seulement, option around_me", async () => {
@@ -438,7 +481,7 @@ describe("admin (logique)", () => {
     expect(edited).toMatchObject({ key: "k1", name: "Deux", hidden: false });
 
     const lb = await saveLeaderboard(db, "g-ascendrya", leaderboardSchema.parse({ key: "c", name: "C", order: "asc" }));
-    const lb2 = await saveLeaderboard(db, "g-ascendrya", { id: lb.id, key: "x", name: "C2", order: "desc" });
+    const lb2 = await saveLeaderboard(db, "g-ascendrya", leaderboardSchema.parse({ id: lb.id, key: "x", name: "C2", order: "desc" }));
     expect(lb2).toMatchObject({ key: "c", name: "C2", order: "asc" });
   });
 

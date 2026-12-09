@@ -45,7 +45,7 @@ export async function saveLeaderboard(db: Db, gameId: string, input: Leaderboard
   if (input.id) {
     const [row] = await db
       .update(leaderboards)
-      .set({ name: input.name })
+      .set({ name: input.name, minScore: input.minScore, maxScore: input.maxScore })
       .where(and(eq(leaderboards.id, input.id), eq(leaderboards.gameId, gameId)))
       .returning();
     if (!row) throw new NotFoundError("Classement");
@@ -54,7 +54,7 @@ export async function saveLeaderboard(db: Db, gameId: string, input: Leaderboard
   try {
     const [row] = await db
       .insert(leaderboards)
-      .values({ id: randomUUID(), gameId, key: input.key, name: input.name, order: input.order, createdAt: now })
+      .values({ id: randomUUID(), gameId, key: input.key, name: input.name, order: input.order, minScore: input.minScore, maxScore: input.maxScore, createdAt: now })
       .returning();
     return row!;
   } catch (e) {

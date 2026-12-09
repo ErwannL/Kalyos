@@ -33,6 +33,7 @@ Toutes les erreurs ont la même forme, avec un `Content-Type: application/json` 
 | 404 | `not_found` | Emplacement de sauvegarde vide, succès ou classement inconnu pour ce jeu |
 | 409 | `conflict` | Sauvegarde : version attendue différente de la version du serveur (`error.server_version`) |
 | 413 | `payload_too_large` | Données de sauvegarde de plus d'1 Mo |
+| 422 | `score_out_of_range` | Score hors des bornes du classement (`error.min`, `error.max`) |
 | 429 | `rate_limited` | Connexion : 5 échecs par 15 minutes et par e-mail (et par IP si le proxy est configuré). Scores : plus de 30 envois par minute et par joueur. Sauvegardes : plus de 30 écritures (`PUT`/`DELETE`) par minute pour un joueur sur un jeu (réglable, `SAVE_WRITE_LIMIT_PER_MIN`). En-tête `Retry-After` (secondes) |
 | 500 | `internal_error` | Erreur serveur |
 
@@ -133,6 +134,7 @@ Les succès sont créés dans l'admin (`/admin/jeux/{id}/succes`). Clé : `^[a-z
 | `GET /leaderboards/{key}?limit=&around_me=` | `limit` de 1 à 100 (10 par défaut). Renvoie `{ leaderboard: {key, name, order}, entries: [{ rank, display_name, score, is_me }], me: {rank, score} \| null }` |
 | `POST /leaderboards/{key}/scores` | Corps `{ "score": <entier> }`. Renvoie `{ leaderboard, submitted, best, improved, rank }` |
 
+- Bornes : chaque classement a un score minimum et maximum (inclus), réglables dans l'admin (`/admin/jeux/{id}/classements`), par défaut 0 et 1 000 000 000. Un score entier hors bornes est refusé en 422 `score_out_of_range` (avec `error.min` et `error.max`) et n'est pas enregistré. Changer les bornes ne supprime pas les scores déjà enregistrés. Le sens (`order`) reste fixé à la création : le changer fausserait les meilleurs scores.
 - `order` vaut `desc` (le plus grand score gagne) ou `asc` (le plus petit gagne, par exemple un chrono).
 - Chaque joueur n'a qu'un score par classement : **le meilleur selon l'ordre**. Un score moins bon est accepté
   (200) mais `improved` vaut `false` et `best` reste inchangé.

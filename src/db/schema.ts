@@ -237,6 +237,10 @@ export const playerAchievements = sqliteTable(
 export const LEADERBOARD_ORDERS = ["desc", "asc"] as const;
 export type LeaderboardOrder = (typeof LEADERBOARD_ORDERS)[number];
 
+/** Bornes par défaut d'un score : sûres (entier fini, 0 ≤ score ≤ 1e9), réglables par classement dans l'admin. */
+export const DEFAULT_SCORE_MIN = 0;
+export const DEFAULT_SCORE_MAX = 1_000_000_000;
+
 export const leaderboards = sqliteTable(
   "leaderboards",
   {
@@ -248,6 +252,9 @@ export const leaderboards = sqliteTable(
     name: text("name").notNull(),
     // desc : le plus grand score gagne ; asc : le plus petit (chronos).
     order: text("order", { enum: LEADERBOARD_ORDERS }).notNull(),
+    // Bornes incluses d'un score accepté (422 `score_out_of_range` en dehors).
+    minScore: integer("min_score").notNull().default(DEFAULT_SCORE_MIN),
+    maxScore: integer("max_score").notNull().default(DEFAULT_SCORE_MAX),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [uniqueIndex("leaderboards_game_key_unique").on(t.gameId, t.key)],

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api/v1";
-import { LEADERBOARD_ORDERS, SAVE_SLOTS } from "@/db/schema";
+import { DEFAULT_SCORE_MAX, DEFAULT_SCORE_MIN, LEADERBOARD_ORDERS, SAVE_SLOTS } from "@/db/schema";
 
 export const KEY_PATTERN = /^[a-z0-9_.-]{1,64}$/;
 export const keySchema = z.string().regex(KEY_PATTERN, "Clé invalide : 1 à 64 caractères parmi a-z, 0-9, _, . et -.");
@@ -43,12 +43,22 @@ export const achievementSchema = z.object({
   hidden: z.preprocess((v) => v === "on" || v === true, z.boolean()),
 });
 
+function scoreBound(label: string, fallback: number) {
+  return z.preprocess(
+    (v) => (v === undefined || v === null || (typeof v === "string" && v.trim() === "") ? fallback : typeof v === "string" ? Number(v) : v),
+    z.number(`${label} : nombre entier requis.`).int(`${label} : nombre entier requis.`).min(Number.MIN_SAFE_INTEGER, `${label} : valeur trop grande.`).max(Number.MAX_SAFE_INTEGER, `${label} : valeur trop grande.`),
+  );
+}
+
 export const leaderboardSchema = z.object({
   id: z.string().trim().max(100).default(""),
   key: keySchema,
   name: z.string().trim().min(1, "Nom requis.").max(100, "Nom trop long (100 caractères maximum)."),
   order: z.enum(LEADERBOARD_ORDERS, "Ordre invalide : desc ou asc."),
-});
+  // Bornes incluses ; champ vide = valeur par défaut sûre (0 et 1e9).
+  minScore: scoreBound("Score minimum", DEFAULT_SCORE_MIN),
+  maxScore: scoreBound("Score maximum", DEFAULT_SCORE_MAX),
+}).refine((v) => v.minScore <= v.maxScore, { message: "Le score minimum doit être inférieur ou égal au maximum.", path: ["maxScore"] });
 
 export type AchievementInput = z.infer<typeof achievementSchema>;
 export type LeaderboardInput = z.infer<typeof leaderboardSchema>;

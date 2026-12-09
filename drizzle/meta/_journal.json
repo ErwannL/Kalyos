@@ -85,6 +85,13 @@
       "when": 1796815659748,
       "tag": "0011_subscriptions_player",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796817237741,
+      "tag": "0012_leaderboard_score_bounds",
+      "breakpoints": true
     }
   ]
 }

@@ -154,6 +154,7 @@ En Blueprint : testez `Result > Conflict`, appelez `Get Save`, fusionnez, puis `
 |---|---|
 | `unauthorized` (401) | Jeton expiré ou révoqué : refaire `Login` |
 | `forbidden_game` (403) | Le `GameSlug` du client ne correspond pas au jeton : vérifier la configuration |
+| `score_out_of_range` (422) | Score hors des bornes du classement (0 à 1 000 000 000 par défaut, réglables dans l'admin) : ne pas réessayer tel quel |
 | `rate_limited` (429) | Scores : 30 par minute. Attendre, ne pas réessayer en boucle |
 | `network_error` | Serveur injoignable : réessayer plus tard, conserver la sauvegarde locale |
 
