@@ -1,5 +1,7 @@
 # Kalyos
 
+**[Checklist de mise en service (à cocher, avec un contrôle par étape)](docs/MISE_EN_SERVICE_CHECKLIST.md)**
+
 **[Voir les vidéos (démo guidée et pub) et les captures](docs/demo/README.md)**
 
 Site du studio Kalyos : vitrine publique (Next.js, App Router, TypeScript strict, Three.js, bascule automatique entre le mode `3d` et le mode `lite`
@@ -26,9 +28,18 @@ Autres documents : [API v1](docs/api-v1.md), [audit de phase 2](docs/audit-phase
 Prérequis : Node.js 22 ou plus, npm.
 
 ```bash
-npm ci
-npm run dev   # http://localhost:3000
+npm ci                     # lance aussi `postinstall` (copie figée de @manga/series-memory)
+cp .env.example .env.local # puis décommenter et remplir ce dont vous avez besoin (rien n'est obligatoire en local)
+npm run db:migrate         # crée data/kalyos.db (le dossier data/ est créé tout seul) et applique le schéma
+npm run db:seed            # jeux et pages initiaux
+ADMIN_PASSWORD='<12 caractères minimum>' npm run admin:create -- --email vous@exemple.fr --name "Vous" --role owner
+npm run dev                # http://localhost:3000
 ```
+
+Sans migration, la base est vide et les pages qui la lisent échouent : lancer `db:migrate` avant le premier `dev` ou `start`.
+Les scripts `db:*`, `admin:create`, `subscriptions:purge` et `discord:register` lisent `.env.local` (`tsx --env-file-if-exists=.env.local`) ;
+une variable déjà exportée dans le shell prend le pas sur le fichier. `next dev` et `next start` lisent aussi `.env.local`.
+`ADMIN_PASSWORD` peut rester dans `.env.local` en local, mais pas sur Vercel.
 
 ## Scripts
 
@@ -36,7 +47,7 @@ npm run dev   # http://localhost:3000
 |---|---|
 | `npm run dev` | Serveur de développement |
 | `npm run build` | Build de production |
-| `npm start` | Sert le build de production |
+| `npm start` | Sert le build de production (port 3000 ; autre port : `npx next start -p 3200`) |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Vérification TypeScript (`tsc --noEmit`) |
 | `npm test` | Tests unitaires (Vitest, jsdom) |
@@ -46,6 +57,7 @@ npm run dev   # http://localhost:3000
 | `npm run admin:create -- --email … --name … --role owner\|editor` | Crée un compte (mot de passe dans `ADMIN_PASSWORD`) |
 | `npm run subscriptions:purge` | (purge aussi faite par le cron et à chaque inscription) Supprime les inscriptions newsletter non confirmées depuis plus de 7 jours (à planifier quotidiennement) |
 | `npm run discord:register` | Enregistre les commandes slash Discord (`DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` facultatif) |
+| `npm run crash:sample [-- fichier.cr1]` | Écrit une archive de crash CR1 factice (`crash-test.cr1`) pour tester l'ingestion avec `curl --data-binary` (sans moteur Unreal) |
 | `npm run test:e2e` | Tests end-to-end (Playwright, build + serveur sur le port 3100) |
 | `npm run video:demo` · `npm run video:pub` | Vidéos MP4 rendues image par image dans `docs/demo/` (voir [`docs/demo/README.md`](docs/demo/README.md)) |
 | `npm run demo` | Démo filmée : vidéo et captures dans `demo/out/` (voir [`demo/DEMO.md`](demo/DEMO.md)) |
@@ -233,8 +245,8 @@ Migration `drizzle/0005_*` : `crash_ingest_keys`, `crash_groups`, `crash_reports
   `login_attempts`) : 30 requêtes/min par IP de confiance (`TRUST_PROXY_HEADER`) puis 300/min par jeu.
 - **Regroupement** : signature = SHA-256 de (type de crash, 5 premières frames normalisées : adresses, décalages, arguments,
   fichier et ligne retirés). Idempotence sur `CrashGUID` (par jeu). Un groupe « résolu » qui récidive repasse à « nouveau ».
-- **Stockage** : l'archive brute est écrite dans un `LocalStorage` dédié (`CRASH_UPLOAD_DIR`, défaut `data/crash-reports`,
-  clé aléatoire `.cr1`), jamais servie par `/media`. Seul `/admin/crashs/rapport/{id}` la télécharge (session staff).
+- **Stockage** : l'archive brute est écrite dans le store Blob privé (`BLOB_CRASH_READ_WRITE_TOKEN`) ou, sans token Blob du tout, dans un `LocalStorage` dédié
+  (`CRASH_UPLOAD_DIR`, défaut `data/crash-reports`, clé aléatoire `.cr1`), jamais servie par `/media`. Seul `/admin/crashs/rapport/{id}` la télécharge (session staff).
   Rétention : voir la variable `CRASH_RETENTION_DAYS` (défaut 90 jours) ; le cron quotidien supprime rapports, archives et groupes vides au-delà,
   et un owner peut supprimer un groupe depuis `/admin/crashs/{id}` (journalisé). Sur Vercel, le disque n'est pas persistant : les archives
   exigent le store Blob privé (`BLOB_CRASH_READ_WRITE_TOKEN`).
@@ -386,6 +398,25 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
     - **Appel Claude** : dans `/admin/localize`, importer un petit CSV, lancer « Traduire (IA) » sur 2 ou 3 entrées après l'estimation : la traduction doit revenir sans 401 et la consommation apparaître dans le quota.
     - **Newsletter** : s'inscrire avec une vraie adresse, recevoir l'e-mail de confirmation via le SMTP d'Erwann, confirmer, puis se désinscrire.
     - **Lighthouse** : le job CI `lighthouse` doit rester vert (≥ 80) ; refaire une mesure sur l'URL de production.
+
+### Répétition à blanc (carte 285)
+
+La mise en service a été répétée dans un clone neuf (`git clone`, `npm ci`), avec uniquement les variables de `.env.example` remplies de valeurs factices
+(base libSQL fichier vide, aucun service externe appelé) : `db:migrate`, `db:seed`, `admin:create`, `npm run build` puis `npx next start -p 3200`. Résultats :
+
+| Contrôle | Résultat attendu |
+|---|---|
+| `curl -s -o /dev/null -w '%{http_code}' $URL/` · `/en` · `/presse` · `/admin/connexion` | `200` |
+| `curl -s -o /dev/null -w '%{http_code}' $URL/api/v1/me` | `401` (il n'y a pas de route de santé dédiée : un 401 JSON prouve que l'API et le routeur répondent) |
+| `curl -s -w ' %{http_code}' $URL/api/cron/purge-abonnements` (sans en-tête) | `401` ; avec un mauvais secret : `401` |
+| `curl -s -w ' %{http_code}' -H "Authorization: Bearer $CRON_SECRET" $URL/api/cron/purge-abonnements` | `{"purged":0,"crashes":{…}} 200` (503 si `CRON_SECRET` n'est pas défini) |
+| `curl -s -o /dev/null -w '%{http_code}' $URL/api/test/mails` et `/?capture=1` | `404` / aucun `data-capture` : routes et mode capture de test absents sans `E2E_TEST_ROUTES=1` |
+| Connexion : `curl -c jar -H "Origin: $URL" -H 'content-type: application/json' -d '{"email":"…","password":"…"}' $URL/api/auth/login` puis `curl -b jar $URL/admin` | `200` puis `200` |
+| Webhook GitHub signé (`ping`) / non signé | `{"ok":true,"message":"pong"} 200` / `401` |
+
+Le build n'a besoin ni de base ni de variable : vérifié avec un environnement vide (`env -i`). Écarts corrigés pendant la répétition :
+les scripts `db:migrate`, `db:seed`, `admin:create`… ignoraient `.env.local` (le README disait « copier en `.env.local` ») : ils le lisent désormais ;
+l'installation locale ne disait pas qu'il faut migrer avant le premier lancement ; aucun contrôle curl n'était donné pour le cron ni pour la santé de l'API.
 
 ## Recette avant mise en service (carte 229)
 
