@@ -78,6 +78,13 @@
       "when": 1796812565860,
       "tag": "0010_crash_archive_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796815659748,
+      "tag": "0011_subscriptions_player",
+      "breakpoints": true
     }
   ]
 }

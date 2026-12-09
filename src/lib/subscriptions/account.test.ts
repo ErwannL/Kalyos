@@ -5,7 +5,7 @@ import { games, subscriptions } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { deletePlayerAccount, exportPlayerData, registerPlayer } from "@/lib/players/accounts";
 import { listAvailableLists, listPlayerSubscriptions, subscribeFromAccount, unsubscribeFromAccount } from "./account";
-import { confirmSubscription } from "./service";
+import { confirmSubscription, subscribe } from "./service";
 import { hashToken } from "./tokens";
 import type { MailMessage } from "./mailer";
 
@@ -40,29 +40,29 @@ describe("newsletter dans le compte joueur", () => {
 
     expect((await subscribeFromAccount(db, p, { consent: "on" }, ctx())).status).toBe("ok");
     const [row] = await db.select().from(subscriptions);
-    expect(row).toMatchObject({ email: "alice@exemple.fr", gameId: null, confirmedAt: null });
+    expect(row).toMatchObject({ email: "alice@exemple.fr", playerId: p.id, gameId: null, confirmedAt: null });
     expect(row?.consentAt).toBeInstanceOf(Date);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.to).toBe("alice@exemple.fr");
 
-    expect((await listPlayerSubscriptions(db, p.email))[0]).toMatchObject({ label: "Newsletter du studio", confirmedAt: null });
+    expect((await listPlayerSubscriptions(db, p.id))[0]).toMatchObject({ label: "Newsletter du studio", confirmedAt: null });
     expect(await confirmFromMail()).toBe("confirmed");
-    expect((await listPlayerSubscriptions(db, p.email))[0]?.confirmedAt).toBeInstanceOf(Date);
+    expect((await listPlayerSubscriptions(db, p.id))[0]?.confirmedAt).toBeInstanceOf(Date);
   });
 
   it("listes disponibles : newsletter et jeux en-projet non encore abonnés", async () => {
     const p = await player("alice@exemple.fr");
-    expect((await listAvailableLists(db, p.email)).map((l) => l.label)).toEqual(["Newsletter du studio", "Jeu 5"]);
+    expect((await listAvailableLists(db, p.id)).map((l) => l.label)).toEqual(["Newsletter du studio", "Jeu 5"]);
     await subscribeFromAccount(db, p, { consent: "on", game: "jeu5" }, ctx());
-    expect((await listAvailableLists(db, p.email)).map((l) => l.label)).toEqual(["Newsletter du studio"]);
+    expect((await listAvailableLists(db, p.id)).map((l) => l.label)).toEqual(["Newsletter du studio"]);
   });
 
   it("contrôle d'accès : un joueur ne voit ni ne supprime les abonnements d'un autre", async () => {
     const a = await player("alice@exemple.fr");
     const b = await player("bob@exemple.fr");
     await subscribeFromAccount(db, a, { consent: "on" }, ctx());
-    const [mineA] = await listPlayerSubscriptions(db, a.email);
-    expect(await listPlayerSubscriptions(db, b.email)).toHaveLength(0);
+    const [mineA] = await listPlayerSubscriptions(db, a.id);
+    expect(await listPlayerSubscriptions(db, b.id)).toHaveLength(0);
 
     expect(await unsubscribeFromAccount(db, b, mineA!.id)).toBe(false);
     expect(await db.select().from(subscriptions)).toHaveLength(1);
@@ -81,8 +81,32 @@ describe("newsletter dans le compte joueur", () => {
     expect(data?.newsletter_subscriptions[0]).toHaveProperty("consent_text_version");
     const text = JSON.stringify(data);
     expect(text).not.toContain("bob@exemple.fr");
+    expect(data?.newsletter_subscriptions).toHaveLength(2);
     for (const [, tok] of sent.map((m) => m.text.match(/token=([^\s&]+)/)!)) expect(text).not.toContain(tok!);
     expect(text).not.toContain(hashToken("x"));
+  });
+
+  it("un compte créé avec l'adresse d'un tiers ne voit ni ne supprime ses abonnements anonymes", async () => {
+    await subscribe(db, { email: "tiers@exemple.fr", consent: "on" }, ctx());
+    expect(await confirmFromMail()).toBe("confirmed");
+    const [anon] = await db.select().from(subscriptions);
+    expect(anon?.playerId).toBeNull();
+    const intrus = await player("tiers@exemple.fr");
+
+    expect(await listPlayerSubscriptions(db, intrus.id)).toHaveLength(0);
+    expect(await unsubscribeFromAccount(db, intrus, anon!.id)).toBe(false);
+    expect((await exportPlayerData(db, intrus.id))?.newsletter_subscriptions).toHaveLength(0);
+
+    // S'abonner depuis le compte à la même liste : rien n'est repris ni envoyé, réponse neutre identique.
+    const before = sent.length;
+    expect((await subscribeFromAccount(db, intrus, { consent: "on" }, ctx())).status).toBe("ok");
+    expect(sent).toHaveLength(before);
+    expect(await listPlayerSubscriptions(db, intrus.id)).toHaveLength(0);
+    const [still] = await db.select().from(subscriptions);
+    expect(still).toMatchObject({ id: anon!.id, playerId: null });
+    // La suppression du compte ne touche pas l'abonnement anonyme.
+    expect((await deletePlayerAccount(db, intrus.id, PW)).status).toBe(204);
+    expect(await db.select().from(subscriptions)).toHaveLength(1);
   });
 
   it("suppression du compte : supprime ses abonnements (et eux seuls)", async () => {

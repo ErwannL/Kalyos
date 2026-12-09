@@ -14,8 +14,8 @@ const dateFr = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "
 export default async function ComptePage() {
   const player = await requirePlayer();
   const linked = await listLinkedGames(getDb(), player.id);
-  const subs = await listPlayerSubscriptions(getDb(), player.email);
-  const available = await listAvailableLists(getDb(), player.email);
+  const subs = await listPlayerSubscriptions(getDb(), player.id);
+  const available = await listAvailableLists(getDb(), player.id);
   return (
     <section className="admin-card">
       <h1>Mon compte</h1>
@@ -44,8 +44,8 @@ export default async function ComptePage() {
 
       <h2>Newsletter et préinscriptions</h2>
       <p>
-        Abonnements rattachés à l&apos;adresse de votre compte. Pour s&apos;abonner, une confirmation par e-mail est
-        demandée : l&apos;adresse du compte n&apos;est pas vérifiée à l&apos;inscription.
+        Abonnements faits depuis ce compte. Pour s&apos;abonner, une confirmation par e-mail est demandée à l&apos;adresse du
+        compte. Un abonnement fait ailleurs (formulaire du site) se gère avec le lien de désinscription de ses e-mails.
       </p>
       {subs.length === 0 ? (
         <p>Aucun abonnement pour l&apos;instant.</p>

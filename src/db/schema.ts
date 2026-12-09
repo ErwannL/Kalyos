@@ -401,6 +401,9 @@ export const subscriptions = sqliteTable(
     email: text("email").notNull(),
     // null = newsletter du studio ; sinon préinscription à un jeu.
     gameId: text("game_id").references(() => games.id, { onDelete: "cascade" }),
+    // Compte joueur propriétaire (abonnement créé depuis « Mon compte »), null = abonnement anonyme.
+    // Seul ce lien rattache un abonnement à un compte : l'e-mail du compte n'est pas vérifié.
+    playerId: text("player_id").references(() => players.id, { onDelete: "cascade" }),
     consentTextVersion: text("consent_text_version").notNull(),
     consentAt: integer("consent_at", { mode: "timestamp_ms" }).notNull(),
     // SHA-256 (hex) des jetons ; les jetons eux-mêmes ne sont jamais stockés.
@@ -418,6 +421,7 @@ export const subscriptions = sqliteTable(
     uniqueIndex("subscriptions_confirm_hash_uq").on(t.confirmTokenHash),
     uniqueIndex("subscriptions_unsub_hash_uq").on(t.unsubscribeTokenHash),
     index("subscriptions_game_idx").on(t.gameId),
+    index("subscriptions_player_idx").on(t.playerId),
   ],
 );
 export type Subscription = typeof subscriptions.$inferSelect;

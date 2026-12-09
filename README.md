@@ -457,13 +457,15 @@ consentement, date de consentement, jetons de confirmation et de désinscription
 - **Texte légal à relire** : la page `/confidentialite` (seed `src/content/seed-pages.ts`) a été rédigée par l'équipe de développement,
   sans relecture juridique. Elle doit être relue et complétée (adresse de contact, mentions légales) avant la mise en
   production. Le seed ne remplace l'ancien texte provisoire que si la page n'a jamais été éditée depuis l'admin.
-- **Lien avec le compte joueur (carte 254, lot 3)** : sur `/compte`, le joueur voit ses abonnements (confirmés et en attente), rattachés par
-  l'**e-mail de son compte** (aucune colonne ni donnée ajoutée, pas de migration ; `src/lib/subscriptions/account.ts`). Il se désabonne en un clic
-  (Server Action POST, vérification d'Origin de Next ; la ligne n'est supprimée que si son e-mail est celui de la session) et peut s'abonner à
-  la newsletter ou à un jeu « en-projet » (case de consentement non pré-cochée, horodatée, texte versionné). **Choix : le double opt-in est conservé**
-  pour l'abonnement depuis le compte, car l'e-mail d'un compte joueur n'est pas vérifié (aucun e-mail de vérification à l'inscription) : le
-  sauter permettrait d'abonner un tiers en créant un compte avec son adresse. À revoir si une vérification d'e-mail est ajoutée. L'export RGPD
-  (`newsletter_subscriptions`) les inclut et la suppression du compte les efface dans la même transaction.
+- **Lien avec le compte joueur (carte 254, lot 3)** : colonne `subscriptions.player_id` (nullable, FK `players` ON DELETE CASCADE,
+  migration `drizzle/0011_*`). Un abonnement créé depuis `/compte` porte le `player_id` ; le compte n'affiche et ne gère **que** ces lignes
+  (`src/lib/subscriptions/account.ts`), **jamais par e-mail** : l'adresse d'un compte joueur n'est pas vérifiée, donc créer un compte avec
+  l'adresse d'un tiers ne donne accès à aucun de ses abonnements. Un abonnement anonyme de la même adresse reste géré par le lien d'e-mail ;
+  s'abonner depuis le compte à une liste déjà abonnée anonymement ne change rien et affiche le même message neutre (« un e-mail de
+  confirmation vous a été envoyé si nécessaire »). Désabonnement en un clic (Server Action POST, Origin vérifié par Next, suppression limitée
+  au `player_id` de la session). **Le double opt-in est conservé** pour la même raison (e-mail non vérifié) ; case de consentement non
+  pré-cochée, horodatée, texte versionné. L'export RGPD (`newsletter_subscriptions`) et la suppression du compte (transaction explicite)
+  fonctionnent par `player_id`. À revoir si une vérification d'e-mail est ajoutée.
 - **Écart** : seul l'e-mail de confirmation existe pour l'instant (pas d'envoi de newsletter) ; le lien de désinscription devra figurer
   dans tout futur envoi, ce qui suppose de conserver un jeton récupérable (aujourd'hui seul son hash est en base).
 

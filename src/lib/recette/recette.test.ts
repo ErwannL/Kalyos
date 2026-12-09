@@ -43,6 +43,7 @@ describe("RGPD : export et suppression couvrent toutes les tables liées à un j
     cloud_saves: "cloud_saves",
     player_achievements: "achievements",
     leaderboard_scores: "leaderboard_scores",
+    subscriptions: "newsletter_subscriptions",
   };
 
   it("la liste des tables référençant players.id est exactement celle couverte", () => {
@@ -56,7 +57,7 @@ describe("RGPD : export et suppression couvrent toutes les tables liées à un j
     expect(linked.sort()).toEqual(Object.keys(COVERED).sort());
   });
 
-  it("aucune colonne e-mail en clair hors players, users et subscriptions (rattachées au compte par l'e-mail : exportées et supprimées avec lui)", () => {
+  it("aucune colonne e-mail en clair hors players, users et subscriptions (abonnements rattachés au compte par player_id)", () => {
     const withEmail: string[] = [];
     for (const t of Object.values(schema)) {
       if (!is(t, Table)) continue;
@@ -79,11 +80,10 @@ describe("RGPD : export et suppression couvrent toutes les tables liées à un j
     await db.insert(schema.leaderboardScores).values({ id: "ls1", leaderboardId: "l1", playerId: pid, score: 5, updatedAt: now });
     await createApiToken(db, { playerId: pid, gameId: "g1" });
     await createPlayerSession(db, pid);
-    await db.insert(subscriptions).values({ id: "sub1", email: validPlayer.email, gameId: null, consentTextVersion: "v", consentAt: now, confirmTokenHash: "h1", unsubscribeTokenHash: "h2", source: "accueil", createdAt: now });
+    await db.insert(subscriptions).values({ id: "sub1", email: validPlayer.email, playerId: pid, gameId: null, consentTextVersion: "v", consentAt: now, confirmTokenHash: "h1", unsubscribeTokenHash: "h2", source: "accueil", createdAt: now });
 
     const data = (await exportPlayerData(db, pid)) as unknown as Record<string, unknown[]>;
     for (const key of Object.values(COVERED)) expect(data[key], key).toHaveLength(1);
-    expect(data.newsletter_subscriptions).toHaveLength(1);
 
     expect((await deletePlayerAccount(db, pid, PW)).status).toBe(204);
     for (const name of Object.keys(COVERED)) {
@@ -91,7 +91,6 @@ describe("RGPD : export et suppression couvrent toutes les tables liées à un j
       const [row] = await db.select({ n: count() }).from(table);
       expect(row?.n, name).toBe(0);
     }
-    expect((await db.select({ n: count() }).from(subscriptions))[0]?.n).toBe(0);
   });
 
   it("la suppression efface aussi le compteur de connexion du joueur (clé dérivée de l'e-mail)", async () => {

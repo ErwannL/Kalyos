@@ -144,7 +144,7 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
     .select({ s: subscriptions, gameSlug: games.slug })
     .from(subscriptions)
     .leftJoin(games, eq(games.id, subscriptions.gameId))
-    .where(eq(subscriptions.email, player.email));
+    .where(eq(subscriptions.playerId, playerId));
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
   return {
     exported_at: now.toISOString(),
@@ -179,7 +179,7 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
       score: s.score,
       updated_at: iso(s.updatedAt),
     })),
-    // Abonnements rattachés par l'e-mail du compte (sans jetons ni empreintes).
+    // Abonnements créés depuis le compte (player_id) (sans jetons ni empreintes).
     newsletter_subscriptions: newsletter.map(({ s, gameSlug }) => ({
       list: s.gameId ? (gameSlug ?? "jeu-supprime") : "newsletter",
       consent_at: iso(s.consentAt),
@@ -202,7 +202,7 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
 export type DeleteResult = { status: 204 | 400 | 401 } | { status: 429; retryAfter: number };
 
 /**
- * Suppression du compte, confirmée par le mot de passe : jetons d'API, sessions et abonnements newsletter (rattachés par l'e-mail) supprimés,
+ * Suppression du compte, confirmée par le mot de passe : jetons d'API, sessions et abonnements newsletter (rattachés par player_id) supprimés,
  * puis la ligne du joueur elle-même. Rien n'est conservé.
  */
 export async function deletePlayerAccount(db: Db, playerId: string, password: unknown, now = new Date()): Promise<DeleteResult> {
@@ -226,7 +226,7 @@ export async function deletePlayerAccount(db: Db, playerId: string, password: un
     await tx.delete(loginAttempts).where(eq(loginAttempts.key, scoreLimitKey(playerId)));
     await tx.delete(loginAttempts).where(like(loginAttempts.key, `${saveWriteKeyPrefix(playerId)}%`));
     await tx.delete(loginAttempts).where(eq(loginAttempts.key, loginEmailKey(player.email)));
-    await tx.delete(subscriptions).where(eq(subscriptions.email, player.email));
+    await tx.delete(subscriptions).where(eq(subscriptions.playerId, playerId));
     await tx.delete(players).where(eq(players.id, playerId));
   });
   await clearFailures(db, [key]);

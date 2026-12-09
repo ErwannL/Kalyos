@@ -20,7 +20,7 @@ export default function NewsletterSubscribeForm({ game, label }: { game?: string
           {state.message}
         </p>
       ) : null}
-      {state.status === "done" ? <p role="status">Un e-mail de confirmation vient d&apos;être envoyé à l&apos;adresse de votre compte.</p> : null}
+      {state.status === "done" ? <p role="status">Un e-mail de confirmation vous a été envoyé si nécessaire.</p> : null}
       <button type="submit" disabled={pending}>
         {pending ? "Envoi…" : `S'abonner : ${label}`}
       </button>

@@ -6,12 +6,12 @@ import { subscribe, type SubscribeContext, type SubscribeResult } from "./servic
 /**
  * Newsletter dans le compte joueur (carte 254, lot 3).
  *
- * Rattachement : par l'adresse e-mail du compte, sans nouvelle donnée ni colonne `player_id` (l'e-mail normalisé
- * est déjà la clé de `subscriptions`). Un joueur ne lit et ne modifie que les lignes dont l'e-mail est le sien.
+ * Rattachement : par `subscriptions.player_id` UNIQUEMENT (jamais par e-mail : l'adresse d'un compte joueur n'est pas
+ * vérifiée, créer un compte avec l'adresse d'un tiers ne doit pas donner accès à ses abonnements). Un joueur ne lit et
+ * ne modifie que les lignes portant son id ; un abonnement anonyme de la même adresse reste géré par le lien d'e-mail.
  *
- * Choix : le double opt-in n'est PAS sauté. L'adresse d'un compte joueur n'est pas vérifiée à l'inscription
- * (aucun e-mail de vérification) : sauter la confirmation permettrait d'abonner un tiers en créant un compte avec son adresse.
- * L'abonnement depuis le compte réutilise donc `subscribe` (consentement explicite horodaté, e-mail de confirmation).
+ * Le double opt-in n'est PAS sauté, pour la même raison : `subscribe` envoie la confirmation, avec consentement explicite horodaté.
+ * Si l'adresse est déjà abonnée anonymement à la liste, rien n'est modifié et la réponse reste neutre (pas de fuite).
  */
 
 export interface PlayerSubscription {
@@ -29,7 +29,7 @@ export interface AvailableList {
   label: string;
 }
 
-export async function listPlayerSubscriptions(db: Db, email: string): Promise<PlayerSubscription[]> {
+export async function listPlayerSubscriptions(db: Db, playerId: string): Promise<PlayerSubscription[]> {
   const rows = await db
     .select({
       id: subscriptions.id,
@@ -40,7 +40,7 @@ export async function listPlayerSubscriptions(db: Db, email: string): Promise<Pl
     })
     .from(subscriptions)
     .leftJoin(games, eq(games.id, subscriptions.gameId))
-    .where(eq(subscriptions.email, email))
+    .where(eq(subscriptions.playerId, playerId))
     .orderBy(asc(subscriptions.createdAt), asc(subscriptions.id));
   return rows.map((r) => ({
     id: r.id,
@@ -52,8 +52,8 @@ export async function listPlayerSubscriptions(db: Db, email: string): Promise<Pl
 }
 
 /** Listes auxquelles le joueur n'est pas (encore) inscrit : newsletter + jeux publiés au statut « en-projet ». */
-export async function listAvailableLists(db: Db, email: string): Promise<AvailableList[]> {
-  const mine = await listPlayerSubscriptions(db, email);
+export async function listAvailableLists(db: Db, playerId: string): Promise<AvailableList[]> {
+  const mine = await listPlayerSubscriptions(db, playerId);
   const out: AvailableList[] = [];
   if (!mine.some((s) => s.gameId === null)) out.push({ label: "Newsletter du studio" });
   const open = await db
@@ -68,18 +68,18 @@ export async function listAvailableLists(db: Db, email: string): Promise<Availab
 /** Abonnement depuis le compte : e-mail du compte uniquement (jamais saisi), consentement explicite, double opt-in conservé. */
 export async function subscribeFromAccount(
   db: Db,
-  player: { email: string },
+  player: { id: string; email: string },
   input: { game?: unknown; consent?: unknown },
   ctx: SubscribeContext,
 ): Promise<SubscribeResult> {
-  return subscribe(db, { email: player.email, consent: input.consent, game: input.game }, ctx);
+  return subscribe(db, { email: player.email, consent: input.consent, game: input.game }, { ...ctx, playerId: player.id });
 }
 
 /** Désinscription (suppression de la ligne) limitée aux lignes de l'e-mail du joueur. Faux si l'id n'est pas à lui. */
-export async function unsubscribeFromAccount(db: Db, player: { email: string }, subscriptionId: string): Promise<boolean> {
+export async function unsubscribeFromAccount(db: Db, player: { id: string }, subscriptionId: string): Promise<boolean> {
   const res = await db
     .delete(subscriptions)
-    .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.email, player.email)))
+    .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.playerId, player.id)))
     .returning({ id: subscriptions.id });
   return res.length > 0;
 }

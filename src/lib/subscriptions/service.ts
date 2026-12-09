@@ -26,6 +26,8 @@ export interface SubscribeContext {
   ip: string | null;
   mailer: Mailer | null;
   baseUrl?: string;
+  /** Abonnement depuis un compte joueur : la ligne lui est rattachée. Une ligne qui n'est pas à lui n'est jamais modifiée. */
+  playerId?: string;
   now?: Date;
 }
 
@@ -81,6 +83,8 @@ export async function subscribe(
     .where(and(eq(subscriptions.email, email), sql`coalesce(${subscriptions.gameId}, '') = ${gameId ?? ""}`))
     .limit(1);
   if (existing?.confirmedAt) return { status: "ok" }; // déjà confirmée : aucun signe visible
+  // Depuis un compte : une ligne anonyme (ou d'un autre compte) n'est ni reprise ni modifiée ; réponse neutre.
+  if (ctx.playerId && existing && existing.playerId !== ctx.playerId) return { status: "ok" };
 
   const confirmToken = newToken();
   const unsubscribeToken = newToken();
@@ -95,7 +99,7 @@ export async function subscribe(
     if (existing) {
       await db.update(subscriptions).set(tokens).where(eq(subscriptions.id, existing.id));
     } else {
-      await db.insert(subscriptions).values({ id: randomUUID(), email, gameId, source: gameId ? "jeu" : "accueil", ...tokens });
+      await db.insert(subscriptions).values({ id: randomUUID(), email, playerId: ctx.playerId ?? null, gameId, source: gameId ? "jeu" : "accueil", ...tokens });
     }
   } catch (e) {
     // Course entre deux envois simultanés (unicité) : l'autre requête s'en charge.

@@ -108,7 +108,7 @@ Le responsable du traitement des données décrites ci-dessous est Erwann Laplan
 - **Durée de conservation** : tant que vous ne vous désinscrivez pas. Une adresse non confirmée dans les 7 jours est supprimée automatiquement.
 - **Destinataires** : les membres du studio habilités. Les e-mails sont envoyés depuis le serveur de messagerie du studio, sans fournisseur tiers d'envoi.
 - **Désinscription** : à tout moment, en un clic, grâce au lien présent dans chaque e-mail, ou depuis la page « Mon compte » si vous avez un compte joueur. Votre adresse est alors supprimée (pas simplement désactivée).
-- **Lien avec le compte joueur** : si vous avez un compte, la page « Mon compte » affiche et gère les abonnements faits avec l'adresse e-mail de votre compte (aucune donnée supplémentaire n'est collectée). Un abonnement demandé depuis le compte reste soumis à la case de consentement et à la confirmation par e-mail, car l'adresse du compte n'est pas vérifiée à l'inscription. Ces abonnements figurent dans l'export de vos données et sont supprimés avec votre compte.
+- **Lien avec le compte joueur** : si vous avez un compte, la page « Mon compte » affiche et gère les abonnements demandés depuis ce compte (ils portent l'identifiant de votre compte ; aucune autre donnée n'est collectée). Un abonnement demandé depuis le compte reste soumis à la case de consentement et à la confirmation par e-mail, car l'adresse du compte n'est pas vérifiée. Un abonnement fait ailleurs (formulaire du site) n'est pas rattaché au compte : il se gère avec le lien de désinscription de ses e-mails. Les abonnements du compte figurent dans l'export de vos données et sont supprimés avec votre compte.
 
 ## Compte joueur
 
