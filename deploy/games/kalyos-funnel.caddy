@@ -1,0 +1,26 @@
+# Routeur local du Funnel Tailscale https://games.unicorn-geological.ts.net (port 443).
+# Tailscale envoie / ici ; Kalyos répond à tout, sauf :
+#  - les routes API d'Ascendrya (anciennes applis bureau/Android qui visent encore cette adresse) -> idle-rpg (8787) ;
+#  - /play (ancienne adresse du jeu) -> https://ascendrya.com/play.
+# /api/hooks/deploy reste routé par Tailscale directement vers le webhook (9001), il n'arrive pas ici.
+http://127.0.0.1:8780 {
+	bind 127.0.0.1
+
+	@ascendrya_api path_regexp ^/api/(account|admin|friends|guest|guilds?|health|leaderboard|live|login|logout|metrics|preregister|register|save|scores|site|worldboss)(/|$)
+	handle @ascendrya_api {
+		reverse_proxy 127.0.0.1:8787 {
+			header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+		}
+	}
+
+	@play path /play /play/*
+	handle @play {
+		redir https://ascendrya.com{uri} 302
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3100 {
+			header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+		}
+	}
+}

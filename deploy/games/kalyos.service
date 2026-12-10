@@ -1,0 +1,22 @@
+[Unit]
+Description=Kalyos : portail du studio (Next.js) sur le serveur games
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kalyos
+Group=kalyos
+WorkingDirectory=/srv/kalyos/app
+EnvironmentFile=/etc/kalyos.env
+Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+ExecStart=/srv/kalyos/app/node_modules/.bin/next start -H 127.0.0.1 -p 3100
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/kalyos/data /srv/kalyos/releases
+
+[Install]
+WantedBy=multi-user.target

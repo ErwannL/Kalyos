@@ -1,0 +1,59 @@
+#!/bin/bash
+# Met à jour Kalyos depuis main : nouvelle release (clone, npm ci, build, migrations), bascule du lien
+# /srv/kalyos/app, redémarrage, vérification ; retour à la release précédente en cas d'échec.
+# Le commit refusé est noté dans /srv/kalyos/failed et n'est pas réessayé (--force pour le relancer).
+set -euo pipefail
+REPO=https://github.com/ErwannL/Kalyos
+BRANCH=main
+BASE=/srv/kalyos
+REL=$BASE/releases
+APP=$BASE/app
+PORT=3100
+
+# Un seul build lourd à la fois sur games (Kalyos et Lumiraw partagent ce verrou).
+exec 9>/run/lock/games-build.lock
+flock 9
+
+as_kalyos() { runuser -u kalyos -- env HOME=$BASE NEXT_TELEMETRY_DISABLED=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 "$@"; }
+
+head=$(git ls-remote "$REPO" "refs/heads/$BRANCH" | cut -f1)
+[ -n "$head" ] || { echo "kalyos-update : branche $BRANCH introuvable"; exit 1; }
+current=$(basename "$(readlink -f "$APP" 2>/dev/null || echo none)")
+if [ "${1:-}" != "--force" ]; then
+  [ "$current" = "$head" ] && exit 0
+  grep -qx "$head" "$BASE/failed" 2>/dev/null && exit 0
+fi
+echo "kalyos-update : $current -> $head"
+
+tmp=$REL/.build-$head
+rm -rf "$tmp"
+as_kalyos git clone -q --depth 1 --branch "$BRANCH" "$REPO" "$tmp"
+head=$(as_kalyos git -C "$tmp" rev-parse HEAD)
+dir=$REL/$head
+fail() { echo "kalyos-update : échec ($1)"; echo "$head" >> "$BASE/failed"; rm -rf "$tmp"; exit 1; }
+cd "$tmp"
+as_kalyos nice -n 10 npm ci --no-audit --no-fund || fail "npm ci"
+as_kalyos env NODE_OPTIONS=--max-old-space-size=1536 nice -n 10 npm run build || fail "build"
+as_kalyos bash -c 'set -a; . /etc/kalyos.env; set +a; npm run db:migrate' || fail "migrations"
+cd /
+rm -rf "$dir"; mv "$tmp" "$dir"
+
+previous=$(readlink -f "$APP" 2>/dev/null || true)
+ln -sfn "$dir" "$APP.new" && mv -T "$APP.new" "$APP"
+systemctl restart kalyos
+for _ in $(seq 1 30); do
+  sleep 2
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/")" = 200 ]; then
+    echo "kalyos-update : $head en ligne"
+    # Garde les 3 releases les plus récentes.
+    ls -1dt "$REL"/*/ | tail -n +4 | xargs -r rm -rf
+    exit 0
+  fi
+done
+echo "$head" >> "$BASE/failed"
+if [ -n "$previous" ] && [ -d "$previous" ] && [ "$previous" != "$dir" ]; then
+  ln -sfn "$previous" "$APP.new" && mv -T "$APP.new" "$APP"
+  systemctl restart kalyos
+  echo "kalyos-update : retour à $(basename "$previous")"
+fi
+exit 1

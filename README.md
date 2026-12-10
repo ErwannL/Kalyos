@@ -318,6 +318,10 @@ Pas de `SESSION_SECRET` : les sessions sont des jetons aléatoires hachés en ba
 
 Voir « Mise en service (pour Erwann) » ci-dessous. Hébergement retenu à ce stade : Vercel + Turso (décision provisoire, à confirmer par Fable).
 
+**En ligne sur le serveur « games »** : https://games.unicorn-geological.ts.net (Funnel Tailscale) ouvre Kalyos, portail du studio
+(Ascendrya sur https://ascendrya.com, Lumiraw sur le port 8443). Installation, routage et mise à jour automatique depuis `main` :
+[`deploy/games/README.md`](deploy/games/README.md).
+
 ## Mise en service (pour Erwann)
 
 Une seule liste, dans l'ordre. Chaque variable apparaît une fois, avec l'endroit où trouver sa valeur. Rien ne dépend de votre PC :

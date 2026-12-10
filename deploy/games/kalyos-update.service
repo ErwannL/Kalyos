@@ -1,0 +1,8 @@
+[Unit]
+Description=Kalyos : mise à jour depuis main (build sur games)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kalyos-update
