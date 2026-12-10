@@ -1,0 +1,9 @@
+[Unit]
+Description=Kalyos : lance la mise à jour quand le webhook écrit le déclencheur
+
+[Path]
+PathModified=/var/lib/kalyos/deploy.trigger
+Unit=kalyos-update.service
+
+[Install]
+WantedBy=multi-user.target

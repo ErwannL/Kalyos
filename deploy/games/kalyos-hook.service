@@ -1,0 +1,19 @@
+[Unit]
+Description=Kalyos : webhook GitHub (mise à jour immédiate à chaque push sur main)
+After=network-online.target
+
+[Service]
+User=kalyos
+Group=kalyos
+EnvironmentFile=/etc/kalyos-hook.env
+ExecStart=/usr/bin/node /usr/local/sbin/kalyos-hook.mjs
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/kalyos
+
+[Install]
+WantedBy=multi-user.target
