@@ -1,8 +1,9 @@
 [Unit]
-Description=Kalyos : mise à jour depuis main (build sur games)
+Description=Kalyos : mise à jour depuis la branche de déploiement (construite par GitHub Actions)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
+EnvironmentFile=-/etc/kalyos-update.env
 ExecStart=/usr/local/sbin/kalyos-update

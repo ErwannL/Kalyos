@@ -1,10 +1,9 @@
 [Unit]
-Description=Kalyos : vérifie main toutes les 15 minutes
+Description=Kalyos : vérifie la branche de déploiement toutes les 2 minutes
 
 [Timer]
-OnBootSec=5min
-OnUnitActiveSec=15min
-RandomizedDelaySec=60
+OnBootSec=2min
+OnUnitActiveSec=2min
 
 [Install]
 WantedBy=timers.target

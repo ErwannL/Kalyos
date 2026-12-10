@@ -43,7 +43,7 @@ jobs:
           cp -a public "$OUT/public"
           cp -a drizzle "$OUT/drizzle"
           # Migrations sans tsx : script groupé, @libsql/client vient des node_modules de la version autonome.
-          node node_modules/esbuild/bin/esbuild scripts/migrate.mts --bundle --platform=node --format=esm \
+          ./node_modules/.bin/esbuild scripts/migrate.mts --bundle --platform=node --format=esm \
             --target=node22 --external:@libsql/client --outfile="$OUT/migrate.mjs" \
             --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
           # Binaire natif de libSQL (chargé dynamiquement, parfois oublié par le traçage).
