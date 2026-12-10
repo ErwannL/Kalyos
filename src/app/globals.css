@@ -1648,3 +1648,53 @@ html[data-capture="1"] *::after {
   scroll-behavior: auto !important;
   caret-color: transparent !important;
 }
+
+/* ---------- Finition mobile et accessibilité : cibles tactiles ≥ 44 px ---------- */
+.nav-list a {
+  min-width: 44px;
+}
+
+.brand,
+.nav-list a,
+.btn,
+button,
+.cube-cta,
+.cube-close,
+.lang-suggestion-dismiss {
+  min-height: 44px;
+}
+
+.brand,
+.nav-list a,
+.lang-suggestion-dismiss {
+  display: inline-flex;
+  align-items: center;
+}
+
+.btn,
+.cube-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Cases à cocher : la ligne entière (case + libellé) forme la cible, au moins 44 px de haut. */
+.subscribe-check,
+.admin-check {
+  min-height: 44px;
+  align-items: center;
+}
+
+.subscribe-check label,
+.admin-check label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  flex: 1;
+}
+
+.subscribe-check input[type="checkbox"],
+.admin-check input[type="checkbox"] {
+  margin: 0;
+  flex: none;
+}

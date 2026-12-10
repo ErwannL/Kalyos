@@ -83,7 +83,9 @@
   display: grid;
   justify-items: end;
   gap: 0.6rem;
-  width: min(14rem, 40vw);
+  width: max-content;
+  min-width: min(14rem, 40vw);
+  max-width: calc(100vw - 2rem);
 }
 
 .cube-counter {
@@ -107,7 +109,7 @@
 
 .cube-dots {
   display: flex;
-  gap: 0.35rem;
+  gap: 0;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -115,8 +117,9 @@
 
 .cube-dot {
   position: relative;
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -126,9 +129,9 @@
 .cube-dot::before {
   content: "";
   position: absolute;
-  left: 0.2rem;
-  right: 0.2rem;
-  top: 0.7rem;
+  left: 0.6rem;
+  right: 0.6rem;
+  top: calc(50% - 0.1rem);
   height: 0.2rem;
   background: var(--cube-muted);
   opacity: 0.55;
@@ -144,7 +147,8 @@
 }
 
 .cube-dot:focus-visible,
-.cube-cta:focus-visible {
+.cube-cta:focus-visible,
+.cube-close:focus-visible {
   outline: 3px solid var(--cube-phosphor);
   outline-offset: 2px;
 }
@@ -367,6 +371,7 @@
   top: 0;
   float: right;
   margin: 0.75rem;
+  min-height: 44px;
   padding: 0.4rem 0.8rem;
   border: 2px solid var(--cube-accent);
   background: var(--cube-ink);
@@ -375,4 +380,9 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   cursor: pointer;
+}
+
+/* Mode dégradé : l'inclinaison des cartes ne doit jamais créer de défilement horizontal. */
+.cube-home[data-render-mode="lite"] {
+  overflow-x: clip;
 }
