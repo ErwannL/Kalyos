@@ -96,10 +96,10 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   await expect(page.locator("main h1").first()).toBeVisible(); // titre saisi dans l'admin (contenu du seed), pas un texte d'interface
   await shot(page, "studio");
 
-  await page.goto("/jeux/ascendrya");
-  await expect(page.getByRole("heading", { level: 2, name: fr.games.changelog })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: fr.games.updateAvailable })).toBeVisible();
-  await shot(page, "jeu-ascendrya-changelog");
+  // Kalyos n'a plus de page par jeu : l'ancienne adresse redirige (302) vers le site du projet.
+  const legacy = await request.get("/jeux/ascendrya", { maxRedirects: 0 });
+  expect(legacy.status()).toBe(302);
+  expect(legacy.headers()["location"]).toBe("https://ascendrya.com/");
 
   // Espace presse public (avant que l'admin ne le remplisse : contact « À compléter », pas de kit).
   await page.goto("/presse");
@@ -107,21 +107,17 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   await expect(page.getByRole("region", { name: fr.press.contact })).toContainText(fr.press.toComplete);
   await shot(page, "presse-avant-edition");
 
-  // Site en anglais : le sélecteur de langue bascule /jeux vers /en/jeux, le choix est mémorisé.
-  await page.goto("/jeux");
+  // Site en anglais : le sélecteur de langue bascule /presse vers /en/presse, le choix est mémorisé.
+  await page.goto("/presse");
   await page.waitForLoadState("networkidle");
   const switcher = page.getByTestId("language-switcher");
   await expect(switcher).toHaveText(fr.language.names.en);
   await shot(page, "site-fr-selecteur-de-langue");
   await switcher.click();
-  await expect(page).toHaveURL(/\/en\/jeux$/);
-  await expect(page.getByRole("heading", { level: 1, name: en.games.title })).toBeVisible();
+  await expect(page).toHaveURL(/\/en\/presse$/);
+  await expect(page.getByRole("heading", { level: 1, name: en.press.title })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await shot(page, "site-en-jeux");
-  await page.goto("/en/jeux/ascendrya");
-  await expect(page.getByRole("heading", { level: 2, name: en.games.changelog })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: en.games.updateAvailable })).toBeVisible();
-  await shot(page, "site-en-jeu-ascendrya");
+  await shot(page, "site-en-presse");
 
   // Newsletter (en anglais, depuis /en) : consentement explicite, e-mail de confirmation dans la boîte en mémoire.
   const news = `demo-news-${tag}@e2e.test`;
@@ -137,11 +133,11 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   await expect(formEn.getByRole("status")).toBeVisible();
   await shot(page, "site-en-newsletter-confirmation");
   // Retour au français pour le reste du parcours.
-  await page.goto("/en/jeux");
+  await page.goto("/en/presse");
   await page.waitForLoadState("networkidle");
   await expect(page.getByTestId("language-switcher")).toHaveText(en.language.names.fr);
   await page.getByTestId("language-switcher").click();
-  await expect(page).toHaveURL(/\/jeux$/);
+  await expect(page).toHaveURL(/\/presse$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 
   // Newsletter : consentement explicite, e-mail de confirmation dans la boîte en mémoire.
@@ -234,7 +230,7 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   await expect(page.getByTestId("stat-total")).toHaveText("60");
   await shot(page, "admin-ascendrya-preinscriptions");
 
-  // Classement avec bornes de score : l'admin les fixe, l'API les applique (422 hors bornes), la page du jeu affiche le top 10.
+  // Classement avec bornes de score : l'admin les fixe, l'API les applique (422 hors bornes) et renvoie le top 10.
   const boardKey = `demo-board-${tag}`;
   await page.goto("/admin/jeux");
   await page.getByRole("link", { name: a.games.editLabel(gameName) }).click();
@@ -261,11 +257,8 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   expect((await tooHigh.json()).error.code).toBe("score_out_of_range");
   expect((await request.post(scoresUrl, { headers: auth, data: { score: 42 } })).status()).toBe(422);
   expect((await request.post(scoresUrl, { headers: auth, data: { score: 2500 } })).status()).toBe(200);
-  await page.goto(`/jeux/${slug}`);
-  await expect(page.getByRole("heading", { level: 2, name: fr.games.leaderboards })).toBeVisible();
-  await expect(page.getByRole("table", { name: fr.games.top10("Meilleurs scores") })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "Joueuse Démo" })).toContainText("2500");
-  await shot(page, "jeu-classement-top-10");
+  const top = await (await request.get(`/api/v1/games/${slug}/leaderboards/${boardKey}?limit=10`, { headers: auth })).json();
+  expect(top.entries[0]).toMatchObject({ display_name: "Joueuse Démo", score: 2500 });
 
   // Crash : clé d'ingestion du jeu créé, deux groupes de test, puis page des crashs.
   await page.goto("/admin/jeux");

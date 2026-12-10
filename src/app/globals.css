@@ -738,19 +738,20 @@ article.section section > ul > li {
   line-height: 1.45;
 }
 
-.game-card:hover {
+/* Seule une carte avec lien (site du projet) réagit au survol ; un projet provisoire reste neutre. */
+a.game-card:hover {
   background: var(--signal);
   color: var(--ink);
 }
 
-.game-card:hover::before,
-.game-card:hover .game-card-genre,
-.game-card:hover .game-card-pitch,
-.game-card:hover .game-card-status {
+a.game-card:hover::before,
+a.game-card:hover .game-card-genre,
+a.game-card:hover .game-card-pitch,
+a.game-card:hover .game-card-status {
   color: var(--ink);
 }
 
-.game-card:hover .game-card-status::before {
+a.game-card:hover .game-card-status::before {
   outline: 1px solid var(--ink);
 }
 

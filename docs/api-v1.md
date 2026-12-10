@@ -143,8 +143,8 @@ Les succès sont créés dans l'admin (`/admin/jeux/{id}/succes`). Clé : `^[a-z
 - Seul le pseudo (`display_name`) est exposé, jamais l'e-mail ni l'identifiant.
 - Envoi de scores : **30 par minute et par joueur** (429 `rate_limited` avec `Retry-After`).
 
-Les classements sont créés dans l'admin (`/admin/jeux/{id}/classements`) ; le top 10 de chacun s'affiche sur
-la page publique `/jeux/{slug}`.
+Les classements sont créés dans l'admin (`/admin/jeux/{id}/classements`) ; le top 10 de chacun se lit par l'API
+(Kalyos n'a plus de page publique par jeu).
 
 ### Télémétrie : `POST /api/v1/games/{slug}/telemetry`
 

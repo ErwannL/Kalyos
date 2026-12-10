@@ -23,8 +23,6 @@ const SAME_IN_BOTH = new Set([
   "home.cube.faces.logo",
   "home.cube.faces.studio",
   "home.cube.faces.newsletter",
-  "games.changelog",
-  "games.score",
   // Admin : mots identiques en français et en anglais (cognats, noms de produit, noms d'objets).
   "admin.common.actions",
   "admin.common.action",

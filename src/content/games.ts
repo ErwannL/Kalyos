@@ -23,7 +23,7 @@ export type Game = {
 };
 
 export const STUDIO_TEXTE =
-  "Kalyos est un studio indépendant de jeux vidéo formé par Erwann, Ti Pierre et Akan. " +
+  "Kalyos est un studio indépendant de jeux vidéo formé par Erwann, Pierre et Akan. " +
   "Nous construisons des jeux et l'écosystème qui les entoure : un site, une plateforme " +
   "pour les joueurs et des outils maison.";
 

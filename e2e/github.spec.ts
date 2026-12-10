@@ -15,7 +15,7 @@ const headers = (body: string, secret?: string) => ({
   "X-Hub-Signature-256": sign(body, secret),
 });
 
-test("liaison GitHub : repo relié, webhook signé -> changelog, bandeau, JSON ; mauvaise signature 401 ; suppression", async ({
+test("liaison GitHub : repo relié, webhook signé -> dernière version en JSON ; mauvaise signature 401 ; suppression", async ({
   page,
   request,
 }) => {
@@ -49,17 +49,7 @@ test("liaison GitHub : repo relié, webhook signé -> changelog, bandeau, JSON ;
   expect((await request.post("/api/webhooks/github", { data: ping, headers: { ...headers(ping), "X-GitHub-Event": "ping" } })).status()).toBe(200);
   expect((await request.post("/api/webhooks/github", { data: body, headers: headers(body) })).status()).toBe(200);
 
-  await page.goto("/jeux/ascendrya");
-  await expect(page.getByRole("heading", { level: 2, name: "Changelog" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Ascendrya 10.39.0" })).toHaveAttribute(
-    "href",
-    "https://github.com/ErwannL/idleproject/releases/tag/v10.39.0",
-  );
-  await expect(page.getByText("Nouvelle ascension")).toBeVisible();
-  await expect(page.locator("main script")).toHaveCount(0); // HTML brut non interprété
-  const banner = page.getByRole("status").filter({ hasText: "Mise à jour disponible" });
-  await expect(banner).toContainText("v10.39.0");
-
+  // Kalyos n'a plus de page publique par jeu : la release se lit par l'API (le site du projet affiche le changelog).
   const json = await request.get("/api/jeux/ascendrya/derniere-version");
   expect(json.status()).toBe(200);
   expect(json.headers()["cache-control"]).toContain("max-age");
@@ -73,8 +63,5 @@ test("liaison GitHub : repo relié, webhook signé -> changelog, bandeau, JSON ;
   // Suppression : disparaît partout.
   const del = payload("deleted");
   expect((await request.post("/api/webhooks/github", { data: del, headers: headers(del) })).status()).toBe(200);
-  await page.goto("/jeux/ascendrya");
-  await expect(page.getByRole("heading", { name: "Changelog" })).toHaveCount(0);
-  await expect(page.getByText("Mise à jour disponible")).toHaveCount(0);
   expect((await request.get("/api/jeux/ascendrya/derniere-version")).status()).toBe(404);
 });

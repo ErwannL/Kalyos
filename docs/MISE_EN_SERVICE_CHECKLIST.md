@@ -71,11 +71,11 @@ Dans les commandes, remplacez `$URL` par cette adresse. Les commandes `npm run �
    - **CONTRÔLE** : `Migrations appliquées.` puis `Seed : 6 jeu(x) et 3 page(s) ajouté(s).` (relancer `db:migrate` est sans danger ; relancer `db:seed` affiche 0 ajout).
      Dans Turso : `turso db shell kalyos "select slug from games"` liste `ascendrya`, `lumiraw` et `projet-3` à `projet-6`.
 
-7. [ ] **Compte owner (puis Ti Pierre et Akan).** Avec les mêmes `DATABASE_URL` et `DATABASE_AUTH_TOKEN` exportés :
+7. [ ] **Compte owner (puis Pierre et Akan).** Avec les mêmes `DATABASE_URL` et `DATABASE_AUTH_TOKEN` exportés :
    ```bash
    ADMIN_PASSWORD='<12 caractères minimum>' npm run admin:create -- --email <votre-email> --name "Erwann" --role owner
    ```
-   Répéter avec `--role editor` (ou `owner`) pour Ti Pierre et Akan, un mot de passe par compte.
+   Répéter avec `--role editor` (ou `owner`) pour Pierre et Akan, un mot de passe par compte.
    - **CONTRÔLE** : `Compte créé : <email> (owner).` ; la même commande relancée répond `Un compte existe déjà avec cet e-mail.`
 
 8. [ ] **Premier déploiement.** Vercel > Deployments > Redeploy (toujours redéployer après avoir changé des variables).
@@ -151,7 +151,7 @@ Dans les commandes, remplacez `$URL` par cette adresse. Les commandes `npm run �
 
 - [ ] **#200 : release `idleproject` → changelog.**
   1. Sur github.com/ErwannL/idleproject, publier une release de test (par exemple `v0.0.0-test`, **pas** une prerelease, pour qu'elle déclenche aussi le bandeau) ; ou GitHub > Settings > Webhooks > Recent Deliveries > Redeliver une livraison `release`.
-  2. **CONTRÔLE** : la livraison GitHub est verte (200) ; `https://<domaine>/jeux/ascendrya` affiche le changelog avec cette release et le bandeau « Mise à jour disponible : v0.0.0-test » ;
+  2. **CONTRÔLE** : la livraison GitHub est verte (200) ; la release apparaît dans `/admin/jeux` (Ascendrya) ;
      `curl -s https://<domaine>/api/jeux/ascendrya/derniere-version` renvoie `{"tag":"v0.0.0-test",…}` ; l'annonce Discord est arrivée **une seule fois** (rejouer la livraison ne la double pas).
   3. Nettoyage : supprimer la release de test sur GitHub (le webhook `deleted` la retire de la page).
 

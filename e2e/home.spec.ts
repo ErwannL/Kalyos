@@ -46,29 +46,40 @@ test("sans WebGL : mode lite, aucun canvas, aucune requête three", async ({ bas
   }
 });
 
-test("navigation accueil -> studio -> Ascendrya", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Studio" }).click();
+test("navigation accueil -> studio ; les jeux renvoient à leur propre site", async ({ page }) => {
+  await page.goto("/?render=lite");
+  const nav = page.getByRole("navigation", { name: "Navigation principale" });
+  // Kalyos n'est plus que le cube : plus d'entrée « Jeux » dans la navigation.
+  await expect(nav.getByRole("link", { name: "Jeux" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toHaveAttribute("href", "https://ascendrya.com/");
+  await expect(page.getByRole("link", { name: /Lumiraw/ }).first()).toHaveAttribute("href", "https://games.unicorn-geological.ts.net:8443/");
+  // Projet provisoire sans site : affiché, sans lien.
+  await expect(page.getByText("Projet 3").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Projet 3/ })).toHaveCount(0);
+  await nav.getByRole("link", { name: "Studio" }).click();
   await expect(page).toHaveURL(/\/studio$/);
   await expect(page.getByRole("heading", { level: 1, name: "Le studio" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Jeux" }).click();
-  await page.getByRole("link", { name: /Ascendrya/ }).click();
-  await expect(page).toHaveURL(/\/jeux\/ascendrya$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Ascendrya" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Voir le site ascendrya\.com/ })).toHaveAttribute(
-    "href",
-    "https://ascendrya.com",
-  );
 });
 
-test("un jeu provisoire affiche « Bientôt dévoilé »", async ({ page }) => {
-  await page.goto("/jeux/projet-3");
-  await expect(page.getByText("Bientôt dévoilé").first()).toBeVisible();
-});
-
-test("slug inconnu : 404", async ({ page }) => {
-  const res = await page.goto("/jeux/inconnu");
-  expect(res?.status()).toBe(404);
+test.describe("anciennes URL /jeux : redirection 302, jamais de 404", () => {
+  const cases: [string, string][] = [
+    ["/jeux/ascendrya", "https://ascendrya.com/"],
+    ["/jeux/lumiraw", "https://games.unicorn-geological.ts.net:8443/"],
+    ["/en/jeux/ascendrya", "https://ascendrya.com/"],
+    ["/jeux", "/"],
+    ["/jeux/projet-3", "/"],
+    ["/jeux/inconnu", "/"],
+    ["/en/jeux", "/en"],
+    ["/en/jeux/projet-3", "/en"],
+    ["/en/jeux/inconnu", "/en"],
+  ];
+  for (const [path, target] of cases) {
+    test(`${path} -> ${target}`, async ({ request }) => {
+      const res = await request.get(path, { maxRedirects: 0 });
+      expect(res.status()).toBe(302);
+      expect(res.headers()["location"]).toBe(target);
+    });
+  }
 });
 
 test("pages légales accessibles depuis le pied de page", async ({ page }) => {

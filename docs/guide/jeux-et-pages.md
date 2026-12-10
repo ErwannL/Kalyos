@@ -9,7 +9,7 @@ La page **Jeux** liste les jeux du studio « dans l'ordre d'affichage ». Pour c
 | Champ | À savoir |
 |---|---|
 | Nom | |
-| Slug (minuscules, chiffres, tirets) | L'adresse : `/jeux/<slug>`. Unique, certains slugs sont réservés. |
+| Slug (minuscules, chiffres, tirets) | Identifiant du jeu (API, ancienne adresse `/jeux/<slug>` redirigée vers le site du projet). Unique, certains slugs sont réservés. |
 | Accroche | Obligatoire, 300 caractères au plus |
 | Description | Markdown ; le HTML brut est affiché comme du texte, pas interprété |
 | Genre | Obligatoire |
@@ -21,7 +21,7 @@ La page **Jeux** liste les jeux du studio « dans l'ordre d'affichage ». Pour c
 | Jeu provisoire (affiche « Bientôt dévoilé ») | Les jeux 2 à 6 du seed sont des provisoires à remplacer |
 | Publié | Un jeu non publié n'existe pas pour le public (404) |
 
-Cliquez sur **Créer le jeu**. Un jeu publié apparaît sur `/` (grille), `/jeux` et `/jeux/<slug>`.
+Cliquez sur **Créer le jeu**. Un jeu publié apparaît dans le cube de l'accueil (`/`) et sur `/presse`. Kalyos n'a plus de page par jeu : le jeu renvoie à son **Lien externe** (son propre site) ; sans lien externe, il est affiché sans être cliquable. Les anciennes adresses `/jeux` et `/jeux/<slug>` redirigent vers ce site, ou vers l'accueil.
 
 Depuis **Éditer un jeu** vous accédez aussi à : **Succès**, **Classements** (voir [Joueurs et classements](joueurs-et-classements.md)), **Crashs** et au bloc **Crash reports et télémétrie** (clé d'ingestion, voir [Crashs](crashs.md)), ainsi qu'au bloc **Releases GitHub**.
 

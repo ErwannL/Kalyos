@@ -26,9 +26,6 @@ const EN_PAGES = [
   "/en",
   "/en/studio",
   "/en/presse",
-  "/en/jeux",
-  "/en/jeux/ascendrya",
-  "/en/jeux/lumiraw",
   "/en/mentions-legales",
   "/en/confidentialite",
   "/en/compte/connexion",
@@ -44,7 +41,8 @@ test.describe("/en : site public en anglais", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Kalyos" })).toBeVisible();
     await expect(page.getByText("Independent video game studio.")).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Main navigation" });
-    await expect(nav.getByRole("link", { name: "Games" })).toHaveAttribute("href", "/en/jeux");
+    await expect(nav.getByRole("link", { name: "Press" })).toHaveAttribute("href", "/en/presse");
+    await expect(nav.getByRole("link", { name: "Games" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "My account" })).toHaveAttribute("href", "/en/compte");
     await expect(page.getByRole("heading", { name: "The studio newsletter" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Skip to main content" })).toHaveCount(1);
@@ -62,26 +60,26 @@ test.describe("/en : site public en anglais", () => {
   });
 
   test("le français reste à la racine, sans changement d'URL, <html lang=fr> et hreflang", async ({ page }) => {
-    await page.goto("/jeux");
+    await page.goto("/presse");
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-    await expect(page.getByRole("heading", { level: 1, name: "Nos jeux" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Presse" })).toBeVisible();
     const alternates = await page.locator("link[rel='alternate'][hreflang]").evaluateAll((els) =>
       els.map((e) => `${e.getAttribute("hreflang")} ${new URL((e as HTMLLinkElement).href).pathname}`),
     );
-    expect(alternates.sort()).toEqual(["en /en/jeux", "fr /jeux", "x-default /jeux"]);
+    expect(alternates.sort()).toEqual(["en /en/presse", "fr /presse", "x-default /presse"]);
     await expect(page.getByText("Contenu disponible en français uniquement.")).toHaveCount(0);
   });
 
   test("sélecteur de langue : bascule d'une page à l'autre et mémorise le choix dans un cookie fonctionnel", async ({ page, context }) => {
-    await page.goto("/jeux");
+    await page.goto("/presse");
     await page.waitForLoadState("networkidle");
     const toEn = page.getByTestId("language-switcher");
     await expect(toEn).toHaveText("English");
-    await expect(toEn).toHaveAttribute("href", "/en/jeux");
+    await expect(toEn).toHaveAttribute("href", "/en/presse");
     await expect(toEn).toHaveAttribute("hreflang", "en");
     await toEn.click();
-    await expect(page).toHaveURL(/\/en\/jeux$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Our games" })).toBeVisible();
+    await expect(page).toHaveURL(/\/en\/presse$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Press" })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     const cookie = (await context.cookies()).find((c) => c.name === "kalyos_lang");
     expect(cookie?.value).toBe("en");
@@ -90,10 +88,10 @@ test.describe("/en : site public en anglais", () => {
 
     const toFr = page.getByTestId("language-switcher");
     await expect(toFr).toHaveText("Français");
-    await expect(toFr).toHaveAttribute("href", "/jeux");
+    await expect(toFr).toHaveAttribute("href", "/presse");
     await toFr.click();
-    await expect(page).toHaveURL(/\/jeux$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Nos jeux" })).toBeVisible();
+    await expect(page).toHaveURL(/\/presse$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Presse" })).toBeVisible();
     expect((await context.cookies()).find((c) => c.name === "kalyos_lang")?.value).toBe("fr");
   });
 
@@ -162,8 +160,8 @@ test.describe("suggestion de langue (Accept-Language, première visite)", () => 
   test.use({ locale: "en-US" });
 
   test("propose l'anglais sans rediriger, mémorise « non merci », ne revient pas", async ({ page, context }) => {
-    const res = await page.goto("/jeux");
-    expect(res?.url()).toMatch(/\/jeux$/); // jamais de redirection forcée
+    const res = await page.goto("/presse");
+    expect(res?.url()).toMatch(/\/presse$/); // jamais de redirection forcée
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
     const banner = page.getByTestId("lang-suggestion");
     await expect(banner).toBeVisible();
@@ -190,10 +188,10 @@ test.describe("suggestion de langue (Accept-Language, première visite)", () => 
   test("un navigateur français n'a aucune suggestion sur la page française", async ({ browser, baseURL }) => {
     const context = await browser.newContext({ baseURL, locale: "fr-FR" });
     const page = await context.newPage();
-    await page.goto("/jeux");
+    await page.goto("/presse");
     await expect(page.getByTestId("lang-suggestion")).toHaveCount(0);
     // Sur /en, il se voit proposer le français (en français).
-    await page.goto("/en/jeux");
+    await page.goto("/en/presse");
     await expect(page.getByTestId("lang-suggestion")).toContainText("Ce site est aussi disponible en français.");
     await context.close();
   });
@@ -226,7 +224,7 @@ test.describe("accessibilité et CSP sur /en", () => {
     await context.close();
   });
 
-  for (const path of ["/en", "/en/jeux", "/en/jeux/lumiraw", "/en/compte/inscription"]) {
+  for (const path of ["/en", "/en/presse", "/en/studio", "/en/compte/inscription"]) {
     test(`0 violation CSP sur ${path}`, async ({ page }) => {
       const v = await watchCsp(page);
       await page.goto(path);
@@ -259,7 +257,7 @@ test.describe("accessibilité et CSP sur /en", () => {
 
   for (const headers of [{ "next-router-prefetch": "1" }, { purpose: "prefetch" }] as Record<string, string>[]) {
     test(`préchargement (${Object.keys(headers)[0]}) : x-lang, x-path et x-nonce du client sont écrasés, CSP présente`, async ({ request }) => {
-      const res = await request.get("/jeux", { headers: { ...headers, "x-lang": "en", "x-path": "/admin", "x-nonce": "forge" } });
+      const res = await request.get("/presse", { headers: { ...headers, "x-lang": "en", "x-path": "/admin", "x-nonce": "forge" } });
       expect(await res.text()).toContain('<html lang="fr"');
       const csp = res.headers()["content-security-policy"] ?? "";
       expect(csp).toContain("default-src 'self'");
@@ -267,7 +265,7 @@ test.describe("accessibilité et CSP sur /en", () => {
       expect(nonce).toBeTruthy();
       expect(nonce).not.toBe("forge");
       // Et /en est réécrit aussi en préchargement.
-      const en = await request.get("/en/jeux", { headers });
+      const en = await request.get("/en/presse", { headers });
       expect(en.status()).toBe(200);
       expect(await en.text()).toContain('<html lang="en"');
       expect(en.headers()["content-security-policy"]).toContain("'strict-dynamic'");

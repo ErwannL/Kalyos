@@ -24,7 +24,8 @@ import {
 } from "@/lib/cube/textures";
 import { loadCubeFonts, readPaletteFromDocument, type CubeFonts } from "@/lib/cube/theme";
 
-export type CubePanel = { slug: string; spec: PanelSpec };
+/** `href` : site du projet ; `null` pour un projet provisoire (panneau affiché, non cliquable). */
+export type CubePanel = { slug: string; href: string | null; spec: PanelSpec };
 
 type Props = {
   trackRef: RefObject<HTMLElement | null>;
@@ -35,6 +36,8 @@ type Props = {
   onState: (s: { face: number; inside: boolean }) => void;
   onProgress: (p: number) => void;
   onOpenGame: (slug: string) => void;
+  /** Clic sur la face posée devant la caméra (0 à 4) : son appel à l'action est peint dans la texture. */
+  onFaceClick: (face: number) => void;
   onLowFps: () => void;
 };
 
@@ -52,7 +55,7 @@ const smooth = (x: number, a: number, b: number) => {
 };
 
 type SceneInput = Pick<Props, "faces" | "panels" | "watchFps"> & {
-  cb: { current: Pick<Props, "onState" | "onProgress" | "onOpenGame" | "onLowFps"> };
+  cb: { current: Pick<Props, "onState" | "onProgress" | "onOpenGame" | "onFaceClick" | "onLowFps"> };
 };
 
 function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, { faces, panels, watchFps, cb }: SceneInput): () => void {
@@ -83,6 +86,8 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
   const planeGeo = new THREE.PlaneGeometry(SIZE, SIZE);
   disposables.push(planeGeo);
   const faceMaterials: THREE.MeshBasicMaterial[] = [];
+  // Faces 0 à 4 (cliquables quand elles sont posées devant la caméra).
+  const faceMeshes: THREE.Mesh[] = [];
   const orient: [number, number, number][] = [
     [0, 0, 0], // 0 : +z, logo
     [0, Math.PI / 2, 0], // 1 : +x, studio
@@ -105,6 +110,7 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
     const mesh = new THREE.Mesh(planeGeo, mat);
     const [rx, ry, rz] = orient[i]!;
     mesh.rotation.set(rx, ry, rz);
+    if (i < CUBE_FACES) faceMeshes.push(mesh);
     if (i === 4) {
       // Le plan +y est décalé de HALF pour tourner autour de son arête gauche.
       mesh.position.set(HALF, 0, 0);
@@ -176,6 +182,7 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
   const ndc = new THREE.Vector2();
   const hits: THREE.Intersection[] = [];
   let hovered = -1;
+  let faceHovered = false;
   let camZ0 = 8;
   let trackTop = 0;
   let trackH = 1;
@@ -320,13 +327,37 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
     }, 160);
   };
 
-  // --- Pointeur : parallaxe, survol et clic des panneaux.
+  // --- Pointeur : parallaxe, survol et clic des panneaux (scène intérieure) et des faces (cube fermé).
+  const setNdc = (e: MouseEvent) => {
+    const r = host.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
+  };
+  /** Panneau cliquable (projet avec site) sous le pointeur, ou -1. */
   const pick = (): number => {
     raycaster.setFromCamera(ndc, camera);
     hits.length = 0;
     raycaster.intersectObjects(panelMeshes, false, hits);
     const hit = hits[0];
-    return hit ? panelMeshes.indexOf(hit.object as THREE.Mesh) : -1;
+    const idx = hit ? panelMeshes.indexOf(hit.object as THREE.Mesh) : -1;
+    return idx >= 0 && panels[idx]?.href ? idx : -1;
+  };
+  /**
+   * Face posée devant la caméra et sous le pointeur, ou -1. Seulement cube fermé et au repos sur une face : le texte
+   * « → En savoir plus… » est peint dans la texture, la face entière sert donc de lien (voir onFaceClick).
+   */
+  const pickFace = (): number => {
+    if (cur.zoom > 0.05) return -1;
+    const face = Math.round(cur.pos);
+    if (Math.abs(cur.pos - face) > 0.08 || Math.abs(tgt.pos - face) > 0.08) return -1;
+    const mesh = faceMeshes[face];
+    if (!mesh) return -1;
+    raycaster.setFromCamera(ndc, camera);
+    hits.length = 0;
+    raycaster.intersectObject(mesh, false, hits);
+    return hits.length > 0 ? face : -1;
+  };
+  const updateCursor = () => {
+    host.style.cursor = hovered >= 0 || faceHovered ? "pointer" : "";
   };
   const setHover = (idx: number) => {
     if (idx === hovered) return;
@@ -335,29 +366,35 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
       m.scale.setScalar(i === idx ? 1.07 : 1);
       panelMats[i]!.color.setScalar(i === idx ? 1.25 : 1);
     });
-    host.style.cursor = idx >= 0 ? "pointer" : "";
+    updateCursor();
     invalidate();
   };
   const onPointerMove = (e: PointerEvent) => {
     if (e.pointerType !== "mouse") return;
     tgt.mx = (e.clientX / window.innerWidth) * 2 - 1;
     tgt.my = -((e.clientY / window.innerHeight) * 2 - 1);
+    setNdc(e);
     if (cur.zoom > 0.95) {
-      const r = host.getBoundingClientRect();
-      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
       setHover(pick());
     } else if (hovered !== -1) {
       setHover(-1);
     }
+    const onFace = pickFace() >= 0;
+    if (onFace !== faceHovered) {
+      faceHovered = onFace;
+      updateCursor();
+    }
     invalidate();
   };
   const onClick = (e: MouseEvent) => {
-    if (cur.zoom < 0.95) return;
-    const r = host.getBoundingClientRect();
-    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
-    const idx = pick();
-    const pn = idx >= 0 ? panels[idx] : undefined;
-    if (pn) cb.current.onOpenGame(pn.slug);
+    setNdc(e);
+    if (cur.zoom >= 0.95) {
+      const pn = panels[pick()];
+      if (pn) cb.current.onOpenGame(pn.slug);
+      return;
+    }
+    const face = pickFace();
+    if (face >= 0) cb.current.onFaceClick(face);
   };
 
   const ro = new ResizeObserver(resize);
@@ -418,11 +455,11 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
  * une boucle d'images ne tourne que tant que l'animation n'a pas rejoint sa cible.
  * Aucune allocation dans la boucle (vecteurs, quaternions et tableaux préalloués).
  */
-export default function CubeScene({ trackRef, faces, panels, watchFps, onState, onProgress, onOpenGame, onLowFps }: Props) {
+export default function CubeScene({ trackRef, faces, panels, watchFps, onState, onProgress, onOpenGame, onFaceClick, onLowFps }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const cb = useRef({ onState, onProgress, onOpenGame, onLowFps });
+  const cb = useRef({ onState, onProgress, onOpenGame, onFaceClick, onLowFps });
   useEffect(() => {
-    cb.current = { onState, onProgress, onOpenGame, onLowFps };
+    cb.current = { onState, onProgress, onOpenGame, onFaceClick, onLowFps };
   });
 
   useEffect(() => {

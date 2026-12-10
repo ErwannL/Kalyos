@@ -9,9 +9,6 @@ const PUBLIC_PAGES = [
   "/",
   "/studio",
   "/presse",
-  "/jeux",
-  "/jeux/ascendrya",
-  "/jeux/lumiraw",
   "/confidentialite",
   "/mentions-legales",
   "/compte/connexion",
@@ -86,7 +83,7 @@ test.describe("accessibilité WCAG 2 A/AA (axe)", () => {
 
 test.describe("mobile 375×812 : pas de débordement horizontal", () => {
   test.use({ viewport: { width: 375, height: 812 } });
-  for (const path of ["/", "/studio", "/presse", "/jeux", "/jeux/ascendrya", "/compte/connexion"]) {
+  for (const path of ["/", "/studio", "/presse", "/compte/connexion"]) {
     test(path, async ({ page }) => {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
@@ -104,7 +101,7 @@ test("clavier : Tab atteint les liens de navigation et le formulaire de newslett
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   const reached = new Set<string>();
-  const wanted = ["Accueil", "Studio", "Jeux", "Mon compte", "Adresse e-mail", "consent", "M'inscrire à la newsletter"];
+  const wanted = ["Accueil", "Studio", "Presse", "Mon compte", "Adresse e-mail", "consent", "M'inscrire à la newsletter"];
   for (let i = 0; i < 60 && reached.size < wanted.length; i++) {
     await page.keyboard.press("Tab");
     const info = await page.evaluate(() => {
@@ -150,12 +147,11 @@ test("sans WebGL et avec prefers-reduced-motion : le site reste utilisable", asy
     await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toBeVisible();
     expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
 
-    // Parcours : navigation, fiche d'un jeu, formulaire de newsletter utilisable.
-    await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Jeux" }).click();
-    await expect(page).toHaveURL(/\/jeux$/);
-    await page.getByRole("link", { name: /Ascendrya/ }).first().click();
-    await expect(page.getByRole("heading", { level: 1, name: "Ascendrya" })).toBeVisible();
+    // Parcours : navigation, lien direct vers le site d'un jeu, formulaire de newsletter utilisable.
+    await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Studio" }).click();
+    await expect(page).toHaveURL(/\/studio$/);
     await page.goto("/");
+    await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toHaveAttribute("href", "https://ascendrya.com/");
     const email = page.getByRole("textbox", { name: "Adresse e-mail" });
     await email.fill("recette@exemple.test");
     await expect(email).toHaveValue("recette@exemple.test");

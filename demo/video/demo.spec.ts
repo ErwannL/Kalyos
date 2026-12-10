@@ -75,30 +75,25 @@ test("vidéo démo : dix chapitres, image par image", async ({ browser, baseURL,
   cap("Un dernier défilement fait entrer dans le cube : les jeux sont à l'intérieur.");
   await rec.scrollTo({ seg: 5 }, 2.4, { seg: 4 });
   await rec.hold(1.4);
-  cap("Un clic sur un jeu ouvre sa page.");
+  cap("Un clic sur un jeu ouvre directement son site.");
+  await page.route("https://ascendrya.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<h1>Ascendrya</h1>" }));
   const canvas = (await page.locator(".cube-canvas").boundingBox())!;
   const px = canvas.x + canvas.width * 0.345;
   const py = canvas.y + canvas.height * 0.27;
   await rec.moveTo(px, py, 1.1);
   await rec.hold(0.5);
-  await rec.clickAt(px, py, { after: () => expect(page).toHaveURL(/\/jeux\/ascendrya$/).then(() => rec.settle()) });
+  await rec.clickAt(px, py, { after: () => expect(page).toHaveURL("https://ascendrya.com/").then(() => rec.settle()) });
 
   rec.state.captionTop = false;
-  // ---------------------------------------------------------------- 2. Page jeu et changelog
-  await chapter(2, "Page jeu et changelog", async () => {
-    await rec.goto("/jeux/ascendrya");
+  // ---------------------------------------------------------------- 2. Page studio
+  await chapter(2, "Page studio", async () => {
+    await rec.goto("/studio");
   });
-  cap("La page d'un jeu : présentation, genre, état d'avancement.");
-  await rec.hold(2.0);
-  cap("Plus bas, le changelog vient d'une release GitHub.");
-  await rec.reveal(page.getByRole("heading", { level: 2, name: fr.games.changelog }), 1.6);
-  await rec.hold(1.8);
-  cap("Le bandeau « Mise à jour disponible » invite les joueurs à mettre à jour.");
-  const upd = page.getByRole("status").filter({ hasText: fr.games.updateAvailable });
-  await rec.reveal(upd, 1.0);
-  const up = await rec.center(upd);
-  await rec.moveTo(up.x, up.y, 1.0);
-  await rec.hold(2.0);
+  cap("Kalyos présente le studio ; chaque jeu vit sur son propre site.");
+  await rec.hold(2.4);
+  cap("La page studio est éditée depuis l'admin.");
+  await rec.scrollTo({ y: 300 }, 1.6);
+  await rec.hold(2.4);
 
   // ---------------------------------------------------------------- 3. Compte joueur et newsletter
   await chapter(3, "Compte joueur et newsletter", async () => {
@@ -185,10 +180,9 @@ test("vidéo démo : dix chapitres, image par image", async ({ browser, baseURL,
     await rec.play(0.7, () => ({ panel: { title: "Webhook GitHub (simulé)", lines, shown: i + 1 } }));
   }
   await rec.play(1.6, () => ({ panel: { title: "Webhook GitHub (simulé)", lines, shown: lines.length } }));
-  cap("Résultat : le changelog est publié sur la page du jeu, avec la mise à jour proposée.");
-  await rec.goto("/jeux/ascendrya");
+  cap("Résultat : la release est enregistrée, annoncée et exposée par l'API au site du jeu.");
+  await rec.goto("/api/jeux/ascendrya/derniere-version");
   await expect(page.getByText("v10.40.0").first()).toBeVisible();
-  await rec.reveal(page.getByRole("heading", { level: 2, name: fr.games.changelog }), 1.0);
   await rec.hold(3.0);
 
   // ---------------------------------------------------------------- 6. Préinscriptions Ascendrya
@@ -278,16 +272,16 @@ test("vidéo démo : dix chapitres, image par image", async ({ browser, baseURL,
 
   // ---------------------------------------------------------------- 10. Site en anglais
   await chapter(10, "Site en anglais", async () => {
-    await rec.goto("/jeux");
+    await rec.goto("/presse");
   });
   cap("Le site public existe en français et en anglais : le sélecteur de langue est dans l'en-tête.");
   await rec.hold(1.4);
-  await rec.click(page.getByTestId("language-switcher"), { after: () => expect(page).toHaveURL(/\/en\/jeux$/).then(() => rec.settle()) });
-  await expect(page.getByRole("heading", { level: 1, name: en.games.title })).toBeVisible();
-  cap("Le choix de langue est mémorisé, et les pages de jeu suivent.");
+  await rec.click(page.getByTestId("language-switcher"), { after: () => expect(page).toHaveURL(/\/en\/presse$/).then(() => rec.settle()) });
+  await expect(page.getByRole("heading", { level: 1, name: en.press.title })).toBeVisible();
+  cap("Le choix de langue est mémorisé, et les autres pages suivent.");
   await rec.hold(1.2);
-  await rec.click(page.getByRole("link", { name: /Ascendrya/ }).first(), {
-    after: () => expect(page).toHaveURL(/\/en\/jeux\/ascendrya$/).then(() => rec.settle()),
+  await rec.click(page.getByRole("navigation", { name: en.common.mainNav }).getByRole("link", { name: en.common.studio }), {
+    after: () => expect(page).toHaveURL(/\/en\/studio$/).then(() => rec.settle()),
   });
   await rec.hold(2.6);
 

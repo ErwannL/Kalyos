@@ -27,7 +27,7 @@ test.afterEach(async () => {
 });
 
 /** Finition mobile : pas de défilement horizontal, cibles tactiles ≥ 44 px, focus clavier visible. */
-const PAGES = ["/", "/?render=lite", "/studio", "/jeux/ascendrya", "/en", "/compte/inscription", "/admin/connexion"];
+const PAGES = ["/", "/?render=lite", "/studio", "/presse", "/en", "/compte/inscription", "/admin/connexion"];
 
 
 test.describe("mobile (iPhone 13)", () => {

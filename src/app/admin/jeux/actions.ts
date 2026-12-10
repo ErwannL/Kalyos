@@ -36,8 +36,8 @@ export async function saveGameAction(_prev: SaveGameState, formData: FormData): 
   });
   if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? ""), values };
   try {
-    const { game, previousSlug } = await saveGame(getDb(), parsed.data);
-    revalidateGames(game.slug, previousSlug);
+    await saveGame(getDb(), parsed.data);
+    revalidateGames();
   } catch (e) {
     if (e instanceof SlugTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message), values };
     throw e;
@@ -49,7 +49,7 @@ export async function togglePublishedAction(formData: FormData): Promise<void> {
   await requireUser();
   const id = idSchema.parse(formData.get("id"));
   const game = await setGamePublished(getDb(), id, formData.get("published") === "true");
-  revalidateGames(game.slug);
+  revalidateGames();
   revalidatePathAdmin();
 }
 
@@ -67,7 +67,7 @@ export async function deleteGameAction(formData: FormData): Promise<void> {
   await requireRole("owner");
   const id = idSchema.parse(formData.get("id"));
   const game = await deleteGame(getDb(), id);
-  revalidateGames(game.slug);
+  revalidateGames();
   revalidatePathAdmin();
 }
 
@@ -88,7 +88,7 @@ export async function importReleasesAction(_prev: ImportReleasesState, formData:
   try {
     const list = await fetchPublishedReleases(game.githubRepo, { token: process.env.GITHUB_TOKEN });
     for (const r of list) await upsertRelease(db, game.id, r);
-    revalidateGames(game.slug);
+    revalidateGames();
     return { message: t.games.releases.imported(list.length, game.githubRepo) };
   } catch (e) {
     if (e instanceof GithubImportError) return { error: localizeAdminMessage(user.locale, e.message) };

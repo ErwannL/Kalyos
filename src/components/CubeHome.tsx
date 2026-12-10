@@ -2,17 +2,24 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { localizePath, type Lang } from "@/i18n/config";
 import { getDictionary } from "@/i18n";
 import { useRenderState } from "@/hooks/useRenderMode";
 import {
-  CUBE_FACES,
-  faceLabel,
-  faceToProgress,
-  insideProgress,
-  progressToScroll,
-} from "@/lib/cube/scroll";
+  LAST_STOP,
+  WHEEL_CONFIG,
+  initialWheelState,
+  isWheelLocked,
+  nextStop,
+  progressToStop,
+  stopToProgress,
+  swipeStep,
+  wheelDeltaPx,
+  wheelStep,
+} from "@/lib/cube/gesture";
+import { CUBE_FACES, faceLabel, progressToScroll, trackProgress } from "@/lib/cube/scroll";
 import { plainText } from "@/lib/cube/text";
 import type { FaceKind, FaceSpec } from "@/lib/cube/textures";
 import type { CubePanel } from "./CubeScene";
@@ -28,6 +35,8 @@ export type CubeGame = {
   pitch: string;
   status: "en-cours" | "en-projet";
   accentColor: string;
+  /** Site du projet (Kalyos n'a plus de page par jeu) ; `null` : projet provisoire, non cliquable. */
+  href: string | null;
 };
 
 export type CubeSections = {
@@ -39,6 +48,9 @@ export type CubeSections = {
 
 const ORDER: FaceKind[] = ["logo", "studio", "games", "press", "newsletter"];
 const SECTION_KEYS = ["studio", "games", "press", "newsletter"] as const;
+
+/** Durée pendant laquelle le dernier arrêt demandé fait foi (la rotation douce est en cours). */
+const NAV_MEMORY_MS = 900;
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -62,12 +74,11 @@ export default function CubeHome({
   const mode = degraded ? "lite" : render.mode;
   const t = getDictionary(lang);
   const c = t.home.cube;
+  const router = useRouter();
 
   const [face, setFace] = useState(0);
   const [inside, setInside] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
-  // Miroir synchrone de l'état pour les écouteurs clavier (pas de fenêtre où ils lisent une valeur périmée).
-  const stateRef = useRef({ face: 0, inside: false });
   const trackRef = useRef<HTMLDivElement>(null);
   const a11yRef = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLSpanElement>(null);
@@ -98,6 +109,7 @@ export default function CubeHome({
     () =>
       games.map((g, i) => ({
         slug: g.slug,
+        href: g.href,
         spec: {
           name: g.name,
           genre: g.genre,
@@ -119,32 +131,131 @@ export default function CubeHome({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
   }, []);
-  const goToFace = useCallback((i: number) => scrollToProgress(faceToProgress(i)), [scrollToProgress]);
+  // Arrêts : 0 à 4 = faces, 5 = scène intérieure. Le dernier arrêt demandé fait foi pendant la rotation douce.
+  const navRef = useRef({ stop: 0, time: -Infinity });
+  const goToStop = useCallback(
+    (stop: number) => {
+      navRef.current = { stop, time: performance.now() };
+      scrollToProgress(stopToProgress(stop));
+    },
+    [scrollToProgress],
+  );
+  const goToFace = goToStop;
+  const currentStop = useCallback((): number => {
+    const nav = navRef.current;
+    if (performance.now() - nav.time < NAV_MEMORY_MS) return nav.stop;
+    const track = trackRef.current;
+    if (!track) return 0;
+    const top = track.getBoundingClientRect().top + window.scrollY;
+    return progressToStop(trackProgress(window.scrollY, top, track.offsetHeight, window.innerHeight));
+  }, []);
 
-  // Navigation clavier : flèches gauche / droite entre les faces (hors champs de saisie).
+  // Navigation clavier (hors champs de saisie) : flèches droite / bas et Page suivante avancent d'une face, gauche / haut
+  // et Page précédente reculent. Aux bords (haut du cube, scène intérieure), haut / bas et Page rendent la main au
+  // défilement natif.
   useEffect(() => {
     if (mode !== "3d") return;
+    const FORWARD = ["ArrowRight", "ArrowDown", "PageDown"];
+    const BACKWARD = ["ArrowLeft", "ArrowUp", "PageUp"];
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
-      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTyping(e.target)) return;
+      const step = FORWARD.includes(e.key) ? 1 : BACKWARD.includes(e.key) ? -1 : 0;
+      if (step === 0) return;
       const track = trackRef.current;
       if (!track) return;
       const r = track.getBoundingClientRect();
       if (r.top > window.innerHeight * 0.5 || r.bottom < window.innerHeight * 0.5) return;
+      const next = nextStop(currentStop(), step);
+      const horizontal = e.key === "ArrowRight" || e.key === "ArrowLeft";
+      if (next === null && !horizontal) return;
       e.preventDefault();
-      const { face: f, inside: ins } = stateRef.current;
-      if (e.key === "ArrowRight") {
-        if (f < CUBE_FACES - 1) goToFace(f + 1);
-        else scrollToProgress(insideProgress());
-      } else if (ins) {
-        goToFace(CUBE_FACES - 1);
-      } else if (f > 0) {
-        goToFace(f - 1);
-      }
+      if (next !== null) goToStop(next);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, goToFace, scrollToProgress]);
+  }, [mode, goToStop, currentStop]);
+
+  // Molette, trackpad et tactile : un geste = une face (logique pure dans src/lib/cube/gesture.ts). Le défilement natif
+  // n'est intercepté que lorsque la scène occupe l'écran, et rendu aux bords (avant la face 01, après la scène intérieure).
+  useEffect(() => {
+    if (mode !== "3d") return;
+    let wheel = initialWheelState();
+    let touch: { x: number; y: number; time: number } | null = null;
+    const engaged = () => {
+      const track = trackRef.current;
+      if (!track) return false;
+      const r = track.getBoundingClientRect();
+      return r.top <= 1 && r.bottom >= window.innerHeight - 1;
+    };
+    // Le panneau de contenu (focus clavier) défile normalement.
+    const inPanel = (target: EventTarget | null) => Boolean((target as Element | null)?.closest?.(".cube-a11y"));
+    const atEdge = (stop: number, dir: number) => (dir < 0 && stop === 0) || (dir > 0 && stop === LAST_STOP);
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.defaultPrevented || inPanel(e.target)) return;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (!engaged()) {
+        wheel = initialWheelState();
+        return;
+      }
+      const dir = Math.sign(wheelDeltaPx(e.deltaY, e.deltaMode, window.innerHeight)) as -1 | 0 | 1;
+      const stop = currentStop();
+      // Au bord et hors d'un geste en cours : on laisse défiler la page. Pendant un geste, l'inertie est absorbée.
+      if (atEdge(stop, dir) && !isWheelLocked(wheel, e.timeStamp, dir)) {
+        wheel = initialWheelState();
+        return;
+      }
+      e.preventDefault();
+      const r = wheelStep(wheel, { deltaY: e.deltaY, deltaMode: e.deltaMode, time: e.timeStamp }, WHEEL_CONFIG, window.innerHeight);
+      wheel = r.state;
+      const next = nextStop(stop, r.step);
+      if (next !== null) goToStop(next);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      const p = e.touches[0];
+      touch = e.touches.length === 1 && p && !inPanel(e.target) && engaged() ? { x: p.clientX, y: p.clientY, time: e.timeStamp } : null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const p = e.touches[0];
+      if (!touch || !p || e.touches.length !== 1) return;
+      const stop = currentStop();
+      const dy = touch.y - p.clientY;
+      if (stop === 0 || stop === LAST_STOP) {
+        // Au bord, on attend de connaître le sens : vers l'extérieur, le défilement natif reprend.
+        if (Math.abs(dy) < 4) return;
+        if (atEdge(stop, Math.sign(dy))) {
+          touch = null;
+          return;
+        }
+      }
+      if (e.cancelable) e.preventDefault();
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      const p = e.changedTouches[0];
+      const start = touch;
+      touch = null;
+      if (!start || !p) return;
+      const next = nextStop(currentStop(), swipeStep(start, { x: p.clientX, y: p.clientY, time: e.timeStamp }));
+      if (next !== null) goToStop(next);
+    };
+    const onTouchCancel = () => {
+      touch = null;
+    };
+
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchCancel, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchCancel);
+    };
+  }, [mode, goToStop, currentStop]);
 
   // Le focus d'un contenu réel fait pivoter le cube vers sa face.
   const onFocusContent = (e: React.FocusEvent<HTMLElement>) => {
@@ -158,24 +269,43 @@ export default function CubeHome({
     (document.activeElement as HTMLElement | null)?.blur();
   };
 
-  const openGame = useCallback((slug: string) => {
-    a11yRef.current?.querySelector<HTMLAnchorElement>(`a[href$="/jeux/${slug}"]`)?.click();
-  }, []);
-  const focusNewsletter = () => a11yRef.current?.querySelector<HTMLInputElement>("input[type=email]")?.focus();
+  // Panneau de la scène intérieure : le site du projet (pas de page de jeu sur Kalyos).
+  const openGame = useCallback(
+    (slug: string) => {
+      const href = games.find((g) => g.slug === slug)?.href;
+      if (href) window.location.assign(href);
+    },
+    [games],
+  );
+  const focusNewsletter = useCallback(() => a11yRef.current?.querySelector<HTMLInputElement>("input[type=email]")?.focus(), []);
+  const enterGames = useCallback(() => goToStop(LAST_STOP), [goToStop]);
+
+  // Clic sur une face du cube : même action que son appel à l'action (peint dans la texture, donc sans lien DOM).
+  const onFaceClick = useCallback(
+    (f: number) => {
+      const kind = ORDER[f];
+      if (kind === "logo") goToStop(1);
+      else if (kind === "studio") router.push(localizePath(lang, "/studio"));
+      else if (kind === "games") enterGames();
+      else if (kind === "press") router.push(localizePath(lang, "/presse"));
+      else if (kind === "newsletter") focusNewsletter();
+    },
+    [goToStop, router, lang, enterGames, focusNewsletter],
+  );
 
   const onProgress = useCallback((p: number) => {
     if (fillRef.current) fillRef.current.style.transform = `scaleX(${p.toFixed(4)})`;
   }, []);
   const onState = useCallback((s: { face: number; inside: boolean }) => {
-    stateRef.current = s;
     setFace(s.face);
     setInside(s.inside);
   }, []);
   const onLowFps = useCallback(() => setDegraded(true), []);
 
-  const faceHref = [null, "/studio", "/jeux", "/presse", null] as const;
+  // Appels à l'action du bandeau : liens réels vers les pages qui restent sur Kalyos (studio, presse).
+  const faceHref = [null, "/studio", null, "/presse", null] as const;
   const cta = faceHref[face];
-  const ctaLabels = [null, t.home.studioMore, t.home.discoverGames, t.home.pressMore, null];
+  const ctaLabels = [null, t.home.studioMore, null, t.home.pressMore, null];
 
   const contents = SECTION_KEYS.map((key, i) => ({ key, index: i + 1, node: sections[key] }));
 
@@ -191,9 +321,9 @@ export default function CubeHome({
             <h1 id="hero-titre">Kalyos</h1>
             <p className="hero-lead">{t.home.heroLead}</p>
             <div className="hero-actions">
-              <Link className="btn btn-primary" href={localizePath(lang, "/jeux")}>
+              <a className="btn btn-primary" href="#jeux-titre">
                 {t.home.discoverGames}
-              </Link>
+              </a>
               <Link className="btn" href={localizePath(lang, "/studio")}>
                 {t.home.theStudio}
               </Link>
@@ -230,6 +360,7 @@ export default function CubeHome({
             onState={onState}
             onProgress={onProgress}
             onOpenGame={openGame}
+            onFaceClick={onFaceClick}
             onLowFps={onLowFps}
           />
           <div className="cube-hud">
@@ -263,14 +394,15 @@ export default function CubeHome({
                 <>
                   <p className="cube-caption-title">{c.insideTitle}</p>
                   <p className="cube-caption-hint">{c.insideHint}</p>
-                  <Link className="cube-cta" href={localizePath(lang, "/jeux")}>
-                    {t.home.allGames}
-                  </Link>
                 </>
               ) : cta && ctaLabels[face] ? (
                 <Link className="cube-cta" href={localizePath(lang, cta)}>
                   {ctaLabels[face]}
                 </Link>
+              ) : ORDER[face] === "games" ? (
+                <button type="button" className="cube-cta" onClick={enterGames}>
+                  {t.home.discoverGames}
+                </button>
               ) : face === CUBE_FACES - 1 ? (
                 <button type="button" className="cube-cta" onClick={focusNewsletter}>
                   {c.subscribe}

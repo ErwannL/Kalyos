@@ -73,9 +73,9 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
 
 | Route | Contenu |
 |---|---|
-| `/` | Héros (scène Three.js en mode `3d`, fond CSS en mode `lite`), présentation du studio, grille des jeux |
+| `/` | Cube de présentation (scène Three.js en mode `3d`, sections empilées en mode `lite`) : studio, jeux, presse, newsletter |
 | `/studio` | Page du studio |
-| `/jeux`, `/jeux/[slug]` | Liste et fiches des jeux publiés (404 si slug inconnu ou non publié) |
+| `/jeux`, `/jeux/[slug]` | Plus de page : redirection **302** vers le site du projet (`externalUrl` du jeu), sinon vers l'accueil (`/` ou `/en`), y compris pour un slug inconnu. Route handler `src/app/jeux/[[...slug]]/route.ts`, logique dans `src/lib/content/game-links.ts` |
 | `/[slug]` | Pages éditoriales publiées (`studio`, `mentions-legales`, `confidentialite`, pages créées dans l'admin) |
 | `/media/[key]` | Fichiers téléversés (voir « Médias ») |
 | `/presse` | Espace presse (studio, jeux, kit de presse, contact), réglé dans `/admin/presse` |
@@ -87,7 +87,12 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
   (`placeholder`), publiés, à remplacer depuis l'admin.
 - Cube Kalyos (accueil) : `src/components/CubeHome.tsx` (HUD, contenu HTML réel) et `src/components/CubeScene.tsx`
   (Three.js, chargé via `next/dynamic` avec `ssr: false` uniquement en mode `3d`). Cinq faces (logo, studio, jeux,
-  presse, newsletter) pilotées par le scroll, puis zoom dans le cube et scène intérieure avec les jeux. Rendu à la
+  presse, newsletter) pilotées par le scroll, puis zoom dans le cube et scène intérieure avec les jeux. Kalyos n'est que
+  le cube de présentation : chaque jeu ou projet renvoie directement à son propre site (`externalUrl`, ex. Ascendrya :
+  https://ascendrya.com) ; un projet sans site est affiché sans lien. Cliquer une face (cube au repos) déclenche son
+  appel à l'action. Gestes (`src/lib/cube/gesture.ts`) : un geste = une face (molette et trackpad accumulés sur 200 ms,
+  seuil 8 px, `deltaMode` ligne et page convertis, inertie absorbée ; swipe tactile de 30 px ; flèches et Page
+  précédente/suivante au clavier) ; aux bords, le défilement natif reprend. Rendu à la
   demande, DPR plafonné à 1,75, bascule en `lite` sous 30 fps pendant 2 s. Logique pure dans `src/lib/cube/`.
   `?render=3d` force le mode 3D (sans mesure de FPS), `?render=lite` force le mode dégradé. Les couleurs viennent des
   variables CSS `--color-*` (repli encre / os / vermillon / phosphore).
@@ -110,7 +115,7 @@ CHROME_PATH=/opt/pw-browsers/chromium npx lighthouse http://localhost:3000 \
 
 ## Internationalisation du site public (carte 273, lot 1)
 
-- **URL** : le français reste à la racine (aucun changement), l'anglais est sous `/en` (`/en/jeux`, `/en/compte`…).
+- **URL** : le français reste à la racine (aucun changement), l'anglais est sous `/en` (`/en/studio`, `/en/compte`…).
   `src/proxy.ts` réécrit `/en/...` vers la route sans préfixe et pose les en-têtes `x-lang` / `x-path` (toujours écrasés : un client
   ne choisit pas la langue). `/en/admin`, `/en/api` et `/en/media` renvoient (307) vers la version sans préfixe : l'admin garde sa langue (préférence du compte staff, voir ci-dessous).
   Le matcher du proxy couvre `/en` (préchargements compris), donc la CSP et son nonce s'appliquent à l'identique.
@@ -169,7 +174,7 @@ npm run db:seed   # jeux et pages initiaux (idempotent)
 ADMIN_PASSWORD='<mot de passe >= 12 caractères>' npm run admin:create -- --email erwann@… --name "Erwann" --role owner
 ```
 
-Répéter pour Ti Pierre et Akan (un mot de passe par compte, jamais en argument ni committé).
+Répéter pour Pierre et Akan (un mot de passe par compte, jamais en argument ni committé).
 
 ## Contenu et CRUD (carte 199, partie 2)
 
@@ -229,7 +234,7 @@ Migration `drizzle/0004_*` : `cloud_saves`, `achievements`, `player_achievements
   cachés masqués), classements (meilleur score selon l'ordre `desc`/`asc`, rang, `around_me`, 30 scores/min/joueur, bornes min/max réglables par classement : 422 `score_out_of_range` hors bornes ; défaut 0 à 1 000 000 000). Écritures de sauvegarde limitées à `SAVE_WRITE_LIMIT_PER_MIN` (défaut 30) par minute, joueur et jeu.
   Détails dans [`docs/api-v1.md`](docs/api-v1.md) et [`openapi/v1.yaml`](openapi/v1.yaml).
 - Admin : `/admin/jeux/{id}/succes` et `/admin/jeux/{id}/classements` (créer, éditer ; supprimer : owner seulement).
-- Page publique `/jeux/{slug}` : top 10 de chaque classement (pseudos seulement).
+- Lecture via l'API (`/api/v1/games/{slug}/leaderboards/...`) : Kalyos n'affiche plus de page publique par jeu.
 - SDK Unreal Engine 5 : [`sdk/unreal/KalyosSDK/`](sdk/unreal/KalyosSDK/README.md) (non compilé dans ce dépôt).
 
 ## Crash reports et télémétrie (carte 203)
@@ -348,7 +353,7 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
    - `DATABASE_AUTH_TOKEN` : `turso db tokens create kalyos` (jeton secret, jamais committé).
    - Appliquer le schéma : `DATABASE_URL=… DATABASE_AUTH_TOKEN=… npm run db:migrate`.
    - Pré-remplir le contenu : `npm run db:seed` (idempotent : Ascendrya, projets provisoires 2 à 6, pages studio, mentions légales, confidentialité).
-3. **Comptes admin : `admin:create` trois fois** (Erwann `owner`, Ti Pierre et Akan `editor` ou `owner` selon décision). Un mot de passe de
+3. **Comptes admin : `admin:create` trois fois** (Erwann `owner`, Pierre et Akan `editor` ou `owner` selon décision). Un mot de passe de
    12 caractères minimum par compte, lu uniquement dans l'environnement :
    `ADMIN_PASSWORD='…' npm run admin:create -- --email … --name "Erwann" --role owner`, puis idem pour les deux autres.
    `ADMIN_PASSWORD` n'est lue que par cette commande : ne pas la mettre sur Vercel.
@@ -397,7 +402,7 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
    N'utilisez donc que `ANTHROPIC_API_KEY` (ou `CLAUDE_API_KEY`) ; si vous passez par un proxy (`LOCALIZE_ANTHROPIC_BASE_URL`), il doit transmettre `x-api-key` tel quel. Sans clé, seul le bouton « Traduire (IA) » est refusé.
 10. **Relire les textes légaux** avant d'ouvrir au public : `/mentions-legales` (adresse, contact, hébergeur « À compléter ») et `/confidentialite` (rédigée par l'équipe de développement, sans relecture juridique). Ils s'éditent dans `/admin/pages`.
 11. **Essais réels à faire ensuite** (rien de tout cela n'a été exécuté contre de vrais services dans ce dépôt) :
-    - **Release `idleproject`** : publier une release de test (ou rejouer une livraison dans GitHub > Webhooks > Recent Deliveries) : le changelog et le bandeau « Mise à jour disponible » apparaissent sur `/jeux/ascendrya`, et l'annonce Discord part une seule fois.
+    - **Release `idleproject`** : publier une release de test (ou rejouer une livraison dans GitHub > Webhooks > Recent Deliveries) : la release est enregistrée (table `releases`, visible dans `/admin/jeux`) et l'annonce Discord part une seule fois.
     - **Vrai crash Unreal** : dans `/admin/jeux/<id>` (owner), générer la clé d'ingestion, copier la ligne `DataRouterUrl` dans `DefaultEngine.ini` d'un build avec crash reporter, provoquer un crash : il apparaît classé dans `/admin/crashs`. À faire seulement une fois le stockage persistant en place (étape 1).
     - **Plugin UE5** : installer `sdk/unreal/KalyosSDK` dans un projet UE5 (voir son README), se connecter avec un compte joueur, écrire et relire une sauvegarde, débloquer un succès, envoyer un score.
     - **Serveur Discord de test** : suivre « Bot Discord > Test manuel » (`/stats`, `/release`, `/bug`, limite de 5 signalements par heure, `@everyone` neutralisé).
@@ -479,9 +484,8 @@ serveur (`e2e/fake-ascendrya.mjs`, port 3199).
 ## Liaison GitHub (carte 200)
 
 Un jeu peut être relié à un repo GitHub (`owner/nom`, champ « Repo GitHub » dans `/admin/jeux/[id]`). Les releases
-publiées alimentent le changelog de `/jeux/[slug]` (10 plus récentes, notes en Markdown sans HTML brut, lien vers la
-release) et un bandeau « Mise à jour disponible : vX.Y.Z » pour la dernière release non prerelease publiée depuis moins
-de 30 jours. Table `releases` (migration `drizzle/0002_*`), unique sur `github_release_id` (idempotent).
+publiées sont enregistrées (notes en Markdown sans HTML brut) et annoncées sur Discord. Kalyos n'a plus de page publique
+par jeu : le changelog et le bandeau « Mise à jour disponible » se publient sur le site du projet. Table `releases` (migration `drizzle/0002_*`), unique sur `github_release_id` (idempotent).
 
 - **Import manuel** : bouton « Importer les releases » (tout utilisateur connecté) : `GET /repos/{repo}/releases?per_page=20`
   (timeout 10 s, `GITHUB_TOKEN` optionnel, brouillons ignorés, réponse validée par zod).
@@ -562,8 +566,8 @@ consentement, date de consentement, jetons de confirmation et de désinscription
 (e-mail, jeu). Aucune adresse IP n'est stockée avec l'inscription : l'anti-abus passe par le rate limit (`login_attempts`, clés `sub-ip:` et
 `sub-email:` + hash de l'adresse) ; l'IP n'y vit que le temps de la fenêtre et ces lignes sont purgées au bout de 24 h.
 
-- **Formulaire** : `src/components/SubscribeForm.tsx`, sur l'accueil (newsletter) et sur `/jeux/[slug]` des jeux au statut `en-projet`
-  (préinscription). E-mail + case de consentement non pré-cochée (texte : `src/lib/subscriptions/consent.ts`, versionné) + champ piège.
+- **Formulaire** : `src/components/SubscribeForm.tsx`, sur l'accueil (newsletter). La préinscription à un jeu
+  passe par le site du projet (les pages `/jeux/[slug]` n'existent plus). E-mail + case de consentement non pré-cochée (texte : `src/lib/subscriptions/consent.ts`, versionné) + champ piège.
   Server Action : zod, 10 demandes/h par IP de confiance (`TRUST_PROXY_HEADER`) et 3/h par adresse. Réponse identique que l'adresse
   existe ou non (pas d'énumération) ; une adresse déjà confirmée ne reçoit rien.
 - **Double opt-in** : e-mail avec lien `/abonnement/confirmer?token=…` (jeton aléatoire, valable 7 jours). `/abonnement/desinscrire?token=…`
