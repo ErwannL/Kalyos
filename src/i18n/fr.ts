@@ -8,7 +8,10 @@ import type { Widen } from "./types";
  */
 export const fr = {
   meta: {
-    siteDescription: "Kalyos, le studio de jeux vidéo d'Erwann, Ti Pierre et Akan.",
+    siteDescription:
+      "Kalyos, studio indépendant d'Erwann, Ti Pierre et Akan : Ascendrya, l'idle RPG en pixel art, et Lumiraw, notre outil de traduction de mangas.",
+    ogTitle: "Kalyos — studio de jeux vidéo indépendant",
+    ogImageAlt: "Kalyos, studio de jeux vidéo indépendant : Ascendrya et Lumiraw",
     notFoundTitle: "Page introuvable",
     gameNotFoundTitle: "Jeu introuvable",
     gamesDescription: "Les jeux du studio Kalyos, en cours de création ou en projet.",

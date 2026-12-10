@@ -4,7 +4,10 @@ import type { Dictionary } from "./fr";
 /** Traduction anglaise. Typée `Dictionary` (forme de `fr.ts`) : une clé manquante ou en trop est une erreur de typage. */
 export const en: Dictionary = {
   meta: {
-    siteDescription: "Kalyos, the video game studio of Erwann, Ti Pierre and Akan.",
+    siteDescription:
+      "Kalyos, the independent studio of Erwann, Ti Pierre and Akan: Ascendrya, the pixel-art idle RPG, and Lumiraw, our manga translation tool.",
+    ogTitle: "Kalyos — independent video game studio",
+    ogImageAlt: "Kalyos, independent video game studio: Ascendrya and Lumiraw",
     notFoundTitle: "Page not found",
     gameNotFoundTitle: "Game not found",
     gamesDescription: "The games of the Kalyos studio, in development or planned.",

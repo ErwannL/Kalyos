@@ -45,10 +45,32 @@ const mono = localFont({
 export async function generateMetadata(): Promise<Metadata> {
   const { lang, t } = await getT();
   const path = await getRequestPath();
+  const image = { url: "/og-image.png", width: 1200, height: 630, type: "image/png", alt: t.meta.ogImageAlt };
   const base = {
     metadataBase: new URL(siteUrl()),
     title: { default: "Kalyos", template: "%s | Kalyos" },
     description: t.meta.siteDescription,
+    // Fichiers de public/ (favicon.ico, icon.svg, favicon-32x32.png, apple-touch-icon.png, og-image.png).
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "any" },
+        { url: "/icon.svg", type: "image/svg+xml" },
+        { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      ],
+      apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    },
+    // Aperçus de liens (Discord, réseaux) : dans le <head> statique, image PNG 1200×630 en URL absolue (metadataBase).
+    openGraph: {
+      type: "website",
+      siteName: "Kalyos",
+      title: t.meta.ogTitle,
+      description: t.meta.siteDescription,
+      url: localizePath(lang, path),
+      locale: lang === "en" ? "en_US" : "fr_FR",
+      alternateLocale: lang === "en" ? ["fr_FR"] : ["en_US"],
+      images: [image],
+    },
+    twitter: { card: "summary_large_image", title: t.meta.ogTitle, description: t.meta.siteDescription, images: [image] },
   } satisfies Metadata;
   // Admin : la langue vient de la préférence de l'utilisateur, pas de l'URL (pas de hreflang ni de canonical).
   if (isFrOnlyPath(path)) return base;
@@ -68,6 +90,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#0f0e0c",
 };
 
 // Rendu dynamique obligatoire : le nonce de la CSP (src/proxy.ts) est propre à chaque requête.
