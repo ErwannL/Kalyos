@@ -1,0 +1,510 @@
+[
+  {
+    "label": "PING (type 1)",
+    "request": {
+      "headers": {
+        "X-Signature-Ed25519": "cd71abaa996dcfbc…",
+        "X-Signature-Timestamp": "1796891070"
+      },
+      "body": {
+        "type": 1,
+        "id": "1",
+        "application_id": "111111111111111111",
+        "version": 1,
+        "token": "x"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "type": 1
+      }
+    }
+  },
+  {
+    "label": "/stats (tous les jeux)",
+    "request": {
+      "headers": {
+        "X-Signature-Ed25519": "89d4e4d73711e5d2…",
+        "X-Signature-Timestamp": "1796891070"
+      },
+      "body": {
+        "id": "15913078043836904",
+        "application_id": "111111111111111111",
+        "token": "interaction-token-local",
+        "version": 1,
+        "guild_id": "222222222222222222",
+        "channel_id": "333333333333333333",
+        "locale": "fr",
+        "guild_locale": "fr",
+        "app_permissions": "0",
+        "type": 2,
+        "data": {
+          "id": "555555555555555555",
+          "name": "stats",
+          "type": 1,
+          "options": []
+        },
+        "member": {
+          "user": {
+            "id": "444444444444444444",
+            "username": "joueur-local",
+            "global_name": "Joueur Local",
+            "discriminator": "0"
+          },
+          "roles": [],
+          "permissions": "0"
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "type": 4,
+        "data": {
+          "embeds": [
+            {
+              "title": "Statistiques · tous les jeux",
+              "color": 8150271,
+              "fields": [
+                {
+                  "name": "Joueurs actifs 24 h",
+                  "value": "0",
+                  "inline": true
+                },
+                {
+                  "name": "Joueurs actifs 7 j",
+                  "value": "0",
+                  "inline": true
+                },
+                {
+                  "name": "Nouveaux joueurs 7 j",
+                  "value": "0",
+                  "inline": true
+                },
+                {
+                  "name": "Crashs 7 j",
+                  "value": "0",
+                  "inline": true
+                },
+                {
+                  "name": "Dernière release",
+                  "value": "Ascendrya v10.40.0 (2026-12-08)",
+                  "inline": true
+                }
+              ],
+              "timestamp": "2026-12-10T08:24:30.697Z"
+            }
+          ],
+          "allowed_mentions": {
+            "parse": []
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "/stats jeu:ascendrya",
+    "request": {
+      "headers": {
+        "X-Signature-Ed25519": "4541c8b68aab0ef6…",
+        "X-Signature-Timestamp": "1796891070"
+      },
+      "body": {
+        "id": "13792040552431128",
+        "application_id": "111111111111111111",
+        "token": "interaction-token-local",
+        "version": 1,
+        "guild_id": "222222222222222222",
+        "channel_id": "333333333333333333",
+        "locale": "fr",
+        "guild_locale": "fr",
+        "app_permissions": "0",
+        "type": 2,
+        "data": {
+          "id": "555555555555555555",
+          "name": "stats",
+          "type": 1,
+          "options": [
+            {
+              "name": "jeu",
+              "type": 3,
+              "value": "ascendrya"
+            }
+          ]
+        },
+        "member": {
+          "user": {
+            "id": "444444444444444444",
+            "username": "joueur-local",
+            "global_name": "Joueur Local",
+            "discriminator": "0"
+          },
+          "roles": [],
+          "permissions": "0"
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "type": 4,
+        "data": {
+          "embeds": [
+            {
+              "title": "Statistiques · Ascendrya",
+              "color": 8150271,
+              "fields": [
+                {
+                  "name": "Joueurs actifs 24 h",
+                  "value": "0",
+                  "inline": true
+                },
+                {
+                  "name": "Joueurs actifs 7 j",
+                  "value": "0",
+                  "inline": true
+                },
+                {
+                  "name": "Nouveaux joueurs 7 j",
+                  "value": "0",
+                  "inline": true
+                },
+                {
+                  "name": "Crashs 7 j",
+                  "value": "0",
+                  "inline": true
+                },
+                {
+                  "name": "Dernière release",
+                  "value": "Ascendrya v10.40.0 (2026-12-08)",
+                  "inline": true
+                }
+              ],
+              "timestamp": "2026-12-10T08:24:30.711Z"
+            }
+          ],
+          "allowed_mentions": {
+            "parse": []
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "/stats jeu:inexistant",
+    "request": {
+      "headers": {
+        "X-Signature-Ed25519": "43cf58b88d8657d4…",
+        "X-Signature-Timestamp": "1796891070"
+      },
+      "body": {
+        "id": "95910549092128220",
+        "application_id": "111111111111111111",
+        "token": "interaction-token-local",
+        "version": 1,
+        "guild_id": "222222222222222222",
+        "channel_id": "333333333333333333",
+        "locale": "fr",
+        "guild_locale": "fr",
+        "app_permissions": "0",
+        "type": 2,
+        "data": {
+          "id": "555555555555555555",
+          "name": "stats",
+          "type": 1,
+          "options": [
+            {
+              "name": "jeu",
+              "type": 3,
+              "value": "inexistant"
+            }
+          ]
+        },
+        "member": {
+          "user": {
+            "id": "444444444444444444",
+            "username": "joueur-local",
+            "global_name": "Joueur Local",
+            "discriminator": "0"
+          },
+          "roles": [],
+          "permissions": "0"
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "type": 4,
+        "data": {
+          "content": "Jeu introuvable.",
+          "flags": 64,
+          "allowed_mentions": {
+            "parse": []
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "/release jeu:ascendrya",
+    "request": {
+      "headers": {
+        "X-Signature-Ed25519": "1ed684b5db711fe2…",
+        "X-Signature-Timestamp": "1796891070"
+      },
+      "body": {
+        "id": "44749339124184580",
+        "application_id": "111111111111111111",
+        "token": "interaction-token-local",
+        "version": 1,
+        "guild_id": "222222222222222222",
+        "channel_id": "333333333333333333",
+        "locale": "fr",
+        "guild_locale": "fr",
+        "app_permissions": "0",
+        "type": 2,
+        "data": {
+          "id": "555555555555555555",
+          "name": "release",
+          "type": 1,
+          "options": [
+            {
+              "name": "jeu",
+              "type": 3,
+              "value": "ascendrya"
+            }
+          ]
+        },
+        "member": {
+          "user": {
+            "id": "444444444444444444",
+            "username": "joueur-local",
+            "global_name": "Joueur Local",
+            "discriminator": "0"
+          },
+          "roles": [],
+          "permissions": "0"
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "type": 4,
+        "data": {
+          "embeds": [
+            {
+              "title": "Ascendrya v10.40.0",
+              "url": "https://github.com/ErwannL/idleproject/releases/tag/v10.40.0",
+              "color": 8150271,
+              "fields": [
+                {
+                  "name": "Publiée le",
+                  "value": "2026-12-08",
+                  "inline": true
+                }
+              ]
+            }
+          ],
+          "allowed_mentions": {
+            "parse": []
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "/bug (titre, description, jeu, version)",
+    "request": {
+      "headers": {
+        "X-Signature-Ed25519": "f1db0cb4b6f88d7e…",
+        "X-Signature-Timestamp": "1796891070"
+      },
+      "body": {
+        "id": "2312272921356961",
+        "application_id": "111111111111111111",
+        "token": "interaction-token-local",
+        "version": 1,
+        "guild_id": "222222222222222222",
+        "channel_id": "333333333333333333",
+        "locale": "fr",
+        "guild_locale": "fr",
+        "app_permissions": "0",
+        "type": 2,
+        "data": {
+          "id": "555555555555555555",
+          "name": "bug",
+          "type": 1,
+          "options": [
+            {
+              "name": "titre",
+              "type": 3,
+              "value": "Écran noir après la Renaissance"
+            },
+            {
+              "name": "description",
+              "type": 3,
+              "value": "Après une Renaissance, l'écran reste noir pendant 10 s. Reproduit 2 fois."
+            },
+            {
+              "name": "jeu",
+              "type": 3,
+              "value": "ascendrya"
+            },
+            {
+              "name": "version",
+              "type": 3,
+              "value": "10.40.0"
+            }
+          ]
+        },
+        "member": {
+          "user": {
+            "id": "444444444444444444",
+            "username": "joueur-local",
+            "global_name": "Joueur Local",
+            "discriminator": "0"
+          },
+          "roles": [],
+          "permissions": "0"
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "type": 4,
+        "data": {
+          "content": "Merci ! Bug transmis (signalement enregistré n° fe5c128d).",
+          "flags": 64,
+          "allowed_mentions": {
+            "parse": []
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "autocomplete jeu (type 4)",
+    "request": {
+      "headers": {
+        "X-Signature-Ed25519": "cef2d1a4ef54d7c5…",
+        "X-Signature-Timestamp": "1796891070"
+      },
+      "body": {
+        "id": "45115912151712180",
+        "application_id": "111111111111111111",
+        "token": "interaction-token-local",
+        "version": 1,
+        "guild_id": "222222222222222222",
+        "channel_id": "333333333333333333",
+        "locale": "fr",
+        "guild_locale": "fr",
+        "app_permissions": "0",
+        "type": 4,
+        "data": {
+          "id": "5",
+          "name": "stats",
+          "type": 1,
+          "options": [
+            {
+              "name": "jeu",
+              "type": 3,
+              "value": "asc",
+              "focused": true
+            }
+          ]
+        },
+        "member": {
+          "user": {
+            "id": "444444444444444444",
+            "username": "joueur-local",
+            "global_name": "Joueur Local",
+            "discriminator": "0"
+          }
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "type": 8,
+        "data": {
+          "choices": [
+            {
+              "name": "Ascendrya",
+              "value": "ascendrya"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "label": "PING, signature altérée",
+    "request": {
+      "headers": {
+        "X-Signature-Ed25519": "0d71abaa996dcfbc…",
+        "X-Signature-Timestamp": "1796891070"
+      },
+      "body": {
+        "type": 1,
+        "id": "1",
+        "application_id": "111111111111111111",
+        "version": 1,
+        "token": "x"
+      }
+    },
+    "response": {
+      "status": 401,
+      "body": {
+        "message": "Signature invalide."
+      }
+    }
+  },
+  {
+    "label": "PING, horodatage périmé (-1 h)",
+    "request": {
+      "headers": {
+        "X-Signature-Ed25519": "4163736ab35c08c3…",
+        "X-Signature-Timestamp": "1796887470"
+      },
+      "body": {
+        "type": 1,
+        "id": "1",
+        "application_id": "111111111111111111",
+        "version": 1,
+        "token": "x"
+      }
+    },
+    "response": {
+      "status": 401,
+      "body": {
+        "message": "Signature invalide."
+      }
+    }
+  },
+  {
+    "label": "PING, sans signature",
+    "request": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "type": 1,
+        "id": "1",
+        "application_id": "111111111111111111",
+        "version": 1,
+        "token": "x"
+      }
+    },
+    "response": {
+      "status": 401,
+      "body": {
+        "message": "Signature invalide."
+      }
+    }
+  }
+]

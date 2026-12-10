@@ -1,0 +1,2 @@
+REDIRECT POST https://discord.com/api/webhooks/123456789012345678/localtesttoken-abc_DEF -> http://127.0.0.1:4020
+REDIRECT GET https://kalyoslocalpriv.private.blob.vercel-storage.com/crash/3ba8234aa66258a569180fe6cc509624.cr1 -> http://127.0.0.1:4010

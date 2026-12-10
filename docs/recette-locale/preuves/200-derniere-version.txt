@@ -1,0 +1,7 @@
+HTTP/1.1 200 OK
+access-control-allow-origin: *
+cache-control: public, max-age=60, s-maxage=60, stale-while-revalidate=300
+content-type: application/json
+Transfer-Encoding: chunked
+
+{"tag":"v10.40.0","name":"Ascendrya v10.40.0 — Équilibrage : missions et boucle de jeu","publishedAt":"2026-12-08T21:52:20.000Z","url":"https://github.com/ErwannL/idleproject/releases/tag/v10.40.0"}

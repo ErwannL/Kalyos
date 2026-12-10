@@ -1,0 +1,16 @@
+[
+    {
+        "pathname": "media/1da4689de90740013171335a530fe7af.png",
+        "storeId": "kalyoslocalpub",
+        "access": "public",
+        "contentType": "image/png",
+        "size": 3838
+    },
+    {
+        "pathname": "crash/3ba8234aa66258a569180fe6cc509624.cr1",
+        "storeId": "kalyoslocalpriv",
+        "access": "private",
+        "contentType": "application/octet-stream",
+        "size": 832
+    }
+]

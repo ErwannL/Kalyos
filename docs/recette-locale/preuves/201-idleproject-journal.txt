@@ -1,0 +1,46 @@
+2026-12-10T08:21:46.558Z BREVO_API_KEY absente : les emails de préinscription sont seulement journalisés
+(node:673) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-10T08:21:46.578Z écoute sur 127.0.0.1:8793
+2026-12-10T08:21:49.502Z GET /api/preregister/count 200 2ms
+2026-12-10T08:21:52.825Z email non envoyé (pas de BREVO_API_KEY) : « Confirme ta préinscription à Ascendrya » → al***@e***
+2026-12-10T08:21:52.825Z POST /api/preregister 202 5ms
+2026-12-10T08:21:52.835Z email non envoyé (pas de BREVO_API_KEY) : « Confirme ta préinscription à Ascendrya » → bo***@e***
+2026-12-10T08:21:52.835Z POST /api/preregister 202 2ms
+2026-12-10T08:21:52.844Z email non envoyé (pas de BREVO_API_KEY) : « Confirme ta préinscription à Ascendrya » → cl***@e***
+2026-12-10T08:21:52.844Z POST /api/preregister 202 2ms
+2026-12-10T08:21:52.854Z email non envoyé (pas de BREVO_API_KEY) : « Confirm your Ascendrya pre-registration » → da***@e***
+2026-12-10T08:21:52.855Z POST /api/preregister 202 2ms
+2026-12-10T08:21:52.863Z GET /api/preregister/count 200 0ms
+2026-12-10T08:21:52.924Z POST /api/admin/login 200 53ms
+2026-12-10T08:21:52.941Z GET /api/admin/preregistrations 200 2ms
+2026-12-10T08:23:46.297Z POST /api/admin/login 200 35ms
+2026-12-10T08:23:46.301Z POST /api/admin/login 200 40ms
+2026-12-10T08:23:46.311Z GET /api/admin/preregistrations 200 1ms
+2026-12-10T08:23:46.311Z GET /api/admin/stats 200 0ms
+2026-12-10T08:23:46.351Z POST /api/admin/login 200 46ms
+2026-12-10T08:23:46.358Z GET /api/admin/stats 200 0ms
+2026-12-10T08:23:46.359Z POST /api/admin/login 200 54ms
+2026-12-10T08:23:46.361Z GET /api/admin/preregistrations 200 0ms
+2026-12-10T08:24:12.533Z GET /api/admin/stats 200 1ms
+2026-12-10T08:24:12.533Z GET /api/admin/preregistrations 200 0ms
+2026-12-10T08:24:12.549Z GET /api/admin/stats 200 1ms
+2026-12-10T08:24:12.549Z GET /api/admin/preregistrations 200 0ms
+2026-12-10T08:24:12.616Z GET /api/admin/stats 200 0ms
+2026-12-10T08:24:12.616Z GET /api/admin/preregistrations 200 0ms
+2026-12-10T08:24:54.500Z GET /api/admin/stats 200 1ms
+2026-12-10T08:24:54.501Z GET /api/admin/preregistrations 200 0ms
+2026-12-10T08:24:54.526Z GET /api/admin/stats 200 1ms
+2026-12-10T08:24:54.526Z GET /api/admin/preregistrations 200 0ms
+2026-12-10T08:25:05.862Z GET /api/admin/stats 200 1ms
+2026-12-10T08:25:05.862Z GET /api/admin/preregistrations 200 0ms
+2026-12-10T08:25:05.888Z GET /api/admin/stats 200 1ms
+2026-12-10T08:25:05.888Z GET /api/admin/preregistrations 200 0ms
+2026-12-10T08:25:21.317Z GET /api/admin/stats 200 1ms
+2026-12-10T08:25:21.318Z GET /api/admin/preregistrations 200 1ms
+2026-12-10T08:25:21.340Z GET /api/admin/stats 200 0ms
+2026-12-10T08:25:21.341Z GET /api/admin/preregistrations 200 0ms
+2026-12-10T08:25:34.502Z GET /api/admin/stats 200 1ms
+2026-12-10T08:25:34.503Z GET /api/admin/preregistrations 200 1ms
+2026-12-10T08:25:34.525Z GET /api/admin/stats 200 0ms
+2026-12-10T08:25:34.525Z GET /api/admin/preregistrations 200 0ms

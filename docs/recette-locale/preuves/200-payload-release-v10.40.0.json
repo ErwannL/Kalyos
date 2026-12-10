@@ -1,0 +1,27 @@
+{
+  "action": "published",
+  "release": {
+    "id": 41377065,
+    "tag_name": "v10.40.0",
+    "target_commitish": "02775d29a68a1db504034fef1246e1464994e990",
+    "name": "Ascendrya v10.40.0 — Équilibrage : missions et boucle de jeu",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-12-08T21:52:20.000Z",
+    "published_at": "2026-12-08T21:52:20.000Z",
+    "html_url": "https://github.com/ErwannL/idleproject/releases/tag/v10.40.0",
+    "body": "- **Missions de la semaine** faisables après l'étape 120 (améliorations 10 → 10 → 15, objets Rares 30 → 45 → 60 ; un héritage de renforts compte comme une amélioration).\n- **Écran des missions corrigé** : « Terminer 6 donjons » à 6/6 affiche bien « Fait » et se récupère (l'objectif n'est plus multiplié deux fois).\n- **Une amélioration d'objet garantie toutes les 20 min** de jeu actif (avant 30 min).\n- **Renaissance proposée au bon moment avec la Chasse intelligente** : « bloqué » veut dire moins de 5 étapes de record gagnées en 4 h (8 h la première fois)."
+  },
+  "repository": {
+    "id": 1,
+    "full_name": "ErwannL/idleproject",
+    "name": "idleproject",
+    "private": false,
+    "html_url": "https://github.com/ErwannL/idleproject",
+    "default_branch": "main"
+  },
+  "sender": {
+    "login": "ErwannL",
+    "type": "User"
+  }
+}

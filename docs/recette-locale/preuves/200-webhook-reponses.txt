@@ -1,0 +1,5 @@
+ping signé -> 200 {"ok":true,"message":"pong"}
+release, MAUVAIS secret -> 401 {"ok":false,"message":"Signature invalide."}
+release v10.40.0 signée -> 200 {"ok":true,"message":"Release enregistrée."}
+release v10.40.0 rejouée (idempotence) -> 200 {"ok":true,"message":"Release enregistrée."}
+tag v10.40.0 sha 02775d29a68a1db504034fef1246e1464994e990 date 2026-12-08T21:52:20.000Z id 41377065
