@@ -83,7 +83,7 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
 | `/en/...` | Version anglaise du site public (voir « Internationalisation ») |
 
 - Données : la base (voir « Contenu et CRUD »). `src/content/games.ts` et `src/content/seed-pages.ts` ne sont
-  plus que la source du seed. Seul Ascendrya est réel ; « Projet 2 » à « Projet 6 » sont provisoires
+  plus que la source du seed. Projets réels : Ascendrya (projet 1) et Lumiraw (projet 2) ; « Projet 3 » à « Projet 6 » sont provisoires
   (`placeholder`), publiés, à remplacer depuis l'admin.
 - Cube Kalyos (accueil) : `src/components/CubeHome.tsx` (HUD, contenu HTML réel) et `src/components/CubeScene.tsx`
   (Three.js, chargé via `next/dynamic` avec `ssr: false` uniquement en mode `3d`). Cinq faces (logo, studio, jeux,

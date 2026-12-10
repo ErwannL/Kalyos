@@ -28,7 +28,7 @@ const EN_PAGES = [
   "/en/presse",
   "/en/jeux",
   "/en/jeux/ascendrya",
-  "/en/jeux/projet-2",
+  "/en/jeux/lumiraw",
   "/en/mentions-legales",
   "/en/confidentialite",
   "/en/compte/connexion",
@@ -226,7 +226,7 @@ test.describe("accessibilité et CSP sur /en", () => {
     await context.close();
   });
 
-  for (const path of ["/en", "/en/jeux", "/en/jeux/projet-2", "/en/compte/inscription"]) {
+  for (const path of ["/en", "/en/jeux", "/en/jeux/lumiraw", "/en/compte/inscription"]) {
     test(`0 violation CSP sur ${path}`, async ({ page }) => {
       const v = await watchCsp(page);
       await page.goto(path);

@@ -62,7 +62,7 @@ test("navigation accueil -> studio -> Ascendrya", async ({ page }) => {
 });
 
 test("un jeu provisoire affiche « Bientôt dévoilé »", async ({ page }) => {
-  await page.goto("/jeux/projet-2");
+  await page.goto("/jeux/projet-3");
   await expect(page.getByText("Bientôt dévoilé").first()).toBeVisible();
 });
 

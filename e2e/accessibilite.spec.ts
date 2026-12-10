@@ -11,7 +11,7 @@ const PUBLIC_PAGES = [
   "/presse",
   "/jeux",
   "/jeux/ascendrya",
-  "/jeux/projet-2",
+  "/jeux/lumiraw",
   "/confidentialite",
   "/mentions-legales",
   "/compte/connexion",

@@ -74,7 +74,7 @@ test("sauvegardes cloud : PUT, GET, mauvaise version -> 409, 413, DELETE", async
 
 test("le jeton d'un autre jeu est refusé (403 forbidden_game), sans jeton 401", async ({ browser, request }) => {
   const email = await registerPlayer(browser, "Joueur Autre Jeu");
-  const other = await apiLogin(request, email, "projet-2");
+  const other = await apiLogin(request, email, "lumiraw");
   for (const path of ["saves", "achievements", "leaderboards/x"]) {
     const res = await request.get(`/api/v1/games/ascendrya/${path}`, { headers: other });
     expect(res.status()).toBe(403);

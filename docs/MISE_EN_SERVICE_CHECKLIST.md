@@ -69,7 +69,7 @@ Dans les commandes, remplacez `$URL` par cette adresse. Les commandes `npm run �
    npm ci && npm run db:migrate && npm run db:seed
    ```
    - **CONTRÔLE** : `Migrations appliquées.` puis `Seed : 6 jeu(x) et 3 page(s) ajouté(s).` (relancer `db:migrate` est sans danger ; relancer `db:seed` affiche 0 ajout).
-     Dans Turso : `turso db shell kalyos "select slug from games"` liste `ascendrya` et `projet-2` à `projet-6`.
+     Dans Turso : `turso db shell kalyos "select slug from games"` liste `ascendrya`, `lumiraw` et `projet-3` à `projet-6`.
 
 7. [ ] **Compte owner (puis Ti Pierre et Akan).** Avec les mêmes `DATABASE_URL` et `DATABASE_AUTH_TOKEN` exportés :
    ```bash

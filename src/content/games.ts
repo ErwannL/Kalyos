@@ -1,7 +1,8 @@
 /**
  * Catalogue des jeux du studio.
  *
- * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. ATTENTION : seul Ascendrya est un jeu réel. Les entrées « Projet 2 » à « Projet 6 »
+ * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. Projets réels : Ascendrya (projet 1) et Lumiraw (projet 2,
+ * dépôt ErwannL/Manga). Les entrées « Projet 3 » à « Projet 6 »
  * (`placeholder: true`) sont provisoires : contenu à remplacer depuis l'admin.
  */
 
@@ -37,13 +38,13 @@ export const GAMES: Game[] = [
     lien: "https://ascendrya.com",
   },
   {
-    slug: "projet-2",
-    nom: "Projet 2",
-    pitch: "Bientôt dévoilé.",
+    slug: "lumiraw",
+    nom: "Lumiraw",
+    pitch: "L'outil maison qui aide à traduire les mangas : bulles repérées, texte traduit et relettré, ton fidèle.",
     statut: "en-cours",
-    genre: "À définir",
+    genre: "Outil de traduction de mangas",
     couleur: "#ff9ec4",
-    placeholder: true,
+    lien: "https://games.unicorn-geological.ts.net:8443",
   },
   {
     slug: "projet-3",
