@@ -68,5 +68,10 @@ if [ -n "$previous" ] && [ -d "$previous" ] && [ "$previous" != "$dir" ]; then
   ln -sfn "$previous" "$APP.new" && mv -T "$APP.new" "$APP"
   systemctl restart kalyos
   echo "kalyos-update : échec de la vérification, retour à $(basename "$previous")"
+  for _ in $(seq 1 30); do
+    sleep 2
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/")" = 200 ] && { echo "kalyos-update : version précédente de nouveau en ligne"; exit 1; }
+  done
+  echo "kalyos-update : ALERTE, la version précédente ne répond pas non plus"
 fi
 exit 1
