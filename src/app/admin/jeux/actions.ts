@@ -48,7 +48,7 @@ export async function saveGameAction(_prev: SaveGameState, formData: FormData): 
 export async function togglePublishedAction(formData: FormData): Promise<void> {
   await requireUser();
   const id = idSchema.parse(formData.get("id"));
-  const game = await setGamePublished(getDb(), id, formData.get("published") === "true");
+  await setGamePublished(getDb(), id, formData.get("published") === "true");
   revalidateGames();
   revalidatePathAdmin();
 }
@@ -66,7 +66,7 @@ export async function moveGameAction(formData: FormData): Promise<void> {
 export async function deleteGameAction(formData: FormData): Promise<void> {
   await requireRole("owner");
   const id = idSchema.parse(formData.get("id"));
-  const game = await deleteGame(getDb(), id);
+  await deleteGame(getDb(), id);
   revalidateGames();
   revalidatePathAdmin();
 }
