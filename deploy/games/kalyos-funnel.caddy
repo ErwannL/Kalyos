@@ -3,7 +3,7 @@
 #  - les routes API d'Ascendrya (anciennes applis bureau/Android qui visent encore cette adresse) -> idle-rpg (8787) ;
 #  - /play (ancienne adresse du jeu) -> https://ascendrya.com/play.
 # /api/hooks/deploy reste routé par Tailscale directement vers le webhook (9001), il n'arrive pas ici.
-http://127.0.0.1:8780 {
+http://:8780 {
 	bind 127.0.0.1
 
 	@ascendrya_api path_regexp ^/api/(account|admin|friends|guest|guilds?|health|leaderboard|live|login|logout|metrics|preregister|register|save|scores|site|worldboss)(/|$)
