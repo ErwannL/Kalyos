@@ -10,6 +10,14 @@ export const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Build autonome pour le serveur games (GitHub Actions, deploy/games) ; Vercel garde la sortie par défaut.
+  ...(process.env.NEXT_OUTPUT === "standalone"
+    ? {
+        output: "standalone" as const,
+        // Lu à l'exécution via import.meta.url (Localize) : à embarquer explicitement.
+        outputFileTracingIncludes: { "/**": ["./node_modules/@manga/series-memory/migrations/**"] },
+      }
+    : {}),
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

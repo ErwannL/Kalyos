@@ -1,0 +1,75 @@
+# Construit Kalyos pour le serveur « games » et publie le résultat sur une branche de déploiement :
+# main -> deploy-games, test/deploy-games -> deploy-games-test. Le serveur (Celeron sans AVX, 3 Go) ne construit
+# plus rien : il récupère cette branche (deploy/games/kalyos-update). Aucun secret ici : les variables
+# d'exécution restent dans /etc/kalyos.env sur le serveur.
+name: Déploiement games
+
+on:
+  push:
+    branches: [main, test/deploy-games]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-games-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - run: npm run build
+        env:
+          NEXT_OUTPUT: standalone
+          NEXT_TELEMETRY_DISABLED: 1
+      - name: Assembler la version autonome
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"
+          cp -a .next/standalone "$OUT"
+          mkdir -p "$OUT/.next"
+          cp -a .next/static "$OUT/.next/static"
+          cp -a public "$OUT/public"
+          cp -a drizzle "$OUT/drizzle"
+          # Migrations sans tsx : script groupé, @libsql/client vient des node_modules de la version autonome.
+          node node_modules/esbuild/bin/esbuild scripts/migrate.mts --bundle --platform=node --format=esm \
+            --target=node22 --external:@libsql/client --outfile="$OUT/migrate.mjs" \
+            --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
+          # Binaire natif de libSQL (chargé dynamiquement, parfois oublié par le traçage).
+          for d in node_modules/@libsql/linux-x64-gnu node_modules/libsql; do
+            [ -d "$d" ] && [ ! -d "$OUT/$d" ] && mkdir -p "$OUT/$(dirname "$d")" && cp -a "$d" "$OUT/$d"
+          done
+          printf '%s\n' "$GITHUB_SHA" > "$OUT/SOURCE_COMMIT"
+          du -sh "$OUT"
+      - name: Essai de démarrage (base vide, migrations, page d'accueil)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/out"
+          export NODE_ENV=production DATABASE_URL="file:$RUNNER_TEMP/essai/kalyos.db"
+          node migrate.mjs
+          PORT=3999 HOSTNAME=127.0.0.1 node server.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 40); do curl -fsS -o /dev/null http://127.0.0.1:3999/ && break; sleep 1; done
+          curl -fsS -o /dev/null -w "accueil %{http_code}\n" http://127.0.0.1:3999/ || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+          curl -fsS -o /dev/null -w "og-image %{http_code} %{content_type}\n" http://127.0.0.1:3999/og-image.png
+      - name: Publier sur la branche de déploiement
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          set -euo pipefail
+          BRANCH=deploy-games; [ "$GITHUB_REF_NAME" = main ] || BRANCH=deploy-games-test
+          git init -q -b "$BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -f
+          git commit -q -m "Kalyos pour games, construit depuis ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "$BRANCH"
