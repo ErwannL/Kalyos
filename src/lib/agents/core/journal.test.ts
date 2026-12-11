@@ -191,17 +191,33 @@ describe("avis", () => {
 });
 
 describe("lectures agrégées (sans identité)", () => {
-  it("topQuestions : regroupe par texte normalisé, dans la période, par agent", async () => {
-    await talk(visitor("v1"), "Quand sort Ascendrya ?", "a");
-    await talk(visitor("v2"), "  quand sort ascendrya  ", "a");
-    await talk(visitor("v3"), "Quand sort Ascendrya?!", "a");
+  it("topQuestions : regroupe sans tenir compte de la casse ni des espaces, renvoie la question telle que saisie, dans la période, par agent", async () => {
+    await talk(visitor("v1"), "Quand sort Ascendrya ?", "a", day(-3));
+    await talk(visitor("v2"), "  quand sort ascendrya  ", "a", day(-2));
+    await talk(visitor("v3"), "Quand sort Ascendrya?!", "a", day(-1));
     await talk(visitor("v1"), "Où télécharger ?", "a");
     await talk(visitor("v1"), "Hors période", "a", day(-40));
     await talk(visitor("v1"), "Autre agent", "a", NOW, "autre");
-    const top = await topQuestions(db, { agent: "test", from: day(-1), to: day(1), limit: 10 });
-    expect(top).toEqual([{ question: "quand sort ascendrya", count: 3 }, { question: "où télécharger", count: 1 }]);
-    expect(await topQuestions(db, { agent: "test", from: day(-1), to: day(1), limit: 1 })).toHaveLength(1);
+    const top = await topQuestions(db, { agent: "test", from: day(-5), to: day(1), limit: 10 });
+    // Première saisie du groupe (la plus ancienne), casse et ponctuation d'origine ; la forme de chaque entrée ne change pas.
+    expect(top).toEqual([{ question: "Quand sort Ascendrya ?", count: 3 }, { question: "Où télécharger ?", count: 1 }]);
+    expect(Object.keys(top[0]!).sort()).toEqual(["count", "question"]);
+    expect(await topQuestions(db, { agent: "test", from: day(-5), to: day(1), limit: 1 })).toHaveLength(1);
     expect(JSON.stringify(top)).not.toMatch(/v1|v2|v3|visitor/);
+  });
+
+  it("topQuestions : les espaces superflus et retours à la ligne sont retirés, une question trop longue est coupée à un mot avec « … »", async () => {
+    await talk(visitor("v1"), "  Comment   supprimer\nmon compte ?  ", "a");
+    const long = `Pourquoi ${"la sauvegarde cloud échoue-t-elle ".repeat(12)}?`;
+    await talk(visitor("v2"), long, "a");
+    const top = await topQuestions(db, { agent: "test", from: day(-1), to: day(1), limit: 10 });
+    const questions = top.map((t) => t.question);
+    expect(questions).toContain("Comment supprimer mon compte ?");
+    const cut = questions.find((x) => x.startsWith("Pourquoi"))!;
+    expect(cut.length).toBeLessThanOrEqual(200);
+    expect(cut.endsWith("…")).toBe(true);
+    expect(long.startsWith(cut.slice(0, -1))).toBe(true);
+    expect(long.charAt(cut.length - 1)).toBe(" "); // coupée à la fin d'un mot
   });
 
   it("feedbackSummary : compte, dernières réponses jugées mauvaises avec leur question, sans identité", async () => {

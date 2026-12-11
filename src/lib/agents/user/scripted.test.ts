@@ -78,6 +78,23 @@ describe("réponses composées à partir des résultats d'outils", () => {
     expect(r.text).toContain("Source : Ascendrya v1.1.0");
   });
 
+  it("notes en liste : « Source : … » est un paragraphe à part, pas collé à la dernière puce", async () => {
+    const fr = await ask("Quelles sont les notes de version 1.1.0 d'Ascendrya ?");
+    expect(fr.text).toContain("\n- Correction du bug de sauvegarde\n\nSource : Ascendrya v1.1.0.");
+    expect(fr.text).not.toMatch(/^- .*Source/m);
+    const en = await ask("What are the release notes 1.1.0 of Ascendrya?", "en");
+    expect(en.text).toContain("\n- Correction du bug de sauvegarde\n\nSource: Ascendrya v1.1.0.");
+  });
+
+  it("résumé de la dernière version en liste : même règle", async () => {
+    const latest = await ask("What is the latest version of Ascendrya?", "en");
+    expect(latest.text).toContain("\n- Nouvelle ascension infinie\n");
+    expect(latest.text.endsWith("\n\nSource: Ascendrya v1.2.0.")).toBe(true);
+    expect(latest.text).not.toMatch(/^- .*Source/m);
+    const fr = await ask("Quelle est la dernière version d'Ascendrya ?");
+    expect(fr.text.endsWith("\n\nSource : Ascendrya v1.2.0.")).toBe(true);
+  });
+
   it("dernière version, anglais, en mentionnant la source", async () => {
     const r = await ask("What is the latest version of Ascendrya?", "en");
     expect(r.text).toMatch(/^The latest version of Ascendrya is v1\.2\.0/);

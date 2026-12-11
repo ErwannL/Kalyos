@@ -116,4 +116,45 @@ describe("toPlainText", () => {
   it("retire la mise en forme Markdown", () => {
     expect(toPlainText("## Titre\n\n**gras** et [lien](/x)\n\n- a\n- b")).toBe("Titre\n\ngras et lien\n\na\nb");
   });
+
+  describe("history-resync", () => {
+    const dto = (id: string, role: "user" | "assistant", content: string): ChatMessageDTO => ({ id, role, content, sources: [], feedback: null, createdAt: "2026-12-01T10:00:00Z" });
+    const withConversation = () =>
+      run([
+        send("Mes sauvegardes ?"),
+        ev({ type: "meta", conversationId: "c1", messageId: "m1" }),
+        ev({ type: "text", delta: "Voici" }),
+        ev({ type: "done", outcome: "answer" }),
+      ]);
+
+    it("le serveur n'a plus de conversation : l'état est vidé", () => {
+      const s = run([{ type: "history-resync", conversation: null, retentionDays: 30 }], withConversation());
+      expect(s).toMatchObject({ messages: [], conversationId: null, status: "idle", retentionDays: 30 });
+    });
+
+    it("une autre conversation côté serveur remplace l'affichage", () => {
+      const s = run(
+        [{ type: "history-resync", conversation: { id: "c2", messages: [dto("x1", "user", "Bonjour"), dto("x2", "assistant", "Salut")] }, retentionDays: 14 }],
+        withConversation(),
+      );
+      expect(s.conversationId).toBe("c2");
+      expect(s.messages.map((m) => m.content)).toEqual(["Bonjour", "Salut"]);
+      expect(s.retentionDays).toBe(14);
+    });
+
+    it("la même conversation : état conservé tel quel", () => {
+      const before = withConversation();
+      const s = run([{ type: "history-resync", conversation: { id: "c1", messages: [dto("z", "user", "autre texte")] }, retentionDays: 30 }], before);
+      expect(s.messages).toBe(before.messages);
+    });
+
+    it("jamais pendant un envoi ni sur un panneau vide (« Nouvelle conversation »)", () => {
+      const sending = run([send()]);
+      expect(run([{ type: "history-resync", conversation: null, retentionDays: 30 }], sending).messages).toHaveLength(2);
+      const emptied = run([{ type: "reset" }], withConversation());
+      const s = run([{ type: "history-resync", conversation: { id: "c1", messages: [dto("a", "user", "ancienne")] }, retentionDays: 30 }], emptied);
+      expect(s.messages).toEqual([]);
+      expect(s.conversationId).toBeNull();
+    });
+  });
 });

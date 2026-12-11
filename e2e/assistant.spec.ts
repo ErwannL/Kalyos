@@ -32,6 +32,8 @@ async function openPanel(page: Page) {
 async function ask(page: Page, question: string): Promise<Locator> {
   const before = await answers(page).count();
   await input(page).fill(question);
+  // Envoi possible seulement quand l'historique est chargé : Entrée serait ignorée avant.
+  await expect(page.locator(".agent-form button[type=submit]")).toBeEnabled();
   await input(page).press("Enter");
   const answer = answers(page).nth(before);
   await expect(answer).toBeVisible();
@@ -82,7 +84,16 @@ async function loginOwner(page: Page) {
 }
 
 /** Relie Lumiraw à un dépôt de test et publie une release par le webhook signé (seul moyen de créer une release en e2e). */
-async function publishLumirawRelease(page: Page, request: Page["request"]) {
+async function publishLumirawRelease(
+  page: Page,
+  request: Page["request"],
+  release: { id: number; tag: string; body: string; publishedAt: string } = {
+    id: 200039777,
+    tag: "v2.7.0",
+    body: "## Nouveautés\n\n- Nouveau biome\n- Correctif de sauvegarde",
+    publishedAt: new Date().toISOString(),
+  },
+) {
   const repo = "e2e-studio/lumiraw-assistant";
   await loginOwner(page);
   await page.goto("/admin/jeux");
@@ -91,17 +102,17 @@ async function publishLumirawRelease(page: Page, request: Page["request"]) {
   await page.getByLabel(/^Repo GitHub/).fill(repo);
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page).toHaveURL(/\/admin\/jeux$/);
-  const now = new Date().toISOString();
+  const now = release.publishedAt;
   const body = JSON.stringify({
     ...fixture,
     repository: { ...fixture.repository, name: "lumiraw-assistant", full_name: repo },
     release: {
       ...fixture.release,
-      id: 200039777,
-      tag_name: "v2.7.0",
-      name: "Lumiraw 2.7.0",
-      html_url: "https://github.com/e2e-studio/lumiraw-assistant/releases/tag/v2.7.0",
-      body: "## Nouveautés\n\n- Nouveau biome\n- Correctif de sauvegarde",
+      id: release.id,
+      tag_name: release.tag,
+      name: `Lumiraw ${release.tag.replace(/^v/, "")}`,
+      html_url: `https://github.com/e2e-studio/lumiraw-assistant/releases/tag/${release.tag}`,
+      body: release.body,
       created_at: now,
       published_at: now,
     },
@@ -113,6 +124,15 @@ async function publishLumirawRelease(page: Page, request: Page["request"]) {
   });
   expect(res.status()).toBe(200);
 }
+
+
+/** Notes de version longues (liste de 40 puces) : une réponse bien plus haute que la zone des messages. Date ancienne : la dernière version de Lumiraw reste v2.7.0. */
+const LONG_NOTES = `## Nouveautés\n\n${Array.from({ length: 40 }, (_, i) => `- Amélioration numéro ${i + 1} de la forge, du biome et des sauvegardes`).join("\n")}`;
+async function publishLongNotes(page: Page, request: Page["request"]) {
+  await publishLumirawRelease(page, request, { id: 200039778, tag: "v2.6.0", body: LONG_NOTES, publishedAt: "2026-01-15T10:00:00.000Z" });
+  await page.context().clearCookies();
+}
+const logBox = async (page: Page) => (await page.locator(".agent-log").boundingBox())!;
 
 test.describe("assistant : visiteur, accueil", () => {
   test("1. bouton, ouverture, suggestions, question sur la dernière version, sources, avis", async ({ page, request }) => {
@@ -284,6 +304,20 @@ test.describe("assistant : clavier, mobile, historique", () => {
       await expect(launcher(page)).toBeFocused();
     });
 
+    test("7b. cibles tactiles d'au moins 44 px dans le panneau plein écran", async ({ page }) => {
+      await page.goto("/?render=lite");
+      await page.waitForLoadState("networkidle");
+      await launcher(page).tap();
+      await expect(panel(page)).toBeVisible();
+      await ask(page, "Quels jeux sont en développement ?");
+      const small = await page.locator(".agent-dialog button").evaluateAll((els) =>
+        els
+          .map((e) => ({ name: (e.textContent ?? "").trim().slice(0, 30), h: Math.round(e.getBoundingClientRect().height), w: Math.round(e.getBoundingClientRect().width) }))
+          .filter((b) => b.h > 0 && (b.h < 44 || b.w < 44)),
+      );
+      expect(small).toEqual([]);
+    });
+
     test("12b. accessibilité (axe) du panneau ouvert en mobile", async ({ page }) => {
       await page.goto("/?render=lite");
       await page.waitForLoadState("networkidle");
@@ -334,6 +368,115 @@ test.describe("assistant : clavier, mobile, historique", () => {
   });
 });
 
+test.describe("assistant : vie privée après déconnexion", () => {
+  test("16. après la déconnexion par le bouton de /compte (sans rechargement), l'assistant rouvert n'affiche rien de la conversation", async ({ page }) => {
+    await registerPlayer(page);
+    await openPanel(page);
+    const answer = await ask(page, "Quelles sont mes sauvegardes ?");
+    await expect(answer).toContainText("Vous n'avez aucune sauvegarde cloud");
+    await expect(page.locator(".agent-msg-user")).toHaveText(/Quelles sont mes sauvegardes/);
+    // Marqueur posé sur window : s'il disparaît, la page a été rechargée et le test ne prouverait plus la navigation côté client.
+    await page.evaluate(() => ((window as unknown as { __noReload: boolean }).__noReload = true));
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+
+    await page.getByRole("button", { name: "Se déconnecter" }).click();
+    await expect(page).toHaveURL(/\/compte\/connexion/);
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
+
+    await launcher(page).click();
+    await expect(panel(page)).toBeVisible();
+    await expect(page.locator(".agent-empty")).toBeVisible();
+    await expect(page.locator(".agent-msg")).toHaveCount(0);
+    await expect(panel(page)).not.toContainText("sauvegarde");
+    expect(await page.evaluate(() => document.querySelector(".agent-widget")!.textContent ?? "")).not.toContain("Quelles sont mes sauvegardes");
+  });
+});
+
+test.describe("assistant : finitions du panneau (bureau 1280 × 720)", () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+  test.setTimeout(90_000);
+
+  test("17. la zone des messages fait au moins 300 px, les outils tiennent sur une ligne, le panneau reste dans la fenêtre", async ({ page }) => {
+    await page.goto("/?render=lite");
+    await page.waitForLoadState("networkidle");
+    await openPanel(page);
+    await ask(page, "Quels jeux sont en développement ?");
+    await expect(page.getByRole("button", { name: "Supprimer la conversation" })).toBeVisible();
+    const log = await logBox(page);
+    const dialog = (await panel(page).boundingBox())!;
+    const tools = await page.locator(".agent-chat-tools .agent-btn").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    console.log(`MESURE 1280x720 : .agent-log ${Math.round(log.height)} px, panneau ${Math.round(dialog.height)} px, outils ${JSON.stringify(tools)}`);
+    expect(log.height).toBeGreaterThanOrEqual(300);
+    expect(dialog.height).toBeLessThanOrEqual(720 - 96);
+    expect(new Set(tools).size, "les deux boutons d'outils sur la même ligne").toBe(1);
+    // Le bouton Envoyer est sur la même ligne que l'aide de saisie.
+    const send = (await page.locator(".agent-form button[type=submit]").boundingBox())!;
+    const hint = (await page.locator(".agent-form .agent-hint").first().boundingBox())!;
+    expect(Math.abs(send.y + send.height / 2 - (hint.y + hint.height / 2))).toBeLessThan(send.height);
+    expect(await wcagSeriousViolations(page)).toEqual([]);
+  });
+
+  test("18. réponse longue : la question est en haut, le début de la réponse reste visible, on ne défile plus tout seul", async ({ page, request }) => {
+    await publishLongNotes(page, request);
+    await page.goto("/?render=lite");
+    await page.waitForLoadState("networkidle");
+    await openPanel(page);
+    // Une première question : la longue arrive en deuxième position, donc la zone doit réellement défiler pour la placer en haut.
+    await ask(page, "Comment contacter le studio ?");
+    const answer = await ask(page, "Quelles sont les notes de version 2.6.0 de Lumiraw ?");
+    await expect(answer).toContainText("Amélioration numéro 1 ");
+    await expect(answer).toContainText("Source");
+    const log = await logBox(page);
+    const top = (await answer.boundingBox())!;
+    const question = (await page.locator(".agent-msg-user").last().boundingBox())!;
+    const full = await page.locator(".agent-log").evaluate((e) => ({ scrollTop: e.scrollTop, scrollHeight: e.scrollHeight, clientHeight: e.clientHeight }));
+    console.log(`MESURE B2 : log ${JSON.stringify(full)}, haut réponse ${Math.round(top.y - log.y)}, haut question ${Math.round(question.y - log.y)}`);
+    expect(full.scrollHeight, "la réponse dépasse la zone visible").toBeGreaterThan(full.clientHeight * 2);
+    expect(full.scrollTop, "la zone a défilé pour placer la question en haut").toBeGreaterThan(50);
+    expect(question.y).toBeGreaterThanOrEqual(log.y - 1);
+    expect(question.y).toBeLessThan(log.y + 40);
+    expect(top.y).toBeGreaterThanOrEqual(log.y - 1);
+    expect(top.y + 60).toBeLessThanOrEqual(log.y + log.height);
+    // La personne fait défiler : on ne la contrarie pas (aucun retour automatique), et elle peut atteindre la fin.
+    await page.locator(".agent-log").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+    await page.waitForTimeout(300);
+    const end = await page.locator(".agent-log").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
+    expect(end).toBeLessThan(2);
+    await expect(answer.locator(".agent-sources")).toBeInViewport();
+  });
+
+  test("19. clavier : PageDown, PageUp, Fin et Début depuis un bouton du panneau font défiler les messages, pas la page", async ({ page, request }) => {
+    await publishLongNotes(page, request);
+    await page.goto("/studio");
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => window.scrollTo(0, 150));
+    const pageY = await page.evaluate(() => window.scrollY);
+    expect(pageY, "la page est défilable").toBeGreaterThan(0);
+    await openPanel(page);
+    await ask(page, "Quelles sont les notes de version 2.6.0 de Lumiraw ?");
+    const logTop = () => page.locator(".agent-log").evaluate((e) => Math.round(e.scrollTop));
+    const pageNow = () => page.evaluate(() => Math.round(window.scrollY));
+    const tools = page.getByRole("button", { name: "Nouvelle conversation" });
+    await tools.focus();
+    const start = await logTop();
+    await page.keyboard.press("PageDown");
+    await expect.poll(logTop).toBeGreaterThan(start + 100);
+    const afterDown = await logTop();
+    await page.keyboard.press("PageUp");
+    await expect.poll(logTop).toBeLessThan(afterDown);
+    await page.keyboard.press("End");
+    await expect.poll(() => page.locator(".agent-log").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)).toBeLessThan(2);
+    await page.keyboard.press("Home");
+    await expect.poll(logTop).toBe(0);
+    // Même chose avec le focus sur le bouton Fermer du dialogue (hors du composant de chat).
+    await page.getByRole("button", { name: "Fermer l'assistant", exact: true }).focus();
+    await page.keyboard.press("End");
+    await expect.poll(() => page.locator(".agent-log").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)).toBeLessThan(2);
+    expect(await pageNow(), "la page derrière n'a pas bougé").toBe(pageY);
+  });
+});
+
 test.describe("assistant : intégration au site", () => {
   test("11. aucun bouton sous /admin (staff connecté), bouton sur le site public", async ({ page }) => {
     await loginOwner(page);
@@ -345,6 +488,40 @@ test.describe("assistant : intégration au site", () => {
     await expect(launcher(page)).toHaveCount(0);
     await page.goto("/presse");
     await expect(launcher(page)).toBeVisible();
+  });
+
+  test("11c. premier rendu sous /admin : aucun script de l'assistant n'est téléchargé (contrôle positif sur l'accueil)", async ({ request }) => {
+    const scriptsOf = async (path: string) => {
+      const html = await (await request.get(path)).text();
+      const srcs = [...new Set([...html.matchAll(/\/_next\/static\/[^"'\\\s<>)]+?\.js/g)].map((m) => m[0]))];
+      expect(srcs.length, path).toBeGreaterThan(0);
+      return { html, code: await Promise.all(srcs.map(async (src) => (await request.get(src)).text())) };
+    };
+    const home = await scriptsOf("/");
+    expect(home.html).toContain("agent-launcher");
+    expect(home.code.some((c) => c.includes("agent-launcher"))).toBe(true);
+    for (const path of ["/admin/connexion", "/admin"]) {
+      const admin = await scriptsOf(path);
+      expect(admin.html, path).not.toContain("agent-launcher");
+      expect(admin.code.some((c) => c.includes("agent-launcher")), path).toBe(false);
+    }
+  });
+
+  test("11b. navigation côté client : le bouton disparaît en allant vers /admin et revient, data-assistant suit le chemin", async ({ page }) => {
+    await page.goto("/");
+    await expect(launcher(page)).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-assistant", "on");
+    await page.evaluate(() => ((window as unknown as { __noReload: boolean }).__noReload = true));
+    // Navigation côté client par le routeur de Next (comme le lien de src/app/forbidden.tsx) : le layout n'est pas rendu de nouveau.
+    await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push("/admin/connexion"));
+    await expect(page).toHaveURL(/\/admin\/connexion/);
+    await expect(launcher(page)).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveAttribute("data-assistant", "on");
+    await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push("/presse"));
+    await expect(page).toHaveURL(/\/presse/);
+    await expect(launcher(page)).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-assistant", "on");
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
   });
 
   test("12a. accessibilité (axe) du panneau ouvert en bureau", async ({ page }) => {
@@ -435,6 +612,8 @@ test.describe("assistant : décision prise à l'exécution", () => {
       },
       stdio: "ignore",
     });
+    // Fin réelle du processus : le serveur suivant ne doit jamais trouver celui-ci encore à l'écoute sur le même port.
+    const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
     try {
       let html = "";
       await expect
@@ -448,14 +627,22 @@ test.describe("assistant : décision prise à l'exécution", () => {
           }
         }, { timeout: 60_000 })
         .toBe(200);
-      // Tous les fichiers JS cités par la page : balises <script>, préchargements <link> et références du flux RSC.
-      const srcs = [...new Set([...html.matchAll(/\/_next\/static\/chunks\/[\w.~-]+\.js/g)].map((m) => m[0]))];
+      // TOUS les fichiers JS cités par la page, sans filtre sur le dossier : balises <script>, préchargements <link>, références du
+      // flux RSC, y compris les lots imbriqués (/_next/static/chunks/app/...). Les noms contiennent parfois des crochets ou des « %5B ».
+      const srcs = [...new Set([...html.matchAll(/\/_next\/static\/[^"'\\\s<>)]+?\.js/g)].map((m) => m[0]))];
+      expect(srcs.length, "la page cite des scripts").toBeGreaterThan(0);
       const scripts: string[] = [];
-      for (const src of srcs) scripts.push(await (await fetch(new URL(src, `http://localhost:${PORT}`))).text());
+      for (const src of srcs) {
+        const res = await fetch(new URL(src, `http://localhost:${PORT}`));
+        expect(res.status, src).toBe(200);
+        scripts.push(await res.text());
+      }
       return { html, scripts };
     } finally {
       child.kill("SIGTERM");
-      await new Promise((r) => setTimeout(r, 500));
+      const killer = setTimeout(() => child.kill("SIGKILL"), 10_000);
+      await exited;
+      clearTimeout(killer);
     }
   }
 
@@ -519,17 +706,29 @@ test.describe("assistant : cube 3D (WebGL logiciel)", () => {
       await page.keyboard.press("ArrowUp");
       await page.waitForTimeout(800);
       await expect(home).toHaveAttribute("data-cube-face", "0");
-      // Un geste tactile dans le panneau (événements touch sur window) n'avance pas non plus le cube.
-      await page.evaluate(() => {
-        const target = document.querySelector(".agent-log")!;
-        const t = (type: string, y: number) =>
-          target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [new Touch({ identifier: 1, target, clientX: 640, clientY: y })] }));
-        t("touchstart", 500);
-        t("touchmove", 300);
-        t("touchend", 300);
-      });
+      // Geste tactile réel (protocole DevTools : de vrais événements touch, avec `touches` puis `changedTouches` à la fin).
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+      const swipe = async (x: number, from: number, to: number) => {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from, id: 1 }] });
+        for (let i = 1; i <= 6; i++) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: from + ((to - from) * i) / 6, id: 1 }] });
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      // Dans le panneau : le cube ne bouge pas.
+      const log = (await page.locator(".agent-log").boundingBox())!;
+      await swipe(Math.round(log.x + log.width / 2), Math.round(log.y + log.height - 20), Math.round(log.y + 20));
       await page.waitForTimeout(800);
       await expect(home).toHaveAttribute("data-cube-face", "0");
+      // Contrôle positif : le même geste hors du panneau (à gauche) avance le cube, donc le contrôle ci-dessus n'est pas vide.
+      await swipe(300, 600, 200);
+      await expect(home).toHaveAttribute("data-cube-face", "1");
+      await page.waitForTimeout(1200);
+      await swipe(300, 200, 600);
+      await expect(home).toHaveAttribute("data-cube-face", "0");
+      await page.waitForTimeout(1200);
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
       // Panneau fermé : le cube réagit de nouveau.
       await page.keyboard.press("Escape");
