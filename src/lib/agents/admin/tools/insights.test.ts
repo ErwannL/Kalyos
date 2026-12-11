@@ -18,7 +18,7 @@ describe("getAgentInsights", () => {
     const r = await getAgentInsights.run(getAgentInsights.input.parse({ agent: "user", period: "last_7_days" }), ctx());
     const data = r.data as { period: string; questions: Array<{ question: string; count: number }>; feedback: { down: number } };
     expect(data.period).toBeTruthy();
-    expect(data.questions[0]).toEqual({ question: "quand sort ascendrya", count: 2 });
+    expect(data.questions[0]).toEqual({ question: "Quand sort Ascendrya ?", count: 2 });
     expect(data.feedback.down).toBe(1);
     const text = JSON.stringify(r);
     expect(text).not.toContain(PLAYER_EMAIL);
