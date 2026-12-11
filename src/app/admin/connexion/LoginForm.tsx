@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { adminT } from "@/i18n/admin";
 import type { Lang } from "@/i18n/config";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function LoginForm({ lang }: { lang: Lang }) {
   const t = adminT(lang);
@@ -51,7 +52,7 @@ export default function LoginForm({ lang }: { lang: Lang }) {
       <label htmlFor="email">{t.common.emailAddress}</label>
       <input id="email" name="email" type="email" autoComplete="username" required />
       <label htmlFor="password">{t.common.password}</label>
-      <input id="password" name="password" type="password" autoComplete="current-password" required />
+      <PasswordInput id="password" name="password" showLabel={t.common.showPassword} hideLabel={t.common.hidePassword} autoComplete="current-password" required />
       {error && (
         <p role="alert" className="admin-error">
           {error}

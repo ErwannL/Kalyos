@@ -9,6 +9,8 @@ import type { Widen } from "./types";
 export const adminFr = {
   common: {
     dashboard: "Tableau de bord",
+    showPassword: "Afficher",
+    hidePassword: "Masquer",
     backToDashboard: "Retour au tableau de bord",
     edit: "Éditer",
     save: "Enregistrer",

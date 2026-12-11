@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { localizePath, type Lang } from "@/i18n/config";
 import { getDictionary } from "@/i18n";
+import PasswordInput from "@/components/PasswordInput";
 import type { FormState } from "./actions";
 
 type Props = {
@@ -17,7 +18,8 @@ type Props = {
 export default function AuthForm({ mode, action, lang, minPasswordLength }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const register = mode === "register";
-  const t = getDictionary(lang).auth;
+  const dict = getDictionary(lang);
+  const t = dict.auth;
   return (
     <form className="admin-form" action={formAction}>
       {register ? (
@@ -47,10 +49,11 @@ export default function AuthForm({ mode, action, lang, minPasswordLength }: Prop
         </>
       )}
       <label htmlFor="password">{register ? t.passwordMin(minPasswordLength) : t.password}</label>
-      <input
+      <PasswordInput
         id="password"
         name="password"
-        type="password"
+        showLabel={dict.common.showPassword}
+        hideLabel={dict.common.hidePassword}
         autoComplete={register ? "new-password" : "current-password"}
         required
         minLength={register ? minPasswordLength : undefined}
