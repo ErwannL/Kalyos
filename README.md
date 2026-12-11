@@ -234,8 +234,8 @@ chaque jeu garde ses sessions et ses sauvegardes et appelle Kalyos **de serveur 
   `players.email_verified_at` (toujours NULL : aucune adresse n'est marquée vérifiée), table `player_links`
   (joueur ↔ identifiant dans un jeu, uniques (jeu, identifiant) et (joueur, jeu)).
 - Connexion web et API v1 par e-mail **ou** pseudo. Les hash `scrypt$N$sel$clé` repris d'Ascendrya sont acceptés et
-  réécrits en argon2id à la première connexion réussie. L'inscription web rattache au compte les lignes de
-  `subscriptions` de la même adresse qui n'appartiennent à aucun compte.
+  réécrits en argon2id à la première connexion réussie. L'inscription web ne rattache aucun abonnement existant
+  (adresse non vérifiée) ; l'import relie une préinscription au joueur qui a déjà cette adresse.
 - API interne `POST /api/internal/identity/{verify,register,link,unlink,rename,import}`, JSON,
   `Authorization: Bearer <IDENTITY_API_SECRET>` (comparaison à temps constant ; secret absent : 503 `not_configured`,
   faux : 401 `unauthorized`). `verify` partage le rate limit de la connexion (5 échecs / 15 min par identifiant).

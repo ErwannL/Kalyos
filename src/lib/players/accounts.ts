@@ -90,12 +90,8 @@ export async function registerPlayer(db: Db, input: unknown, ip: string | null, 
     // Course sur une contrainte d'unicité : on redemande laquelle.
     return { status: 409, field: (await isUsernameTaken(db, data.username)) ? "username" : "email" };
   }
-  // Compte unique : les abonnements anonymes (newsletter, préinscriptions, import Ascendrya) de la même adresse sont
-  // rattachés au compte. Jamais une ligne déjà rattachée à un autre compte.
-  await db
-    .update(subscriptions)
-    .set({ playerId: player.id })
-    .where(and(eq(subscriptions.email, data.email), isNull(subscriptions.playerId)));
+  // Les abonnements anonymes de la même adresse ne sont PAS rattachés : l'adresse du compte n'est pas vérifiée, un
+  // compte créé avec l'adresse d'un tiers ne doit ni voir ni supprimer ses abonnements.
   return { status: 201, player };
 }
 

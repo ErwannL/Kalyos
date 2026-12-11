@@ -86,27 +86,27 @@ describe("newsletter dans le compte joueur", () => {
     expect(text).not.toContain(hashToken("x"));
   });
 
-  it("compte unique : l'inscription rattache les abonnements anonymes de la même adresse (contrat du 11 décembre 2026)", async () => {
-    // Choix du contrat : l'adresse du compte n'est pas vérifiée, le rattachement se fait quand même (risque documenté).
+  it("un compte créé avec l'adresse d'un tiers ne voit ni ne supprime ses abonnements anonymes", async () => {
     await subscribe(db, { email: "tiers@exemple.fr", consent: "on" }, ctx());
     expect(await confirmFromMail()).toBe("confirmed");
     const [anon] = await db.select().from(subscriptions);
     expect(anon?.playerId).toBeNull();
-    const p = await player("tiers@exemple.fr");
+    const intrus = await player("tiers@exemple.fr");
 
-    expect((await listPlayerSubscriptions(db, p.id)).map((s) => s.id)).toEqual([anon!.id]);
-    // S'abonner de nouveau à la même liste : déjà confirmée, rien n'est envoyé.
+    expect(await listPlayerSubscriptions(db, intrus.id)).toHaveLength(0);
+    expect(await unsubscribeFromAccount(db, intrus, anon!.id)).toBe(false);
+    expect((await exportPlayerData(db, intrus.id))?.newsletter_subscriptions).toHaveLength(0);
+
+    // S'abonner depuis le compte à la même liste : rien n'est repris ni envoyé, réponse neutre identique.
     const before = sent.length;
-    expect((await subscribeFromAccount(db, p, { consent: "on" }, ctx())).status).toBe("ok");
+    expect((await subscribeFromAccount(db, intrus, { consent: "on" }, ctx())).status).toBe("ok");
     expect(sent).toHaveLength(before);
+    expect(await listPlayerSubscriptions(db, intrus.id)).toHaveLength(0);
+    const [still] = await db.select().from(subscriptions);
+    expect(still).toMatchObject({ id: anon!.id, playerId: null });
+    // La suppression du compte ne touche pas l'abonnement anonyme.
+    expect((await deletePlayerAccount(db, intrus.id, PW)).status).toBe(204);
     expect(await db.select().from(subscriptions)).toHaveLength(1);
-    // Un compte créé ensuite avec une autre adresse ne voit rien.
-    const other = await player("autre@exemple.fr");
-    expect(await listPlayerSubscriptions(db, other.id)).toHaveLength(0);
-    expect(await unsubscribeFromAccount(db, other, anon!.id)).toBe(false);
-    // La suppression du compte supprime l'abonnement rattaché.
-    expect((await deletePlayerAccount(db, p.id, PW)).status).toBe(204);
-    expect(await db.select().from(subscriptions)).toHaveLength(0);
   });
 
   it("suppression du compte : supprime ses abonnements (et eux seuls)", async () => {

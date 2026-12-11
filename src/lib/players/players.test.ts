@@ -274,7 +274,7 @@ describe("compte unique : pseudo, connexion par pseudo, abonnements rattachés",
     expect((await authenticatePlayer(db, { login: "alicia", password: PW }, null)).status).toBe(401);
   });
 
-  it("l'inscription rattache les abonnements anonymes de la même adresse, jamais ceux d'un autre compte", async () => {
+  it("l'inscription ne rattache aucun abonnement existant (adresse non vérifiée)", async () => {
     const other = await register({ ...valid, email: "bob@exemple.fr", username: "Bobby" });
     const row = (id: string, email: string, playerId: string | null, gameId: string | null = null) => ({
       id, email, gameId, playerId, consentTextVersion: "v", consentAt: new Date(), confirmTokenHash: `c${id}`, unsubscribeTokenHash: `u${id}`, source: "accueil", createdAt: new Date(),
@@ -287,7 +287,8 @@ describe("compte unique : pseudo, connexion par pseudo, abonnements rattachés",
     ]);
     const p = await register();
     const subs = await db.select().from(subscriptions);
-    expect(subs.find((s) => s.id === "s1")?.playerId).toBe(p.id);
+    expect(p.id).toBeTruthy();
+    expect(subs.find((s) => s.id === "s1")?.playerId).toBeNull();
     expect(subs.find((s) => s.id === "s2")?.playerId).toBe(other.id);
     expect(subs.find((s) => s.id === "s3")?.playerId).toBeNull();
   });
