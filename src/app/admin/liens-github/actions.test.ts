@@ -13,10 +13,10 @@ const redirect = vi.fn(() => {
   throw REDIRECT;
 });
 vi.mock("@/lib/auth/guards", () => ({
-  requireUser: async () => ({ id: "u", role, locale: "fr" }),
+  requireUser: async () => ({ id: "u", name: "Test", role, locale: "fr" }),
   requireRole: async (r: Role) => {
     if (role !== r) throw FORBIDDEN;
-    return { id: "u", role, locale: "fr" };
+    return { id: "u", name: "Test", role, locale: "fr" };
   },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));

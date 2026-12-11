@@ -2,11 +2,11 @@ import type { Db } from "@/db/client";
 import type { GithubAudit, GithubAuditVerdict } from "@/db/schema";
 import { githubApiBase } from "@/lib/github/api-base";
 import { isValidRepo } from "@/lib/github/repo";
-import { disableLinksForRepo } from "./import";
 import { notifyOrqeaDisabled } from "./notify";
 import { parseReasons, type AuditReason } from "./schemas";
 import { SECRET_TYPE_LABELS, scanFilename, scanPatch, type SecretFinding } from "./secret-patterns";
-import { AuditInputError, latestAudit, recordAudit } from "./store";
+import { recordAutoAuditWithHistory, WEBHOOK_CTX, type HistoryCtx } from "@/lib/history/github";
+import { AuditInputError, latestAudit } from "./store";
 
 export type AutoAuditOptions = {
   headSha: string;
@@ -17,6 +17,8 @@ export type AutoAuditOptions = {
   timeoutMs?: number;
   /** Notification Orqea (injectable) ; par défaut : variables d'environnement, best-effort. */
   notify?: (repo: string, reasons: AuditReason[]) => Promise<unknown>;
+  /** Auteur de l'entrée d'historique ; par défaut le webhook GitHub. */
+  history?: HistoryCtx;
 };
 
 export type AutoAuditSummary = {
@@ -290,14 +292,14 @@ export async function runAutoAudit(db: Db, repo: string, opts: AutoAuditOptions)
   if (notes.length > 0) reportLines.push("", "## Limites de l'analyse", ...notes.map((n) => `- ${n}`));
   const report = reportLines.filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
 
-  const audit = await recordAudit(
+  // Audit, désactivation des liens et entrées d'historique : une seule transaction (par défaut : auteur « GitHub (webhook) »).
+  const { audit, disabledGames } = await recordAutoAuditWithHistory(
     db,
+    opts.history ?? WEBHOOK_CTX,
     { repo, verdict, reasons: finalReasons, report, commitSha: headSha, trigger: "release", createdBy: null },
     now,
   );
-  let disabledGames = 0;
   if (verdict === "refuse") {
-    disabledGames = await disableLinksForRepo(db, repo, now);
     if (risk) {
       try {
         await (opts.notify ?? ((r, rs) => notifyOrqeaDisabled(r, rs)))(repo, finalReasons);

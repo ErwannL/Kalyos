@@ -13,20 +13,23 @@ import { historized } from "./track";
  * identifiant externe (release GitHub).
  */
 
-/** Jeu créé ou modifié ; si le repo GitHub lié change, une entrée « github_link » est écrite en plus de celle du jeu. */
+/** Jeu créé ou modifié ; si le repo GitHub lié ou son lien public change, une entrée « github_link » est écrite en plus de celle du jeu. */
 export async function saveGameWithHistory(db: Db, actor: HistoryActor, input: GameInput, via?: HistoryVia) {
   return historized(db, { actor, via, type: "game", id: input.id ?? ((r: Awaited<ReturnType<typeof saveGame>>) => r.game.id) }, async (tx) => {
-    const prevRepo = input.id ? ((await getGameById(tx, input.id))?.githubRepo ?? null) : null;
+    const prev = input.id ? await getGameById(tx, input.id) : null;
+    const prevRepo = prev?.githubRepo ?? null;
+    const prevPublic = prev?.githubLinkPublic ?? false;
     const r = await saveGame(tx, input);
     const nextRepo = r.game.githubRepo ?? null;
-    if (prevRepo !== nextRepo) {
+    const nextPublic = r.game.githubLinkPublic ?? false;
+    if (prevRepo !== nextRepo || prevPublic !== nextPublic) {
       await recordChange(tx, {
         actor,
         via,
         action: !prevRepo ? "create" : !nextRepo ? "delete" : "update",
         resource: { type: "github_link", id: r.game.id, label: r.game.name },
-        before: prevRepo ? { githubRepo: prevRepo } : null,
-        after: nextRepo ? { githubRepo: nextRepo } : null,
+        before: prevRepo ? { githubRepo: prevRepo, githubLinkPublic: prevPublic } : null,
+        after: nextRepo ? { githubRepo: nextRepo, githubLinkPublic: nextPublic } : null,
       });
     }
     return r;

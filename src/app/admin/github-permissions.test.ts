@@ -8,10 +8,10 @@ let role: Role = "editor";
 let sessionId = "me";
 const FORBIDDEN = new Error("FORBIDDEN");
 vi.mock("@/lib/auth/guards", () => ({
-  requireUser: async () => ({ id: sessionId, role, locale: "fr" }),
+  requireUser: async () => ({ id: sessionId, name: "Test", role, locale: "fr" }),
   requireRole: async (r: Role) => {
     if (role !== r) throw FORBIDDEN;
-    return { id: sessionId, role, locale: "fr" };
+    return { id: sessionId, name: "Test", role, locale: "fr" };
   },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

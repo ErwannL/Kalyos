@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { requireRole } from "@/lib/auth/guards";
-import { GithubProfileError, githubUsernameSchema, setMemberGithub, verifyGithubProfile } from "@/lib/github-members";
+import { GithubProfileError, githubUsernameSchema, verifyGithubProfile } from "@/lib/github-members";
+import { actorOf } from "@/lib/history/track";
+import { setMemberGithubWithHistory } from "@/lib/history/github";
 import { adminT } from "@/i18n/admin";
 
 export type MemberGithubState = { ok?: boolean; error?: string; message?: string };
@@ -20,14 +22,14 @@ export async function saveMemberGithubAction(_prev: MemberGithubState, formData:
   const { userId, github } = parsed.data;
   const db = getDb();
   if (github === null) {
-    await setMemberGithub(db, userId, null);
+    await setMemberGithubWithHistory(db, { actor: actorOf(owner) }, userId, null);
     revalidatePath("/admin/utilisateurs");
     revalidatePath("/studio");
     return { ok: true, message: t.cleared };
   }
   try {
     const profile = await verifyGithubProfile(github);
-    await setMemberGithub(db, userId, { login: profile.login, verifiedAt: new Date() });
+    await setMemberGithubWithHistory(db, { actor: actorOf(owner) }, userId, { login: profile.login, verifiedAt: new Date() });
   } catch (e) {
     if (e instanceof GithubProfileError) {
       const map = {

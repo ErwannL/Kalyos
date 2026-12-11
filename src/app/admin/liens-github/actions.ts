@@ -7,7 +7,10 @@ import { getDb } from "@/db/client";
 import { adminT } from "@/i18n/admin";
 import { requireRole } from "@/lib/auth/guards";
 import { revalidateGames } from "@/lib/content/revalidate";
-import { AuditInputError, disableLinksForRepo, fetchDefaultBranchHead, getAudit, importAudit, runAutoAudit } from "@/lib/github-audit";
+import { AuditInputError, fetchDefaultBranchHead, getAudit } from "@/lib/github-audit";
+import { actorOf } from "@/lib/history/track";
+import { runAutoAuditWithHistory } from "@/lib/history/github-auto";
+import { disableLinksForRepoWithHistory, importAuditWithHistory } from "@/lib/history/github";
 import { MAX_REPORT_LENGTH } from "@/lib/github-audit/schemas";
 
 export type ImportAuditState = { error?: string };
@@ -28,10 +31,10 @@ export async function importAuditAction(_prev: ImportAuditState, formData: FormD
   let id: string;
   let disabled = 0;
   try {
-    const audit = await importAudit(db, parsed.data.json, user.id, { orqeaCardUrl: parsed.data.orqeaCardUrl || null });
+    const audit = await importAuditWithHistory(db, { actor: actorOf(user) }, parsed.data.json, user.id, { orqeaCardUrl: parsed.data.orqeaCardUrl || null });
     id = audit.id;
     // Un refus désactive le lien public des jeux liés à ce repo.
-    if (audit.verdict === "refuse") disabled = await disableLinksForRepo(db, audit.repo);
+    if (audit.verdict === "refuse") disabled = await disableLinksForRepoWithHistory(db, { actor: actorOf(user) }, audit.repo);
   } catch (e) {
     if (e instanceof AuditInputError) {
       if (e.message === "JSON invalide.") return { error: g.invalidJson };
@@ -47,7 +50,7 @@ export async function importAuditAction(_prev: ImportAuditState, formData: FormD
 
 // Réservé au rôle owner : relance l'audit automatique sur le HEAD actuel de la branche par défaut du repo de cet audit.
 export async function relaunchAutoAuditAction(formData: FormData): Promise<void> {
-  await requireRole("owner");
+  const user = await requireRole("owner");
   const parsed = z.object({ id: z.string().trim().min(1).max(100) }).safeParse({ id: formData.get("id") });
   if (!parsed.success) redirect("/admin/liens-github");
   const db = getDb();
@@ -56,7 +59,7 @@ export async function relaunchAutoAuditAction(formData: FormData): Promise<void>
   let target = `/admin/liens-github/${current.id}?auto=impossible`;
   try {
     const headSha = await fetchDefaultBranchHead(current.repo);
-    const summary = await runAutoAudit(db, current.repo, { headSha });
+    const summary = await runAutoAuditWithHistory(db, { actor: actorOf(user) }, current.repo, { headSha });
     if (!summary.audit) target = `/admin/liens-github/${current.id}?auto=rien`;
     else target = `/admin/liens-github/${summary.audit.id}?auto=ok${summary.disabledGames > 0 ? `&desactives=${summary.disabledGames}` : ""}`;
   } catch (e) {
