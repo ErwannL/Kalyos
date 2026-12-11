@@ -1,34 +1,32 @@
 "use client";
 
+import AgentChat from "@/components/agent/AgentChat";
+import { agentEn } from "@/i18n/agent-en";
+import { agentFr, type AgentDictionary } from "@/i18n/agent-fr";
 import type { Lang } from "@/i18n/config";
+import type { ChartCard } from "@/lib/agents/admin/tools/stats";
+import ChartCardView from "./ChartCardView";
+
+const isChart = (card: { type: string }): card is ChartCard => card.type === "chart" && Array.isArray((card as { points?: unknown }).points);
 
 /**
- * Emplacement de l'agent Kalyos admin.
- * TODO : quand `src/components/agent/AgentChat.tsx` existera (autre branche), le brancher ici avec
- * `endpoint`, `lang`, `texts`, `suggestions` et
- * `renderCard={(card) => card.type === "chart" ? <ChartCardView card={card} lang={lang} /> : null}`,
- * puis retirer la liste statique et la note « pas encore connecté ».
+ * Agent Kalyos admin : le chat du socle (AgentChat) branché sur `/api/agent/admin`. Les textes de l'interface viennent du
+ * dictionnaire commun `agent.*`, avec un titre et un message d'accueil propres à l'admin. Les cartes « chart » de getStats
+ * sont rendues par ChartCardView ; les cartes de confirmation par le socle.
  */
-export default function AdminAgentPanel({
-  lang,
-  suggestionsTitle,
-  suggestions,
-  notConnected,
-}: {
-  lang: Lang;
-  suggestionsTitle: string;
-  suggestions: string[];
-  notConnected: string;
-}) {
+export default function AdminAgentPanel({ lang, title, empty, suggestions }: { lang: Lang; title: string; empty: string; suggestions: string[] }) {
+  const base: AgentDictionary = lang === "en" ? agentEn : agentFr;
+  const texts: AgentDictionary = { ...base, panel: { ...base.panel, title }, messages: { ...base.messages, empty } };
   return (
-    <div data-testid="admin-agent-panel" lang={lang}>
-      <h2>{suggestionsTitle}</h2>
-      <ul>
-        {suggestions.map((q) => (
-          <li key={q}>{q}</li>
-        ))}
-      </ul>
-      <p role="note">{notConnected}</p>
+    <div data-testid="admin-agent-panel">
+      <AgentChat
+        endpoint="/api/agent/admin"
+        lang={lang}
+        texts={texts}
+        suggestions={suggestions.slice(0, 3)}
+        hideTitle
+        renderCard={(card) => (isChart(card) ? <ChartCardView card={card} lang={lang} /> : null)}
+      />
     </div>
   );
 }

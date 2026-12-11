@@ -63,6 +63,8 @@ export default defineConfig({
         E2E_TEST_ROUTES: "1",
         // Traducteur factice de Localize (aucun appel à l'API Anthropic) : e2e uniquement.
         LOCALIZE_TRANSLATOR: "fake",
+        // Modèle factice des agents IA (docs/agents.md) : aucun appel à l'API Anthropic. Accepté hors dev grâce à E2E_TEST_ROUTES.
+        AGENT_MODEL_DRIVER: "fake",
         SITE_URL: `http://localhost:${PORT}`,
         UPLOAD_DIR: E2E_UPLOADS,
         CRASH_UPLOAD_DIR: E2E_CRASH,
