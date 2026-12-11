@@ -58,6 +58,11 @@ function isTyping(target: EventTarget | null): boolean {
   return /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable;
 }
 
+/** Zones qui gèrent leurs propres gestes : panneau d'accessibilité du cube et widgets marqués `data-cube-ignore` (assistant). */
+function inIgnoredArea(target: EventTarget | null): boolean {
+  return Boolean((target as Element | null)?.closest?.(".cube-a11y, [data-cube-ignore]"));
+}
+
 export default function CubeHome({
   lang,
   studioText,
@@ -158,7 +163,7 @@ export default function CubeHome({
     const FORWARD = ["ArrowRight", "ArrowDown", "PageDown"];
     const BACKWARD = ["ArrowLeft", "ArrowUp", "PageUp"];
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTyping(e.target)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTyping(e.target) || inIgnoredArea(e.target)) return;
       const step = FORWARD.includes(e.key) ? 1 : BACKWARD.includes(e.key) ? -1 : 0;
       if (step === 0) return;
       const track = trackRef.current;
@@ -188,7 +193,7 @@ export default function CubeHome({
       return r.top <= 1 && r.bottom >= window.innerHeight - 1;
     };
     // Le panneau de contenu (focus clavier) défile normalement.
-    const inPanel = (target: EventTarget | null) => Boolean((target as Element | null)?.closest?.(".cube-a11y"));
+    const inPanel = inIgnoredArea;
     const atEdge = (stop: number, dir: number) => (dir < 0 && stop === 0) || (dir > 0 && stop === LAST_STOP);
 
     const onWheel = (e: WheelEvent) => {
