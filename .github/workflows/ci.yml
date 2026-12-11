@@ -65,6 +65,11 @@ jobs:
       - run: npm run db:migrate && npm run db:seed
       - run: npm run build
       - name: Démarrer next start
+        # Modèle factice de l'assistant, pour que son bouton soit rendu (et donc mesuré) : AGENT_MODEL_DRIVER=fake n'est honoré
+        # en production qu'avec E2E_TEST_ROUTES=1. Seul autre effet de ce réglage ici : CaptureBridge (inerte sans ?capture=1).
+        env:
+          AGENT_MODEL_DRIVER: fake
+          E2E_TEST_ROUTES: "1"
         run: |
           nohup npx next start -p 3300 > next.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:3300/ > /dev/null && exit 0; sleep 1; done

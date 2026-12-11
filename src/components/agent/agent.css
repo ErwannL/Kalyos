@@ -90,7 +90,7 @@
     right: 0;
     bottom: calc(100% + 0.75rem);
     width: min(26rem, calc(100vw - 2rem));
-    height: min(38rem, calc(100dvh - 7rem));
+    height: min(40rem, calc(100dvh - 6rem));
     padding: 0;
     box-shadow: 6px 6px 0 var(--signal-soft);
   }
@@ -114,15 +114,30 @@
   padding: 0.5rem 0.9rem 0;
 }
 
+/* Les deux outils tiennent sur une seule ligne sur grand écran (la zone des messages garde sa hauteur) ; sur mobile ils peuvent passer à la ligne. */
 .agent-chat-tools {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
 }
 
+@media (min-width: 40rem) {
+  .agent-chat-tools {
+    flex-wrap: nowrap;
+  }
+
+  .agent-chat-tools .agent-btn {
+    min-height: 2rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+}
+
 .agent-info {
   margin: 0;
-  padding: 0.4rem 0.9rem 0.6rem;
+  padding: 0.3rem 0.9rem 0.4rem;
   border-bottom: 1px solid var(--rule-faint);
   color: var(--bone-3);
   font-size: 0.75rem;
@@ -336,6 +351,21 @@
   min-height: 48px;
 }
 
+/* Cibles tactiles d'au moins 44 px sur mobile (plein écran). */
+@media (max-width: 39.99rem) {
+  .agent-btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+@media (min-width: 40rem) {
+  .agent-close {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+}
+
 /* ---------- Confirmation en ligne et suggestions ---------- */
 .agent-confirm {
   margin: 0.5rem 0.9rem 0;
@@ -411,7 +441,7 @@
 .agent-form {
   display: grid;
   gap: 0.3rem;
-  padding: 0.6rem 0.9rem 0.75rem;
+  padding: 0.5rem 0.9rem 0.6rem;
   border-top: 1px solid var(--rule);
 }
 
@@ -438,6 +468,25 @@
   margin: 0;
   color: var(--bone-3);
   font-size: 0.72rem;
+}
+
+/* Aide de saisie à gauche, Envoyer (et Arrêter) à droite, sur la même ligne. */
+.agent-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.agent-form-help {
+  display: grid;
+  min-width: 0;
+}
+
+.agent-form-foot .agent-form-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
 }
 
 .agent-counter:empty {
@@ -478,4 +527,11 @@
   50% {
     opacity: 0.55;
   }
+}
+
+/* ---------- Pied de page : le lanceur fixe ne doit jamais masquer ses liens, même tout en bas de la page ----------
+   L'attribut est posé par le layout (src/app/layout.tsx) quand l'assistant est monté : pas de sélecteur relationnel
+   « has », absent des Firefox d'avant fin 2023, qui font partie des navigateurs visés. */
+body[data-assistant="on"] .site-footer {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
 }
