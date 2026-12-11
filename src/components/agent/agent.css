@@ -479,3 +479,8 @@
     opacity: 0.55;
   }
 }
+
+/* ---------- Pied de page : le lanceur fixe ne doit jamais masquer ses liens, même tout en bas de la page ---------- */
+body:has(.agent-widget) .site-footer {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}

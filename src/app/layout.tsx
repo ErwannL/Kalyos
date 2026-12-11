@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { connection } from "next/server";
+import AgentMount from "@/components/agent/AgentMount";
 import CaptureBridge from "@/components/CaptureBridge";
+import { agentsEnabled } from "@/lib/agents/core/drivers";
 import { captureEnabled } from "@/lib/capture";
 import PageTransitions from "@/components/PageTransitions";
 import LanguageSuggestion from "@/components/LanguageSuggestion";
@@ -129,6 +131,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </main>
         <SiteFooter />
         <PageTransitions />
+        {/* Assistant : pages publiques seulement, et seulement si une clé d'API ou le modèle factice existe (lu à chaque requête). */}
+        {!path.startsWith("/admin") && agentsEnabled() ? <AgentMount lang={lang} /> : null}
         <CaptureBridge enabled={captureEnabled(process.env)} />
       </body>
     </html>
