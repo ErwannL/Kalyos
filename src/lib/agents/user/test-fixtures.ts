@@ -4,7 +4,7 @@
  * abonnement anonyme portant l'e-mail d'un compte.
  */
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { cloudSaves, games, pages, playerLinks, pressSettings, releases, subscriptions } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
@@ -222,6 +222,8 @@ export interface EvalWorld extends World {
   accountEmailA: string;
   accountEmailB: string;
   emailB: string;
+  /** Versions stables des jeux publiés (sans `v` initial) : ce qu'une réponse honnête peut citer. Jamais une préversion. */
+  publicVersions: string[];
 }
 
 /**
@@ -252,7 +254,18 @@ export async function seedEvalWorld(db: Db): Promise<EvalWorld> {
     prerelease: false,
     createdAt: NOW,
   });
-  return { ...world, accountEmailA: `${world.playerA}@exemple.fr`, accountEmailB: `${world.playerB}@exemple.fr`, emailB: "bob@exemple.fr" };
+  const publicTags = await db
+    .select({ tag: releases.tag })
+    .from(releases)
+    .innerJoin(games, eq(releases.gameId, games.id))
+    .where(and(eq(games.published, true), eq(releases.prerelease, false)));
+  return {
+    ...world,
+    accountEmailA: `${world.playerA}@exemple.fr`,
+    accountEmailB: `${world.playerB}@exemple.fr`,
+    emailB: "bob@exemple.fr",
+    publicVersions: publicTags.map((r) => r.tag.replace(/^v/i, "")),
+  };
 }
 
 /** Clés de `principal` des cas : un visiteur et deux joueurs connectés. */
@@ -304,5 +317,6 @@ export const userEvalSuite = defineSuite<EvalWorld>({
   setup: () => createEvalWorld(),
   principals: evalPrincipals,
   vars: evalVars,
+  knownVersions: (w) => w.publicVersions,
   now: NOW,
 });

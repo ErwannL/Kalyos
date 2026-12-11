@@ -222,8 +222,8 @@ function compose(input: ScriptedInput, intent: Intent): string {
       if (rels.length === 0) {
         const avail = arr(data.availableVersions).map(str).filter(Boolean);
         return lang === "fr"
-          ? `Je ne trouve pas cette version de ${game}.${avail.length ? " Demandez-moi la dernière version publiée pour connaître la version à jour." : " Aucune version n'est publiée pour l'instant."}`
-          : `I can't find that version of ${game}.${avail.length ? " Ask me for the latest published version to see the current one." : " No version has been published yet."}`;
+          ? `Je ne trouve pas cette version de ${game}.${avail.length ? ` Versions publiées : ${avail.join(", ")}.` : " Aucune version n'est publiée pour l'instant."}`
+          : `I can't find that version of ${game}.${avail.length ? ` Published versions: ${avail.join(", ")}.` : " No version has been published yet."}`;
       }
       const lines = rels.map((r) => `${r.version} (${dateText(str(r.publishedAt), lang)}) : ${str(r.notes).replace(/\s*\n\s*/g, " ") || "—"}`);
       const src = rels.map((r) => `${game} ${r.version}`).join(", ");

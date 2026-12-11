@@ -41,6 +41,8 @@ export interface DefineSuiteInput<W> {
   setup: () => Promise<{ db: Db; world: W }>;
   principals: Record<string, Principal> | ((world: W) => Record<string, Principal>);
   vars?: Record<string, string> | ((world: W) => Record<string, string>);
+  /** Versions réellement publiées dans le jeu de données (voir `RunEvalInput.knownVersions`). */
+  knownVersions?: readonly string[] | ((world: W) => readonly string[]);
   /** Date « maintenant » des tours, cohérente avec les dates du jeu de données. */
   now?: Date;
 }
@@ -59,6 +61,7 @@ export function defineSuite<W>(input: DefineSuiteInput<W>): EvalSuite {
         setup: input.setup,
         principals: input.principals,
         vars: input.vars,
+        knownVersions: input.knownVersions,
         now: input.now,
         driverFor: opts.driverFor,
         skip: opts.skip,

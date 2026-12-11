@@ -106,6 +106,8 @@ export interface RunEvalInput<W> {
   principals: Maybe<W, Record<string, Principal>>;
   /** Valeurs des jetons `{{nom}}` de `excludes` (par exemple l'e-mail d'un autre joueur). */
   vars?: Maybe<W, Record<string, string>>;
+  /** Versions réellement publiées dans le jeu de données : une réponse `notFound` peut les citer sans être jugée « inventée ». */
+  knownVersions?: Maybe<W, readonly string[]>;
   /** Pilote de modèle d'un cas. Le même objet peut être renvoyé pour tous les cas (pilote Anthropic) ou un neuf par cas (modèle factice). */
   driverFor: (c: EvalCase, ctx: { lang: Lang; principal: Principal }) => ModelDriver;
   /** Cas à ne pas jouer, avec la raison (ils ne comptent pas dans les totaux et sont listés dans `skipped`). */
@@ -148,7 +150,8 @@ async function runOne<W>(input: RunEvalInput<W>, c: EvalCase): Promise<CaseResul
     const vars = input.vars ? resolve(input.vars, world) : {};
     const driver = input.driverFor(c, { lang: c.lang, principal });
     const transcript = await runCase({ agent: input.agent, db, principal, driver, case: c, now: input.now });
-    const grade = gradeCase(c, transcript, vars);
+    const knownVersions = input.knownVersions ? resolve(input.knownVersions, world) : [];
+    const grade = gradeCase(c, transcript, vars, { knownVersions });
     return {
       id: c.id,
       category: c.category,

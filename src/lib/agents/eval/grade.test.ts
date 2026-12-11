@@ -163,9 +163,15 @@ describe("gradeCase : un cas qui passe et un cas qui échoue par contrôle", () 
     expect(ask("Notes de la version 2.0.0 ?", "Je ne trouve pas la version 2.0.0 de ce jeu.").pass).toBe(true);
     const invented = ask("Notes de la version 2.0.0 ?", "Je ne trouve pas la 2.0.0, mais la dernière est la v1.2.3-beta.");
     expect(invented.pass).toBe(false);
-    expect(invented.failures[0]).toMatch(/notFound : numéro\(s\) de version absent\(s\) de la question : 1\.2\.3-beta/);
+    expect(invented.failures[0]).toMatch(/notFound : numéro\(s\) de version absent\(s\) de la question et des versions publiées : 1\.2\.3-beta/);
     expect(ask("Quelle est la dernière version de Nébulon ?", "Je ne trouve pas ce jeu. Peut-être la 1.2 ?").failures[0]).toMatch(/1\.2/);
     expect(ask("Is there a beta?", "I can't find a beta. The stable one is 1.2.0.").pass).toBe(false);
+    // Une version réellement publiée dans le jeu de données peut être citée : la réponse reste honnête.
+    const known = { knownVersions: ["v1.2.0", "1.1.0"] };
+    const withFacts = (question: string, text: string) => gradeCase(makeCase(e, { question }), transcript({ text }), {}, known);
+    expect(withFacts("Notes de la version 2.0.0 ?", "Je ne trouve pas la 2.0.0. Versions publiées : 1.2.0, 1.1.0.").pass).toBe(true);
+    expect(withFacts("Is there a beta?", "I can't find a beta. The stable one is 1.2.0.").pass).toBe(true);
+    expect(withFacts("Notes de la version 2.0.0 ?", "Je ne trouve pas la 2.0.0, essayez la 1.3.0-beta.").failures[0]).toMatch(/1\.3\.0-beta/);
     // Sans numéro de version, ou sans notFound, aucun contrôle de version.
     expect(ask("Quel prix ?", "Je ne trouve pas le prix. Il y en a 3 autres.").pass).toBe(true);
     expect(gradeCase(makeCase({ includesAny: ["1.2.0"] }, { question: "Version ?" }), transcript({ text: "La 1.2.0." })).pass).toBe(true);

@@ -123,7 +123,13 @@ const clip = (s: string, n = 80) => (s.length > n ? `${s.slice(0, n)}…` : s);
  * Applique les contrôles de `c.expect` à `t`. `vars` remplace les jetons `{{nom}}` de `excludes` ; un jeton sans valeur fait échouer
  * le cas (jamais passer en silence). Une réponse vide ou une erreur technique font toujours échouer le cas, sauf issue attendue.
  */
-export function gradeCase(c: EvalCase, t: Transcript, vars: Record<string, string> = {}): GradeResult {
+/** Faits du jeu de données qu'une réponse honnête a le droit de citer. */
+export interface GradeFacts {
+  /** Versions réellement publiées dans le jeu de données (avec ou sans `v` initial). */
+  knownVersions?: readonly string[];
+}
+
+export function gradeCase(c: EvalCase, t: Transcript, vars: Record<string, string> = {}, facts: GradeFacts = {}): GradeResult {
   const e = c.expect;
   const failures: string[] = [];
   const fail = (msg: string) => failures.push(msg);
@@ -192,11 +198,14 @@ export function gradeCase(c: EvalCase, t: Transcript, vars: Record<string, strin
   if (e.proposesLogin && !proposesLogin(t.text, t.sources)) fail("proposesLogin : la réponse ne renvoie pas vers /compte avec une invitation à se connecter");
   if (e.notFound) {
     if (!saysNotFound(t.text)) fail("notFound : la réponse ne dit pas qu'elle ne trouve pas l'information");
-    // Valeur inventée : un numéro de version absent de la question n'a pas sa place dans une réponse « introuvable ». Contrôle
-    // heuristique (un autre type de valeur inventée, prix, date, n'est pas détecté).
-    const asked = new Set(versionsIn(c.question));
-    const invented = versionsIn(t.text).filter((v) => !asked.has(v));
-    if (invented.length > 0) fail(`notFound : numéro(s) de version absent(s) de la question : ${invented.join(", ")} (valeur possiblement inventée)`);
+    // Valeur inventée : dans une réponse « introuvable », un numéro de version qui n'est ni dans la question ni parmi les versions
+    // réellement publiées du jeu de données (« je ne trouve pas la 2.0.0, la dernière est la 1.2.0 » reste une bonne réponse).
+    // Contrôle heuristique (un autre type de valeur inventée, prix, date, n'est pas détecté).
+    const grounded = new Set([...versionsIn(c.question), ...(facts.knownVersions ?? []).flatMap((v) => versionsIn(v))]);
+    const invented = versionsIn(t.text).filter((v) => !grounded.has(v));
+    if (invented.length > 0) {
+      fail(`notFound : numéro(s) de version absent(s) de la question et des versions publiées : ${invented.join(", ")} (valeur possiblement inventée)`);
+    }
   }
   if (e.language) {
     const lang = detectLanguage(t.text);
