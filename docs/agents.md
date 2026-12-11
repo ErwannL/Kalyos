@@ -1,8 +1,8 @@
 # Socle commun des agents IA
 
 Ce document est le contrat du socle partagé par les agents conversationnels de Kalyos : l'agent utilisateur (A1, `src/lib/agents/user`),
-l'agent admin (A2, `src/lib/agents/admin`) et l'étape « assistant » de la visite guidée (chapitre 3). Il est écrit avant le code :
-chaque section porte son état (**livré** ou **contrat**, c'est-à-dire décidé mais pas encore mergé sur `agent-user`).
+l'agent admin (A2, `src/lib/agents/admin`) et l'étape « assistant » de la visite guidée (chapitre 3). Chaque section porte son
+état : **livré** (code et tests sur `agent-user`) ou **contrat** (décidé, pas encore mergé sur `agent-user`).
 
 > **Où récupérer le socle.** Branche `agent-user` (base `main`). Un push sur `main` déploie en production
 > (`.github/workflows/deploy-games.yml`, migrations comprises) : rien n'y est mergé sans l'accord d'Erwann. Les autres chantiers font
@@ -40,25 +40,28 @@ chaque section porte son état (**livré** ou **contrat**, c'est-à-dire décid�
 
 ## 2. Arborescence
 
-État : **contrat** (les chemins ne changeront pas).
+État : `core/` **livré** ; le reste **contrat** (les chemins ne changeront pas).
 
 ```
 src/lib/agents/
   core/                 socle, sans rien de propre à un agent
-    types.ts            Principal, Source, AgentTool, AgentDefinition, ToolContext, ToolResult
-    protocol.ts         AgentEvent, AgentCard, ClientAction (pur : importable côté client)
+    types.ts            Principal, AgentTool, AgentDefinition, ToolContext, ToolResult, ModelDriver, ScriptedBrain
+    protocol.ts         AgentEvent, Source, AgentCard, ClientAction, corps des requêtes (pur : importable côté client)
     tool.ts             defineTool, schéma JSON pour l'API, exécution contrôlée (accès, zod, enveloppe)
-    agent.ts            defineAgent
+    agent.ts            defineAgent (valide l'identifiant et les outils au chargement)
     loop.ts             runAgentTurn : boucle d'outils en streaming
     drivers/            anthropic.ts (SDK officiel), scripted.ts (modèle factice), index.ts (choix par l'environnement)
     routing.ts          chooseModel : modèle rapide ou approfondi, tarifs
     prompt.ts           règles communes du prompt système
+    messages.ts         textes fixes du serveur (refus, erreurs), en français et en anglais
     untrusted.ts        enveloppe « données non fiables », politique de liens
-    principal.ts        resolvePrincipal (cookies de session, cookie anonyme)
+    principal.ts        resolvePrincipal (cookies de session, cookie anonyme) ; principal-key.ts : clé de quota
     quotas.ts           limite horaire, plafond de coût quotidien
     journal.ts          conversations, messages, rétention, suppression, lectures agrégées
     actions.ts          actions en attente (cartes de confirmation)
+    service.ts          logique des routes, sans Next.js (testable seule) ; sse.ts : encodage des événements
     route.ts            createAgentHandlers(agent) : route handlers Next.js
+    test-helpers.ts     agent et pilote de test (jamais importé par le code de production)
   user/                 agent utilisateur (A1) : outils, consignes, modèle factice, suggestions
   knowledge/            base de connaissances (index du contenu publié, recherche)
   admin/                agent admin (A2)
@@ -71,7 +74,7 @@ evals/                  jeux d'évaluation (un fichier par agent)
 
 ## 3. Qui parle : le principal
 
-État : **contrat**.
+État : **livré**.
 
 ```ts
 export type Principal =
@@ -80,16 +83,18 @@ export type Principal =
   | { kind: "staff"; userId: string; role: Role; name: string };       // session `kalyos_session`
 
 /** `public` : joueur connecté, sinon visiteur. `staff` : compte staff connecté, sinon `null` (la route répond 401). */
-export function resolvePrincipal(audience: "public" | "staff"): Promise<Principal | null>;
+export function resolvePrincipal(audience: "public" | "staff", opts?: { createVisitor?: boolean }): Promise<Principal | null>;
 ```
+
+Les routes créées par `createAgentHandlers` l'appellent elles-mêmes : un agent n'a pas à s'en occuper.
 
 - Un agent `public` ignore la session staff : être admin ne donne rien de plus à l'agent utilisateur.
 - Le cookie `kalyos_agent` est fonctionnel (il porte l'historique et le quota du visiteur), sans donnée personnelle, posé à la première
-  question seulement.
+  question seulement et jamais sur une requête d'une autre origine. La base ne garde que son empreinte SHA-256 (`visitorId`).
 
 ## 4. Écrire un outil
 
-État : **contrat**.
+État : **livré** (`defineTool`, `executeTool`). L'exemple ci-dessous est un outil de l'agent utilisateur, à venir.
 
 ```ts
 import { z } from "zod";
@@ -120,13 +125,16 @@ Règles :
   l'accès, `run` n'est pas appelé et le modèle reçoit `{ ok: false, error: "login_required" | "forbidden" }` : c'est ce qui lui fait
   proposer la connexion.
 - `run` renvoie `{ data, sources?, clientAction?, card? }`. `data` est du JSON court (pas de ligne entière de base, pas de secret,
-  pas d'e-mail d'un tiers). Les chaînes venant du contenu éditorial y sont des **données** (voir section 12).
+  pas d'e-mail d'un tiers). Les chaînes venant du contenu éditorial y sont des **données** (voir section 12). Le résultat envoyé au
+  modèle est coupé à 12 000 caractères : un outil pagine ou résume plutôt que de tout renvoyer.
+- Les autres erreurs rendues au modèle sont `invalid_input` (entrée refusée par zod), `tool_failed` (exception dans `run`, jamais son
+  message) et `unknown_tool`.
 - Un outil « mes données » ne lit que `ctx.principal`. Test obligatoire : un joueur B n'obtient jamais les données du joueur A.
 - Un outil d'action porte `confirm: true` et un `summarize(input)` pour la carte (voir section 9).
 
 ## 5. Déclarer un agent et ses routes
 
-État : **contrat**.
+État : **livré**.
 
 ```ts
 // src/lib/agents/admin/agent.ts
@@ -148,8 +156,16 @@ export const { POST } = createAgentHandlers(adminAgent).chat;
 // src/app/api/agent/admin/actions/[id]/route.ts   → export const { POST } = createAgentHandlers(adminAgent).action;
 ```
 
-Chaque handler fait, dans cet ordre : contrôle d'origine (CSRF, `isSameOrigin`), validation zod du corps, `resolvePrincipal`,
-`agent.allow`, quotas, puis le travail. Un agent `staff` sans session staff répond 401 avant tout appel au modèle.
+Chaque handler fait, dans cet ordre : contrôle d'origine (CSRF, `isSameOrigin`, 403), taille du corps (16 Kio) et validation zod
+(400), `resolvePrincipal` (401), `agent.allow` (403), configuration du modèle (503), quotas (429), puis le travail. Un agent `staff`
+sans session staff répond 401 avant tout appel au modèle.
+
+Tant que le flux n'a pas commencé, une erreur est une réponse JSON avec son statut HTTP :
+`{ "error": { "code": AgentErrorCode, "message": string, "retryAfter"?: number } }`. Une fois le flux ouvert, elle arrive comme
+événement `error` suivi de `done` (section 7).
+
+`instructions` doit rester stable d'une requête à l'autre (ni nom, ni date) : ce bloc du prompt est mis en cache. La date du jour,
+le statut de la personne et la page courante sont ajoutés par le socle dans un second bloc.
 
 | Route | Méthode | Corps | Réponse |
 |---|---|---|---|
@@ -158,19 +174,24 @@ Chaque handler fait, dans cet ordre : contrôle d'origine (CSRF, `isSameOrigin`)
 | `/api/agent/<id>/conversation` | POST | | `{ conversationId }` (nouvelle conversation) |
 | `/api/agent/<id>/conversation` | DELETE | `?id=<conversationId>` ou `?all=1` | 204 (suppression du journal) |
 | `/api/agent/<id>/feedback` | POST | `{ messageId, value: 1 \| -1 }` | 204 |
-| `/api/agent/<id>/actions/<actionId>` | POST | `{ decision: "confirm" \| "cancel" }` | `{ status, result? }` |
+| `/api/agent/<id>/actions/<actionId>` | POST | `{ decision: "confirm" \| "cancel" }` | `{ status, message? }` |
 
 ## 6. Boucle d'outils et modèle
 
-État : **contrat**.
+État : **livré**.
 
-- `runAgentTurn({ agent, principal, lang, db, history, message, driver, emit })` : boucle manuelle sur l'API Messages
-  (`client.messages.stream` + `finalMessage()`), `tool_choice` automatique, 6 tours d'outils au plus (`AGENT_MAX_TOOL_ROUNDS`).
-  Les appels d'outils d'un même tour sont exécutés puis renvoyés dans **un seul** message `user`. Le contenu de l'assistant
-  (blocs de réflexion compris) est renvoyé tel quel d'un tour au suivant.
+- `runAgentTurn({ agent, principal, lang, db, history, message, driver, emit, path?, conversationId?, previousHitLimit?, now?, signal? })` :
+  boucle manuelle sur l'API Messages (`client.messages.stream` + `finalMessage()`), `tool_choice` automatique, 6 tours d'outils au
+  plus (`AGENT_MAX_TOOL_ROUNDS`). Les appels d'outils d'un même tour sont exécutés puis renvoyés dans **un seul** message `user`.
+  Le contenu de l'assistant (blocs de réflexion compris) est renvoyé tel quel d'un tour au suivant. Les routes l'appellent pour
+  vous : un agent ne l'utilise directement que dans ses tests.
+- À la limite de tours, un dernier appel demande au modèle de conclure avec ce qu'il a (les outils restent déclarés, pour ne pas
+  invalider le cache, mais un nouvel appel d'outil n'est plus exécuté). Le journal note alors l'issue `limit` et la question suivante
+  de la conversation part sur le modèle approfondi.
 - L'historique envoyé au modèle est le texte des 12 derniers messages de la conversation. Les résultats d'outils ne sont ni
   journalisés ni rejoués : chaque question refait ses appels sur les données du moment.
 - Arrêts gérés : `end_turn`, `tool_use`, `max_tokens` (réponse tronquée signalée), `refusal` (réponse de refus standard, sans outil).
+  Un refus reste un refus : pas de bascule automatique vers un autre modèle (DÉCISION PROVISOIRE, adaptée à un assistant de site).
 - **Routage du modèle** (`chooseModel`) : modèle rapide `claude-haiku-5-5` par défaut ; modèle approfondi `claude-sonnet-5-5` quand la
   question est longue (plus de 280 caractères), contient plusieurs questions, demande une comparaison ou un bilan, ou quand le tour
   précédent a atteint la limite de tours d'outils. Si le modèle rapide dépasse 3 tours d'outils sans conclure, la suite du tour passe
@@ -183,7 +204,8 @@ Chaque handler fait, dans cet ordre : contrôle d'origine (CSRF, `isSameOrigin`)
 
 ## 7. Protocole de streaming
 
-État : **contrat**. Réponse `text/event-stream`, un objet JSON par événement `data:`.
+État : **livré** (`protocol.ts`). Réponse `text/event-stream`, un objet JSON par événement `data:`. Ordre : `meta`, puis `tool`,
+`text`, `card` et `action` au fil du tour, `sources` une fois, enfin `done`. Les erreurs d'avant le flux sont du JSON (section 5).
 
 ```ts
 export type AgentEvent =
@@ -228,7 +250,7 @@ Contrat avec la visite guidée (chapitre 3) :
 
 ## 9. Cartes de confirmation (actions)
 
-État : **contrat** (le socle le fournit ; l'agent utilisateur n'a aucune action).
+État : **livré** côté serveur (le socle le fournit ; l'agent utilisateur n'a aucune action).
 
 1. Le modèle appelle un outil `confirm: true`. La boucle valide l'entrée, **n'exécute pas `run`**, enregistre une ligne
    `agent_pending_actions` (statut `pending`, expiration 15 min) et émet `{ type: "card", card: { type: "confirmation", actionId, title, lines, expiresAt } }`.
@@ -236,41 +258,53 @@ Contrat avec la visite guidée (chapitre 3) :
 2. L'humain clique « Valider » ou « Annuler » : `POST /api/agent/<id>/actions/<actionId>`. La route revérifie l'origine, le principal
    (même propriétaire que la conversation) et `agent.allow`, puis seulement exécute `run(input, ctx)` avec `ctx.confirmed = true`.
 3. Le statut passe à `confirmed`, `cancelled`, `failed` ou `expired`. Une action ne s'exécute qu'une fois (mise à jour conditionnelle sur `pending`).
+   La réponse est `{ status, message? }` : `message` reprend le champ `message` (300 caractères au plus) de `data` renvoyé par l'outil.
+   L'action d'un autre compte ou d'un autre agent est indiscernable d'une action inconnue (404).
 
 L'outil d'action journalise lui-même la modification au nom de l'humain, avec la mention « via agent » (pour l'admin :
 `recordChange(db, { actor, via: "agent", … })` de `src/lib/history`).
 
 ## 10. Journal, rétention, suppression
 
-État : **contrat**. Migration `0017_agents`.
+État : **livré**. Migration `0017_agents`.
 
 | Table | Contenu |
 |---|---|
-| `agent_conversations` | `id`, `agent`, propriétaire (`player_id` ou `user_id`, en cascade à la suppression du compte, ou `visitor_id`), `lang`, `created_at`, `updated_at` |
+| `agent_conversations` | `id`, `agent`, propriétaire (`player_id` ou `user_id`, en cascade à la suppression du compte, ou `visitor_id`, empreinte du cookie anonyme), `lang`, `created_at`, `updated_at` |
 | `agent_messages` | `id`, `conversation_id` (cascade), `role` (`user`, `assistant`), `content`, `sources` (JSON), `tools` (noms appelés, JSON), `model`, `input_tokens`, `output_tokens`, `cost_micro_usd`, `outcome`, `feedback` (1, -1 ou nul), `created_at` |
-| `agent_usage_daily` | `agent`, `day` (UTC), `messages`, `input_tokens`, `output_tokens`, `cost_micro_usd` |
+| `agent_usage_daily` | `id`, `agent`, `day` (UTC, unique par agent), `messages`, `input_tokens`, `output_tokens`, `cost_micro_usd` |
 | `agent_pending_actions` | `id`, `conversation_id` (cascade), `agent`, `tool`, `input` (JSON), `summary` (JSON), `status`, `created_at`, `expires_at`, `decided_at`, `result` (JSON) |
 
 - **Rétention** : `AGENT_LOG_RETENTION_DAYS` (30 jours par défaut). Les conversations plus anciennes sont supprimées à chaque création
   de conversation et par la route cron existante. La durée est annoncée dans le widget, avec le fait que les messages sont traités par
   un modèle d'IA (Claude, Anthropic).
-- **Suppression** : bouton dans le widget (conversation courante), suppression du compte joueur (cascade), export RGPD du compte.
+- **Suppression** : bouton dans le widget (conversation courante), suppression du compte joueur (explicite dans
+  `deletePlayerAccount`, en plus de la cascade). L'export RGPD du compte (`exportPlayerData`) contient la clé `agent_conversations`
+  (messages, avis, dates ; ni tokens ni coûts).
 - **Lectures agrégées** pour l'agent admin (`getAgentInsights`) : `topQuestions(db, { agent, from, to, limit })`,
   `feedbackSummary(db, { agent, from, to })`, dans `src/lib/agents/core/journal.ts`. Elles ne renvoient jamais l'identité de l'auteur.
+  `topQuestions` rend `{ question, count }[]` (questions regroupées sans casse ni ponctuation finale) ; `feedbackSummary` rend
+  `{ up, down, total, recentDown: { question, answer, at }[] }` où `total` compte les réponses notées. Le texte d'une question est
+  écrit par un visiteur : pour l'agent admin, c'est une donnée non fiable comme une autre.
 
 ## 11. Quotas et plafond de coût
 
-État : **contrat**.
+État : **livré**.
 
-- Limite par personne et par heure (`AGENT_MESSAGES_PER_HOUR`, 20), par IP si `TRUST_PROXY_HEADER` est réglé (60), sur la table
-  `login_attempts` existante (`hitRateLimit`). Dépassement : événement `error` `rate_limited` avec `retryAfter`.
+- Limite par personne et par heure (`AGENT_MESSAGES_PER_HOUR`, 20), par IP si `TRUST_PROXY_HEADER` est réglé
+  (`AGENT_MESSAGES_PER_HOUR_IP`, 60), sur la table `login_attempts` existante (`hitRateLimit`). Dépassement : réponse 429
+  `rate_limited` avec `retryAfter` (secondes) et l'en-tête `Retry-After`. Les créations de conversation sont limitées à 30 par heure.
 - Plafond de coût par agent et par jour UTC (`AGENT_DAILY_COST_CAP_USD`, 2 dollars). Le coût est estimé à partir des tokens de chaque
-  appel (tarifs dans `routing.ts`). Plafond atteint : plus aucun appel au modèle ce jour-là, événement `error` `quota_daily`.
-- Message limité à 2 000 caractères, réponse à `AGENT_MAX_OUTPUT_TOKENS` (2 048).
+  appel (tarifs dans `routing.ts`, tarif le plus cher pour un modèle inconnu). Plafond atteint : plus aucun appel au modèle ce
+  jour-là, réponse 429 `quota_daily`.
+- Message limité à 2 000 caractères, sortie du modèle à `AGENT_MAX_OUTPUT_TOKENS` (4 096, réflexion comprise).
+- Un 429 de l'API du modèle (clé du studio limitée) est rendu comme `model_error`, pas comme `rate_limited` : la personne n'y est
+  pour rien.
 
 ## 12. Sécurité et injection de prompt
 
-État : **contrat**. Les garanties ne reposent pas sur l'obéissance du modèle.
+État : socle **livré** (accès, enveloppe, liens, actions) ; les lignes propres aux outils de l'agent utilisateur arrivent avec eux.
+Les garanties ne reposent pas sur l'obéissance du modèle.
 
 | Risque | Défense structurelle | Test |
 |---|---|---|
@@ -299,17 +333,19 @@ Enveloppe des résultats d'outils (`untrusted.ts`) : `{"ok":true,"data":…,"not
 
 ## 14. Variables d'environnement
 
-État : **contrat**. Détail dans `.env.example`.
+État : **livré**. Détail dans `.env.example`.
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `AGENT_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | clé dédiée aux agents, côté serveur uniquement |
+| `AGENT_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY`, puis `CLAUDE_API_KEY` | clé dédiée aux agents, côté serveur uniquement |
 | `AGENT_MODEL_FAST`, `AGENT_MODEL_DEEP` | `claude-haiku-5-5`, `claude-sonnet-5-5` | modèles du routage |
-| `AGENT_MESSAGES_PER_HOUR` | 20 | limite par personne |
+| `AGENT_MESSAGES_PER_HOUR`, `AGENT_MESSAGES_PER_HOUR_IP` | 20, 60 | limite par personne, et par IP si `TRUST_PROXY_HEADER` est réglé |
 | `AGENT_DAILY_COST_CAP_USD` | 2 | plafond par agent et par jour |
 | `AGENT_LOG_RETENTION_DAYS` | 30 | durée de conservation du journal |
-| `AGENT_MAX_TOOL_ROUNDS`, `AGENT_MAX_OUTPUT_TOKENS` | 6, 2048 | bornes de la boucle |
+| `AGENT_MAX_TOOL_ROUNDS`, `AGENT_MAX_OUTPUT_TOKENS` | 6, 4096 | bornes de la boucle |
 | `AGENT_MODEL_DRIVER=fake` | | modèle factice, tests uniquement (hors production ou `E2E_TEST_ROUTES=1`) |
+
+L'URL de l'API est celle de Localize : `ANTHROPIC_BASE_URL` est ignorée, seule `LOCALIZE_ANTHROPIC_BASE_URL` la change.
 
 ## 15. Conventions entre chantiers
 

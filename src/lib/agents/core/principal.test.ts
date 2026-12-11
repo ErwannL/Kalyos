@@ -47,7 +47,7 @@ describe("resolvePrincipalFrom", () => {
   it("staff : compte staff seulement ; ni joueur ni visiteur", async () => {
     const uid = await insertUser(db, undefined, "editor");
     const { token } = await createSession(db, uid);
-    expect(await resolvePrincipalFrom({ db, staffToken: token }, "staff")).toEqual({ kind: "staff", userId: uid, role: "editor", name: "Erwann" });
+    expect(await resolvePrincipalFrom({ db, staffToken: token }, "staff")).toEqual({ kind: "staff", userId: uid, role: "editor", name: "Staff de test" });
     const pid = await insertPlayer(db);
     const ps = await createPlayerSession(db, pid);
     expect(await resolvePrincipalFrom({ db, playerToken: ps.token, visitorToken: TOKEN }, "staff")).toBeNull();

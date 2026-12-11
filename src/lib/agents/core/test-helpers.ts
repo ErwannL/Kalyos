@@ -16,7 +16,7 @@ export const NOW = new Date("2026-12-11T10:00:00.000Z");
 
 export const visitor = (id = "visitor-hash-1"): Principal => ({ kind: "visitor", visitorId: id });
 export const player = (id: string, displayName = "Alice"): Principal => ({ kind: "player", playerId: id, displayName });
-export const staff = (id: string, role: "owner" | "editor" = "owner"): Principal => ({ kind: "staff", userId: id, role, name: "Erwann" });
+export const staff = (id: string, role: "owner" | "editor" = "owner"): Principal => ({ kind: "staff", userId: id, role, name: "Staff de test" });
 
 export async function insertPlayer(db: Db, id = randomUUID()) {
   await db.insert(players).values({
@@ -32,7 +32,7 @@ export async function insertPlayer(db: Db, id = randomUUID()) {
 }
 
 export async function insertUser(db: Db, id = randomUUID(), role: "owner" | "editor" = "owner") {
-  await db.insert(users).values({ id, email: `${id}@kalyos.test`, name: "Erwann", passwordHash: "x", role, createdAt: NOW });
+  await db.insert(users).values({ id, email: `${id}@kalyos.test`, name: "Staff de test", passwordHash: "x", role, createdAt: NOW });
   return id;
 }
 
