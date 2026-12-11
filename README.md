@@ -702,20 +702,6 @@ si un fichier diffère. Le code importe `@manga/series-memory` (point d'entrée 
   (git archive, jamais le HEAD) et régénère `VENDORED.md` ; puis `npm run vendor:build`, tests, et commit. Un changement cassant se décide
   avec Fable (carte `inter-projets`), pas ici.
 
-## Liens GitHub des projets (chapitre 2)
-
-- Chaque jeu a un champ « Repo » et une case « Afficher le lien public » (décochée par défaut). Le bouton « Voir sur GitHub » n'apparaît que si la case est cochée **et** que le dernier audit enregistré pour ce repo est « accepté » (`canShowRepoLink`, contrôlé à l'enregistrement et à l'affichage).
-- Les audits sont enregistrés dans la table `github_audits` (ajout seul, triggers SQLite). `/admin/liens-github` liste les jeux, l'état du lien et du dernier audit ; `/admin/liens-github/<id>` affiche le rapport (Markdown) et l'historique. Tout le staff peut consulter ; seul l'owner importe un rapport JSON (un refus décoche les jeux liés).
-- Motifs de refus : `prive_ou_inaccessible`, `secret`, `licence_tierce`, `collaborateur_sans_accord`, `licence_absente`, `faille`. Ne jamais committer de rapport d'audit réel (repo public) : tests et e2e utilisent des rapports fictifs.
-
-### Audit automatique à chaque release
-
-- Quand le webhook GitHub signé reçoit une release publiée (`published` / `released`, prereleases comprises) d'un repo lié à un jeu, `runAutoAudit` (`src/lib/github-audit/auto.ts`) s'exécute **après** la réponse à GitHub (`after()`), sur le SHA du tag si le payload le donne, sinon `target_commitish`. Toute erreur est journalisée sans détail et ne change pas la réponse du webhook.
-- Contrôles : repo public et accessible, licence présente, puis secrets (clés AWS, jetons GitHub, clés privées, Slack, Stripe, Google, Anthropic, OpenAI, Discord, affectations `password = "…"` à forte entropie, fichiers `.env`, `*.pem`, `*.key`, `id_rsa`, etc.) dans les **lignes ajoutées** depuis le commit du dernier audit (`compare`) ou, sans base, dans les 30 derniers commits. Les valeurs ne sont jamais reproduites : le rapport donne le type, le fichier, la ligne, le commit court et une empreinte masquée (4 caractères + longueur).
-- Règle de sécurité : refus par défaut. Repo privé, 404/403, erreur réseau, 5xx ou limite d'API atteinte => refus `prive_ou_inaccessible` (« audit automatique impossible »). Un risque => audit « refusé » (déclencheur `release`), cases décochées, carte Orqea facultative. L'audit automatique ne peut que maintenir ou retirer : dernier audit accepté + rien trouvé => accepté reconduit ; dernier audit refusé => refus reconduit ; aucun audit précédent et rien trouvé => rien n'est enregistré (le repo reste « non audité », donc sans lien).
-- Variables : `GITHUB_TOKEN` (facultatif, relève la limite de l'API et donne accès aux repos privés autorisés), `ORQEA_API_URL` + `ORQEA_API_TOKEN` + `ORQEA_AUDIT_LIST_ID` (carte « [ch2] Lien GitHub désactivé : <repo> », facultative et best-effort).
-- Admin : sur `/admin/liens-github/<id>`, le bouton « Relancer l'audit automatique » (owner) audite le HEAD actuel de la branche par défaut.
-
 ## Assistants IA
 
 **À quoi ça sert.** Un assistant IA apparaît dans un bouton flottant sur le site public. Il répond aux visiteurs (dernière version d'un jeu, notes de version, projets, contact, aide) et aux joueurs connectés (leurs sauvegardes cloud et leurs préinscriptions). Il refuse le hors sujet et les demandes abusives, et il n'agit jamais à la place de la personne (il explique où faire une action). Le code est dans `src/lib/agents/` et `src/components/agent/`.
@@ -766,3 +752,17 @@ Serveur uniquement, jamais dans le code. Le modèle de fichier est `.env.example
 - [`docs/agents.md`](docs/agents.md) : contrat du socle des agents (outils, droits, journal, quotas, évaluation).
 - [`docs/agent-user.md`](docs/agent-user.md) : l'assistant du site public (outils, base de connaissances, modèle factice, jeu d'évaluation).
 - [`docs/demo/assistant/DEMO.md`](docs/demo/assistant/DEMO.md) : la démo, ses captures, et ce qui ne marche pas encore.
+
+## Liens GitHub des projets (chapitre 2)
+
+- Chaque jeu a un champ « Repo » et une case « Afficher le lien public » (décochée par défaut). Le bouton « Voir sur GitHub » n'apparaît que si la case est cochée **et** que le dernier audit enregistré pour ce repo est « accepté » (`canShowRepoLink`, contrôlé à l'enregistrement et à l'affichage).
+- Les audits sont enregistrés dans la table `github_audits` (ajout seul, triggers SQLite). `/admin/liens-github` liste les jeux, l'état du lien et du dernier audit ; `/admin/liens-github/<id>` affiche le rapport (Markdown) et l'historique. Tout le staff peut consulter ; seul l'owner importe un rapport JSON (un refus décoche les jeux liés).
+- Motifs de refus : `prive_ou_inaccessible`, `secret`, `licence_tierce`, `collaborateur_sans_accord`, `licence_absente`, `faille`. Ne jamais committer de rapport d'audit réel (repo public) : tests et e2e utilisent des rapports fictifs.
+
+### Audit automatique à chaque release
+
+- Quand le webhook GitHub signé reçoit une release publiée (`published` / `released`, prereleases comprises) d'un repo lié à un jeu, `runAutoAudit` (`src/lib/github-audit/auto.ts`) s'exécute **après** la réponse à GitHub (`after()`), sur le SHA du tag si le payload le donne, sinon `target_commitish`. Toute erreur est journalisée sans détail et ne change pas la réponse du webhook.
+- Contrôles : repo public et accessible, licence présente, puis secrets (clés AWS, jetons GitHub, clés privées, Slack, Stripe, Google, Anthropic, OpenAI, Discord, affectations `password = "…"` à forte entropie, fichiers `.env`, `*.pem`, `*.key`, `id_rsa`, etc.) dans les **lignes ajoutées** depuis le commit du dernier audit (`compare`) ou, sans base, dans les 30 derniers commits. Les valeurs ne sont jamais reproduites : le rapport donne le type, le fichier, la ligne, le commit court et une empreinte masquée (4 caractères + longueur).
+- Règle de sécurité : refus par défaut. Repo privé, 404/403, erreur réseau, 5xx ou limite d'API atteinte => refus `prive_ou_inaccessible` (« audit automatique impossible »). Un risque => audit « refusé » (déclencheur `release`), cases décochées, carte Orqea facultative. L'audit automatique ne peut que maintenir ou retirer : dernier audit accepté + rien trouvé => accepté reconduit ; dernier audit refusé => refus reconduit ; aucun audit précédent et rien trouvé => rien n'est enregistré (le repo reste « non audité », donc sans lien).
+- Variables : `GITHUB_TOKEN` (facultatif, relève la limite de l'API et donne accès aux repos privés autorisés), `ORQEA_API_URL` + `ORQEA_API_TOKEN` + `ORQEA_AUDIT_LIST_ID` (carte « [ch2] Lien GitHub désactivé : <repo> », facultative et best-effort).
+- Admin : sur `/admin/liens-github/<id>`, le bouton « Relancer l'audit automatique » (owner) audite le HEAD actuel de la branche par défaut.
