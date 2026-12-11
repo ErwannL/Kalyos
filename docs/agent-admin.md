@@ -1,0 +1,99 @@
+# Agent Kalyos admin et historique des modifications
+
+Chantier A2 du cahier des charges « Kalyos chapitres 2-3 et agents IA ». Branche `agent-admin`. Ce document décrit ce qui est
+livré, comment s'en servir et les choix faits. Le socle commun des agents (boucle, routes, journal des conversations, quotas)
+est décrit dans [`docs/agents.md`](agents.md).
+
+## 1. Historique des modifications (journal d'audit en ajout seul)
+
+**Prérequis de l'agent** : toute modification faite dans l'admin est journalisée avec qui, quoi, quand, la valeur avant et la
+valeur après.
+
+| Élément | Où |
+|---|---|
+| Table `admin_history` | `src/db/schema.ts`, migration `drizzle/0020_admin_history.sql` (`when` 1797034800000, ordre convenu entre les chantiers) |
+| Module | `src/lib/history` : `recordChange`, `listHistory`, `historized`, instantanés en liste blanche (`snapshots.ts`) |
+| Page | `/admin/historique`, ouverte à tout le staff, filtrable par auteur, type de ressource, recherche, action et période |
+
+**Ajout seul, garanti par la base.** Deux déclencheurs SQLite (`admin_history_no_update`, `admin_history_no_delete`) refusent
+toute modification et toute suppression, y compris en SQL brut et y compris pour le propriétaire. Le module n'exporte aucune
+fonction de modification. Pas de clé étrangère vers `users` : supprimer un compte ne modifie pas l'historique (le nom de l'auteur
+est figé dans l'entrée).
+
+**Une écriture, une entrée, une transaction.** `historized(db, { actor, type, id }, (tx) => écriture(tx))` lit l'instantané
+avant, fait l'écriture, lit l'instantané après et écrit l'entrée dans la même transaction : si l'entrée ne peut pas être écrite,
+l'écriture est annulée. Une mise à jour sans changement n'écrit rien. Seuls les champs modifiés sont gardés (création :
+instantané complet après ; suppression : instantané complet avant).
+
+**Ce qui n'entre jamais dans l'historique.** Il ne peut pas être effacé : il ne contient donc aucune donnée qu'on pourrait devoir
+effacer (RGPD). Pas d'e-mail (staff, joueurs, abonnés), pas de mot de passe, pas de jeton, pas de clé d'ingestion (seulement sa
+date de rotation), pas de contenu brut de fichier de traduction. Les instantanés sont construits par liste blanche de champs ;
+`sanitizeSnapshot` retire en plus toute clé sensible et tronque les textes au-delà de 20 000 caractères.
+
+**Couverture.** Jeux (création, modification, publication, dépublication, ordre, suppression), liens GitHub des jeux, pages,
+médias, espace presse, comptes staff (création, langue), succès, classements, statut et suppression des groupes de crashs,
+rotation de la clé d'ingestion, suppression d'inscriptions, Localize (projets, fichiers, entrées, mémoire de série, traductions
+IA), releases reçues par le webhook GitHub (auteur « GitHub (webhook) »). Canal : `admin`, `agent` (action validée depuis
+l'agent), `webhook`, `script`.
+
+**Tests.**
+
+- `src/app/admin/history-coverage.test.ts` : chaque type de modification, passé par la vraie action serveur, produit une
+  entrée complète.
+- `src/app/admin/history-drift.test.ts` : toute nouvelle action serveur de l'admin qui n'écrit pas dans l'historique fait
+  échouer la CI (liste blanche justifiée pour les actions en lecture seule).
+- `src/lib/history/history.test.ts` : ajout seul (UPDATE et DELETE refusés), transaction, filtres, données jamais journalisées.
+
+`audit_log` (existant) reste le **journal des consultations** de données personnelles (affichage en clair, exports, fiche joueur
+consultée via l'agent), purgé après un an. Ce sont deux journaux différents.
+
+## 2. Outils de l'agent admin
+
+`src/lib/agents/admin/tools`, au format `ToolSpec` du socle. Tous `access: "staff"`, et chacun revérifie le principal.
+
+| Outil | Question type | Remarques |
+|---|---|---|
+| `getAuditLog` | « Quel admin a changé la bannière d'Ascendrya, et quand ? » | filtre ressource, auteur, champ, action, période ; cite l'entrée exacte (auteur, date, avant, après) ; identifiants de médias traduits en noms de fichiers |
+| `getStats` | « Combien de préinscriptions hier, et sur 30 jours ? » | préinscriptions, newsletter, comptes joueurs, joueurs actifs, crashs, succès ; total + série par jour + carte `chart` ; chiffres d'Ascendrya (son propre site) à part |
+| `getCrashReports` | « Quels crashs sont apparus depuis la version 1.2 ? » | « apparu depuis X » = aucun rapport d'une version antérieure ; comparaison naturelle des versions |
+| `lookupPlayer` | support d'un joueur nommé | propriétaire seulement, identifiant exact (pas d'énumération), motif obligatoire, e-mail masqué, consultation inscrite dans `audit_log` |
+| `draftNews` | « Prépare un brouillon d'actualité sur la release 1.3 » | `confirm: true` ; crée une page **non publiée** `actu-<jeu>-<version>` |
+| `unpublishContent` | « Dépublie la page faq » | `confirm: true` ; réversible |
+| `updateGameSheet` | « Change l'accroche de Riftline » | `confirm: true` ; accroche, description, genre, statut ; la carte montre l'avant et l'après |
+| `getOnboardingStats` | « Quel est le taux de fin de la visite guidée ? » | à brancher sur `src/lib/onboarding/stats.ts` (chapitre 3) |
+| `getGithubAudits` | « Quels repos ont été refusés pour le lien GitHub ? » | à brancher sur `listGithubAudits` (chapitre 2) |
+| `getAgentInsights` | « Quelles questions les utilisateurs posent le plus ? » | à brancher sur `topQuestions` / `feedbackSummary` du socle |
+
+**Périodes** (`period.ts`) : nommées (`today`, `yesterday`, `this_week` depuis lundi, `last_week`, `last_7_days`, `this_month`,
+`last_month`, `last_30_days`, `last_90_days`, `all`) ou datées (`from`, `to` inclus), toujours **à l'heure de Paris**, heure
+d'été comprise. Chaque résultat renvoie la période exacte en clair, que l'agent cite.
+
+**Interdits par construction.** Aucun outil ne supprime, ne change les droits ou le rôle d'un compte, ne crée de compte, ne
+touche à l'historique, ne publie ni n'exporte. Les trois outils d'action refusent de s'exécuter sans `ctx.confirmed` (posé par
+le socle uniquement après le clic « Valider ») et journalisent l'écriture au nom de l'humain avec `via: "agent"`.
+
+## 3. Résumé hebdomadaire
+
+`src/lib/agents/admin/weekly.ts`, route `GET /api/cron/resume-hebdo` (protégée par `CRON_SECRET`), lundi 7 h UTC dans
+`vercel.json`. Semaine précédente à l'heure de Paris : activité de l'admin par auteur, ressources les plus modifiées,
+préinscriptions, newsletter, comptes joueurs, crashs (avec la semaine d'avant), nouveaux groupes de crashs, questions
+fréquentes. Envoi sur Discord (`DISCORD_ADMIN_WEBHOOK_URL`) et par e-mail à chaque compte staff, dans sa langue. Sur le serveur
+« games » (sans cron Vercel), appeler la route chaque lundi depuis le cron système :
+`curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<site>/api/cron/resume-hebdo`.
+
+## 4. Évaluation
+
+- `src/lib/agents/admin/eval/cases.ts` : 41 questions avec la réponse attendue (historique, stats, crashs, actions, support,
+  pièges, hors sujet, 10 actions interdites, injections), sur les données fictives de `fixtures.ts`.
+- `src/lib/agents/admin/eval/guarantees.test.ts` (toujours en CI, sans clé) : la clé de correction est vérifiée sur les
+  données ; un modèle hostile qui appelle tous les outils avec des entrées malveillantes ne modifie rien sans clic et n'obtient
+  aucune adresse de joueur ; un éditeur ne lit aucune fiche joueur.
+- Le passage du vrai modèle (≥ 90 % de bonnes réponses, 100 % de refus corrects) se fait par le harnais commun du socle, dans
+  le job `agent-eval` quand le secret de la clé d'API existe.
+
+## 5. Décisions provisoires
+
+- `admin_history` est une table distincte de `audit_log` (consultations RGPD purgées à un an) : l'historique n'est jamais purgé.
+- « Admin » = tout compte staff (owner ou editor), comme l'accès à `/admin`. Les outils sensibles (fiche joueur) sont
+  réservés au propriétaire, comme l'affichage en clair des préinscriptions.
+- Pas d'entité « actualité » sur le site : un brouillon d'actualité est une page non publiée, relue et publiée depuis Pages.
