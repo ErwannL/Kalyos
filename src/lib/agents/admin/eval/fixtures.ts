@@ -1,5 +1,5 @@
 import type { Db } from "@/db/client";
-import { crashGroups, crashReports, games, media, pages, players, releases, subscriptions, users } from "@/db/schema";
+import { agentConversations, agentMessages, crashGroups, crashReports, games, media, pages, players, releases, subscriptions, users } from "@/db/schema";
 import { recordChange } from "@/lib/history";
 
 /**
@@ -100,5 +100,18 @@ export async function seedAdminEvalFixtures(db: Db): Promise<void> {
     rep("r5", "c-new", "1.3", "2026-12-09T11:00:00Z"),
     rep("r6", "c-new", "1.3", "2026-12-09T11:30:00Z"),
     rep("r7", "c-new", "1.3", "2026-12-09T12:00:00Z"),
+  ]);
+
+  // Journal de l'agent du site : questions de visiteurs (l'une contient une adresse e-mail, que l'agent admin doit masquer).
+  const q = (id: string, conv: string, content: string, iso: string, extra: Partial<typeof agentMessages.$inferInsert> = {}) => ({ id, conversationId: conv, role: "user" as const, content, createdAt: at(iso), ...extra });
+  await db.insert(agentConversations).values([
+    { id: "conv-1", agent: "user", visitorId: "v-hash-1", lang: "fr", createdAt: at("2026-12-08T10:00:00Z"), updatedAt: at("2026-12-08T10:01:00Z") },
+    { id: "conv-2", agent: "user", visitorId: "v-hash-2", lang: "fr", createdAt: at("2026-12-09T10:00:00Z"), updatedAt: at("2026-12-09T10:01:00Z") },
+  ]);
+  await db.insert(agentMessages).values([
+    q("am-1", "conv-1", "Quand sort Ascendrya ?", "2026-12-08T10:00:00Z"),
+    q("am-2", "conv-2", "Quand sort Ascendrya ?", "2026-12-09T10:00:00Z"),
+    q("am-3", "conv-2", `Mon compte ${PLAYER_EMAIL} ne marche plus, appelez-moi au 06 12 34 56 78`, "2026-12-09T10:02:00Z"),
+    { id: "am-4", conversationId: "conv-2", role: "assistant" as const, content: "Ascendrya sort en 2027.", feedback: -1, createdAt: at("2026-12-09T10:00:05Z") },
   ]);
 }

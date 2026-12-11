@@ -659,6 +659,99 @@ export const auditLog = sqliteTable(
 export type AuditEntry = typeof auditLog.$inferSelect;
 
 // ---------------------------------------------------------------------------
+// Agents IA (docs/agents.md, section 10)
+// ---------------------------------------------------------------------------
+
+export const AGENT_MESSAGE_ROLES = ["user", "assistant"] as const;
+export const AGENT_ACTION_STATUSES = ["pending", "confirmed", "cancelled", "failed", "expired"] as const;
+
+// Conversation d'un agent : exactement un propriétaire parmi player_id, user_id, visitor_id (SHA-256 hex du cookie anonyme,
+// jamais la valeur du cookie). La suppression du compte emporte la conversation (cascade).
+export const agentConversations = sqliteTable(
+  "agent_conversations",
+  {
+    id: text("id").primaryKey(),
+    agent: text("agent").notNull(),
+    playerId: text("player_id").references(() => players.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    visitorId: text("visitor_id"),
+    lang: text("lang", { enum: LOCALES }).notNull().default("fr"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    index("agent_conv_player_idx").on(t.agent, t.playerId),
+    index("agent_conv_user_idx").on(t.agent, t.userId),
+    index("agent_conv_visitor_idx").on(t.agent, t.visitorId),
+    index("agent_conv_updated_idx").on(t.updatedAt),
+  ],
+);
+
+export const agentMessages = sqliteTable(
+  "agent_messages",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => agentConversations.id, { onDelete: "cascade" }),
+    role: text("role", { enum: AGENT_MESSAGE_ROLES }).notNull(),
+    content: text("content").notNull(),
+    // JSON : Source[] (réponses de l'assistant).
+    sources: text("sources").notNull().default("[]"),
+    // JSON : noms des outils appelés pendant le tour.
+    tools: text("tools").notNull().default("[]"),
+    model: text("model"),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    costMicroUsd: integer("cost_micro_usd").notNull().default(0),
+    outcome: text("outcome"),
+    // 1 (utile), -1 (pas utile) ou NULL.
+    feedback: integer("feedback"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("agent_msg_conv_idx").on(t.conversationId, t.createdAt)],
+);
+
+// Consommation par agent et par jour UTC (« AAAA-MM-JJ ») : plafond de coût quotidien.
+export const agentUsageDaily = sqliteTable(
+  "agent_usage_daily",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    agent: text("agent").notNull(),
+    day: text("day").notNull(),
+    messages: integer("messages").notNull().default(0),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    costMicroUsd: integer("cost_micro_usd").notNull().default(0),
+  },
+  (t) => [uniqueIndex("agent_usage_agent_day_uq").on(t.agent, t.day)],
+);
+
+// Actions préparées par le modèle (outils `confirm: true`), exécutées seulement après un clic humain.
+export const agentPendingActions = sqliteTable(
+  "agent_pending_actions",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => agentConversations.id, { onDelete: "cascade" }),
+    agent: text("agent").notNull(),
+    tool: text("tool").notNull(),
+    // JSON : entrée validée de l'outil.
+    input: text("input").notNull(),
+    // JSON : ActionSummary affiché sur la carte.
+    summary: text("summary").notNull(),
+    status: text("status", { enum: AGENT_ACTION_STATUSES }).notNull().default("pending"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+    // JSON : résumé court du résultat.
+    result: text("result"),
+  },
+  (t) => [index("agent_action_conv_idx").on(t.conversationId)],
+);
+
+// ---------------------------------------------------------------------------
 // Historique des modifications de l'admin (chantier agent-admin) : qui, quoi, quand, avant, après.
 // Journal en AJOUT SEUL : des déclencheurs SQLite refusent toute modification et toute suppression (migration
 // 0020_admin_history), et `src/lib/history` n'expose que l'ajout et la lecture. Distinct de `audit_log` (consultations
