@@ -211,6 +211,9 @@ export default function AgentChat({
           setInput("");
           setNotice(null);
           setConfirmingDelete(false);
+          // L'annonce vocale porte la dernière réponse de la personne précédente : elle part aussi, même si la conversation
+          // relue n'est pas vide.
+          setAnnouncement("");
         }
         dispatch({ type: "history-resync", conversation, retentionDays: Number(data.retentionDays) });
       } catch {

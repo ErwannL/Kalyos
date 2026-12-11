@@ -182,4 +182,20 @@ describe("AgentChat : relecture de l'historique côté serveur", () => {
     expect(users()).toEqual([]);
     expect(host!.querySelector('[aria-live="polite"]')!.textContent).toBe("");
   });
+
+  it("la région d'annonce vocale est vidée aussi quand la conversation relue n'est pas vide (changement de compte)", async () => {
+    await mountWith(EMPTY);
+    const area = host!.querySelector("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "Mes sauvegardes ?");
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => byText(agentFr.input.send)!.click());
+    await flush();
+    expect(host!.querySelector('[aria-live="polite"]')!.textContent).toContain("sauvegarde");
+    server = conversation("c-autre", "Question d'une autre personne");
+    await navigate("/studio");
+    expect(users()).toEqual(["Question d'une autre personne"]);
+    expect(host!.querySelector('[aria-live="polite"]')!.textContent).toBe("");
+  });
 });
