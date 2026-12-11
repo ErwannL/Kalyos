@@ -9,13 +9,23 @@ import Reveal from "./Reveal";
  * Kalyos n'a plus de page par jeu : une carte renvoie directement au site du projet (`externalUrl`) ; un jeu sans site
  * (projet provisoire) reste affiché sans lien.
  */
-export default function GameGrid({ games, lang }: { games: Pick<Game, "slug" | "name" | "genre" | "pitch" | "status" | "accentColor" | "externalUrl">[]; lang: Lang }) {
+export default function GameGrid({
+  games,
+  lang,
+  githubUrls = {},
+}: {
+  games: Pick<Game, "slug" | "name" | "genre" | "pitch" | "status" | "accentColor" | "externalUrl">[];
+  lang: Lang;
+  /** Chapitre 2 : liens « Voir sur GitHub » autorisés (case cochée ET dernier audit accepté), par slug. Voir getPublicRepoLinks. */
+  githubUrls?: Record<string, string>;
+}) {
   const t = getDictionary(lang);
   if (games.length === 0) return <p className="prose">{t.games.empty}</p>;
   return (
     <ul className="game-grid">
       {games.map((g, i) => {
         const url = externalGameUrl(g.externalUrl);
+        const githubUrl = githubUrls[g.slug];
         const style = { "--card-accent": g.accentColor } as React.CSSProperties;
         const content = (
           <>
@@ -41,6 +51,12 @@ export default function GameGrid({ games, lang }: { games: Pick<Game, "slug" | "
                   {content}
                 </div>
               )}
+              {/* Frère de la carte, pas dedans : un lien ne peut pas en contenir un autre. */}
+              {githubUrl ? (
+                <a href={githubUrl} className="game-card-github" rel="noopener noreferrer" aria-label={t.gameGithub.label(g.name)}>
+                  {t.gameGithub.view}
+                </a>
+              ) : null}
             </Reveal>
           </li>
         );

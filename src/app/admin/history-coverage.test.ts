@@ -102,7 +102,7 @@ describe("chaque modification de l'admin produit une entrée complète", () => {
     expect(g[2]).toMatchObject({ before: { published: false }, after: { published: true } });
     const link = await entries("github_link");
     expectComplete(link[0], "create");
-    expect(link[0]!.after).toEqual({ githubRepo: "ErwannL/idleproject" });
+    expect(link[0]!.after).toEqual({ githubRepo: "ErwannL/idleproject", githubLinkPublic: false });
   });
 
   it("pages : création, modification, suppression", async () => {
@@ -141,7 +141,7 @@ describe("chaque modification de l'admin produit une entrée complète", () => {
     const a = await entries("account");
     expect(a.map((e) => e.action)).toEqual(["create", "update"]);
     a.forEach((e) => expectComplete(e, e.action));
-    expect(a[0]!.after).toEqual({ name: "Akan", role: "editor", locale: "fr" });
+    expect(a[0]!.after).toEqual({ name: "Akan", role: "editor", locale: "fr", githubUsername: null, githubPublic: false });
     expect(a[1]).toMatchObject({ resourceId: "u-erwann", before: { locale: "fr" }, after: { locale: "en" } });
     const raw = JSON.stringify(await db.select().from(adminHistory));
     expect(raw).not.toMatch(/akan@kalyos\.test|un-mot-de-passe-long|argon2/);

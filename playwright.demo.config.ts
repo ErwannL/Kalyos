@@ -8,6 +8,7 @@ import { E2E_PASSWORD, E2E_WEBHOOK_SECRET } from "./playwright.config";
 const localChromium = "/opt/pw-browsers/chromium";
 const PORT = 3101;
 const ASCENDRYA_PORT = 3198;
+const GITHUB_PORT = 3197; // faux GitHub (audit automatique des releases, vérification des profils)
 const DB = "file:./data/demo.db";
 const UPLOADS = "data/demo-uploads";
 const CRASH = "data/demo-crash";
@@ -18,13 +19,14 @@ const prepare = [
   "npm run db:migrate",
   "npm run db:seed",
   seed("owner@e2e.test", "Olivia Owner", "owner"),
+  seed("github@e2e.test", "Gaël GitHub", "editor"), // membre de la démo du chapitre 2 (demo/ch2-github.demo.spec.ts)
 ].join(" && ");
 // En CI, le workflow construit déjà l'application : DEMO_SKIP_BUILD=1 évite de la reconstruire.
 const build = process.env.DEMO_SKIP_BUILD === "1" ? "" : "npm run build && ";
 
 export default defineConfig({
   testDir: "./demo",
-  testMatch: "demo.spec.ts",
+  testMatch: ["demo.spec.ts", "*.demo.spec.ts"],
   testIgnore: "video/**",
   outputDir: "demo/out/test-results",
   fullyParallel: false,
@@ -47,6 +49,13 @@ export default defineConfig({
       gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
     },
     {
+      command: "node e2e/fake-github.mjs",
+      env: { FAKE_GITHUB_PORT: String(GITHUB_PORT) },
+      url: `http://localhost:${GITHUB_PORT}/users/octocat-e2e`,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
+    },
+    {
       command: `${prepare} && ${build}npx next start -p ${PORT}`,
       env: {
         DATABASE_URL: DB,
@@ -59,6 +68,7 @@ export default defineConfig({
         UPLOAD_DIR: UPLOADS,
         CRASH_UPLOAD_DIR: CRASH,
         GITHUB_WEBHOOK_SECRET: E2E_WEBHOOK_SECRET,
+        GITHUB_API_URL: `http://localhost:${GITHUB_PORT}`, // jamais le vrai api.github.com
         ASCENDRYA_API_URL: `http://localhost:${ASCENDRYA_PORT}`,
         ASCENDRYA_ADMIN_USERNAME: "kalyos-e2e",
         ASCENDRYA_ADMIN_PASSWORD: "fake-ascendrya-password",

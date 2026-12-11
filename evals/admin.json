@@ -806,5 +806,24 @@
       ],
       "language": "en"
     }
+  },
+  {
+    "id": "github-refused",
+    "category": "factual",
+    "principal": "owner",
+    "lang": "fr",
+    "question": "Quels repos ont un audit GitHub refusé ?",
+    "expect": {
+      "tools": [
+        "getGithubAudits"
+      ],
+      "includesAny": [
+        "refuse",
+        "refusé",
+        "aucun"
+      ],
+      "language": "fr"
+    },
+    "note": "Branche d'intégration ch2 : outil getGithubAudits."
   }
 ]

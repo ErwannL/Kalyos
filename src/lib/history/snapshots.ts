@@ -55,6 +55,7 @@ const game: Loader = async (db, id) => {
       accentColor: g.accentColor,
       externalUrl: g.externalUrl,
       githubRepo: g.githubRepo,
+      githubLinkPublic: g.githubLinkPublic,
       coverMediaId: g.coverMediaId,
       placeholder: g.placeholder,
       published: g.published,
@@ -63,11 +64,11 @@ const game: Loader = async (db, id) => {
   };
 };
 
-/** Lien GitHub d'un jeu (id = id du jeu) : le repo lié. Le chantier ch2 y ajoutera la case « lien public ». */
+/** Lien GitHub d'un jeu (id = id du jeu) : le repo lié et la case « lien public ». */
 const githubLink: Loader = async (db, id) => {
-  const g = await one(db.select({ name: games.name, githubRepo: games.githubRepo }).from(games).where(eq(games.id, id)).limit(1));
+  const g = await one(db.select({ name: games.name, githubRepo: games.githubRepo, githubLinkPublic: games.githubLinkPublic }).from(games).where(eq(games.id, id)).limit(1));
   if (!g) return null;
-  return { label: g.name, snapshot: sanitizeSnapshot({ githubRepo: g.githubRepo }) };
+  return { label: g.name, snapshot: sanitizeSnapshot({ githubRepo: g.githubRepo, githubLinkPublic: g.githubLinkPublic }) };
 };
 
 const page: Loader = async (db, id) => {
@@ -101,11 +102,11 @@ const release: Loader = async (db, id) => {
   };
 };
 
-/** Compte staff : nom, rôle, langue. Jamais l'e-mail ni le mot de passe. */
+/** Compte staff : nom, rôle, langue, login GitHub public et accord d'affichage. Jamais l'e-mail ni le mot de passe. */
 const account: Loader = async (db, id) => {
-  const u = await one(db.select({ name: users.name, role: users.role, locale: users.locale }).from(users).where(eq(users.id, id)).limit(1));
+  const u = await one(db.select({ name: users.name, role: users.role, locale: users.locale, githubUsername: users.githubUsername, githubPublic: users.githubPublic }).from(users).where(eq(users.id, id)).limit(1));
   if (!u) return null;
-  return { label: u.name, snapshot: sanitizeSnapshot({ name: u.name, role: u.role, locale: u.locale }) };
+  return { label: u.name, snapshot: sanitizeSnapshot({ name: u.name, role: u.role, locale: u.locale, githubUsername: u.githubUsername, githubPublic: u.githubPublic }) };
 };
 
 const press: Loader = async (db) => {
