@@ -7,6 +7,7 @@ import { getDb } from "@/db/client";
 import { requireRole, requireUser } from "@/lib/auth/guards";
 import { NotFoundError, SlugTakenError } from "@/lib/content/errors";
 import { deletePage, savePage } from "@/lib/content/pages";
+import { actorOf, historized } from "@/lib/history/track";
 import { revalidatePages } from "@/lib/content/revalidate";
 import { idSchema, pageSchema } from "@/lib/content/validation";
 
@@ -24,7 +25,12 @@ export async function savePageAction(_prev: SavePageState, formData: FormData): 
   });
   if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? ""), values };
   try {
-    const { page, previousSlug } = await savePage(getDb(), parsed.data);
+    const input = parsed.data;
+    const { page, previousSlug } = await historized(
+      getDb(),
+      { actor: actorOf(user), type: "page", id: input.id ?? ((r: Awaited<ReturnType<typeof savePage>>) => r.page.id) },
+      (tx) => savePage(tx, input),
+    );
     revalidatePages(page.slug, previousSlug);
   } catch (e) {
     if (e instanceof SlugTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message), values };
@@ -35,9 +41,9 @@ export async function savePageAction(_prev: SavePageState, formData: FormData): 
 
 // Suppression : réservée au rôle owner, vérifiée côté serveur avant toute écriture.
 export async function deletePageAction(formData: FormData): Promise<void> {
-  await requireRole("owner");
+  const user = await requireRole("owner");
   const id = idSchema.parse(formData.get("id"));
-  const page = await deletePage(getDb(), id);
+  const page = await historized(getDb(), { actor: actorOf(user), type: "page", id }, (tx) => deletePage(tx, id));
   revalidatePages(page.slug);
   revalidatePath("/admin/pages");
 }

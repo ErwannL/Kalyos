@@ -120,6 +120,13 @@
       "when": 1796966557955,
       "tag": "0016_compte_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797034800000,
+      "tag": "0020_admin_history",
+      "breakpoints": true
     }
   ]
 }

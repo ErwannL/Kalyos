@@ -30,6 +30,9 @@ import {
   type TranslationResult,
 } from "@/lib/localize/service";
 import { TranslationError } from "@/lib/localize/translator";
+import { recordChange } from "@/lib/history";
+import { loadResource } from "@/lib/history/snapshots";
+import { actorOf, historized } from "@/lib/history/track";
 
 export type FormState = { ok?: boolean; error?: string };
 
@@ -51,15 +54,17 @@ export async function createProjectAction(_prev: FormState, fd: FormData): Promi
     description: nullable(text(fd, "description")),
   });
   if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? "") };
-  const id = await createProject(getDb(), parsed.data);
+  const input = parsed.data;
+  const id = await historized(getDb(), { actor: actorOf(user), type: "loc_project", id: (newId: string) => newId }, (tx) => createProject(tx, input));
   revalidatePath("/admin/localize");
   redirect(`/admin/localize/${id}`);
 }
 
 // Suppression : propriétaire uniquement, vérifié côté serveur avant toute écriture.
 export async function deleteProjectAction(fd: FormData): Promise<void> {
-  await requireRole("owner");
-  await deleteProject(getDb(), idSchema.parse(fd.get("id")));
+  const user = await requireRole("owner");
+  const id = idSchema.parse(fd.get("id"));
+  await historized(getDb(), { actor: actorOf(user), type: "loc_project", id }, (tx) => deleteProject(tx, id));
   revalidatePath("/admin/localize");
   redirect("/admin/localize");
 }
@@ -76,7 +81,8 @@ export async function uploadFileAction(_prev: FormState, fd: FormData): Promise<
   // Contrôle de taille avant de lire le contenu en mémoire.
   if (file.size > MAX_LOCALIZE_FILE_BYTES) return { error: t.fileTooLarge };
   try {
-    await importFile(getDb(), { projectId: projectId.data, filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()), userId: user.id });
+    const input = { projectId: projectId.data, filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()), userId: user.id };
+    await historized(getDb(), { actor: actorOf(user), type: "loc_file", id: (r: { fileId: string }) => r.fileId, action: "import" }, (tx) => importFile(tx, input));
   } catch (e) {
     if (e instanceof ImportError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
@@ -86,10 +92,10 @@ export async function uploadFileAction(_prev: FormState, fd: FormData): Promise<
 }
 
 export async function deleteFileAction(fd: FormData): Promise<void> {
-  await requireRole("owner");
+  const user = await requireRole("owner");
   const file = await getFile(getDb(), idSchema.parse(fd.get("id")));
   if (!file) return;
-  await deleteFile(getDb(), file.id);
+  await historized(getDb(), { actor: actorOf(user), type: "loc_file", id: file.id }, (tx) => deleteFile(tx, file.id));
   revalidatePath(`/admin/localize/${file.projectId}`);
   redirect(`/admin/localize/${file.projectId}`);
 }
@@ -107,7 +113,9 @@ export async function updateEntryAction(_prev: FormState, fd: FormData): Promise
   });
   if (!id.success || !parsed.success) return { error: parsed.success ? adminT(user.locale).errors.invalidEntry : localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? "") };
   try {
-    const fileId = await updateEntry(getDb(), id.data, parsed.data);
+    const entryId = id.data;
+    const input = parsed.data;
+    const fileId = await historized(getDb(), { actor: actorOf(user), type: "loc_entry", id: entryId }, (tx) => updateEntry(tx, entryId, input));
     revalidatePath(`/admin/localize/fichiers/${fileId}`);
   } catch (e) {
     if (e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
@@ -143,6 +151,16 @@ export async function translateAction(fileId: string, entryIds?: string[]): Prom
       entryIds: ids.data?.length ? ids.data : undefined,
       translator: getTranslator(),
     });
+    // Traduction IA : appel réseau long, donc hors transaction ; une entrée de synthèse par lancement (pas une par ligne).
+    if (result.translated > 0) {
+      const file = await loadResource(getDb(), "loc_file", fileId);
+      await recordChange(getDb(), {
+        actor: actorOf(user),
+        action: "translate",
+        resource: { type: "loc_file", id: fileId, label: file?.label ?? fileId },
+        after: { translated: result.translated, rejected: result.rejected.length, conflicts: result.conflicts.length },
+      });
+    }
     revalidatePath(`/admin/localize/fichiers/${fileId}`);
     return { result };
   } catch (e) {
@@ -161,10 +179,12 @@ async function memoryContext(fd: FormData) {
   return { project, store: new DrizzleSeriesMemoryStore(getDb()) };
 }
 
-async function guarded(fd: FormData, fn: (ctx: Awaited<ReturnType<typeof memoryContext>>) => Promise<void>): Promise<FormState> {
+type MemoryCtx = Awaited<ReturnType<typeof memoryContext>> & { user: { id: string; name: string } };
+
+async function guarded(fd: FormData, fn: (ctx: MemoryCtx) => Promise<void>): Promise<FormState> {
   const user = await requireUser();
   try {
-    const ctx = await memoryContext(fd);
+    const ctx = { ...(await memoryContext(fd)), user };
     await fn(ctx);
     revalidatePath(`/admin/localize/${ctx.project.id}/memoire`);
     return { ok: true };
@@ -177,28 +197,40 @@ async function guarded(fd: FormData, fn: (ctx: Awaited<ReturnType<typeof memoryC
 }
 
 export async function saveGlossaryAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  return guarded(fd, async ({ project, store }) => {
-    await store.upsertGlossaryEntry(glossaryFromForm(fd, project.targetLang, project.id, await store.listGlossary(project.id)));
+  return guarded(fd, async ({ project, store, user }) => {
+    const input = glossaryFromForm(fd, project.targetLang, project.id, await store.listGlossary(project.id));
+    await historized(getDb(), { actor: actorOf(user), type: "loc_memory", id: input.id ? `glossary:${input.id}` : (e: { id: string }) => `glossary:${e.id}` }, (tx) =>
+      new DrizzleSeriesMemoryStore(tx).upsertGlossaryEntry(input),
+    );
   });
 }
 export async function saveCharacterAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  return guarded(fd, async ({ project, store }) => {
-    await store.upsertCharacter(characterFromForm(fd, project.targetLang, project.id, await store.listCharacters(project.id)));
+  return guarded(fd, async ({ project, store, user }) => {
+    const input = characterFromForm(fd, project.targetLang, project.id, await store.listCharacters(project.id));
+    await historized(getDb(), { actor: actorOf(user), type: "loc_memory", id: input.id ? `character:${input.id}` : (c: { id: string }) => `character:${c.id}` }, (tx) =>
+      new DrizzleSeriesMemoryStore(tx).upsertCharacter(input),
+    );
   });
 }
 export async function saveExpressionAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  return guarded(fd, async ({ project, store }) => {
-    await store.upsertExpression(expressionFromForm(fd, project.targetLang, project.id, await store.listExpressions(project.id)));
+  return guarded(fd, async ({ project, store, user }) => {
+    const input = expressionFromForm(fd, project.targetLang, project.id, await store.listExpressions(project.id));
+    await historized(getDb(), { actor: actorOf(user), type: "loc_memory", id: input.id ? `expression:${input.id}` : (x: { id: string }) => `expression:${x.id}` }, (tx) =>
+      new DrizzleSeriesMemoryStore(tx).upsertExpression(input),
+    );
   });
 }
 
 async function deleteMemory(fd: FormData, kind: "glossary" | "character" | "expression"): Promise<void> {
-  await requireRole("owner");
-  const { project, store } = await memoryContext(fd);
+  const user = await requireRole("owner");
+  const { project } = await memoryContext(fd);
   const id = idSchema.parse(fd.get("id"));
-  if (kind === "glossary") await store.deleteGlossaryEntry(project.id, id);
-  else if (kind === "character") await store.deleteCharacter(project.id, id);
-  else await store.deleteExpression(project.id, id);
+  await historized(getDb(), { actor: actorOf(user), type: "loc_memory", id: `${kind}:${id}` }, async (tx) => {
+    const store = new DrizzleSeriesMemoryStore(tx);
+    if (kind === "glossary") await store.deleteGlossaryEntry(project.id, id);
+    else if (kind === "character") await store.deleteCharacter(project.id, id);
+    else await store.deleteExpression(project.id, id);
+  });
   revalidatePath(`/admin/localize/${project.id}/memoire`);
 }
 export async function deleteGlossaryAction(fd: FormData): Promise<void> {

@@ -5,7 +5,7 @@ import { users } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
-let current: { id: string; role: "owner" | "editor"; locale: "fr" | "en" } | null = null;
+let current: { id: string; name: string; role: "owner" | "editor"; locale: "fr" | "en" } | null = null;
 const REDIRECT = new Error("REDIRECT");
 vi.mock("@/lib/auth/guards", () => ({
   LOGIN_PATH: "/admin/connexion",
@@ -38,7 +38,7 @@ beforeEach(async () => {
     { id: "a", email: "a@x.fr", name: "A", passwordHash: "x", role: "editor", createdAt: now },
     { id: "b", email: "b@x.fr", name: "B", passwordHash: "x", role: "owner", createdAt: now },
   ]);
-  current = { id: "a", role: "editor", locale: "fr" };
+  current = { id: "a", name: "Alice", role: "editor", locale: "fr" };
 });
 
 const localeOf = async (id: string) => (await db.select().from(users).where(eq(users.id, id)))[0]?.locale;
@@ -52,7 +52,7 @@ describe("setLocaleAction (préférence de langue de l'admin)", () => {
 
   it("refuse une langue invalide avec un message dans la langue de l'utilisateur", async () => {
     expect(await setLocaleAction({}, fd("de"))).toEqual({ error: "Langue invalide." });
-    current = { id: "a", role: "editor", locale: "en" };
+    current = { id: "a", name: "Alice", role: "editor", locale: "en" };
     expect(await setLocaleAction({}, fd("de"))).toEqual({ error: "Invalid language." });
     expect(await localeOf("a")).toBe("fr");
   });

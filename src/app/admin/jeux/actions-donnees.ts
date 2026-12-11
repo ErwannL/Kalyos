@@ -10,6 +10,7 @@ import { getGameById } from "@/lib/content/games";
 import { KeyTakenError, deleteAchievement, deleteLeaderboard, saveAchievement, saveLeaderboard } from "@/lib/platform/admin";
 import { achievementSchema, leaderboardSchema } from "@/lib/platform/validation";
 import { idSchema } from "@/lib/content/validation";
+import { actorOf, historized } from "@/lib/history/track";
 
 export type DataFormState = { error?: string; message?: string };
 
@@ -28,7 +29,8 @@ export async function saveAchievementAction(_prev: DataFormState, formData: Form
   const parsed = achievementSchema.safeParse(text(formData));
   if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? "") };
   try {
-    await saveAchievement(getDb(), game.id, parsed.data);
+    const input = parsed.data;
+    await historized(getDb(), { actor: actorOf(user), type: "achievement", id: input.id || ((a: { id: string }) => a.id) }, (tx) => saveAchievement(tx, game.id, input));
   } catch (e) {
     if (e instanceof KeyTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
@@ -43,7 +45,8 @@ export async function saveLeaderboardAction(_prev: DataFormState, formData: Form
   const parsed = leaderboardSchema.safeParse(text(formData));
   if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? "") };
   try {
-    await saveLeaderboard(getDb(), game.id, parsed.data);
+    const input = parsed.data;
+    await historized(getDb(), { actor: actorOf(user), type: "leaderboard", id: input.id || ((l: { id: string }) => l.id) }, (tx) => saveLeaderboard(tx, game.id, input));
   } catch (e) {
     if (e instanceof KeyTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
@@ -54,15 +57,17 @@ export async function saveLeaderboardAction(_prev: DataFormState, formData: Form
 
 // Suppressions : réservées au rôle owner, vérifiées côté serveur avant toute écriture.
 export async function deleteAchievementAction(formData: FormData): Promise<void> {
-  await requireRole("owner");
+  const user = await requireRole("owner");
   const game = await loadGame(formData);
-  await deleteAchievement(getDb(), game.id, idSchema.parse(formData.get("id")));
+  const id = idSchema.parse(formData.get("id"));
+  await historized(getDb(), { actor: actorOf(user), type: "achievement", id }, (tx) => deleteAchievement(tx, game.id, id));
   revalidatePath(`/admin/jeux/${game.id}/succes`);
 }
 
 export async function deleteLeaderboardAction(formData: FormData): Promise<void> {
-  await requireRole("owner");
+  const user = await requireRole("owner");
   const game = await loadGame(formData);
-  await deleteLeaderboard(getDb(), game.id, idSchema.parse(formData.get("id")));
+  const id = idSchema.parse(formData.get("id"));
+  await historized(getDb(), { actor: actorOf(user), type: "leaderboard", id }, (tx) => deleteLeaderboard(tx, game.id, id));
   revalidatePath(`/admin/jeux/${game.id}/classements`);
 }

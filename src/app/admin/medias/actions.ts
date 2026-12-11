@@ -9,6 +9,7 @@ import { revalidateGames } from "@/lib/content/revalidate";
 import { idSchema, mediaAltSchema } from "@/lib/content/validation";
 import { MAX_UPLOAD_BYTES } from "@/lib/media/magic";
 import { getStorage } from "@/lib/media/storage";
+import { actorOf, historized } from "@/lib/history/track";
 import { UploadError, deleteMedia, updateMediaAlt, uploadMedia } from "@/lib/media/upload";
 
 export type MediaState = { ok?: boolean; error?: string };
@@ -21,12 +22,10 @@ export async function uploadMediaAction(_prev: MediaState, formData: FormData): 
   // Contrôle de taille avant de lire le contenu en mémoire.
   if (file.size > MAX_UPLOAD_BYTES) return { error: t.fileTooLarge };
   try {
-    await uploadMedia(getDb(), getStorage(), {
-      bytes: new Uint8Array(await file.arrayBuffer()),
-      filename: file.name,
-      alt: formData.get("alt"),
-      userId: user.id,
-    });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await historized(getDb(), { actor: actorOf(user), type: "media", id: (m: { id: string }) => m.id }, (tx) =>
+      uploadMedia(tx, getStorage(), { bytes, filename: file.name, alt: formData.get("alt"), userId: user.id }),
+    );
   } catch (e) {
     if (e instanceof UploadError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
@@ -43,7 +42,9 @@ export async function updateAltAction(_prev: MediaState, formData: FormData): Pr
   if (!id.success) return { error: t.invalidMedia };
   if (!alt.success) return { error: localizeAdminMessage(user.locale, alt.error.issues[0]?.message ?? "") || t.invalidAlt };
   try {
-    await updateMediaAlt(getDb(), id.data, alt.data);
+    const mediaId = id.data;
+    const altText = alt.data;
+    await historized(getDb(), { actor: actorOf(user), type: "media", id: mediaId }, (tx) => updateMediaAlt(tx, mediaId, altText));
   } catch (e) {
     if (e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
@@ -55,9 +56,9 @@ export async function updateAltAction(_prev: MediaState, formData: FormData): Pr
 
 // Suppression : réservée au rôle owner, vérifiée côté serveur avant toute écriture.
 export async function deleteMediaAction(formData: FormData): Promise<void> {
-  await requireRole("owner");
+  const user = await requireRole("owner");
   const id = idSchema.parse(formData.get("id"));
-  await deleteMedia(getDb(), getStorage(), id);
+  await historized(getDb(), { actor: actorOf(user), type: "media", id }, (tx) => deleteMedia(tx, getStorage(), id));
   revalidatePath("/admin/medias");
   revalidateGames();
 }

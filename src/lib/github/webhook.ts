@@ -2,9 +2,13 @@ import type { Db } from "@/db/client";
 import { announceRelease } from "@/lib/discord/announce";
 import { planReleaseEvent, pingEventSchema, releaseEventSchema } from "./schemas";
 import { verifySignature } from "./signature";
-import { deleteReleaseByGithubId, findGameByRepo, upsertRelease } from "./store";
+import { SYSTEM_ACTORS } from "@/lib/history";
+import { deleteReleaseWithHistory, upsertReleaseWithHistory } from "@/lib/history/content";
+import { findGameByRepo } from "./store";
 
 export const MAX_WEBHOOK_BYTES = 1024 * 1024;
+
+const WEBHOOK = { actor: SYSTEM_ACTORS.github, via: "webhook" as const };
 
 export type WebhookResult = { status: number; body: { ok?: boolean; message: string }; revalidateSlug?: string };
 
@@ -55,7 +59,8 @@ export async function handleGithubWebhook(args: {
   if (!game) return res(202, "Repo inconnu, ignoré.");
 
   if (plan.kind === "upsert") {
-    await upsertRelease(db, game.id, plan.values);
+    // Journalisée dans l'historique au nom de « GitHub (webhook) ».
+    await upsertReleaseWithHistory(db, WEBHOOK, game.id, plan.values);
     // Annonce seulement à la publication d'une release stable (pas sur `edited`) ; idempotente via announced_at.
     if ((parsed.data.action === "published" || parsed.data.action === "released") && !plan.values.prerelease) {
       try {
@@ -64,6 +69,6 @@ export async function handleGithubWebhook(args: {
         console.error("Annonce Discord en échec.", e instanceof Error ? e.name : "inconnue");
       }
     }
-  } else await deleteReleaseByGithubId(db, game.id, plan.githubReleaseId);
+  } else await deleteReleaseWithHistory(db, WEBHOOK, game.id, plan.githubReleaseId);
   return res(200, plan.kind === "upsert" ? "Release enregistrée." : "Release supprimée.", game.slug);
 }

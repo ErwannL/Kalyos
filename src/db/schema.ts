@@ -649,3 +649,77 @@ export const auditLog = sqliteTable(
   (t) => [index("audit_log_created_idx").on(t.createdAt)],
 );
 export type AuditEntry = typeof auditLog.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Historique des modifications de l'admin (chantier agent-admin) : qui, quoi, quand, avant, après.
+// Journal en AJOUT SEUL : des déclencheurs SQLite refusent toute modification et toute suppression (migration
+// 0020_admin_history), et `src/lib/history` n'expose que l'ajout et la lecture. Distinct de `audit_log` (consultations
+// de données personnelles, purgé après un an) : l'historique n'est jamais purgé.
+// ---------------------------------------------------------------------------
+
+export const HISTORY_ACTIONS = [
+  "create",
+  "update",
+  "delete",
+  "publish",
+  "unpublish",
+  "reorder",
+  "import",
+  "rotate_key",
+  "status",
+  "translate",
+] as const;
+export type HistoryAction = (typeof HISTORY_ACTIONS)[number];
+
+export const HISTORY_RESOURCES = [
+  "game",
+  "page",
+  "media",
+  "release",
+  "account",
+  "github_link",
+  "github_audit",
+  "press",
+  "achievement",
+  "leaderboard",
+  "crash_group",
+  "crash_key",
+  "loc_project",
+  "loc_file",
+  "loc_entry",
+  "loc_memory",
+  "subscription",
+  "news",
+] as const;
+export type HistoryResource = (typeof HISTORY_RESOURCES)[number];
+
+/** Canal de la modification : formulaire de l'admin, agent admin (après validation humaine), webhook, script. */
+export const HISTORY_VIA = ["admin", "agent", "webhook", "script"] as const;
+export type HistoryVia = (typeof HISTORY_VIA)[number];
+
+export const adminHistory = sqliteTable(
+  "admin_history",
+  {
+    id: text("id").primaryKey(),
+    // Pas de clé étrangère : une suppression de compte ne doit ni effacer ni modifier l'historique (le nom est figé).
+    // null = action système (webhook GitHub, script).
+    actorId: text("actor_id"),
+    actorName: text("actor_name").notNull(),
+    via: text("via", { enum: HISTORY_VIA }).notNull(),
+    action: text("action", { enum: HISTORY_ACTIONS }).notNull(),
+    resourceType: text("resource_type", { enum: HISTORY_RESOURCES }).notNull(),
+    resourceId: text("resource_id").notNull(),
+    // Libellé figé au moment de la modification (nom du jeu, slug de la page, nom du fichier…).
+    resourceLabel: text("resource_label").notNull(),
+    // JSON : champs modifiés (mise à jour) ou instantané complet (création, suppression). Jamais de secret.
+    before: text("before"),
+    after: text("after"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    index("admin_history_created_idx").on(t.createdAt),
+    index("admin_history_resource_idx").on(t.resourceType, t.resourceId, t.createdAt),
+    index("admin_history_actor_idx").on(t.actorId, t.createdAt),
+  ],
+);
+export type AdminHistoryEntry = typeof adminHistory.$inferSelect;

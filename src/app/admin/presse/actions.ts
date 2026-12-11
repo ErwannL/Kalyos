@@ -6,6 +6,8 @@ import { requireUser } from "@/lib/auth/guards";
 import { NotFoundError } from "@/lib/content/errors";
 import { savePress } from "@/lib/content/press";
 import { revalidatePress } from "@/lib/content/revalidate";
+import { PRESS_ID } from "@/lib/content/press";
+import { actorOf, historized } from "@/lib/history/track";
 import { pressSchema } from "@/lib/content/validation";
 
 export type SavePressState = { error?: string; ok?: boolean };
@@ -23,7 +25,8 @@ export async function savePressAction(_prev: SavePressState, formData: FormData)
   });
   if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? "") };
   try {
-    await savePress(getDb(), parsed.data);
+    const input = parsed.data;
+    await historized(getDb(), { actor: actorOf(user), type: "press", id: PRESS_ID }, (tx) => savePress(tx, input));
   } catch (e) {
     if (e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;

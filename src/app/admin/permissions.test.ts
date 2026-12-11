@@ -12,10 +12,10 @@ import { canDelete } from "@/lib/auth/permissions";
 let role: Role = "editor";
 const FORBIDDEN = new Error("FORBIDDEN");
 vi.mock("@/lib/auth/guards", () => ({
-  requireUser: async () => ({ id: "u", role }),
+  requireUser: async () => ({ id: "u", name: "Testeur", role }),
   requireRole: async (r: Role) => {
     if (role !== r) throw FORBIDDEN;
-    return { id: "u", role };
+    return { id: "u", name: "Testeur", role };
   },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
