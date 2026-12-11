@@ -15,7 +15,7 @@ import {
   type GameStatus,
 } from "@/db/schema";
 import { externalGameUrl } from "@/lib/content/game-links";
-import { SITE_FEATURES } from "./features";
+import { siteFeatures } from "./features";
 
 /** Nombre de releases récentes gardées par jeu (« Quoi de neuf » : au-delà, « et N autres »). */
 export const RECENT_RELEASES = 5;
@@ -112,7 +112,7 @@ export async function loadStudioState(db: Db): Promise<StudioState> {
       cloudSaves: (saves.get(g.id) ?? 0) > 0,
     })),
     studioText: plainParagraph(studio?.body ?? ""),
-    features: SITE_FEATURES.map((f) => f.id),
+    features: siteFeatures().map((f) => f.id),
   };
 }
 

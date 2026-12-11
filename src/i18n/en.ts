@@ -1,6 +1,6 @@
 import { adminEn } from "./admin-en";
-import { onboardingEn } from "./onboarding-en";
 import { agentEn } from "./agent-en";
+import { onboardingEn } from "./onboarding-en";
 import type { Dictionary } from "./fr";
 
 /** Traduction anglaise. Typée `Dictionary` (forme de `fr.ts`) : une clé manquante ou en trop est une erreur de typage. */
@@ -213,8 +213,8 @@ export const en: Dictionary = {
     passwordMissing: "Password required.",
   },
   admin: adminEn,
-  onboarding: onboardingEn,
   agent: agentEn,
+  onboarding: onboardingEn,
   email: {
     greeting: "Hello,",
     confirmSubjectGame: (game: string) => `Confirm your pre-registration for ${game}`,

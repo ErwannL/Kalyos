@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fr } from "@/i18n/fr";
 import { en } from "@/i18n/en";
 import type { GameStatus } from "@/db/schema";
@@ -7,6 +7,9 @@ import type { AdminState, GameState, ReleaseState, StudioState } from "./state";
 import { plainParagraph } from "./state";
 import { assistantQuestions, buildUserTour, MAX_RELEASED_STEPS, type UserTourContext } from "./user-tour";
 import { buildWhatsNewTour, diffSnapshot, parseSnapshot, takeSnapshot } from "./whats-new";
+
+// state.ts lit la configuration des agents (module serveur) : neutralisé pour ces tests purs.
+vi.mock("server-only", () => ({}));
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 11, 1, 12);

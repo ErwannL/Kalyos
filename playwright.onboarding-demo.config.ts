@@ -57,6 +57,8 @@ export default defineConfig({
         MAILER: "memory",
         E2E_TEST_ROUTES: "1",
         LOCALIZE_TRANSLATOR: "fake",
+        // Agent utilisateur en modèle factice (aucun appel à l'API) : le widget, et donc l'étape « assistant », sont présents.
+        AGENT_MODEL_DRIVER: "fake",
         SITE_URL: `http://localhost:${PORT}`,
         UPLOAD_DIR: UPLOADS,
         CRASH_UPLOAD_DIR: CRASH,
