@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, notInArray, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { agentConversations, agentMessages, agentPendingActions } from "@/db/schema";
 import type { Lang } from "@/i18n/config";
@@ -193,9 +193,17 @@ export async function deleteAllConversations(db: Db, agent: AgentRef, principal:
   return deleteConversationsWhere(db, mine(agent, principal));
 }
 
-/** Rétention : supprime les conversations inactives depuis plus de `days` jours (AGENT_LOG_RETENTION_DAYS, 30 par défaut). */
+/**
+ * Rétention : supprime les conversations inactives depuis plus de `days` jours (AGENT_LOG_RETENTION_DAYS, 30 par défaut).
+ * Supprime aussi les messages et actions sans conversation : une réponse interrompue peut être journalisée juste après la
+ * suppression de sa conversation si les clés étrangères ne sont pas appliquées par la base. Rien ne doit survivre à la rétention.
+ */
 export async function purgeExpiredConversations(db: Db, now = new Date(), days = retentionDays()): Promise<number> {
-  return deleteConversationsWhere(db, lt(agentConversations.updatedAt, new Date(now.getTime() - days * DAY_MS)));
+  const purged = await deleteConversationsWhere(db, lt(agentConversations.updatedAt, new Date(now.getTime() - days * DAY_MS)));
+  const existing = db.select({ id: agentConversations.id }).from(agentConversations);
+  await db.delete(agentPendingActions).where(notInArray(agentPendingActions.conversationId, existing));
+  await db.delete(agentMessages).where(notInArray(agentMessages.conversationId, existing));
+  return purged;
 }
 
 /** Avis (1 ou -1) sur un message assistant d'une conversation du principal. Faux sinon. */
