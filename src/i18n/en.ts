@@ -1,5 +1,6 @@
 import { adminEn } from "./admin-en";
 import { agentEn } from "./agent-en";
+import { onboardingEn } from "./onboarding-en";
 import type { Dictionary } from "./fr";
 
 /** Traduction anglaise. Typée `Dictionary` (forme de `fr.ts`) : une clé manquante ou en trop est une erreur de typage. */
@@ -73,6 +74,7 @@ export const en: Dictionary = {
   status: {
     "en-cours": "In progress",
     "en-projet": "Planned",
+    sorti: "Released",
   },
   games: {
     empty: "No games to show for now.",
@@ -212,6 +214,7 @@ export const en: Dictionary = {
   },
   admin: adminEn,
   agent: agentEn,
+  onboarding: onboardingEn,
   email: {
     greeting: "Hello,",
     confirmSubjectGame: (game: string) => `Confirm your pre-registration for ${game}`,

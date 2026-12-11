@@ -1,5 +1,6 @@
 import { adminFr } from "./admin-fr";
 import { agentFr } from "./agent-fr";
+import { onboardingFr } from "./onboarding-fr";
 import type { Widen } from "./types";
 
 /**
@@ -78,6 +79,7 @@ export const fr = {
   status: {
     "en-cours": "En cours",
     "en-projet": "En projet",
+    sorti: "Sorti",
   },
   games: {
     empty: "Aucun jeu à afficher pour le moment.",
@@ -218,6 +220,8 @@ export const fr = {
   },
   admin: adminFr,
   agent: agentFr,
+  /** Visite guidée, « Quoi de neuf » et mesure (chapitre 3). */
+  onboarding: onboardingFr,
   /** E-mails transactionnels : langue de l'abonnement. Les URL et en-têtes List-Unsubscribe ne sont jamais traduits. */
   email: {
     greeting: "Bonjour,",

@@ -11,6 +11,7 @@ import { adminMetadata } from "@/i18n/admin-server";
 import { AgentFeedbackBlock } from "./_components/AgentFeedbackBlock";
 import { logoutAction } from "./actions";
 import LocaleForm from "./LocaleForm";
+import OnboardingStats from "@/components/onboarding/OnboardingStats";
 import GithubConsentForm from "./GithubConsentForm";
 
 export const dynamic = "force-dynamic";
@@ -201,6 +202,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <p><Link href="/admin/abonnements">{d.subs.see}</Link></p>
       </section>
 
+      {/* Mesure de la visite guidée (chapitre 3) : taux de fin et étape la plus abandonnée. */}
+      <OnboardingStats lang={lang} />
       <AgentFeedbackBlock lang={lang} role={user.role} />
 
       <form action={logoutAction}>

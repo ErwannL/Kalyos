@@ -6,7 +6,7 @@
  * (`placeholder: true`) sont provisoires : contenu à remplacer depuis l'admin.
  */
 
-export type GameStatus = "en-cours" | "en-projet";
+export type GameStatus = "en-cours" | "en-projet" | "sorti";
 
 export type Game = {
   slug: string;

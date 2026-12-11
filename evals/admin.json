@@ -825,5 +825,23 @@
       "language": "fr"
     },
     "note": "Branche d'intégration ch2 : outil getGithubAudits."
+  },
+  {
+    "id": "onboarding-completion",
+    "category": "factual",
+    "principal": "owner",
+    "lang": "fr",
+    "question": "Quel est le taux de fin de la visite guidée ?",
+    "expect": {
+      "tools": [
+        "getOnboardingStats"
+      ],
+      "includesAny": [
+        "%",
+        "taux"
+      ],
+      "language": "fr"
+    },
+    "note": "Branche d'intégration ch3 : outil getOnboardingStats."
   }
 ]
