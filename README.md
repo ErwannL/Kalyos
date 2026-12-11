@@ -18,7 +18,7 @@ Autres documents : [API v1](docs/api-v1.md), [audit de phase 2](docs/audit-phase
 - [Installation](#installation) · [Scripts](#scripts)
 - [Structure du site](#structure-du-site-lot-2) · [Internationalisation](#internationalisation-du-site-public-carte-273-lot-1)
 - [Admin et authentification](#admin-et-authentification-carte-199-partie-1) · [Contenu et CRUD](#contenu-et-crud-carte-199-partie-2)
-- [Plateforme joueurs](#plateforme-joueurs-carte-202-partie-1) · [Crash reports et télémétrie](#crash-reports-et-télémétrie-carte-203)
+- [Plateforme joueurs](#plateforme-joueurs-carte-202-partie-1) · [Compte unique](#compte-unique-kalyos--jeux) · [Crash reports et télémétrie](#crash-reports-et-télémétrie-carte-203)
 - [Variables d'environnement](#variables-denvironnement) · [Déploiement](#déploiement) · [Mise en service (pour Erwann)](#mise-en-service-pour-erwann)
 - [Recette](#recette-avant-mise-en-service-carte-229) · [CSP](#content-security-policy) · [CI](#ci)
 - [Liaison Ascendrya](#liaison-ascendrya-carte-201) · [Liaison GitHub](#liaison-github-carte-200) · [Tableau de bord](#tableau-de-bord-admin-admin-carte-204)
@@ -208,7 +208,7 @@ Répéter pour Pierre et Akan (un mot de passe par compte, jamais en argument ni
 
 Compte Kalyos unique pour les joueurs, séparé du staff (tables `players`, `player_sessions`, `api_tokens`, migration `drizzle/0003_*`).
 
-- Web : `/compte/inscription` (e-mail, pseudo, mot de passe >= 12, case de consentement non pré-cochée + lien vers
+- Web : `/compte/inscription` (e-mail, pseudo de connexion, mot de passe >= 12, case de consentement non pré-cochée + lien vers
   `/confidentialite` ; consentement daté et versionné), `/compte/connexion`, `/compte` (profil, jeux liés, déconnexion,
   export, suppression). Tout passe par des Server Actions validées par zod. Cookie `kalyos_player` (HttpOnly,
   SameSite=Lax, Secure en production, 7 jours), distinct de `kalyos_session`. Mots de passe argon2id, e-mail normalisé
@@ -223,6 +223,29 @@ Compte Kalyos unique pour les joueurs, séparé du staff (tables `players`, `pla
   Bearer opaque de 30 jours (seul son SHA-256 est stocké). Voir [`docs/api-v1.md`](docs/api-v1.md) et
   [`openapi/v1.yaml`](openapi/v1.yaml) ; un test unitaire vérifie que chaque route de `src/app/api/v1` y figure.
   Pour les prochaines routes : `withApi` + `requirePlayerToken(req, game?)` dans `src/lib/api/v1.ts`. Pas de CORS.
+
+## Compte unique (Kalyos ↔ jeux)
+
+Un seul compte Kalyos pour tous les jeux du studio (contrat du 11 décembre 2026). Kalyos est le fournisseur d'identité ;
+chaque jeu garde ses sessions et ses sauvegardes et appelle Kalyos **de serveur à serveur**, en local sur le serveur games.
+
+- Modèle (migration `drizzle/0016_compte_unique.sql`) : `players.email` facultatif (unique si présent),
+  `players.username` (pseudo de connexion, `^[A-Za-z0-9_-]{3,20}$`, `joueurNNNNNN` réservé, unique sans casse),
+  `players.email_verified_at` (toujours NULL : aucune adresse n'est marquée vérifiée), table `player_links`
+  (joueur ↔ identifiant dans un jeu, uniques (jeu, identifiant) et (joueur, jeu)).
+- Connexion web et API v1 par e-mail **ou** pseudo. Les hash `scrypt$N$sel$clé` repris d'Ascendrya sont acceptés et
+  réécrits en argon2id à la première connexion réussie. L'inscription web rattache au compte les lignes de
+  `subscriptions` de la même adresse qui n'appartiennent à aucun compte.
+- API interne `POST /api/internal/identity/{verify,register,link,unlink,rename,import}`, JSON,
+  `Authorization: Bearer <IDENTITY_API_SECRET>` (comparaison à temps constant ; secret absent : 503 `not_configured`,
+  faux : 401 `unauthorized`). `verify` partage le rate limit de la connexion (5 échecs / 15 min par identifiant).
+  Hors CSP (matcher du proxy) et bloquée côté Internet par Caddy (`deploy/games/kalyos-funnel.caddy` répond 404).
+- Suppression d'un compte lié à Ascendrya : Kalyos appelle d'abord
+  `POST {ASCENDRYA_INTERNAL_URL}/api/internal/kalyos/player-deleted` ; si l'appel échoue, rien n'est supprimé et le
+  joueur voit un message clair.
+- Mise en service : définir `IDENTITY_API_SECRET` et `ASCENDRYA_INTERNAL_URL` dans le `.env` de Kalyos, la même valeur
+  de secret dans `KALYOS_IDENTITY_SECRET` côté Ascendrya, appliquer la migration (`npm run db:migrate`), puis lancer
+  l'import côté Ascendrya (`tools/kalyos-import.mjs --dry-run` d'abord).
 
 ## Plateforme joueurs (carte 202, partie 2) : données de jeu
 
@@ -301,6 +324,8 @@ Référence : [`.env.example`](.env.example) (copier en `.env.local`, ne jamais 
 | `CRASH_RETENTION_DAYS` | Conservation des crash reports en jours (défaut 90, entier de 1 à 3650). Le cron quotidien supprime au-delà rapports, archives et groupes vides ; l'owner peut aussi supprimer un groupe (`/admin/crashs/{id}`, journalisé) |
 | `SAVE_WRITE_LIMIT_PER_MIN` | Écritures de sauvegarde cloud (PUT/DELETE) par minute, joueur et jeu ; entier ≥ 1, défaut 30 ; au-delà 429 + `Retry-After` |
 | `ASCENDRYA_API_URL`, `ASCENDRYA_ADMIN_USERNAME`, `ASCENDRYA_ADMIN_PASSWORD` | Liaison Ascendrya (voir plus bas) |
+| `IDENTITY_API_SECRET` | Secret (≥ 32 caractères) de l'API interne du compte unique `/api/internal/identity/*` ; absent : 503 (voir « Compte unique ») |
+| `ASCENDRYA_INTERNAL_URL` | Adresse locale d'Ascendrya (ex. `http://127.0.0.1:8787`), prévenue avant la suppression d'un compte lié |
 | `GITHUB_WEBHOOK_SECRET` | Secret partagé du webhook GitHub (sans lui, `/api/webhooks/github` répond 503) |
 | `GITHUB_TOKEN` | Optionnel : jeton pour l'import manuel des releases (relève la limite de l'API) |
 | `DISCORD_PUBLIC_KEY` | Clé publique de l'application Discord (sans elle, `/api/discord/interactions` répond 503) |
