@@ -94,7 +94,11 @@ test("première connexion : la visite démarre, parcourt le site au clavier, se 
   await page.getByRole("button", { name: /Reprendre la visite/ }).click();
   await expect(dialog(page)).toHaveAttribute("data-step-id", "account-subscriptions");
 
-  // Étape assistant : sautée tant que le widget de l'agent n'est pas sur la page. Fin : checklist de démarrage.
+  // Étape assistant : le bouton du widget de l'agent utilisateur est surligné, avec 3 questions d'exemple.
+  await nextUntil(page, "assistant");
+  await expect(page.getByTestId("tour-spotlight")).toBeVisible();
+  await expect(dialog(page).locator(".tour-question")).toHaveCount(3);
+  // Fin : checklist de démarrage.
   await nextUntil(page, "finish");
   await expect(dialog(page)).toContainText(o.user.checkProfile);
   await expect(dialog(page).getByRole("button", { name: o.ui.finish })).toBeVisible();
@@ -107,20 +111,37 @@ test("première connexion : la visite démarre, parcourt le site au clavier, se 
   await expect(dialog(page)).toBeHidden();
 });
 
+test("étape assistant : une question d'exemple ferme la visite et ouvre l'assistant prérempli", async ({ page, context, baseURL }) => {
+  await tourOn(context, baseURL!);
+  await register(page, `Assistant_${tag}`);
+  await expect(dialog(page)).toBeVisible();
+  await nextUntil(page, "assistant");
+  const question = dialog(page).locator(".tour-question").first();
+  const text = (await question.textContent()) ?? "";
+  expect(text.length).toBeGreaterThan(5);
+  await question.click();
+  await expect(dialog(page)).toBeHidden();
+  // Panneau du widget (src/components/agent) : champ prérempli, rien n'est envoyé.
+  const field = page.getByRole("dialog").locator("textarea");
+  await expect(field).toHaveValue(text);
+  await expect(field).toBeFocused();
+  // La visite compte comme terminée : elle ne revient pas seule.
+  await page.goto("/compte");
+  await page.waitForLoadState("networkidle");
+  await expect(dialog(page)).toBeHidden();
+});
+
 test("« Quoi de neuf » : à la connexion suivante, la release ajoutée apparaît", async ({ page, context, baseURL, request, browser }) => {
-  // Préparation (staff) : un jeu publié relié à un repo de test.
+  // Préparation (staff) : un jeu existant (« Projet 4 », que les autres specs n'utilisent pas) relié à un repo de test.
+  // Pas de nouveau jeu : il changerait la grille du cube 3D que vérifie cube.spec.ts, qui tourne en parallèle.
   const admin = await browser.newPage();
   await adminLogin(admin, "editor@e2e.test");
-  await admin.goto("/admin/jeux/nouveau");
-  const name = `Onboarding ${tag}`;
-  await admin.getByLabel(a.common.name, { exact: true }).fill(name);
-  await admin.getByLabel(a.games.form.slug).fill(`onboarding-${tag}`);
-  await admin.getByLabel(a.games.form.pitch).fill("Un jeu pour tester le « Quoi de neuf ».");
-  await admin.getByLabel(a.games.form.genre).fill("Test");
-  await admin.getByLabel(a.common.status, { exact: true }).selectOption("sorti");
+  await admin.goto("/admin/jeux");
+  const name = "Projet 4";
+  await admin.getByRole("link", { name: a.games.editLabel(name) }).click();
+  await admin.waitForLoadState("networkidle");
   await admin.getByLabel(/^Repo GitHub/).fill(`e2e/onboarding-${tag}`);
-  await admin.getByLabel(a.games.form.published, { exact: true }).check();
-  await admin.getByRole("button", { name: a.games.form.create }).click();
+  await admin.getByRole("button", { name: a.common.save }).click();
   await expect(admin).toHaveURL(/\/admin\/jeux$/);
   await admin.close();
 
@@ -138,7 +159,7 @@ test("« Quoi de neuf » : à la connexion suivante, la release ajoutée appara�
     ...fixture,
     action: "published",
     repository: { ...fixture.repository, full_name: `e2e/onboarding-${tag}`, name: `onboarding-${tag}` },
-    release: { ...fixture.release, id: Number.parseInt(tag.slice(-6), 36), tag_name: "v2.0.0", name: `${name} 2.0`, created_at: now, published_at: now },
+    release: { ...fixture.release, id: Number.parseInt(tag.slice(-6), 36), tag_name: "v2.0.0", name: `${name} 2.0 (${tag})`, created_at: now, published_at: now },
   });
   const signature = "sha256=" + createHmac("sha256", E2E_WEBHOOK_SECRET).update(body).digest("hex");
   const res = await request.post("/api/webhooks/github", {

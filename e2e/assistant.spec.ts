@@ -549,7 +549,8 @@ test.describe("assistant : intégration au site", () => {
     expect(posts).toEqual([]);
     await expect(page.locator(".agent-msg")).toHaveCount(0);
 
-    // Personne ne prend en charge la visite : « visite indisponible ».
+    // La visite guidée du chapitre 3 prend l'événement en charge (preventDefault) : elle s'ouvre, sans message
+    // d'indisponibilité. Le cas « personne n'écoute » est couvert par les tests unitaires du widget.
     await page.evaluate(() => {
       const w = window as unknown as { __tour: unknown[] };
       w.__tour = [];
@@ -557,13 +558,10 @@ test.describe("assistant : intégration au site", () => {
     });
     const answer = await ask(page, "Comment ça marche ?");
     expect(await page.evaluate(() => (window as unknown as { __tour: unknown[] }).__tour)).toEqual([{ action: "start", tour: "user" }]);
-    await expect(answer).toContainText("La visite guidée n'est pas disponible pour le moment.");
-
-    // Une visite qui prend l'événement en charge (preventDefault) : pas de message d'indisponibilité.
-    await page.evaluate(() => window.addEventListener("kalyos:tour", (e) => e.preventDefault()));
-    const answer2 = await ask(page, "Comment ça marche ?");
-    await expect(answer2).not.toContainText("La visite guidée n'est pas disponible");
-    expect(await page.evaluate(() => (window as unknown as { __tour: unknown[] }).__tour)).toHaveLength(2);
+    await expect(page.getByTestId("tour-dialog")).toBeVisible();
+    await expect(answer).not.toContainText("La visite guidée n'est pas disponible");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("tour-dialog")).toBeHidden();
   });
 });
 
