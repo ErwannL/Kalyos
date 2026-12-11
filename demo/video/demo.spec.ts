@@ -101,7 +101,7 @@ test("vidéo démo : dix chapitres, image par image", async ({ browser, baseURL,
   });
   cap("Un compte Kalyos unique pour tous les jeux : on le crée en quelques champs.");
   await rec.type(page.getByLabel(fr.auth.email, { exact: true }), `joueuse-${tag}@kalyos.test`, { cps: 20 });
-  await rec.type(page.getByLabel(fr.auth.displayName, { exact: true }), "Joueuse", { cps: 14 });
+  await rec.type(page.getByLabel(fr.auth.username, { exact: true }), `Joueuse_${tag}`.slice(0, 20), { cps: 14 });
   await rec.type(page.getByLabel(fr.auth.passwordMin(12)), "mot-de-passe-demo", { cps: 20 });
   cap("Le consentement est explicite : la case n'est jamais précochée.");
   await rec.click(page.getByLabel(new RegExp(fr.auth.consentLink)));

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, like } from "drizzle-orm";
+import { and, eq, isNull, like, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
   achievements,
@@ -10,29 +10,42 @@ import {
   leaderboards,
   loginAttempts,
   playerAchievements,
+  playerLinks,
   playerSessions,
   players,
   subscriptions,
   type Player,
 } from "@/db/schema";
-import { hashPassword, verifyDummy, verifyPassword } from "@/lib/auth/password";
+import { hashPassword, needsRehash, verifyDummy, verifyPassword } from "@/lib/auth/password";
+import { notifyGameOfDeletion, type GameNotifierDeps } from "@/lib/identity/games";
 import { clearFailures, hashForKey, recordFailure, retryAfterSeconds } from "@/lib/auth/rate-limit";
 import { saveWriteKeyPrefix, scoreLimitKey } from "@/lib/platform/rate-limit";
 import { CONSENT_VERSION, playerLoginSchema, registerSchema } from "./validation";
 import { listLinkedGames } from "./tokens";
 
-export class EmailTakenError extends Error {
-  constructor() {
-    super("Un compte existe déjà avec cette adresse e-mail.");
-  }
+// Clés de rate limiting préfixées : séparées de celles du staff (table `login_attempts` partagée). Une clé par identifiant
+// de connexion (e-mail ou pseudo, en minuscules), partagée par le web, l'API v1 et l'API interne des jeux.
+export const loginKey = (login: string) => `player-login:login:${hashForKey(login.trim().toLowerCase())}`;
+const loginKeys = (login: string, ip: string | null) => [loginKey(login), ...(ip ? [`player-login:ip:${ip}`] : [])];
+
+/** Condition « ce pseudo », sans casse (utilise l'index sur lower(username)). */
+export const usernameIs = (username: string) => sql`lower(${players.username}) = ${username.trim().toLowerCase()}`;
+
+/** Joueur par identifiant de connexion : e-mail s'il contient « @ » (un pseudo n'en contient jamais), sinon pseudo. */
+export async function findPlayerByLogin(db: Db, login: string): Promise<Player | undefined> {
+  const value = login.trim().toLowerCase();
+  const [row] = await db
+    .select()
+    .from(players)
+    .where(value.includes("@") ? eq(players.email, value) : usernameIs(value))
+    .limit(1);
+  return row;
 }
 
-// Clés de rate limiting préfixées : séparées de celles du staff (table `login_attempts` partagée).
-const loginEmailKey = (email: string) => `player-login:email:${hashForKey(email)}`;
-const loginKeys = (email: string, ip: string | null) => [
-  loginEmailKey(email),
-  ...(ip ? [`player-login:ip:${ip}`] : []),
-];
+export async function isUsernameTaken(db: Db, username: string, exceptPlayerId?: string): Promise<boolean> {
+  const [row] = await db.select({ id: players.id }).from(players).where(usernameIs(username)).limit(1);
+  return !!row && row.id !== exceptPlayerId;
+}
 // Sans IP de confiance, une clé globale (plus large) borne quand même les inscriptions en masse.
 const SIGNUP_MAX_PER_IP = 10;
 const SIGNUP_MAX_GLOBAL = 100;
@@ -41,7 +54,7 @@ const signupKey = (ip: string | null) => (ip ? `player-signup:ip:${ip}` : "playe
 export type RegisterResult =
   | { status: 201; player: Player }
   | { status: 400; message: string }
-  | { status: 409 }
+  | { status: 409; field: "email" | "username" }
   | { status: 429; retryAfter: number };
 
 /** Inscription : validation zod, consentement obligatoire, rate limit (chaque tentative compte). */
@@ -56,12 +69,15 @@ export async function registerPlayer(db: Db, input: unknown, ip: string | null, 
   const data = parsed.data;
 
   const [existing] = await db.select({ id: players.id }).from(players).where(eq(players.email, data.email)).limit(1);
-  if (existing) return { status: 409 };
+  if (existing) return { status: 409, field: "email" };
+  if (await isUsernameTaken(db, data.username)) return { status: 409, field: "username" };
 
   const player: Player = {
     id: randomUUID(),
     email: data.email,
-    displayName: data.displayName,
+    username: data.username,
+    emailVerifiedAt: null,
+    displayName: data.username,
     passwordHash: await hashPassword(data.password),
     consentVersion: CONSENT_VERSION,
     consentAt: now,
@@ -71,8 +87,15 @@ export async function registerPlayer(db: Db, input: unknown, ip: string | null, 
   try {
     await db.insert(players).values(player);
   } catch {
-    return { status: 409 }; // course sur la contrainte d'unicité
+    // Course sur une contrainte d'unicité : on redemande laquelle.
+    return { status: 409, field: (await isUsernameTaken(db, data.username)) ? "username" : "email" };
   }
+  // Compte unique : les abonnements anonymes (newsletter, préinscriptions, import Ascendrya) de la même adresse sont
+  // rattachés au compte. Jamais une ligne déjà rattachée à un autre compte.
+  await db
+    .update(subscriptions)
+    .set({ playerId: player.id })
+    .where(and(eq(subscriptions.email, data.email), isNull(subscriptions.playerId)));
   return { status: 201, player };
 }
 
@@ -81,17 +104,22 @@ export type AuthResult =
   | { status: 400 | 401 }
   | { status: 429; retryAfter: number };
 
-/** Vérification e-mail + mot de passe, partagée par le web et l'API (même rate limiting). */
-export async function authenticatePlayer(db: Db, input: unknown, ip: string | null, now = new Date()): Promise<AuthResult> {
-  const parsed = playerLoginSchema.safeParse(input);
-  if (!parsed.success) return { status: 400 };
-  const { email, password } = parsed.data;
-  const keys = loginKeys(email, ip);
-
+/**
+ * Vérification identifiant (e-mail OU pseudo) + mot de passe, partagée par le web, l'API v1 et l'API interne des jeux
+ * (même rate limiting par identifiant). Un hash à l'ancien format (scrypt d'Ascendrya) est réécrit en argon2id après succès.
+ */
+export async function checkPlayerCredentials(
+  db: Db,
+  login: string,
+  password: string,
+  ip: string | null,
+  now = new Date(),
+): Promise<AuthResult> {
+  const keys = loginKeys(login, ip);
   const retryAfter = await retryAfterSeconds(db, keys, now);
   if (retryAfter > 0) return { status: 429, retryAfter };
 
-  const [row] = await db.select().from(players).where(eq(players.email, email)).limit(1);
+  const row = await findPlayerByLogin(db, login);
   const player = row && !row.deletedAt ? row : undefined;
   let ok = false;
   if (player) ok = await verifyPassword(player.passwordHash, password);
@@ -102,7 +130,23 @@ export async function authenticatePlayer(db: Db, input: unknown, ip: string | nu
     return { status: 401 };
   }
   await clearFailures(db, [keys[0]!]);
+  if (needsRehash(player.passwordHash)) {
+    const passwordHash = await hashPassword(password);
+    // Condition sur l'ancien hash : une modification concurrente du mot de passe n'est pas écrasée.
+    await db
+      .update(players)
+      .set({ passwordHash })
+      .where(and(eq(players.id, player.id), eq(players.passwordHash, player.passwordHash)));
+    return { status: 200, player: { ...player, passwordHash } };
+  }
   return { status: 200, player };
+}
+
+/** Connexion web et API v1 : `{ login, password }` validé par zod. */
+export async function authenticatePlayer(db: Db, input: unknown, ip: string | null, now = new Date()): Promise<AuthResult> {
+  const parsed = playerLoginSchema.safeParse(input);
+  if (!parsed.success) return { status: 400 };
+  return checkPlayerCredentials(db, parsed.data.login, parsed.data.password, ip, now);
 }
 
 const parseJson = (text: string): unknown => {
@@ -118,6 +162,7 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
   const [player] = await db.select().from(players).where(eq(players.id, playerId)).limit(1);
   if (!player) return null;
   const sessions = await db.select().from(playerSessions).where(eq(playerSessions.playerId, playerId));
+  const links = await db.select().from(playerLinks).where(eq(playerLinks.playerId, playerId));
   const tokens = await db
     .select({ t: apiTokens, gameSlug: games.slug })
     .from(apiTokens)
@@ -151,11 +196,15 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
     player: {
       id: player.id,
       email: player.email,
+      username: player.username,
+      email_verified_at: iso(player.emailVerifiedAt),
       display_name: player.displayName,
       consent_version: player.consentVersion,
       consent_at: iso(player.consentAt),
       created_at: iso(player.createdAt),
     },
+    // Comptes des jeux du studio rattachés au compte unique (identifiant propre à chaque jeu).
+    game_accounts: links.map((l) => ({ game: l.gameSlug, external_id: l.externalId, linked_at: iso(l.createdAt) })),
     web_sessions: sessions.map((s) => ({ created_at: iso(s.createdAt), expires_at: iso(s.expiresAt) })),
     linked_games: (await listLinkedGames(db, playerId, now)).map((g) => ({
       slug: g.slug,
@@ -199,13 +248,21 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
   };
 }
 
-export type DeleteResult = { status: 204 | 400 | 401 } | { status: 429; retryAfter: number };
+/** 502 : un jeu lié n'a pas pu supprimer ses données ; rien n'a été supprimé côté Kalyos. */
+export type DeleteResult = { status: 204 | 400 | 401 } | { status: 429; retryAfter: number } | { status: 502; game: string };
 
 /**
- * Suppression du compte, confirmée par le mot de passe : jetons d'API, sessions et abonnements newsletter (rattachés par player_id) supprimés,
- * puis la ligne du joueur elle-même. Rien n'est conservé.
+ * Suppression du compte, confirmée par le mot de passe. D'abord les jeux liés (compte unique) suppriment leurs données :
+ * si l'un échoue, rien n'est supprimé. Puis jetons d'API, sessions, abonnements newsletter (rattachés par player_id), liens
+ * de jeux et la ligne du joueur elle-même. Rien n'est conservé.
  */
-export async function deletePlayerAccount(db: Db, playerId: string, password: unknown, now = new Date()): Promise<DeleteResult> {
+export async function deletePlayerAccount(
+  db: Db,
+  playerId: string,
+  password: unknown,
+  now = new Date(),
+  deps: GameNotifierDeps = {},
+): Promise<DeleteResult> {
   if (typeof password !== "string" || !password || password.length > 256) return { status: 400 };
   const key = `player-delete:${playerId}`;
   const retryAfter = await retryAfterSeconds(db, [key], now);
@@ -216,6 +273,11 @@ export async function deletePlayerAccount(db: Db, playerId: string, password: un
     await recordFailure(db, [key], now);
     return { status: 401 };
   }
+  // Jeux liés d'abord : un échec arrête tout (le joueur garde son compte et peut réessayer).
+  const links = await db.select().from(playerLinks).where(eq(playerLinks.playerId, playerId));
+  for (const link of links) {
+    if (!(await notifyGameOfDeletion(link.gameSlug, playerId, deps))) return { status: 502, game: link.gameSlug };
+  }
   // Suppression explicite (indépendante des cascades du pilote), atomique : données de jeu, sessions, jetons.
   await db.transaction(async (tx) => {
     await tx.delete(cloudSaves).where(eq(cloudSaves.playerId, playerId));
@@ -225,8 +287,11 @@ export async function deletePlayerAccount(db: Db, playerId: string, password: un
     await tx.delete(playerSessions).where(eq(playerSessions.playerId, playerId));
     await tx.delete(loginAttempts).where(eq(loginAttempts.key, scoreLimitKey(playerId)));
     await tx.delete(loginAttempts).where(like(loginAttempts.key, `${saveWriteKeyPrefix(playerId)}%`));
-    await tx.delete(loginAttempts).where(eq(loginAttempts.key, loginEmailKey(player.email)));
+    for (const login of [player.email, player.username]) {
+      if (login) await tx.delete(loginAttempts).where(eq(loginAttempts.key, loginKey(login)));
+    }
     await tx.delete(subscriptions).where(eq(subscriptions.playerId, playerId));
+    await tx.delete(playerLinks).where(eq(playerLinks.playerId, playerId));
     await tx.delete(players).where(eq(players.id, playerId));
   });
   await clearFailures(db, [key]);

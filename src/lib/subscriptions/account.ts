@@ -6,9 +6,10 @@ import { subscribe, type SubscribeContext, type SubscribeResult } from "./servic
 /**
  * Newsletter dans le compte joueur (carte 254, lot 3).
  *
- * Rattachement : par `subscriptions.player_id` UNIQUEMENT (jamais par e-mail : l'adresse d'un compte joueur n'est pas
- * vérifiée, créer un compte avec l'adresse d'un tiers ne doit pas donner accès à ses abonnements). Un joueur ne lit et
- * ne modifie que les lignes portant son id ; un abonnement anonyme de la même adresse reste géré par le lien d'e-mail.
+ * Rattachement : la page ne lit et ne modifie que les lignes portant `subscriptions.player_id` du joueur. Depuis le compte
+ * unique (11 décembre 2026), l'inscription web rattache aussi les lignes anonymes de la même adresse (`registerPlayer`),
+ * et l'import d'un jeu rattache une préinscription au joueur qui a cette adresse. Attention : l'adresse d'un compte n'est
+ * pas vérifiée (`email_verified_at` toujours NULL), choix du contrat du compte unique, à revoir avec une vérification d'e-mail.
  *
  * Le double opt-in n'est PAS sauté, pour la même raison : `subscribe` envoie la confirmation, avec consentement explicite horodaté.
  * Si l'adresse est déjà abonnée anonymement à la liste, rien n'est modifié et la réponse reste neutre (pas de fuite).
@@ -72,10 +73,12 @@ export async function listAvailableLists(db: Db, playerId: string): Promise<Avai
 /** Abonnement depuis le compte : e-mail du compte uniquement (jamais saisi), consentement explicite, double opt-in conservé. */
 export async function subscribeFromAccount(
   db: Db,
-  player: { id: string; email: string },
+  player: { id: string; email: string | null },
   input: { game?: unknown; consent?: unknown },
   ctx: SubscribeContext,
 ): Promise<SubscribeResult> {
+  // Compte créé depuis un jeu, sans adresse : rien à abonner.
+  if (!player.email) return { status: "invalid", message: "Adresse e-mail invalide." };
   return subscribe(db, { email: player.email, consent: input.consent, game: input.game }, { ...ctx, playerId: player.id });
 }
 

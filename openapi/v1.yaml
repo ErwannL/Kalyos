@@ -577,11 +577,17 @@ components:
                 description: Au plus 2 Ko une fois sérialisé ; validé, non stocké
     LoginRequest:
       type: object
-      required: [email, password, game]
+      required: [password, game]
+      description: "`login` (e-mail OU pseudo, sans casse) est requis ; l'ancien champ `email` reste accepté à sa place."
       properties:
+        login:
+          type: string
+          maxLength: 254
+          description: Adresse e-mail ou pseudo du compte Kalyos
         email:
           type: string
-          format: email
+          deprecated: true
+          description: Ancien nom de `login`
         password:
           type: string
         game:

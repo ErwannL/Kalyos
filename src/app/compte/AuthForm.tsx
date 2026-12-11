@@ -20,12 +20,30 @@ export default function AuthForm({ mode, action, lang, minPasswordLength }: Prop
   const t = getDictionary(lang).auth;
   return (
     <form className="admin-form" action={formAction}>
-      <label htmlFor="email">{t.email}</label>
-      <input id="email" name="email" type="email" autoComplete="email" required maxLength={254} />
-      {register && (
+      {register ? (
         <>
-          <label htmlFor="displayName">{t.displayName}</label>
-          <input id="displayName" name="displayName" type="text" autoComplete="nickname" required minLength={2} maxLength={32} />
+          <label htmlFor="email">{t.email}</label>
+          <input id="email" name="email" type="email" autoComplete="email" required maxLength={254} />
+          <label htmlFor="username">{t.username}</label>
+          <input
+            id="username"
+            name="username"
+            type="text"
+            autoComplete="username"
+            required
+            minLength={3}
+            maxLength={20}
+            pattern="[A-Za-z0-9_\-]{3,20}"
+            aria-describedby="username-hint"
+          />
+          <p id="username-hint">
+            {t.usernameHint}
+          </p>
+        </>
+      ) : (
+        <>
+          <label htmlFor="login">{t.login}</label>
+          <input id="login" name="login" type="text" autoComplete="username" required maxLength={254} />
         </>
       )}
       <label htmlFor="password">{register ? t.passwordMin(minPasswordLength) : t.password}</label>

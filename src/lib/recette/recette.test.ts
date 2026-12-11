@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 const PW = "un-mot-de-passe-solide";
-const validPlayer = { email: "alice@exemple.fr", displayName: "Alice", password: PW, consent: "on" };
+const validPlayer = { email: "alice@exemple.fr", username: "Alice", password: PW, consent: "on" };
 
 describe("RGPD : export et suppression couvrent toutes les tables liées à un joueur", () => {
   // Table -> clé de l'export JSON qui la couvre. Un nouveau lien vers `players` fait échouer ce test tant qu'on
@@ -44,6 +44,7 @@ describe("RGPD : export et suppression couvrent toutes les tables liées à un j
     player_achievements: "achievements",
     leaderboard_scores: "leaderboard_scores",
     subscriptions: "newsletter_subscriptions",
+    player_links: "game_accounts",
   };
 
   it("la liste des tables référençant players.id est exactement celle couverte", () => {
@@ -81,11 +82,17 @@ describe("RGPD : export et suppression couvrent toutes les tables liées à un j
     await createApiToken(db, { playerId: pid, gameId: "g1" });
     await createPlayerSession(db, pid);
     await db.insert(subscriptions).values({ id: "sub1", email: validPlayer.email, playerId: pid, gameId: null, consentTextVersion: "v", consentAt: now, confirmTokenHash: "h1", unsubscribeTokenHash: "h2", source: "accueil", createdAt: now });
+    await db.insert(schema.playerLinks).values({ playerId: pid, gameSlug: "ascendrya", externalId: "1", createdAt: now });
 
     const data = (await exportPlayerData(db, pid)) as unknown as Record<string, unknown[]>;
     for (const key of Object.values(COVERED)) expect(data[key], key).toHaveLength(1);
 
-    expect((await deletePlayerAccount(db, pid, PW)).status).toBe(204);
+    // Compte lié à Ascendrya : le jeu est prévenu d'abord (appel simulé), puis tout est supprimé.
+    const deps = {
+      fetchImpl: async () => Response.json({ deleted: 1 }),
+      env: { ASCENDRYA_INTERNAL_URL: "http://127.0.0.1:8787", IDENTITY_API_SECRET: "s".repeat(40) },
+    };
+    expect((await deletePlayerAccount(db, pid, PW, new Date(), deps)).status).toBe(204);
     for (const name of Object.keys(COVERED)) {
       const table = Object.values(schema).find((t) => is(t, Table) && getTableName(t as SQLiteTable) === name) as SQLiteTable;
       const [row] = await db.select({ n: count() }).from(table);
@@ -96,18 +103,18 @@ describe("RGPD : export et suppression couvrent toutes les tables liées à un j
   it("la suppression efface aussi le compteur de connexion du joueur (clé dérivée de l'e-mail)", async () => {
     const r = await registerPlayer(db, validPlayer, null);
     if (r.status !== 201) throw new Error("inscription");
-    await authenticatePlayer(db, { email: validPlayer.email, password: "faux-faux-faux" }, null);
-    const before = (await db.select().from(loginAttempts)).filter((a) => a.key.startsWith("player-login:email:"));
+    await authenticatePlayer(db, { login: validPlayer.email, password: "faux-faux-faux" }, null);
+    const before = (await db.select().from(loginAttempts)).filter((a) => a.key.startsWith("player-login:login:"));
     expect(before).toHaveLength(1);
     await deletePlayerAccount(db, r.player.id, PW);
-    expect((await db.select().from(loginAttempts)).filter((a) => a.key.startsWith("player-login:email:"))).toHaveLength(0);
+    expect((await db.select().from(loginAttempts)).filter((a) => a.key.startsWith("player-login:login:"))).toHaveLength(0);
   });
 });
 
 describe("RGPD : login_attempts ne garde ni e-mail en clair ni données périmées", () => {
   it("connexions staff et joueur échouées : aucune clé ne contient l'adresse", async () => {
     await attemptLogin(db, { email: "staff@exemple.fr", password: "faux" }, "203.0.113.9");
-    await authenticatePlayer(db, { email: "joueur@exemple.fr", password: "faux" }, null);
+    await authenticatePlayer(db, { login: "joueur@exemple.fr", password: "faux" }, null);
     const keys = (await db.select().from(loginAttempts)).map((a) => a.key);
     expect(keys.length).toBeGreaterThanOrEqual(3);
     for (const k of keys) expect(k).not.toMatch(/exemple|@/);

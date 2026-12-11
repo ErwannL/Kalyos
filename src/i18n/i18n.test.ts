@@ -102,11 +102,12 @@ describe("messages de validation", () => {
     r.success ? "" : r.error.issues[0]!.message;
 
   it("les textes français du dictionnaire sont ceux de la couche métier (sinon la traduction ne les reconnaît plus)", () => {
-    const base = { email: "a@b.fr", displayName: "Bob", password: "x".repeat(MIN_PASSWORD_LENGTH), consent: "on" };
+    const base = { email: "a@b.fr", username: "Bob", password: "x".repeat(MIN_PASSWORD_LENGTH), consent: "on" };
     expect(msg(registerSchema.safeParse({ ...base, email: "nope" }))).toBe(fr.errors.invalidEmail);
-    expect(msg(registerSchema.safeParse({ ...base, displayName: "B" }))).toBe(fr.errors.displayNameShort);
-    expect(msg(registerSchema.safeParse({ ...base, displayName: "B".repeat(33) }))).toBe(fr.errors.displayNameLong);
-    expect(msg(registerSchema.safeParse({ ...base, displayName: "Bo\u0001b" }))).toBe(fr.errors.displayNameChars);
+    expect(msg(registerSchema.safeParse({ ...base, username: "Bo" }))).toBe(fr.errors.usernameInvalid);
+    expect(msg(registerSchema.safeParse({ ...base, username: "B".repeat(21) }))).toBe(fr.errors.usernameInvalid);
+    expect(msg(registerSchema.safeParse({ ...base, username: "Bo b" }))).toBe(fr.errors.usernameInvalid);
+    expect(msg(registerSchema.safeParse({ ...base, username: "joueur123456" }))).toBe(fr.errors.usernameReserved);
     expect(msg(registerSchema.safeParse({ ...base, password: "court" }))).toBe(fr.errors.passwordShort(MIN_PASSWORD_LENGTH));
     expect(msg(registerSchema.safeParse({ ...base, password: "x".repeat(257) }))).toBe(fr.errors.passwordLong);
     expect(msg(registerSchema.safeParse({ ...base, consent: undefined }))).toBe(fr.errors.registerConsent);

@@ -50,8 +50,11 @@ async function seedGame(slug: string) {
 }
 
 async function newPlayer(name: string, gameSlug: string) {
-  const r = await registerPlayer(db, { email: `${name}@ex.fr`, displayName: name, password: PW, consent: "on" }, null);
+  // Pseudo de connexion (3 caractères minimum) distinct du nom affiché, que les classements montrent.
+  const r = await registerPlayer(db, { email: `${name}@ex.fr`, username: `u_${name}`, password: PW, consent: "on" }, null);
   if (r.status !== 201) throw new Error("inscription refusée");
+  await db.update(players).set({ displayName: name }).where(eq(players.id, r.player.id));
+  r.player.displayName = name;
   const [game] = await db.select().from(games).where(eq(games.slug, gameSlug));
   const { token } = await createApiToken(db, { playerId: r.player.id, gameId: game!.id });
   return { player: r.player, token };

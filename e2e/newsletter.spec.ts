@@ -100,7 +100,7 @@ test("préinscription à un jeu en-projet depuis le compte joueur ; absente pour
   const email = `prereg-${tag}@e2e.test`;
   await page.goto("/compte/inscription");
   await page.getByLabel("Adresse e-mail", { exact: true }).fill(email);
-  await page.getByLabel("Pseudo", { exact: true }).fill("Joueur Prereg");
+  await page.getByLabel("Pseudo", { exact: true }).fill(`Prereg_${Math.random().toString(36).slice(2, 10)}`);
   await page.getByLabel("Mot de passe (12 caractères minimum)").fill("mot-de-passe-joueur-e2e");
   await page.getByLabel(/politique de confidentialité/).check();
   await page.getByRole("button", { name: "Créer mon compte" }).click();

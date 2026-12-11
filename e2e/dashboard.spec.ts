@@ -42,7 +42,7 @@ test("tableau de bord : blocs, chiffres reflétant joueur et crash créés via l
   const pp = await ctx.newPage();
   await pp.goto("/compte/inscription");
   await pp.getByLabel("Adresse e-mail", { exact: true }).fill(email);
-  await pp.getByLabel("Pseudo", { exact: true }).fill("Joueur Dash");
+  await pp.getByLabel("Pseudo", { exact: true }).fill(`Dash_${Math.random().toString(36).slice(2, 10)}`);
   await pp.getByLabel("Mot de passe (12 caractères minimum)").fill(PASSWORD);
   await pp.getByLabel(/politique de confidentialité/).check();
   await pp.getByRole("button", { name: "Créer mon compte" }).click();

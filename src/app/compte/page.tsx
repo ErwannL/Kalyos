@@ -34,9 +34,9 @@ export default async function ComptePage() {
       <h2>{a.profile}</h2>
       <dl>
         <dt>{a.nickname}</dt>
-        <dd>{player.displayName}</dd>
+        <dd>{player.username ?? player.displayName}</dd>
         <dt>{a.email}</dt>
-        <dd>{player.email}</dd>
+        <dd>{player.email ?? a.noEmail}</dd>
         <dt>{a.createdOn}</dt>
         <dd>{dateFmt.format(player.createdAt)}</dd>
       </dl>
@@ -71,14 +71,16 @@ export default async function ComptePage() {
           ))}
         </ul>
       )}
-      {available.map((l) => (
-        <NewsletterSubscribeForm
-          key={l.game ?? "newsletter"}
-          game={l.game}
-          label={l.game === undefined ? t.newsletter.studioList : l.label}
-          lang={lang}
-        />
-      ))}
+      {!player.email && <p>{a.subsNeedEmail}</p>}
+      {player.email &&
+        available.map((l) => (
+          <NewsletterSubscribeForm
+            key={l.game ?? "newsletter"}
+            game={l.game}
+            label={l.game === undefined ? t.newsletter.studioList : l.label}
+            lang={lang}
+          />
+        ))}
 
       <h2>{a.myData}</h2>
       <p>

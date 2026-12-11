@@ -157,7 +157,7 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   await page.goto("/compte/inscription");
   await shot(page, "compte-inscription-formulaire");
   await page.getByLabel(fr.auth.email, { exact: true }).fill(playerEmail);
-  await page.getByLabel(fr.auth.displayName, { exact: true }).fill("Joueuse Démo");
+  await page.getByLabel(fr.auth.username, { exact: true }).fill(`Joueuse_${tag}`.slice(0, 20));
   await page.getByLabel(fr.auth.passwordMin(PASSWORD_MIN)).fill(PLAYER_PASSWORD);
   await page.getByLabel(new RegExp(fr.auth.consentLink)).check();
   await page.getByRole("button", { name: fr.auth.createAccount }).click();

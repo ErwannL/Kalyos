@@ -4,8 +4,9 @@ import { E2E_PASSWORD } from "../playwright.config";
 const PASSWORD = "mot-de-passe-joueur-e2e";
 const unique = (p: string) => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-/** Crée un compte joueur par le formulaire web (seul moyen d'inscription), puis renvoie son e-mail. */
-async function registerPlayer(browser: Browser, displayName: string) {
+/** Crée un compte joueur par le formulaire web, puis renvoie son e-mail et son pseudo (unique, préfixé par `prefix`). */
+async function registerPlayer(browser: Browser, prefix: string) {
+  const displayName = `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
   const email = `${unique("donnees")}@e2e.test`;
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -17,7 +18,7 @@ async function registerPlayer(browser: Browser, displayName: string) {
   await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page).toHaveURL(/\/compte$/);
   await ctx.close();
-  return email;
+  return { email, displayName };
 }
 
 async function apiLogin(request: APIRequestContext, email: string, game = "ascendrya") {
@@ -36,7 +37,7 @@ async function adminLogin(page: Page) {
 }
 
 test("sauvegardes cloud : PUT, GET, mauvaise version -> 409, 413, DELETE", async ({ browser, request }) => {
-  const email = await registerPlayer(browser, "Joueur Saves");
+  const { email } = await registerPlayer(browser, "Saves");
   const auth = await apiLogin(request, email);
   const url = "/api/v1/games/ascendrya/saves";
 
@@ -73,7 +74,7 @@ test("sauvegardes cloud : PUT, GET, mauvaise version -> 409, 413, DELETE", async
 });
 
 test("le jeton d'un autre jeu est refusé (403 forbidden_game), sans jeton 401", async ({ browser, request }) => {
-  const email = await registerPlayer(browser, "Joueur Autre Jeu");
+  const { email } = await registerPlayer(browser, "AutreJeu");
   const other = await apiLogin(request, email, "lumiraw");
   for (const path of ["saves", "achievements", "leaderboards/x"]) {
     const res = await request.get(`/api/v1/games/ascendrya/${path}`, { headers: other });
@@ -130,7 +131,7 @@ test("admin crée succès et classement ; le joueur débloque, envoie un score ;
   await expect(page.getByRole("cell", { name: boardName, exact: true })).toBeVisible();
 
   // --- Joueur : API ---
-  const email = await registerPlayer(browser, "Champion E2E");
+  const { email, displayName: champion } = await registerPlayer(browser, "Champion");
   const auth = await apiLogin(request, email);
   const base = "/api/v1/games/ascendrya";
 
@@ -163,7 +164,7 @@ test("admin crée succès et classement ; le joueur débloque, envoie un score ;
 
   const board = await (await request.get(`${base}/leaderboards/${boardKey}?limit=5&around_me=true`, { headers: auth })).json();
   expect(board.me).toEqual({ rank: 1, score: 4242 });
-  expect(board.entries[0]).toMatchObject({ rank: 1, display_name: "Champion E2E", score: 4242, is_me: true });
+  expect(board.entries[0]).toMatchObject({ rank: 1, display_name: champion, score: 4242, is_me: true });
 
   // Kalyos n'a plus de page publique par jeu (/jeux/... redirige vers le site du projet) : le classement public se lit
   // par l'API, avec le pseudo et le score, jamais l'e-mail.

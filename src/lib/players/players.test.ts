@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { apiTokens, games, loginAttempts, playerSessions, players } from "@/db/schema";
+import { apiTokens, games, loginAttempts, playerLinks, playerSessions, players, subscriptions } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { authenticatePlayer, deletePlayerAccount, exportPlayerData, registerPlayer } from "./accounts";
 import { PLAYER_SESSION_DURATION_MS, createPlayerSession, getPlayerBySession, hashToken, revokePlayerSession } from "./sessions";
@@ -17,7 +17,7 @@ import { CONSENT_VERSION } from "./validation";
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 let db: TestDb;
 const PW = "un-mot-de-passe-solide";
-const valid = { email: "Alice@Exemple.fr", displayName: "Alice", password: PW, consent: "on" };
+const valid = { email: "Alice@Exemple.fr", username: "Alice", password: PW, consent: "on" };
 
 vi.mock("@/db/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/db/client")>()),
@@ -74,7 +74,7 @@ describe("inscription", () => {
   it("refuse mot de passe court, e-mail et pseudo invalides", async () => {
     expect((await registerPlayer(db, { ...valid, password: "court" }, null)).status).toBe(400);
     expect((await registerPlayer(db, { ...valid, email: "pas-un-mail" }, null)).status).toBe(400);
-    expect((await registerPlayer(db, { ...valid, displayName: " " }, null)).status).toBe(400);
+    expect((await registerPlayer(db, { ...valid, username: " " }, null)).status).toBe(400);
   });
 
   it("unicité de l'e-mail insensible à la casse", async () => {
@@ -88,23 +88,23 @@ describe("inscription", () => {
     for (let i = 0; i < 10; i++) await registerPlayer(db, { ...valid, password: "x" }, "1.2.3.4");
     const r = await registerPlayer(db, valid, "1.2.3.4");
     expect(r.status).toBe(429);
-    expect((await registerPlayer(db, { ...valid, email: "b@exemple.fr" }, "5.6.7.8")).status).toBe(201);
+    expect((await registerPlayer(db, { ...valid, email: "b@exemple.fr", username: "Bea" }, "5.6.7.8")).status).toBe(201);
   });
 });
 
 describe("connexion", () => {
   it("accepte le bon mot de passe (e-mail insensible à la casse), refuse le mauvais", async () => {
     await register();
-    expect((await authenticatePlayer(db, { email: "ALICE@exemple.fr", password: PW }, null)).status).toBe(200);
-    expect((await authenticatePlayer(db, { email: "alice@exemple.fr", password: "mauvais" }, null)).status).toBe(401);
-    expect((await authenticatePlayer(db, { email: "inconnu@exemple.fr", password: PW }, null)).status).toBe(401);
-    expect((await authenticatePlayer(db, { email: "x" }, null)).status).toBe(400);
+    expect((await authenticatePlayer(db, { login: "ALICE@exemple.fr", password: PW }, null)).status).toBe(200);
+    expect((await authenticatePlayer(db, { login: "alice@exemple.fr", password: "mauvais" }, null)).status).toBe(401);
+    expect((await authenticatePlayer(db, { login: "inconnu@exemple.fr", password: PW }, null)).status).toBe(401);
+    expect((await authenticatePlayer(db, { login: "x" }, null)).status).toBe(400);
   });
 
   it("bloque après 5 échecs, avec des clés distinctes du staff", async () => {
     await register();
-    for (let i = 0; i < 5; i++) await authenticatePlayer(db, { email: "alice@exemple.fr", password: "mauvais" }, null);
-    const r = await authenticatePlayer(db, { email: "alice@exemple.fr", password: PW }, null);
+    for (let i = 0; i < 5; i++) await authenticatePlayer(db, { login: "alice@exemple.fr", password: "mauvais" }, null);
+    const r = await authenticatePlayer(db, { login: "alice@exemple.fr", password: PW }, null);
     expect(r.status).toBe(429);
     const keys = (await db.select().from(loginAttempts)).map((a) => a.key);
     expect(keys.every((k) => k.startsWith("player-"))).toBe(true);
@@ -191,7 +191,7 @@ describe("jetons d'API", () => {
 describe("export RGPD", () => {
   it("contient toutes les données du joueur, sans secret", async () => {
     const p = await register();
-    const other = await registerPlayer(db, { ...valid, email: "bob@exemple.fr", displayName: "Bob" }, null);
+    const other = await registerPlayer(db, { ...valid, email: "bob@exemple.fr", username: "Bob" }, null);
     expect(other.status).toBe(201);
     const gameId = await seedGame();
     const { token } = await createApiToken(db, { playerId: p.id, gameId });
@@ -227,7 +227,7 @@ describe("suppression du compte", () => {
 
   it("supprime les données, révoque les jetons, refuse ensuite la connexion", async () => {
     const p = await register();
-    const q = await register({ ...valid, email: "bob@exemple.fr", displayName: "Bob" });
+    const q = await register({ ...valid, email: "bob@exemple.fr", username: "Bob" });
     const gameId = await seedGame();
     const mine = await createApiToken(db, { playerId: p.id, gameId });
     const theirs = await createApiToken(db, { playerId: q.id, gameId });
@@ -240,7 +240,7 @@ describe("suppression du compte", () => {
     expect(await getPlayerBySession(db, session.token)).toBeNull();
     expect(await db.select().from(apiTokens).where(eq(apiTokens.playerId, p.id))).toHaveLength(0);
     expect(await db.select().from(playerSessions).where(eq(playerSessions.playerId, p.id))).toHaveLength(0);
-    expect((await authenticatePlayer(db, { email: "alice@exemple.fr", password: PW }, null)).status).toBe(401);
+    expect((await authenticatePlayer(db, { login: "alice@exemple.fr", password: PW }, null)).status).toBe(401);
     // Les autres joueurs ne sont pas touchés ; l'e-mail est de nouveau disponible.
     expect(await verifyApiToken(db, theirs.token)).not.toBeNull();
     expect((await registerPlayer(db, valid, null)).status).toBe(201);
@@ -252,6 +252,108 @@ describe("suppression du compte", () => {
     const { token } = await createApiToken(db, { playerId: p.id, gameId });
     await db.update(players).set({ deletedAt: new Date() }).where(eq(players.id, p.id));
     expect(await verifyApiToken(db, token)).toBeNull();
-    expect((await authenticatePlayer(db, { email: "alice@exemple.fr", password: PW }, null)).status).toBe(401);
+    expect((await authenticatePlayer(db, { login: "alice@exemple.fr", password: PW }, null)).status).toBe(401);
+  });
+});
+
+describe("compte unique : pseudo, connexion par pseudo, abonnements rattachés", () => {
+  it("le pseudo est obligatoire, unique sans casse, et le nom affiché le reprend", async () => {
+    expect((await registerPlayer(db, { ...valid, username: undefined }, null)).status).toBe(400);
+    const p = await register();
+    expect(p).toMatchObject({ username: "Alice", displayName: "Alice", emailVerifiedAt: null });
+    const r = await registerPlayer(db, { ...valid, email: "autre@exemple.fr", username: "ALICE" }, null);
+    expect(r).toEqual({ status: 409, field: "username" });
+    expect(await registerPlayer(db, { ...valid, username: "Autre" }, null)).toEqual({ status: 409, field: "email" });
+  });
+
+  it("connexion par pseudo (sans casse) ou par e-mail", async () => {
+    await register();
+    expect((await authenticatePlayer(db, { login: "alice", password: PW }, null)).status).toBe(200);
+    expect((await authenticatePlayer(db, { login: " ALICE ", password: PW }, null)).status).toBe(200);
+    expect((await authenticatePlayer(db, { login: "alice@exemple.fr", password: PW }, null)).status).toBe(200);
+    expect((await authenticatePlayer(db, { login: "alicia", password: PW }, null)).status).toBe(401);
+  });
+
+  it("l'inscription rattache les abonnements anonymes de la même adresse, jamais ceux d'un autre compte", async () => {
+    const other = await register({ ...valid, email: "bob@exemple.fr", username: "Bobby" });
+    const row = (id: string, email: string, playerId: string | null, gameId: string | null = null) => ({
+      id, email, gameId, playerId, consentTextVersion: "v", consentAt: new Date(), confirmTokenHash: `c${id}`, unsubscribeTokenHash: `u${id}`, source: "accueil", createdAt: new Date(),
+    });
+    const gameId = await seedGame();
+    await db.insert(subscriptions).values([
+      row("s1", "alice@exemple.fr", null),
+      row("s2", "alice@exemple.fr", other.id, gameId),
+      row("s3", "carla@exemple.fr", null),
+    ]);
+    const p = await register();
+    const subs = await db.select().from(subscriptions);
+    expect(subs.find((s) => s.id === "s1")?.playerId).toBe(p.id);
+    expect(subs.find((s) => s.id === "s2")?.playerId).toBe(other.id);
+    expect(subs.find((s) => s.id === "s3")?.playerId).toBeNull();
+  });
+
+  it("l'export contient le pseudo et les comptes de jeu liés", async () => {
+    const p = await register();
+    await db.insert(playerLinks).values({ playerId: p.id, gameSlug: "ascendrya", externalId: "42", createdAt: new Date() });
+    const data = await exportPlayerData(db, p.id);
+    expect(data?.player).toMatchObject({ username: "Alice", email_verified_at: null });
+    expect(data?.game_accounts).toEqual([{ game: "ascendrya", external_id: "42", linked_at: expect.any(String) }]);
+  });
+});
+
+describe("suppression d'un compte lié à Ascendrya", () => {
+  const env = { ASCENDRYA_INTERNAL_URL: "http://127.0.0.1:8787/", IDENTITY_API_SECRET: "s".repeat(40) };
+
+  async function linked() {
+    const p = await register();
+    await db.insert(playerLinks).values({ playerId: p.id, gameSlug: "ascendrya", externalId: "7", createdAt: new Date() });
+    return p;
+  }
+
+  it("appelle d'abord Ascendrya (secret, corps), puis supprime tout", async () => {
+    const p = await linked();
+    const fetchImpl = vi.fn(async () => Response.json({ deleted: 1 }));
+    expect((await deletePlayerAccount(db, p.id, PW, new Date(), { fetchImpl, env })).status).toBe(204);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://127.0.0.1:8787/api/internal/kalyos/player-deleted");
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${env.IDENTITY_API_SECRET}`);
+    expect(JSON.parse(init.body as string)).toEqual({ playerId: p.id });
+    expect(await db.select().from(players)).toHaveLength(0);
+    expect(await db.select().from(playerLinks)).toHaveLength(0);
+  });
+
+  it("si Ascendrya échoue (500, injoignable, non configuré), rien n'est supprimé (502)", async () => {
+    const p = await linked();
+    const failures: [typeof fetch, Record<string, string | undefined>][] = [
+      [vi.fn(async () => new Response("erreur", { status: 500 })), env],
+      [vi.fn(async () => Response.json({ error: "unauthorized" }, { status: 401 })), env],
+      [vi.fn(async () => { throw new TypeError("fetch failed"); }), env],
+      [vi.fn(async () => Response.json({ deleted: 1 })), { IDENTITY_API_SECRET: env.IDENTITY_API_SECRET }],
+      [vi.fn(async () => Response.json({ deleted: 1 })), { ASCENDRYA_INTERNAL_URL: env.ASCENDRYA_INTERNAL_URL }],
+    ];
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const [fetchImpl, e] of failures) {
+      expect(await deletePlayerAccount(db, p.id, PW, new Date(), { fetchImpl, env: e })).toEqual({ status: 502, game: "ascendrya" });
+    }
+    errors.mockRestore();
+    expect(await db.select().from(players)).toHaveLength(1);
+    expect(await db.select().from(playerLinks)).toHaveLength(1);
+    expect((await authenticatePlayer(db, { login: "alice", password: PW }, null)).status).toBe(200);
+  });
+
+  it("mauvais mot de passe : Ascendrya n'est pas appelé", async () => {
+    const p = await linked();
+    const fetchImpl = vi.fn(async () => Response.json({ deleted: 1 }));
+    expect((await deletePlayerAccount(db, p.id, "mauvais", new Date(), { fetchImpl, env })).status).toBe(401);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("un compte sans lien n'appelle aucun jeu", async () => {
+    const p = await register();
+    const fetchImpl = vi.fn(async () => Response.json({ deleted: 0 }));
+    expect((await deletePlayerAccount(db, p.id, PW, new Date(), { fetchImpl, env: {} })).status).toBe(204);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

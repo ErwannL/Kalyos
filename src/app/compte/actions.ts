@@ -34,7 +34,7 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
     getDb(),
     {
       email: formData.get("email"),
-      displayName: formData.get("displayName"),
+      username: formData.get("username"),
       password: formData.get("password"),
       consent: formData.get("consent"),
     },
@@ -42,7 +42,7 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
   );
   if (result.status === 429) return { error: t.errors.tooMany };
   if (result.status === 400) return { error: localizeMessage(lang, result.message, MIN_PASSWORD_LENGTH) };
-  if (result.status === 409) return { error: t.errors.accountExists };
+  if (result.status === 409) return { error: result.field === "username" ? t.errors.usernameTaken : t.errors.accountExists };
   await startSession(result.player.id);
   redirect(localizePath(lang, "/compte"));
 }
@@ -52,7 +52,7 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   const { lang, t } = await getT();
   const result = await authenticatePlayer(
     getDb(),
-    { email: formData.get("email"), password: formData.get("password") },
+    { login: formData.get("login"), password: formData.get("password") },
     clientIp((n) => h.get(n)),
   );
   if (result.status === 429) return { error: t.errors.tooMany };
@@ -77,6 +77,7 @@ export async function deleteAccountAction(_prev: FormState, formData: FormData):
   if (result.status === 429) return { error: t.errors.tooMany };
   if (result.status === 400) return { error: t.errors.passwordRequired };
   if (result.status === 401) return { error: t.errors.wrongPassword };
+  if (result.status === 502) return { error: t.errors.gameDeleteFailed };
   (await cookies()).delete(PLAYER_COOKIE);
   redirect(localizePath(lang, `${PLAYER_LOGIN_PATH}?supprime=1`));
 }

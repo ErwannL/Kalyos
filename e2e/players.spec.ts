@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const PASSWORD = "mot-de-passe-joueur-e2e";
+/** Pseudo de connexion unique (3 à 20 caractères : lettres, chiffres, _ ou -). */
+const pseudo = (p: string) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 const unique = (p: string) => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@e2e.test`;
 
 async function fillRegistration(page: Page, email: string, displayName: string) {
@@ -20,7 +22,7 @@ async function register(page: Page, email: string, displayName: string) {
 
 async function login(page: Page, email: string, password = PASSWORD) {
   await page.goto("/compte/connexion");
-  await page.getByLabel("Adresse e-mail", { exact: true }).fill(email);
+  await page.getByLabel("Adresse e-mail ou pseudo", { exact: true }).fill(email);
   await page.getByLabel("Mot de passe").fill(password);
   await page.getByRole("button", { name: "Se connecter" }).click();
 }
@@ -39,7 +41,8 @@ test("sans session, /compte redirige vers la connexion", async ({ page }) => {
 
 test("inscription, déconnexion, connexion, export JSON, suppression, connexion refusée", async ({ page, context }) => {
   const email = unique("joueur");
-  await register(page, email, "Joueuse E2E");
+  const name = pseudo("Joueuse");
+  await register(page, email, name);
   await expect(page.getByRole("heading", { name: "Mon compte", exact: true })).toBeVisible();
   await expect(page.getByText(email)).toBeVisible();
   const cookie = (await context.cookies()).find((c) => c.name === "kalyos_player");
@@ -59,7 +62,7 @@ test("inscription, déconnexion, connexion, export JSON, suppression, connexion 
   ]);
   expect(download.suggestedFilename()).toBe("kalyos-mes-donnees.json");
   const data = JSON.parse(readFileSync((await download.path())!, "utf8"));
-  expect(data.player).toMatchObject({ email, display_name: "Joueuse E2E" });
+  expect(data.player).toMatchObject({ email, display_name: name });
   expect(data.player.consent_at).toBeTruthy();
   expect(JSON.stringify(data)).not.toContain("argon2");
 
@@ -81,17 +84,18 @@ test("inscription, déconnexion, connexion, export JSON, suppression, connexion 
 
 test("une adresse déjà utilisée (casse différente) est refusée", async ({ page, browser }) => {
   const email = unique("doublon");
-  await register(page, email, "Premier");
+  await register(page, email, pseudo("Premier"));
   const ctx = await browser.newContext();
   const other = await ctx.newPage();
-  await fillRegistration(other, email.toUpperCase(), "Second");
+  await fillRegistration(other, email.toUpperCase(), pseudo("Second"));
   await expect(other.locator("main").getByRole("alert")).toContainText("existe déjà");
   await ctx.close();
 });
 
 test("API v1 : login, /me, logout, /me 401", async ({ page, request }) => {
   const email = unique("api");
-  await register(page, email, "Joueur API");
+  const name = pseudo("JoueurAPI");
+  await register(page, email, name);
 
   const bad = await request.post("/api/v1/auth/login", { data: { email, password: "mauvais", game: "ascendrya" } });
   expect(bad.status()).toBe(401);
@@ -105,7 +109,7 @@ test("API v1 : login, /me, logout, /me 401", async ({ page, request }) => {
   expect(login.status()).toBe(200);
   const body = await login.json();
   expect(body.access_token).toMatch(/^kly_/);
-  expect(body.player).toMatchObject({ display_name: "Joueur API" });
+  expect(body.player).toMatchObject({ username: name, display_name: name });
   const msLeft = new Date(body.expires_at).getTime() - Date.now();
   expect(msLeft).toBeGreaterThan(29 * 24 * 3600 * 1000);
   const auth = { Authorization: `Bearer ${body.access_token}` };

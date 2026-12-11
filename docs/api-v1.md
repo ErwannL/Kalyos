@@ -7,7 +7,7 @@ Pas de CORS : l'API est faite pour des clients natifs, pas pour des navigateurs 
 ## Authentification
 
 1. Le joueur crée son compte sur le site (`/compte/inscription`).
-2. Le jeu appelle `POST /api/v1/auth/login` avec e-mail, mot de passe et le slug du jeu.
+2. Le jeu appelle `POST /api/v1/auth/login` avec l'identifiant du joueur (e-mail OU pseudo), le mot de passe et le slug du jeu.
 3. La réponse contient `access_token` : un jeton **opaque** (préfixe `kly_`), valable **30 jours** pour ce jeu.
 4. Chaque appel protégé envoie `Authorization: Bearer <access_token>`.
 5. `POST /api/v1/auth/logout` révoque le jeton courant. Le serveur ne stocke que le hash SHA-256 du jeton.
@@ -27,7 +27,7 @@ Toutes les erreurs ont la même forme, avec un `Content-Type: application/json` 
 |---|---|---|
 | 400 | `invalid_request` | Corps non JSON ou champ manquant / invalide |
 | 400 | `invalid_game` | Jeu inconnu ou non publié |
-| 401 | `invalid_credentials` | E-mail ou mot de passe incorrect |
+| 401 | `invalid_credentials` | Identifiant (e-mail ou pseudo) ou mot de passe incorrect |
 | 401 | `unauthorized` | Jeton absent, inconnu, expiré ou révoqué (en-tête `WWW-Authenticate: Bearer`) |
 | 403 | `forbidden_game` | Jeton valide mais émis pour un autre jeu que celui de l'URL (`/games/{slug}/…`) |
 | 404 | `not_found` | Emplacement de sauvegarde vide, succès ou classement inconnu pour ce jeu |
@@ -41,12 +41,13 @@ Toutes les erreurs ont la même forme, avec un `Content-Type: application/json` 
 
 ### `POST /api/v1/auth/login`
 
-Corps : `{ "email": "…", "password": "…", "game": "ascendrya" }` (le slug doit être celui d'un jeu publié).
+Corps : `{ "login": "…", "password": "…", "game": "ascendrya" }` (le slug doit être celui d'un jeu publié). `login` est
+l'e-mail OU le pseudo du compte (sans casse) ; l'ancien champ `email` reste accepté à la place de `login`.
 
 ```bash
 curl -s -X POST https://kalyos.example/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"joueur@exemple.fr","password":"mon-mot-de-passe-12","game":"ascendrya"}'
+  -d '{"login":"joueur@exemple.fr","password":"mon-mot-de-passe-12","game":"ascendrya"}'
 ```
 
 ```json
@@ -54,7 +55,7 @@ curl -s -X POST https://kalyos.example/api/v1/auth/login \
   "access_token": "kly_…",
   "token_type": "Bearer",
   "expires_at": "2027-01-07T10:00:00.000Z",
-  "player": { "id": "0b1c…", "display_name": "Alice" }
+  "player": { "id": "0b1c…", "username": "Alice", "display_name": "Alice" }
 }
 ```
 

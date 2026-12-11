@@ -95,7 +95,7 @@ const shots: Shot[] = [
     setup: async (page) => {
       await goto("/compte/inscription")(page);
       await page.getByLabel(fr.auth.email, { exact: true }).fill("joueuse@kalyos.example");
-      await page.getByLabel(fr.auth.displayName, { exact: true }).fill("Joueuse");
+      await page.getByLabel(fr.auth.username, { exact: true }).fill("Joueuse");
     },
     at: (t, p) => ({ scrollY: lerp(0, 60, ease(p)), demoTag: true, ...title("Un seul compte.", t, 0.1, 2.2, 0.6) }),
     key: { file: "05-un-seul-compte.png", t: 1.4 },

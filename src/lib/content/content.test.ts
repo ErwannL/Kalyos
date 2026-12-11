@@ -46,12 +46,28 @@ describe("seed", () => {
     for (const page of SEED_PAGES) {
       expect(page.body, page.slug).not.toContain("Ti Pierre");
       expect(page.body, page.slug).toContain("Erwann, Pierre et Akan");
-      const legacy = page.previousBodies?.at(-1);
+      // Dernier ancien texte portant encore « Ti Pierre » (des versions plus récentes peuvent suivre, ex. confidentialité).
+      const legacy = page.previousBodies?.findLast((b) => b.includes("Ti Pierre"));
       expect(legacy, page.slug).toContain("Ti Pierre");
       await db.update(pages).set({ body: legacy! }).where(eq(pages.slug, page.slug));
     }
     await seedContent(db);
     for (const page of SEED_PAGES) expect((await getPublishedPage(db, page.slug))?.body, page.slug).toBe(page.body);
+  });
+});
+
+describe("seed /confidentialite : compte unique", () => {
+  it("dit qu'un compte couvre tous les jeux (dont Ascendrya) et que la suppression efface les données de jeu", async () => {
+    const conf = SEED_PAGES.find((p) => p.slug === "confidentialite")!;
+    expect(conf.body).toContain("Un seul compte Kalyos couvre tous les jeux du studio, dont Ascendrya");
+    expect(conf.body).toContain("supprime aussi vos abonnements et vos données de jeu");
+    // Le texte précédent est reconnu : une page jamais éditée est mise à jour par le seed.
+    const previous = conf.previousBodies!.at(-1)!;
+    expect(previous).not.toContain("dont Ascendrya");
+    await seedContent(db);
+    await db.update(pages).set({ body: previous }).where(eq(pages.slug, "confidentialite"));
+    await seedContent(db);
+    expect((await getPublishedPage(db, "confidentialite"))?.body).toBe(conf.body);
   });
 });
 

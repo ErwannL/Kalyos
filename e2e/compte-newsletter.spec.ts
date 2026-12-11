@@ -7,7 +7,7 @@ const tag = Date.now().toString(36);
 async function register(page: Page, email: string) {
   await page.goto("/compte/inscription");
   await page.getByLabel("Adresse e-mail", { exact: true }).fill(email);
-  await page.getByLabel("Pseudo", { exact: true }).fill("Joueur News");
+  await page.getByLabel("Pseudo", { exact: true }).fill(`News_${Math.random().toString(36).slice(2, 10)}`);
   await page.getByLabel("Mot de passe (12 caractères minimum)").fill(PASSWORD);
   await page.getByLabel(/politique de confidentialité/).check();
   await page.getByRole("button", { name: "Créer mon compte" }).click();

@@ -10,6 +10,7 @@ import { apiLoginSchema } from "@/lib/players/validation";
 
 const MAX_LOGIN_BODY_BYTES = 4096;
 
+// Corps : `{ login, password, game }`, `login` = e-mail OU pseudo (`email` reste accepté pour les clients existants).
 export const POST = withApi(async (req) => {
   // Route publique : corps borné avant tout traitement.
   const body = await readJsonBody(req, MAX_LOGIN_BODY_BYTES);
@@ -28,13 +29,13 @@ export const POST = withApi(async (req) => {
       "Retry-After": String(result.retryAfter),
     });
   }
-  if (result.status !== 200) throw new ApiError(401, "invalid_credentials", "Adresse e-mail ou mot de passe incorrect.");
+  if (result.status !== 200) throw new ApiError(401, "invalid_credentials", "Identifiant (e-mail ou pseudo) ou mot de passe incorrect.");
 
   const { token, expiresAt } = await createApiToken(db, { playerId: result.player.id, gameId: game.id });
   return json({
     access_token: token,
     token_type: "Bearer",
     expires_at: expiresAt.toISOString(),
-    player: { id: result.player.id, display_name: result.player.displayName },
+    player: { id: result.player.id, username: result.player.username, display_name: result.player.displayName },
   });
 });
