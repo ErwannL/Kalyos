@@ -154,18 +154,48 @@ export type Media = typeof media.$inferSelect;
 // Plateforme joueurs (carte 202) : comptes Kalyos des joueurs, séparés du staff (`users`).
 // ---------------------------------------------------------------------------
 
-export const players = sqliteTable("players", {
-  id: text("id").primaryKey(),
-  // Normalisé (trim + minuscules) : l'unicité est donc insensible à la casse.
-  email: text("email").notNull().unique(),
-  displayName: text("display_name").notNull(),
-  passwordHash: text("password_hash").notNull(),
-  // Version du texte de confidentialité acceptée, et date du consentement (RGPD).
-  consentVersion: text("consent_version").notNull(),
-  consentAt: integer("consent_at", { mode: "timestamp_ms" }).notNull(),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
-});
+export const players = sqliteTable(
+  "players",
+  {
+    id: text("id").primaryKey(),
+    // Normalisé (trim + minuscules) : l'unicité est donc insensible à la casse. Facultatif (compte unique) : un compte créé
+    // depuis un jeu n'a pas d'e-mail. Unique si présent (SQLite autorise plusieurs NULL dans un index unique).
+    email: text("email").unique(),
+    // Pseudo de connexion (compte unique, même règle qu'Ascendrya) : casse conservée, unicité sans casse (index sur lower()).
+    // NULL pour les comptes créés avant le compte unique.
+    username: text("username"),
+    // Jamais renseigné pour l'instant : aucune adresse n'est marquée vérifiée.
+    emailVerifiedAt: integer("email_verified_at", { mode: "timestamp_ms" }),
+    displayName: text("display_name").notNull(),
+    // argon2id, ou ancien format scrypt d'Ascendrya (`scrypt$N$sel$clé`) réécrit en argon2id à la connexion suivante.
+    passwordHash: text("password_hash").notNull(),
+    // Version du texte de confidentialité acceptée, et date du consentement (RGPD). `jeu:<slug>` : consentement donné dans le jeu.
+    consentVersion: text("consent_version").notNull(),
+    consentAt: integer("consent_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [uniqueIndex("players_username_lower_uq").on(sql`lower(${t.username})`)],
+);
+
+// Compte unique : lien entre un joueur Kalyos et son compte dans un jeu du studio (identifiant propre au jeu).
+export const playerLinks = sqliteTable(
+  "player_links",
+  {
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    // Slug du jeu (pas de clé étrangère : le jeu peut exister avant sa fiche dans Kalyos).
+    gameSlug: text("game_slug").notNull(),
+    externalId: text("external_id").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("player_links_game_external_uq").on(t.gameSlug, t.externalId),
+    uniqueIndex("player_links_player_game_uq").on(t.playerId, t.gameSlug),
+  ],
+);
+export type PlayerLink = typeof playerLinks.$inferSelect;
 
 // Session web du joueur : id = SHA-256 (hex) du jeton du cookie `kalyos_player`.
 export const playerSessions = sqliteTable(
