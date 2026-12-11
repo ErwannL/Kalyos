@@ -221,14 +221,13 @@ export const adminFr = {
     title: "Agent Kalyos admin",
     intro: "Un assistant pour l'équipe : il retrouve qui a modifié quoi, lit les statistiques et prépare des brouillons, sans rien publier à votre place.",
     historyLink: "Voir l'historique des modifications",
-    suggestionsTitle: "Questions possibles",
     suggestions: {
       banner: "Qui a modifié la bannière d'Ascendrya la semaine dernière ?",
       prereg: "Combien de préinscriptions hier pour Ascendrya ?",
       crashes: "Compare les crashs entre la 1.2 et la 1.3",
       draft: "Prépare un brouillon d'actu pour la dernière release",
     },
-    notConnected: "L'assistant n'est pas encore connecté : les questions ci-dessus sont des exemples.",
+    empty: "Posez une question sur l'historique, les statistiques, les crashs ou les visites guidées. Une action n'est faite qu'après votre clic sur « Valider ».",
     chart: {
       total: "Total sur la période",
       max: "Maximum journalier",

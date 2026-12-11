@@ -25,7 +25,7 @@ export default async function AdminAgentPage() {
       <p>
         <Link href="/admin/historique">{a.historyLink}</Link>
       </p>
-      <AdminAgentPanel lang={lang} suggestionsTitle={a.suggestionsTitle} suggestions={[s.banner, s.prereg, s.crashes, s.draft]} notConnected={a.notConnected} />
+      <AdminAgentPanel lang={lang} title={a.title} empty={a.empty} suggestions={[s.banner, s.prereg, s.draft]} />
     </section>
   );
 }

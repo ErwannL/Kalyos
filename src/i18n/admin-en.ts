@@ -216,14 +216,13 @@ export const adminEn: AdminDictionary = {
     title: "Kalyos admin agent",
     intro: "An assistant for the team: it finds who changed what, reads the statistics and prepares drafts, without publishing anything on your behalf.",
     historyLink: "See the change history",
-    suggestionsTitle: "Example questions",
     suggestions: {
       banner: "Who changed Ascendrya's banner last week?",
       prereg: "How many pre-registrations yesterday for Ascendrya?",
       crashes: "Compare crashes between 1.2 and 1.3",
       draft: "Prepare a news draft for the latest release",
     },
-    notConnected: "The assistant is not connected yet: the questions above are examples.",
+    empty: "Ask about the change history, statistics, crashes or guided tours. An action is only carried out after you click “Confirm”.",
     chart: {
       total: "Total over the period",
       max: "Daily maximum",
