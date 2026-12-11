@@ -420,7 +420,7 @@ test.describe("assistant : le bouton flottant ne masque rien", () => {
 
 test.describe("assistant : décision prise à l'exécution", () => {
   test.setTimeout(120_000);
-  const PORT = 3102;
+  const PORT = 3104;
 
   /** Lance un second `next start` sur le MÊME build (.next) avec l'environnement donné, lit l'accueil, puis l'arrête. */
   async function homeWith(env: Record<string, string>): Promise<{ html: string; scripts: string[] }> {
