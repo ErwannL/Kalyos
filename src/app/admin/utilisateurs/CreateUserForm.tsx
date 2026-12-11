@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { adminT } from "@/i18n/admin";
 import type { Lang } from "@/i18n/config";
 import { createUserAction, type CreateUserState } from "../actions";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function CreateUserForm({ lang }: { lang: Lang }) {
   const t = adminT(lang);
@@ -21,7 +22,7 @@ export default function CreateUserForm({ lang }: { lang: Lang }) {
         <option value="owner">{t.common.owner}</option>
       </select>
       <label htmlFor="password">{t.users.password}</label>
-      <input id="password" name="password" type="password" autoComplete="new-password" minLength={12} required />
+      <PasswordInput id="password" name="password" showLabel={t.common.showPassword} hideLabel={t.common.hidePassword} autoComplete="new-password" minLength={12} required />
       {state.error && (
         <p role="alert" className="admin-error">
           {state.error}

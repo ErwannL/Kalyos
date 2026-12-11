@@ -4,6 +4,8 @@ import type { AdminDictionary } from "./admin-fr";
 export const adminEn: AdminDictionary = {
   common: {
     dashboard: "Dashboard",
+    showPassword: "Show",
+    hidePassword: "Hide",
     backToDashboard: "Back to the dashboard",
     edit: "Edit",
     save: "Save",
@@ -77,6 +79,7 @@ export const adminEn: AdminDictionary = {
   },
   login: {
     title: "Admin sign-in",
+    identifier: "Email address or name",
     submit: "Sign in",
     pending: "Signing in…",
     failed: "Unable to sign in.",

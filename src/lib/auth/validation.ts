@@ -5,10 +5,16 @@ export const MIN_PASSWORD_LENGTH = 12;
 
 const email = z.string().trim().toLowerCase().pipe(z.email("Adresse e-mail invalide.").max(254));
 
-export const loginSchema = z.object({
-  email,
-  password: z.string().min(1, "Mot de passe requis.").max(256),
-});
+// Connexion admin : adresse e-mail OU nom (les admins repris d'Ascendrya n'ont qu'un nom). `email` reste accepté.
+const staffIdentifier = z.string().trim().toLowerCase().min(1, "Identifiant requis.").max(254);
+export const loginSchema = z
+  .object({
+    login: staffIdentifier.optional(),
+    email: staffIdentifier.optional(),
+    password: z.string().min(1, "Mot de passe requis.").max(256),
+  })
+  .refine((d) => d.login !== undefined || d.email !== undefined, { message: "Identifiant requis.", path: ["login"] })
+  .transform(({ login, email: mail, password }) => ({ identifier: (login ?? mail)!, password }));
 
 export const createUserSchema = z.object({
   email,

@@ -79,6 +79,8 @@ body {
 body {
   position: relative;
   overflow-x: hidden;
+  /* Page courte (connexion, admin) : fond et grain jusqu'en bas de l'écran. */
+  min-height: 100vh;
 }
 
 /* Grain papier : statique (rien d'animé, donc rien à couper en reduced-motion) */
@@ -1698,6 +1700,23 @@ button,
 .admin-check input[type="checkbox"] {
   margin: 0;
   flex: none;
+}
+
+/* Champ mot de passe avec bouton « Afficher » */
+.password-field {
+  display: flex;
+  gap: var(--s-2);
+  align-items: stretch;
+}
+
+.password-field input {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-form .password-field .password-toggle {
+  justify-self: auto;
+  white-space: nowrap;
 }
 
 /* ch2 : membres du studio sur GitHub (page studio). Couleurs héritées du thème (contraste AA déjà vérifié). */

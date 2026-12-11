@@ -23,6 +23,8 @@ export const fr = {
   },
   common: {
     skipLink: "Aller au contenu principal",
+    showPassword: "Afficher",
+    hidePassword: "Masquer",
     mainNav: "Navigation principale",
     footerNav: "Pied de page",
     home: "Accueil",

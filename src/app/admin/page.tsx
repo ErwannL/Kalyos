@@ -11,8 +11,8 @@ import { adminMetadata } from "@/i18n/admin-server";
 import { AgentFeedbackBlock } from "./_components/AgentFeedbackBlock";
 import { logoutAction } from "./actions";
 import LocaleForm from "./LocaleForm";
-import OnboardingStats from "@/components/onboarding/OnboardingStats";
 import GithubConsentForm from "./GithubConsentForm";
+import OnboardingStats from "@/components/onboarding/OnboardingStats";
 
 export const dynamic = "force-dynamic";
 export const generateMetadata = adminMetadata((t) => t.meta.dashboard);

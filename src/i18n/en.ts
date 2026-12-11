@@ -19,6 +19,8 @@ export const en: Dictionary = {
   },
   common: {
     skipLink: "Skip to main content",
+    showPassword: "Show",
+    hidePassword: "Hide",
     mainNav: "Main navigation",
     footerNav: "Footer",
     home: "Home",
