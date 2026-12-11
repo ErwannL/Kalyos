@@ -45,6 +45,7 @@ test("1. Première connexion : la visite guidée générée depuis les données"
     [`project-${GAME.slug}`]: "Un jeu sorti est détaillé, avec sa dernière version",
     "project-ascendrya": "Un jeu en construction est annoncé comme tel, avec ce qu'on peut montrer",
     "account-subscriptions": "Le compte : la visite change de page et surligne la section",
+    assistant: "L'assistant (agent utilisateur), avec 3 questions tirées des données",
     finish: "Checklist de fin, cochée d'après le compte",
   });
   await finish.click();
@@ -118,3 +119,30 @@ test("3. Visite admin : une fois, au premier accès du staff", async ({ page, br
   await page.waitForTimeout(READ_MS);
   await shot(page, "visite-admin-tableau-de-bord-mesure");
 });
+
+test("5. Étape assistant : une question d'exemple ouvre l'assistant prérempli", async ({ page }) => {
+  await page.goto("/presse");
+  await page.waitForLoadState("networkidle");
+  await say(page, "Un visiteur lance la visite depuis « Aide »");
+  await page.getByRole("button", { name: o.ui.help }).click();
+  await page.getByRole("button", { name: o.ui.startUserTour }).click();
+  await expect(dialog(page)).toBeVisible();
+  for (let i = 0; i < 15 && (await dialog(page).getAttribute("data-step-id")) !== "assistant"; i++) {
+    const id = await dialog(page).getAttribute("data-step-id");
+    await page.keyboard.press("ArrowRight");
+    await expect(dialog(page)).not.toHaveAttribute("data-step-id", id ?? "");
+    await expect(dialog(page)).toHaveAttribute("data-ready", "true");
+  }
+  await say(page, "Étape assistant : le bouton du widget est surligné");
+  await page.waitForTimeout(READ_MS);
+  const question = dialog(page).locator(".tour-question").nth(1);
+  const text = (await question.textContent()) ?? "";
+  await question.click();
+  await expect(dialog(page)).toBeHidden();
+  const field = page.getByRole("dialog").locator("textarea");
+  await expect(field).toHaveValue(text);
+  await say(page, "La visite se ferme, l'assistant s'ouvre avec la question, sans l'envoyer");
+  await page.waitForTimeout(READ_MS);
+  await shot(page, "assistant-question-preremplie");
+});
+
