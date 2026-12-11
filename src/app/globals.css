@@ -79,6 +79,8 @@ body {
 body {
   position: relative;
   overflow-x: hidden;
+  /* Page courte (connexion, admin) : fond et grain jusqu'en bas de l'écran. */
+  min-height: 100vh;
 }
 
 /* Grain papier : statique (rien d'animé, donc rien à couper en reduced-motion) */
