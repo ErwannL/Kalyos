@@ -88,7 +88,7 @@ Chaque point a été relu dans le code ou joué dans la démo.
 
 **Mise en service**
 - Rien de ce chantier n'est sur `main` ni en production. Le travail est sur la branche `agent-user`. Un merge sur `main` déploie en production : il attend une décision humaine.
-- Sans clé d'API configurée en production, le widget n'apparaît pas du tout (`agentsEnabled()` dans `src/lib/agents/core/drivers/index.ts`, utilisé par le layout). La démo n'affiche le bouton que grâce au modèle factice, qui n'est honoré en production qu'avec `E2E_TEST_ROUTES=1`.
+- L'assistant n'apparaît en production que si deux réglages sont posés sur le serveur : une clé d'API et `AGENT_USER_ENABLED=1` (`userAssistantEnabled()` dans `src/lib/agents/user/enabled.ts`, utilisé par le layout). Une clé seule ne suffit pas, parce que Localize lit la même. La démo n'affiche le bouton que grâce au modèle factice, qui n'est honoré en production qu'avec `E2E_TEST_ROUTES=1`.
 - Quotas provisoires, lus dans `quotas.ts` : 20 messages par heure et par personne, 60 par heure et par adresse IP (seulement si `TRUST_PROXY_HEADER` est réglé, sinon l'adresse est inconnue et cette limite ne joue pas), 2 dollars par jour et par agent. Ces valeurs n'ont pas été éprouvées sur un vrai trafic.
 - La politique de confidentialité du site ne mentionne pas encore l'assistant (aucune mention dans `src/content/seed-pages.ts`). Le texte juridique est à écrire et à valider par un humain avant l'activation. Le panneau, lui, affiche déjà la nature de l'assistant et la durée de conservation avec un lien vers cette page.
 

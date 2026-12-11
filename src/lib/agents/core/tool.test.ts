@@ -102,4 +102,11 @@ describe("defineTool, toApiTool, defineAgent", () => {
     expect(() => defineAgent({ ...base, id: "ok-1", tools: [publicTool, publicTool] })).toThrow(/deux fois/);
     expect(defineAgent({ ...base, id: "ok-1" }).id).toBe("ok-1");
   });
+
+  it("defineAgent refuse un enableEnv qui n'est pas un nom de variable d'environnement", () => {
+    const base = { id: "ok", audience: "public" as const, instructions: () => "", tools: [publicTool] };
+    expect(() => defineAgent({ ...base, enableEnv: "agent enabled" })).toThrow(/enableEnv/);
+    expect(() => defineAgent({ ...base, enableEnv: "" })).toThrow(/enableEnv/);
+    expect(defineAgent({ ...base, enableEnv: "AGENT_OK_ENABLED" }).enableEnv).toBe("AGENT_OK_ENABLED");
+  });
 });
