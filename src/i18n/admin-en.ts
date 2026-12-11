@@ -77,6 +77,7 @@ export const adminEn: AdminDictionary = {
   },
   login: {
     title: "Admin sign-in",
+    identifier: "Email address or name",
     submit: "Sign in",
     pending: "Signing in…",
     failed: "Unable to sign in.",

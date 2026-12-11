@@ -82,6 +82,7 @@ export const adminFr = {
   },
   login: {
     title: "Connexion à l'admin",
+    identifier: "Adresse e-mail ou nom",
     submit: "Se connecter",
     pending: "Connexion…",
     failed: "Connexion impossible.",
