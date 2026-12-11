@@ -69,6 +69,14 @@ la même adresse n'apparaît donc pas dans `getMyPreregistrations`.
   le contenu éditorial, écrit en français, que par les noms propres) ; les descriptions de jeu ne sont pas affichées sur le site actuel (une fiche par jeu
   n'existe plus) mais restent indexées pour un jeu non provisoire.
 
+## Mise en ligne (`src/lib/agents/user/enabled.ts`)
+
+L'assistant est ouvert à tous les visiteurs : il ne s'active pas tout seul. Il faut **deux** réglages sur le serveur, une clé d'API et
+`AGENT_USER_ENABLED=1` (`enableEnv` de l'agent, voir `docs/agents.md`, section 6). Une clé seule ne suffit pas, parce que Localize lit
+la même (`ANTHROPIC_API_KEY`) : sans la variable, le layout ne rend ni bouton ni script, et les routes `/api/agent/user/*` répondent
+`not_configured` sans appeler le modèle. Déployer ce code ne publie donc rien. Tests : `enabled.test.ts`, `routes.test.ts`, et le test
+e2e « décision prise à l'exécution » (clé seule, variable seule, les deux).
+
 ## Modèle factice (`src/lib/agents/user/scripted.ts`)
 
 Aucune clé d'API n'est nécessaire en test, en e2e ou en démo (`AGENT_MODEL_DRIVER=fake`, hors production).

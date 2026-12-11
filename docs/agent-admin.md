@@ -119,6 +119,9 @@ fréquentes. Envoi sur Discord (`DISCORD_ADMIN_WEBHOOK_URL`) et par e-mail à ch
 - Le lien du tableau de bord porte `data-tour="admin-agent"` pour la visite guidée de l'admin (chapitre 3).
 - Routes : `src/app/api/agent/admin/` (chat, conversation, avis, actions). Sans session staff : 401 avant tout appel au modèle.
 - Les consignes (`instructions.ts`) ne contiennent ni nom, ni rôle, ni date : le socle les met en cache.
+- **Mise en ligne explicite** : l'agent n'appelle le vrai modèle que si `AGENT_ADMIN_ENABLED=1` ET une clé d'API sont dans les
+  secrets du déploiement. Une clé posée pour Localize ne suffit pas. Sinon la page affiche que l'assistant n'est pas encore en
+  ligne. Le modèle factice des tests et de la démo ne lit pas cette variable.
 
 ## 7. Démo
 

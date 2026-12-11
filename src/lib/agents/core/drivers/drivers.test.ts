@@ -7,7 +7,7 @@ import type { ModelRequest, ScriptedInput } from "../types";
 import { createScriptedDriver } from "./scripted";
 
 vi.mock("server-only", () => ({}));
-const { agentsEnabled, defaultBrain, fakeDriverAllowed, getModelDriver } = await import("./index");
+const { agentEnabled, agentsEnabled, defaultBrain, fakeDriverAllowed, getModelDriver } = await import("./index");
 
 const baseReq = (messages: Anthropic.MessageParam[]): ModelRequest => ({
   model: "x",
@@ -93,6 +93,46 @@ describe("choix du pilote", () => {
 
   it("avec clé : pilote Anthropic", () => {
     expect(getModelDriver(agent, ctx, { AGENT_ANTHROPIC_API_KEY: "k", NODE_ENV: "production" }).name).toBe("anthropic");
+  });
+
+  describe("mise en ligne explicite (enableEnv)", () => {
+    const gated = makeAgent({ enableEnv: "AGENT_X_ENABLED", scripted: () => ({ say: "ok" }) });
+    const prod = { NODE_ENV: "production" };
+
+    it("une clé seule ne met pas l'agent en ligne : pas de pilote, pas d'appel au modèle", () => {
+      for (const key of ["AGENT_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY", "CLAUDE_API_KEY"]) {
+        const env = { ...prod, [key]: "k" };
+        expect(agentEnabled(gated, env), key).toBe(false);
+        expect(() => getModelDriver(gated, ctx, env), key).toThrow(ModelError);
+        // La clé reste disponible pour les autres usages : seul CET agent est fermé.
+        expect(agentsEnabled(env), key).toBe(true);
+        expect(agentEnabled(agent, env), key).toBe(true);
+      }
+    });
+
+    it("seule la valeur « 1 » ouvre l'agent, et seulement avec une clé", () => {
+      for (const value of ["", "0", "true", "on", "yes", "2"]) {
+        expect(agentEnabled(gated, { ...prod, ANTHROPIC_API_KEY: "k", AGENT_X_ENABLED: value }), JSON.stringify(value)).toBe(false);
+      }
+      expect(agentEnabled(gated, { ...prod, ANTHROPIC_API_KEY: "k", AGENT_X_ENABLED: "1" })).toBe(true);
+      expect(agentEnabled(gated, { ...prod, ANTHROPIC_API_KEY: "k", AGENT_X_ENABLED: " 1 " })).toBe(true);
+      expect(getModelDriver(gated, ctx, { ...prod, ANTHROPIC_API_KEY: "k", AGENT_X_ENABLED: "1" }).name).toBe("anthropic");
+      // La variable sans clé ne suffit pas.
+      expect(agentEnabled(gated, { ...prod, AGENT_X_ENABLED: "1" })).toBe(false);
+      expect(() => getModelDriver(gated, ctx, { ...prod, AGENT_X_ENABLED: "1" })).toThrow(ModelError);
+    });
+
+    it("la variable d'un autre agent n'ouvre pas celui-ci", () => {
+      expect(agentEnabled(gated, { ...prod, ANTHROPIC_API_KEY: "k", AGENT_USER_ENABLED: "1" })).toBe(false);
+    });
+
+    it("le modèle factice (tests, démo) ne dépend pas de la variable ; en production il reste refusé sans E2E_TEST_ROUTES", () => {
+      expect(agentEnabled(gated, { AGENT_MODEL_DRIVER: "fake", NODE_ENV: "test" })).toBe(true);
+      expect(getModelDriver(gated, ctx, { AGENT_MODEL_DRIVER: "fake", NODE_ENV: "test" }).name).toBe("scripted");
+      expect(agentEnabled(gated, { AGENT_MODEL_DRIVER: "fake", NODE_ENV: "production", E2E_TEST_ROUTES: "1" })).toBe(true);
+      expect(agentEnabled(gated, { AGENT_MODEL_DRIVER: "fake", NODE_ENV: "production" })).toBe(false);
+      expect(agentEnabled(gated, { AGENT_MODEL_DRIVER: "fake", NODE_ENV: "production", AGENT_X_ENABLED: "1" })).toBe(false);
+    });
   });
 });
 
