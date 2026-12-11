@@ -9,6 +9,8 @@ import type { Widen } from "./types";
 export const adminFr = {
   common: {
     dashboard: "Tableau de bord",
+    showPassword: "Afficher",
+    hidePassword: "Masquer",
     backToDashboard: "Retour au tableau de bord",
     edit: "Éditer",
     save: "Enregistrer",
@@ -80,6 +82,7 @@ export const adminFr = {
   },
   login: {
     title: "Connexion à l'admin",
+    identifier: "Adresse e-mail ou nom",
     submit: "Se connecter",
     pending: "Connexion…",
     failed: "Connexion impossible.",

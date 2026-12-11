@@ -31,7 +31,7 @@ export async function POST(request: Request) {
         { status: 429, headers: { "Retry-After": String(result.retryAfter) } },
       );
     case 400:
-      return NextResponse.json({ error: "Adresse e-mail ou mot de passe manquant ou invalide." }, { status: 400 });
+      return NextResponse.json({ error: "Identifiant ou mot de passe manquant ou invalide." }, { status: 400 });
     default:
       return NextResponse.json({ error: "Identifiants incorrects." }, { status: 401 });
   }
