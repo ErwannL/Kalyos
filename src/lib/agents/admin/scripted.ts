@@ -213,6 +213,24 @@ export function composeAnswer(input: ScriptedInput): string {
         out.push(d.found && pl ? t.player(pl.username ?? pl.displayName ?? "?", fmtDate(pl.createdAt ?? new Date(0).toISOString(), lang)) : t.noPlayer);
         break;
       }
+      case "getOnboardingStats": {
+        for (const tour of ((d.tours ?? []) as Array<{ tour: string; started: number; completed: number; completionRatePct: number; mostAbandonedStep: { stepId: string } | null }>)) {
+          const step = tour.mostAbandonedStep?.stepId;
+          out.push(
+            lang === "fr"
+              ? `Visite « ${tour.tour} » (${String(d.period)}) : ${tour.started} commencée(s), ${tour.completed} terminée(s), taux de fin ${tour.completionRatePct} %${step ? `, étape la plus abandonnée : ${step}` : ""}.`
+              : `Tour "${tour.tour}" (${String(d.period)}): ${tour.started} started, ${tour.completed} completed, completion rate ${tour.completionRatePct}%${step ? `, most abandoned step: ${step}` : ""}.`,
+          );
+        }
+        break;
+      }
+      case "getGithubAudits": {
+        const audits = (d.audits ?? []) as Array<{ repo: string; verdict: string; at: string; reasons: Array<{ code: string }> }>;
+        out.push(lang === "fr" ? `${audits.length} audit(s) GitHub :` : `${audits.length} GitHub audit(s):`);
+        for (const a of audits.slice(0, 8))
+          out.push(`- ${a.repo} : ${a.verdict} (${fmtDate(a.at, lang)})${a.reasons.length ? ` — ${a.reasons.map((r) => r.code).join(", ")}` : ""}`);
+        break;
+      }
       default:
         out.push(`${t.generic} ${JSON.stringify(d).slice(0, 600)}`);
     }
