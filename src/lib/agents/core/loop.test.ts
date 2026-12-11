@@ -61,7 +61,7 @@ describe("runAgentTurn : déroulé nominal", () => {
       { role: "user", content: "Quoi de neuf ?" },
     ]);
     expect(first.tools.map((t) => t.name)).toContain("lookupPage");
-    expect(first.maxTokens).toBe(2048);
+    expect(first.maxTokens).toBe(4096);
     // Second appel : contenu de l'assistant tel quel, puis résultats dans un message user.
     const second = requests[1]!.messages;
     expect(second.at(-2)!.role).toBe("assistant");

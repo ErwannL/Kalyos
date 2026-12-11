@@ -16,7 +16,7 @@ function numFrom(raw: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-export const DEFAULT_LIMITS: AgentLimits = { messagesPerHour: 20, dailyCostCapUsd: 2, maxToolRounds: 6, maxOutputTokens: 2048 };
+export const DEFAULT_LIMITS: AgentLimits = { messagesPerHour: 20, dailyCostCapUsd: 2, maxToolRounds: 6, maxOutputTokens: 4096 };
 export const HOUR_MS = 60 * 60 * 1000;
 
 /** Limites d'un agent : valeurs par défaut, puis environnement, puis `agent.limits`. */

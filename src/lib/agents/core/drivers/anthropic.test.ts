@@ -85,7 +85,7 @@ describe("AnthropicDriver (fetch simulé, aucun réseau)", () => {
     });
 
   it.each([
-    [429, "rate_limited"],
+    [429, "model_error"],
     [401, "not_configured"],
     [403, "not_configured"],
     [500, "model_error"],

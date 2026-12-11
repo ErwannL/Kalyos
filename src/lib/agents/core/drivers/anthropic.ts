@@ -1,12 +1,12 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { resolveAnthropicApiKey, resolveAnthropicBaseUrl } from "@/lib/localize/anthropic";
+import { resolveAnthropicBaseUrl } from "@/lib/localize/anthropic";
 import { ModelError } from "../errors";
 import type { ModelDriver, ModelRequest, ModelTurn } from "../types";
 
 /** Clé des agents : AGENT_ANTHROPIC_API_KEY, sinon la clé commune (ANTHROPIC_API_KEY / CLAUDE_API_KEY). */
 export function resolveAgentApiKey(env: Record<string, string | undefined> = process.env): string | undefined {
-  return env.AGENT_ANTHROPIC_API_KEY?.trim() || resolveAnthropicApiKey() || undefined;
+  return env.AGENT_ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_API_KEY?.trim() || env.CLAUDE_API_KEY?.trim() || undefined;
 }
 
 export interface AnthropicDriverOptions {
@@ -22,7 +22,8 @@ export function toModelError(e: unknown): ModelError {
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
     return new ModelError("not_configured", e.status);
   }
-  if (e instanceof Anthropic.RateLimitError) return new ModelError("rate_limited", e.status);
+  // 429 de l'API : c'est la clé du studio qui est limitée, pas la personne. On ne lui dit donc pas « vous avez posé trop de questions ».
+  if (e instanceof Anthropic.RateLimitError) return new ModelError("model_error", e.status);
   if (e instanceof Anthropic.APIConnectionError) return new ModelError("model_error", undefined, "Connexion à l'API du modèle impossible.");
   if (e instanceof Anthropic.APIError) return new ModelError("model_error", e.status);
   return new ModelError("model_error");

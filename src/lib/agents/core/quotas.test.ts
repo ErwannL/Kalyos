@@ -13,7 +13,7 @@ beforeEach(async () => {
 
 describe("limites", () => {
   it("valeurs par défaut, environnement, puis agent.limits", () => {
-    expect(agentLimits({}, {})).toEqual({ messagesPerHour: 20, dailyCostCapUsd: 2, maxToolRounds: 6, maxOutputTokens: 2048 });
+    expect(agentLimits({}, {})).toEqual({ messagesPerHour: 20, dailyCostCapUsd: 2, maxToolRounds: 6, maxOutputTokens: 4096 });
     expect(agentLimits({}, { AGENT_MESSAGES_PER_HOUR: "5", AGENT_DAILY_COST_CAP_USD: "0.5", AGENT_MAX_TOOL_ROUNDS: "3", AGENT_MAX_OUTPUT_TOKENS: "1000" })).toEqual({
       messagesPerHour: 5,
       dailyCostCapUsd: 0.5,
