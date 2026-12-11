@@ -45,6 +45,7 @@ describe("RGPD : export et suppression couvrent toutes les tables liées à un j
     leaderboard_scores: "leaderboard_scores",
     subscriptions: "newsletter_subscriptions",
     player_links: "game_accounts",
+    agent_conversations: "agent_conversations",
   };
 
   it("la liste des tables référençant players.id est exactement celle couverte", () => {
@@ -83,6 +84,8 @@ describe("RGPD : export et suppression couvrent toutes les tables liées à un j
     await createPlayerSession(db, pid);
     await db.insert(subscriptions).values({ id: "sub1", email: validPlayer.email, playerId: pid, gameId: null, consentTextVersion: "v", consentAt: now, confirmTokenHash: "h1", unsubscribeTokenHash: "h2", source: "accueil", createdAt: now });
     await db.insert(schema.playerLinks).values({ playerId: pid, gameSlug: "ascendrya", externalId: "1", createdAt: now });
+    await db.insert(schema.agentConversations).values({ id: "ac1", agent: "user", playerId: pid, lang: "fr", createdAt: now, updatedAt: now });
+    await db.insert(schema.agentMessages).values({ id: "am1", conversationId: "ac1", role: "user", content: "Bonjour", createdAt: now });
 
     const data = (await exportPlayerData(db, pid)) as unknown as Record<string, unknown[]>;
     for (const key of Object.values(COVERED)) expect(data[key], key).toHaveLength(1);

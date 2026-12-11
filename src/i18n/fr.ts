@@ -1,4 +1,5 @@
 import { adminFr } from "./admin-fr";
+import { agentFr } from "./agent-fr";
 import type { Widen } from "./types";
 
 /**
@@ -216,6 +217,7 @@ export const fr = {
     passwordMissing: "Mot de passe requis.",
   },
   admin: adminFr,
+  agent: agentFr,
   /** E-mails transactionnels : langue de l'abonnement. Les URL et en-têtes List-Unsubscribe ne sont jamais traduits. */
   email: {
     greeting: "Bonjour,",

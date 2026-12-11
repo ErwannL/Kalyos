@@ -1,4 +1,5 @@
 import { getDb } from "@/db/client";
+import { purgeExpiredConversations } from "@/lib/agents/core/journal";
 import { purgeExpiredCrashReports } from "@/lib/crash/retention";
 import { getCrashStorage } from "@/lib/crash/storage";
 import { checkCronAuth } from "@/lib/subscriptions/cron-auth";
@@ -16,5 +17,7 @@ export async function GET(request: Request) {
   // Rétention des crash reports (CRASH_RETENTION_DAYS, 90 jours par défaut) : rapports, archives, groupes vides.
   // Une erreur ici ne doit pas faire échouer la purge des abonnements déjà faite.
   const crashes = await purgeExpiredCrashReports(db, getCrashStorage()).catch(() => null);
-  return Response.json({ purged, crashes }, { headers: { "Cache-Control": "no-store" } });
+  // Rétention du journal des agents IA (AGENT_LOG_RETENTION_DAYS, 30 jours par défaut). Même règle : une erreur n'arrête rien.
+  const agentConversationsPurged = await purgeExpiredConversations(db).catch(() => null);
+  return Response.json({ purged, crashes, agentConversations: agentConversationsPurged }, { headers: { "Cache-Control": "no-store" } });
 }
