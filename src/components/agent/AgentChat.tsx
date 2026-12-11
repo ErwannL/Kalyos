@@ -32,7 +32,7 @@ import {
 import AgentMarkdown from "./AgentMarkdown";
 import ConfirmationCard from "./ConfirmationCard";
 import { chatReducer, initialChatState, isBusy, toPlainText, type AssistantMessage, type ChatErrorCode } from "./chat-state";
-import { isAllowedLink, isInternalPath } from "./links";
+import { isAllowedLink, isInternalPath, localizeInternalHref } from "./links";
 import { readSse } from "./sse";
 
 export interface AgentChatProps {
@@ -417,7 +417,7 @@ export default function AgentChat({
             <li key={`${s.title}-${i}`}>
               {linkable && s.url !== null ? (
                 isInternalPath(s.url) ? (
-                  <a href={localizePath(lang, s.url)}>{s.title}</a>
+                  <a href={localizeInternalHref(lang, s.url)}>{s.title}</a>
                 ) : (
                   <a href={s.url} target="_blank" rel="noopener noreferrer">
                     {s.title}
