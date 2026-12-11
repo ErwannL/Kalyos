@@ -219,6 +219,7 @@ export const adminFr = {
   },
   agent: {
     title: "Agent Kalyos admin",
+    disabled: "L'assistant n'est pas encore en ligne sur ce serveur : il faut une clé d'API et AGENT_ADMIN_ENABLED=1 dans les secrets du déploiement.",
     intro: "Un assistant pour l'équipe : il retrouve qui a modifié quoi, lit les statistiques et prépare des brouillons, sans rien publier à votre place.",
     historyLink: "Voir l'historique des modifications",
     suggestions: {

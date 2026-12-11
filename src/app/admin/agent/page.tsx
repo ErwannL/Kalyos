@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth/guards";
 import { adminT } from "@/i18n/admin";
 import { adminMetadata } from "@/i18n/admin-server";
+import { adminAgent } from "@/lib/agents/admin/agent";
+import { agentEnabled } from "@/lib/agents/core/drivers";
 import AdminAgentPanel from "./AdminAgentPanel";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +27,13 @@ export default async function AdminAgentPage() {
       <p>
         <Link href="/admin/historique">{a.historyLink}</Link>
       </p>
-      <AdminAgentPanel lang={lang} title={a.title} empty={a.empty} suggestions={[s.banner, s.prereg, s.draft]} />
+      {agentEnabled(adminAgent) ? (
+        <AdminAgentPanel lang={lang} title={a.title} empty={a.empty} suggestions={[s.banner, s.prereg, s.draft]} />
+      ) : (
+        <p role="note" data-testid="admin-agent-disabled">
+          {a.disabled}
+        </p>
+      )}
     </section>
   );
 }
