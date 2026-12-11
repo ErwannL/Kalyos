@@ -8,8 +8,8 @@ The demo uses **no real service**: Ascendrya (fake server), GitHub (locally sign
 |---|---|---|---|
 | 1 | 0:00 – 0:09 | `01-accueil-3d.png` | Kalyos is the studio's website. A three-dimensional home page that introduces the studio and its games. |
 | 2 | 0:09 – 0:18 | `02-accueil-3d-apres-scroll.png`, then `03-accueil-mode-degrade-force.png` | Content appears as you scroll. And if the computer can't keep up, or the visitor prefers less motion, the site switches by itself to a light version, with no 3D. |
-| 3 | 0:18 – 0:24 | `04-studio.png` | One page presents the studio, and every game has its own. |
-| 4 | 0:24 – 0:36 | `05-jeu-ascendrya-changelog.png` (overlay: "simulated release") | When a version is released on GitHub, the changelog is published on the game's page, with an "Update available" banner. |
+| 3 | 0:18 – 0:24 | `04-studio.png` | One page presents the studio; every game links straight to its own website. |
+| 4 | 0:24 – 0:36 | `05-presse-avant-edition.png` | A press area presents the studio and its games, with the press kit and contact. |
 | 5 | 0:36 – 0:46 | `06-newsletter-formulaire-rempli.png`, then `07-newsletter-confirmation-envoyee.png` | For the newsletter, consent is explicit, and every sign-up is confirmed by e-mail. Players can also create a Kalyos account. |
 | 6 | 0:46 – 0:52 | `08-compte-inscription-formulaire.png`, then `09-compte-joueur-tableau.png` | One account for all the studio's games. |
 | 7 | 0:52 – 1:04 | `11-admin-accueil-apres-connexion.png`, `12-admin-jeux-liste.png`, `14-admin-jeux-apres-creation.png` | For the team, an admin with two roles: games, pages and media are created and published there. |

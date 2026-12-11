@@ -1,8 +1,10 @@
 // @vitest-environment node
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createTestDb } from "@/db/test-db";
 import { games, pages } from "@/db/schema";
 import { seedContent } from "@/db/seed";
+import { SEED_PAGES } from "@/content/seed-pages";
 import { SlugTakenError } from "./errors";
 import { deleteGame, getPublishedGame, listAllGames, listPublishedGames, moveGame, saveGame, setGamePublished } from "./games";
 import { deletePage, getPublishedPage, listPublishedPageSlugs, savePage } from "./pages";
@@ -37,6 +39,19 @@ describe("seed", () => {
     await savePage(db, pageSchema.parse({ id: studio.id, slug: "studio", title: "Nouveau", body: "x", published: "on" }));
     await seedContent(db);
     expect((await getPublishedPage(db, "studio"))?.title).toBe("Nouveau");
+  });
+
+  it("met à jour les pages jamais éditées qui portent encore « Ti Pierre » (renommé « Pierre »)", async () => {
+    await seedContent(db);
+    for (const page of SEED_PAGES) {
+      expect(page.body, page.slug).not.toContain("Ti Pierre");
+      expect(page.body, page.slug).toContain("Erwann, Pierre et Akan");
+      const legacy = page.previousBodies?.at(-1);
+      expect(legacy, page.slug).toContain("Ti Pierre");
+      await db.update(pages).set({ body: legacy! }).where(eq(pages.slug, page.slug));
+    }
+    await seedContent(db);
+    for (const page of SEED_PAGES) expect((await getPublishedPage(db, page.slug))?.body, page.slug).toBe(page.body);
   });
 });
 

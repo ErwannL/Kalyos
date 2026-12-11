@@ -83,7 +83,7 @@ test("le jeton d'un autre jeu est refusé (403 forbidden_game), sans jeton 401",
   expect((await request.get("/api/v1/games/ascendrya/saves")).status()).toBe(401);
 });
 
-test("admin crée succès et classement ; le joueur débloque, envoie un score ; le top 10 est public", async ({
+test("admin crée succès et classement ; le joueur débloque, envoie un score ; le top 10 est lisible par l'API", async ({
   browser,
   page,
   request,
@@ -165,18 +165,7 @@ test("admin crée succès et classement ; le joueur débloque, envoie un score ;
   expect(board.me).toEqual({ rank: 1, score: 4242 });
   expect(board.entries[0]).toMatchObject({ rank: 1, display_name: "Champion E2E", score: 4242, is_me: true });
 
-  // --- Page publique : pseudo et score, jamais l'e-mail ---
-  await expect
-    .poll(
-      async () => {
-        await page.goto("/jeux/ascendrya");
-        return page.getByRole("heading", { name: boardName }).count();
-      },
-      { timeout: 15_000 },
-    )
-    .toBe(1);
-  const row = page.getByRole("row").filter({ hasText: "Champion E2E" });
-  await expect(row).toContainText("4242");
-  await expect(row.getByRole("cell").first()).toHaveText("1");
-  expect(await page.content()).not.toContain(email);
+  // Kalyos n'a plus de page publique par jeu (/jeux/... redirige vers le site du projet) : le classement public se lit
+  // par l'API, avec le pseudo et le score, jamais l'e-mail.
+  expect(JSON.stringify(board)).not.toContain(email);
 });

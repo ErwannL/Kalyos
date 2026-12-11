@@ -16,7 +16,7 @@ async function login(page: Page, email: string) {
   await expect(page).toHaveURL(/\/admin$/);
 }
 
-async function createGame(page: Page, slug: string, name: string) {
+async function createGame(page: Page, slug: string, name: string, externalUrl?: string) {
   await page.goto("/admin/jeux/nouveau");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Nom", { exact: true }).fill(name);
@@ -24,6 +24,7 @@ async function createGame(page: Page, slug: string, name: string) {
   await page.getByLabel("Accroche").fill(`Accroche de ${name}`);
   await page.getByLabel("Description").fill("## Détails\n\nUne **description** <script>window.__xss=1</script>");
   await page.getByLabel("Genre").fill("Aventure");
+  if (externalUrl) await page.getByLabel(/^Lien externe/).fill(externalUrl);
   await page.getByLabel("Publié").check();
   await page.getByRole("button", { name: "Créer le jeu" }).click();
   await expect(page).toHaveURL(/\/admin\/jeux$/);
@@ -33,29 +34,30 @@ test.describe.configure({ mode: "serial" });
 
 const tag = Date.now().toString(36);
 
-test("un editor crée un jeu : visible sur /jeux et sur sa page, HTML brut non interprété", async ({ page }) => {
+test("un editor crée un jeu : visible dans le cube avec le lien de son site, /jeux/<slug> redirige vers ce site", async ({ page, request }) => {
   const slug = `e2e-jeu-${tag}`;
+  const site = `https://${slug}.exemple.test/`;
   await login(page, "editor@e2e.test");
-  await createGame(page, slug, `Jeu E2E ${tag}`);
+  await createGame(page, slug, `Jeu E2E ${tag}`, site);
 
-  await page.goto("/jeux");
-  await page.getByRole("link", { name: new RegExp(`Jeu E2E ${tag}`) }).click();
-  await expect(page).toHaveURL(new RegExp(`/jeux/${slug}$`));
-  await expect(page.getByRole("heading", { level: 1, name: `Jeu E2E ${tag}` })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Détails" })).toBeVisible();
-  await expect(page.locator("main strong")).toHaveText("description");
+  await page.goto("/?render=lite");
+  await expect(page.getByRole("link", { name: new RegExp(`Jeu E2E ${tag}`) })).toHaveAttribute("href", site);
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
-  await expect(page.locator("main script")).toHaveCount(0);
+  const res = await request.get(`/jeux/${slug}`, { maxRedirects: 0 });
+  expect(res.status()).toBe(302);
+  expect(res.headers()["location"]).toBe(site);
 
-  // Dépublier : le jeu disparaît de la vitrine.
+  // Dépublier : le jeu disparaît de la vitrine, son ancienne URL renvoie à l'accueil.
   await page.goto("/admin/jeux");
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: `Dépublier Jeu E2E ${tag}` }).click();
   await expect(page.getByRole("button", { name: `Publier Jeu E2E ${tag}` })).toBeVisible();
-  expect((await page.goto(`/jeux/${slug}`))?.status()).toBe(404);
+  await page.goto("/?render=lite");
+  await expect(page.getByText(`Jeu E2E ${tag}`)).toHaveCount(0);
+  expect((await request.get(`/jeux/${slug}`, { maxRedirects: 0 })).headers()["location"]).toBe("/");
 });
 
-test("un editor ne peut pas supprimer, un owner le peut (avec confirmation)", async ({ page, browser }) => {
+test("un editor ne peut pas supprimer, un owner le peut (avec confirmation)", async ({ page, browser, request }) => {
   const slug = `e2e-suppr-${tag}`;
   const name = `A supprimer ${tag}`;
   await login(page, "editor@e2e.test");
@@ -73,7 +75,9 @@ test("un editor ne peut pas supprimer, un owner le peut (avec confirmation)", as
   await ownerPage.getByRole("button", { name: `Supprimer ${name}` }).click();
   await ownerPage.getByRole("button", { name: "Confirmer la suppression" }).click();
   await expect(ownerPage.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
-  expect((await page.goto(`/jeux/${slug}`))?.status()).toBe(404);
+  const res = await request.get(`/jeux/${slug}`, { maxRedirects: 0 });
+  expect(res.status()).toBe(302);
+  expect(res.headers()["location"]).toBe("/");
 });
 
 test("l'édition d'une page est reflétée sur /studio", async ({ page }) => {

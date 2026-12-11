@@ -91,7 +91,7 @@ Ces règles s'appliquent aux 4 projets et sont recopiées dans chaque `CLAUDE.md
 
 Kalyos réunit tout l'écosystème du studio : un site vitrine spectaculaire, une admin centrale reliée à GitHub et à Ascendrya, une plateforme joueurs, Kalyos Localize et un bot Discord.
 
-**Contexte :** studio formé par Erwann, Ti Pierre et Akan. 4 jeux en cours, 2 en projet. Ascendrya a déjà son site de préinscription (ascendrya.com) et son admin (ascendrya.com/admin). Son repo est `idleproject` (github.com/ErwannL/idleproject).
+**Contexte :** studio formé par Erwann, Pierre et Akan. 4 jeux en cours, 2 en projet. Ascendrya a déjà son site de préinscription (ascendrya.com) et son admin (ascendrya.com/admin). Son repo est `idleproject` (github.com/ErwannL/idleproject).
 
 ### Backlog
 
@@ -99,7 +99,7 @@ Kalyos réunit tout l'écosystème du studio : un site vitrine spectaculaire, un
 |---|---|---|
 | P0 | Site vitrine : accueil en 3D (Three.js), animations au scroll, page studio, une page par jeu | Score Lighthouse performance ≥ 80 en mode dégradé |
 | P0 | Mode dégradé automatique : sans WebGL, FPS faible ou `prefers-reduced-motion` → version 2D légère | Testé en navigateur sans WebGL |
-| P0 | Admin Kalyos : auth par rôles (Erwann, Ti Pierre, Akan), gestion des jeux, des pages et des médias | CRUD complet testé |
+| P0 | Admin Kalyos : auth par rôles (Erwann, Pierre, Akan), gestion des jeux, des pages et des médias | CRUD complet testé |
 | P0 | Liaison GitHub : connecter un repo à un jeu, webhook sur release → changelog publié sur la page du jeu, et « mise à jour disponible » proposée | Fonctionne avec une release de `idleproject` |
 | P0 | Liaison avec l'admin d'Ascendrya : lire le code de `idleproject`, puis API commune ou SSO pour voir les préinscriptions depuis l'admin Kalyos | Préinscriptions visibles dans Kalyos |
 | P1 | Plateforme joueurs : compte Kalyos unique (SSO pour tous les jeux), sauvegardes cloud, succès, classements | API documentée, avec un SDK REST simple pour Unreal |

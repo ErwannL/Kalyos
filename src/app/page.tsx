@@ -6,6 +6,7 @@ import SubscribeForm from "@/components/SubscribeForm";
 import Reveal from "@/components/Reveal";
 import { localizePath } from "@/i18n/config";
 import { getT } from "@/i18n/server";
+import { externalGameUrl } from "@/lib/content/game-links";
 import { firstParagraph, getGames, getPage } from "@/lib/content/public";
 
 
@@ -24,6 +25,7 @@ export default async function Home() {
         pitch: g.pitch,
         status: g.status,
         accentColor: g.accentColor,
+        href: externalGameUrl(g.externalUrl),
       }))}
       sections={{
         studio: (

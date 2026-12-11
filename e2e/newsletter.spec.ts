@@ -95,18 +95,22 @@ test("consentement non coché : refus, aucune inscription", async ({ page, reque
   expect(((await res.json()) as { messages: unknown[] }).messages).toHaveLength(0);
 });
 
-test("préinscription sur un jeu en-projet ; absente sur un jeu en cours", async ({ page, browser, request }) => {
-  await page.goto("/jeux/ascendrya");
-  await expect(page.getByRole("heading", { name: "Préinscription" })).toHaveCount(0);
-
+test("préinscription à un jeu en-projet depuis le compte joueur ; absente pour un jeu en cours", async ({ page, browser, request }) => {
+  // Kalyos n'a plus de page par jeu : la préinscription à un jeu en projet passe par « Mon compte ».
   const email = `prereg-${tag}@e2e.test`;
-  await page.goto("/jeux/projet-5");
+  await page.goto("/compte/inscription");
+  await page.getByLabel("Adresse e-mail", { exact: true }).fill(email);
+  await page.getByLabel("Pseudo", { exact: true }).fill("Joueur Prereg");
+  await page.getByLabel("Mot de passe (12 caractères minimum)").fill("mot-de-passe-joueur-e2e");
+  await page.getByLabel(/politique de confidentialité/).check();
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
+  await expect(page).toHaveURL(/\/compte$/);
   await page.waitForLoadState("networkidle");
-  const section = page.getByRole("region", { name: "Préinscription" });
-  await section.getByLabel("Adresse e-mail", { exact: true }).fill(email);
+  await expect(page.getByRole("button", { name: "S'abonner : Ascendrya" })).toHaveCount(0);
+  const section = page.locator("form").filter({ has: page.getByRole("button", { name: "S'abonner : Projet 5" }) });
   await expect(section.getByRole("checkbox")).not.toBeChecked();
   await section.getByRole("checkbox").check();
-  await section.getByRole("button", { name: "Me préinscrire" }).click();
+  await section.getByRole("button", { name: "S'abonner : Projet 5" }).click();
   await expect(section.getByRole("status")).toBeVisible();
 
   const links = await mailLinks(request, email);

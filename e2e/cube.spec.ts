@@ -97,11 +97,13 @@ test.describe("Cube Kalyos en 3D (WebGL logiciel)", () => {
     }
   });
 
-  test("clic sur un jeu de la scène intérieure : ouvre sa page, avec la transition cube", async () => {
+  test("clic sur un jeu de la scène intérieure : ouvre directement le site du projet", async () => {
     const browser = await launch(GL_ARGS);
     try {
       const { page, home } = await open3d(browser);
       test.skip((await home.getAttribute("data-render-mode")) !== "3d", "WebGL indisponible dans ce navigateur");
+      // Site externe simulé : le test ne dépend pas du réseau.
+      await page.route("https://ascendrya.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<h1>Ascendrya</h1>" }));
       await scrollToSegment(page, 5);
       await expect(home).toHaveAttribute("data-cube-inside", "true");
       await page.waitForTimeout(1500); // laisse la caméra se poser
@@ -109,8 +111,63 @@ test.describe("Cube Kalyos en 3D (WebGL logiciel)", () => {
       const box = (await page.locator(".cube-canvas").boundingBox())!;
       await page.mouse.move(box.x + box.width * 0.32, box.y + box.height * 0.28);
       await page.mouse.click(box.x + box.width * 0.32, box.y + box.height * 0.28);
-      await expect(page).toHaveURL(/\/jeux\/ascendrya$/);
-      await expect(page.getByRole("heading", { level: 1, name: "Ascendrya" })).toBeVisible();
+      await expect(page).toHaveURL("https://ascendrya.com/");
+    } finally {
+      await browser.close();
+    }
+  });
+
+  for (const [lang, path, studio, label] of [
+    ["fr", "/?render=3d", "/studio", "En savoir plus sur le studio"],
+    ["en", "/en?render=3d", "/en/studio", "Learn more about the studio"],
+  ] as const) {
+    test(`face 02 « Studio » (${lang}) : le lien « ${label} » et un clic sur la face mènent à ${studio}`, async () => {
+      const browser = await launch(GL_ARGS);
+      try {
+        const { page, home } = await open3d(browser, path);
+        test.skip((await home.getAttribute("data-render-mode")) !== "3d", "WebGL indisponible dans ce navigateur");
+        await scrollToSegment(page, 1);
+        await expect(home).toHaveAttribute("data-cube-face", "1");
+        const cta = page.locator(".cube-cta");
+        await expect(cta).toHaveText(label);
+        await expect(cta).toHaveAttribute("href", studio);
+        await cta.click();
+        await expect(page).toHaveURL(new RegExp(`${studio}$`));
+
+        // Le texte « → … » est peint dans la texture de la face : un clic sur la face elle-même navigue aussi.
+        await page.goto(BASE + path);
+        await expect(home).toHaveAttribute("data-render-ready", "true");
+        await scrollToSegment(page, 1);
+        await expect(home).toHaveAttribute("data-cube-face", "1");
+        await page.waitForTimeout(1200); // rotation terminée
+        const box = (await page.locator(".cube-canvas").boundingBox())!;
+        await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+        await expect(page).toHaveURL(new RegExp(`${studio}$`));
+      } finally {
+        await browser.close();
+      }
+    });
+  }
+
+  test("molette : un petit cran avance d'une face, une rafale de trackpad n'avance que d'une face", async () => {
+    const browser = await launch(GL_ARGS);
+    try {
+      const { page, home } = await open3d(browser);
+      test.skip((await home.getAttribute("data-render-mode")) !== "3d", "WebGL indisponible dans ce navigateur");
+      await scrollToSegment(page, 0);
+      await expect(home).toHaveAttribute("data-cube-face", "0");
+      // Petit cran : trois deltas de 5 px.
+      for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 5);
+      await expect(home).toHaveAttribute("data-cube-face", "1");
+      await page.waitForTimeout(800);
+      // Rafale : 40 deltas de 30 px sans pause.
+      for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 30);
+      await expect(home).toHaveAttribute("data-cube-face", "2");
+      await page.waitForTimeout(1200);
+      await expect(home).toHaveAttribute("data-cube-face", "2");
+      // Vers le haut : face précédente.
+      await page.mouse.wheel(0, -40);
+      await expect(home).toHaveAttribute("data-cube-face", "1");
     } finally {
       await browser.close();
     }
@@ -175,19 +232,18 @@ test.describe("Mode dégradé et transitions", () => {
     await expect(page.locator("#contenu")).not.toHaveClass(/cube-page-enter/);
   });
 
-  test("transition de page en cube : accueil -> studio -> jeu -> presse", async ({ page }) => {
+  test("transition de page en cube : accueil -> studio -> presse -> accueil", async ({ page }) => {
     await page.goto("/?render=lite");
     const nav = page.getByRole("navigation", { name: "Navigation principale" });
     await nav.getByRole("link", { name: "Studio" }).click();
     await expect(page).toHaveURL(/\/studio$/);
     await expect(page.getByRole("heading", { level: 1, name: "Le studio" })).toBeVisible();
-    await nav.getByRole("link", { name: "Jeux" }).click();
-    await page.getByRole("link", { name: /Ascendrya/ }).click();
-    await expect(page).toHaveURL(/\/jeux\/ascendrya$/);
     await nav.getByRole("link", { name: "Presse" }).click();
     await expect(page).toHaveURL(/\/presse$/);
     await expect(page.getByRole("heading", { level: 1, name: "Presse" })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.dataset.cubeTransitions)).toBe("4");
+    await nav.getByRole("link", { name: "Accueil" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    expect(await page.evaluate(() => document.documentElement.dataset.cubeTransitions)).toBe("3");
     // La transition est terminée : plus d'état « en cours » ni de nom de transition résiduel.
     await expect(page.locator("html")).not.toHaveAttribute("data-cube-transition", /.+/);
   });

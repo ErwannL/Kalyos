@@ -1,6 +1,6 @@
 # Guide du studio Kalyos
 
-Ce guide s'adresse aux membres du studio (Erwann, Ti Pierre, Akan), pas aux développeurs. Il décrit ce que l'admin Kalyos fait réellement aujourd'hui, avec les noms d'écrans tels qu'ils s'affichent.
+Ce guide s'adresse aux membres du studio (Erwann, Pierre, Akan), pas aux développeurs. Il décrit ce que l'admin Kalyos fait réellement aujourd'hui, avec les noms d'écrans tels qu'ils s'affichent.
 
 | Page | Pour quoi faire |
 |---|---|

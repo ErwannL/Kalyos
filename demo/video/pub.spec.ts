@@ -84,9 +84,9 @@ const shots: Shot[] = [
     key: { file: "04-zoom-dans-la-scene.png", t: 1.4 },
   },
   {
-    name: "page-jeu",
+    name: "page-studio",
     seconds: 2.2,
-    setup: goto("/jeux/ascendrya"),
+    setup: goto("/studio"),
     at: (_t, p) => ({ scrollY: lerp(0, 430, ease(p)), demoTag: true }),
   },
   {
@@ -109,7 +109,7 @@ const shots: Shot[] = [
   {
     name: "anglais",
     seconds: 1.8,
-    setup: goto("/en/jeux"),
+    setup: goto("/en/presse"),
     at: (_t, p) => ({ scrollY: lerp(0, 120, ease(p)), demoTag: true }),
   },
 ];

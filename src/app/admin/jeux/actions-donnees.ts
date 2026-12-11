@@ -7,7 +7,6 @@ import { getDb } from "@/db/client";
 import { requireRole, requireUser } from "@/lib/auth/guards";
 import { NotFoundError } from "@/lib/content/errors";
 import { getGameById } from "@/lib/content/games";
-import { revalidateGames } from "@/lib/content/revalidate";
 import { KeyTakenError, deleteAchievement, deleteLeaderboard, saveAchievement, saveLeaderboard } from "@/lib/platform/admin";
 import { achievementSchema, leaderboardSchema } from "@/lib/platform/validation";
 import { idSchema } from "@/lib/content/validation";
@@ -49,7 +48,6 @@ export async function saveLeaderboardAction(_prev: DataFormState, formData: Form
     if (e instanceof KeyTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message) };
     throw e;
   }
-  revalidateGames(game.slug);
   revalidatePath(`/admin/jeux/${game.id}/classements`);
   redirect(`/admin/jeux/${game.id}/classements?enregistre=1`);
 }
@@ -66,6 +64,5 @@ export async function deleteLeaderboardAction(formData: FormData): Promise<void>
   await requireRole("owner");
   const game = await loadGame(formData);
   await deleteLeaderboard(getDb(), game.id, idSchema.parse(formData.get("id")));
-  revalidateGames(game.slug);
   revalidatePath(`/admin/jeux/${game.id}/classements`);
 }

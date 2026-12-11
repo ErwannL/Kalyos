@@ -35,12 +35,9 @@ test("accueil en mode dégradé (reduced motion) : 0 violation CSP", async ({ pa
   await expect(page.locator("[data-render-mode='lite']")).toBeVisible();
 });
 
-test("page jeu : 0 violation CSP", async ({ page }) => {
+test("page presse : 0 violation CSP", async ({ page }) => {
   const v = await watchCsp(page);
-  await page.goto("/jeux");
-  const href = await page.locator("a[href^='/jeux/']").first().getAttribute("href");
-  expect(href).toBeTruthy();
-  await visit(page, href!, v);
+  await visit(page, "/presse", v);
 });
 
 test("connexion admin et tableau de bord : 0 violation CSP", async ({ page }) => {

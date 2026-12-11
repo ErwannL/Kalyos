@@ -26,7 +26,7 @@ Le tableau des classements affiche l'ordre et les **Bornes du score** (« 0 à 1
 - Modifier les bornes ne supprime ni ne corrige les scores déjà enregistrés.
 - Seul le meilleur score de chaque joueur compte (selon l'ordre). Un joueur ne peut envoyer que 30 scores par minute.
 - Les bornes limitent les valeurs absurdes mais **ne prouvent pas qu'un score est honnête** : le score est envoyé par le jeu, il n'est pas signé.
-- Le top 10 de chaque classement est affiché publiquement sur `/jeux/<slug>` (pseudos seulement).
+- Le top 10 de chaque classement se lit par l'API (pseudos seulement) : Kalyos n'a plus de page publique par jeu.
 
 ## Sauvegardes cloud
 

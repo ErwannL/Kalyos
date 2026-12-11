@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import Markdown from "@/components/Markdown";
 import FrenchOnlyNotice from "@/components/FrenchOnlyNotice";
-import { localizePath } from "@/i18n/config";
 import { getT } from "@/i18n/server";
 import { firstParagraph, getPage, getPress } from "@/lib/content/public";
 import { getStorage } from "@/lib/media/storage";
+import { externalGameUrl } from "@/lib/content/game-links";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -40,20 +39,27 @@ export default async function PressPage() {
           <p className="prose">{p.noGames}</p>
         ) : (
           <ul>
-            {press.games.map((g) => (
-              <li key={g.id}>
-                <h3>
-                  <Link href={localizePath(lang, `/jeux/${g.slug}`)}>{g.name}</Link>
-                </h3>
-                <p>
-                  {t.status[g.status]} ·{" "}
-                  <span lang="fr">{g.genre}</span>
-                </p>
-                {g.placeholder ? null : (
-                  <p lang="fr">{g.pitch}</p>
-                )}
-              </li>
-            ))}
+            {press.games.map((g) => {
+              // Fiche du jeu : son propre site (Kalyos n'a plus de page par jeu) ; un projet provisoire n'a pas de lien.
+              const url = externalGameUrl(g.externalUrl);
+              return (
+                <li key={g.id}>
+                  <h3>
+                    {url ? (
+                      <a href={url} rel="noopener noreferrer">
+                        {g.name}
+                      </a>
+                    ) : (
+                      g.name
+                    )}
+                  </h3>
+                  <p>
+                    {t.status[g.status]} · <span lang="fr">{g.genre}</span>
+                  </p>
+                  {g.placeholder ? null : <p lang="fr">{g.pitch}</p>}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

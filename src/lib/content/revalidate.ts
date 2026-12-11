@@ -1,11 +1,12 @@
 import { revalidatePath } from "next/cache";
 
-/** Rafraîchit les pages publiques concernées après une modification admin (en plus de l'ISR). */
-export function revalidateGames(...slugs: (string | null | undefined)[]) {
+/**
+ * Rafraîchit les pages publiques concernées après une modification admin (en plus de l'ISR). Les jeux n'ont plus de page
+ * sur Kalyos (`/jeux/...` redirige vers leur site) : seuls l'accueil (cube) et la presse les affichent.
+ */
+export function revalidateGames() {
   revalidatePath("/");
-  revalidatePath("/jeux");
   revalidatePath("/presse");
-  for (const slug of new Set(slugs)) if (slug) revalidatePath(`/jeux/${slug}`);
 }
 
 export function revalidatePages(...slugs: (string | null | undefined)[]) {

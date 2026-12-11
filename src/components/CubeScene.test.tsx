@@ -37,6 +37,7 @@ describe("CubeScene", () => {
           onState={() => {}}
           onProgress={() => {}}
           onOpenGame={() => {}}
+          onFaceClick={() => {}}
           onLowFps={onLowFps}
         />,
       );

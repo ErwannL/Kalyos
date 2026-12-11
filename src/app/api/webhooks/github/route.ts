@@ -1,4 +1,3 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ApiError } from "@/lib/api/v1";
 import { limitByIp } from "@/lib/crash/http";
@@ -50,9 +49,5 @@ export async function POST(request: Request) {
     signature: request.headers.get("x-hub-signature-256"),
     event: request.headers.get("x-github-event"),
   });
-  if (result.revalidateSlug) {
-    revalidatePath(`/jeux/${result.revalidateSlug}`);
-    revalidatePath("/jeux");
-  }
   return NextResponse.json(result.body, { status: result.status });
 }
