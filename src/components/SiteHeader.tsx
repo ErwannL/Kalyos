@@ -2,6 +2,7 @@ import Link from "next/link";
 import { isFrOnlyPath, localizePath } from "@/i18n/config";
 import { getRequestPath, getT } from "@/i18n/server";
 import LanguageSwitcher from "./LanguageSwitcher";
+import HelpMenu from "./onboarding/HelpMenu";
 
 export default async function SiteHeader() {
   const { lang, t } = await getT();
@@ -26,7 +27,11 @@ export default async function SiteHeader() {
             <Link href={l("/presse")} aria-current={cur("/presse")}>{t.common.press}</Link>
           </li>
           <li>
-            <Link href={l("/compte")} aria-current={cur("/compte")}>{t.common.account}</Link>
+            <Link href={l("/compte")} aria-current={cur("/compte")} data-tour="nav-account">{t.common.account}</Link>
+          </li>
+          {/* Menu « Aide » : visite guidée, « Quoi de neuf », visite admin (chapitre 3). */}
+          <li>
+            <HelpMenu lang={lang} />
           </li>
           {/* Admin : la langue est une préférence du compte staff, pas de sélecteur d'URL. */}
           {isFrOnlyPath(path) ? null : (

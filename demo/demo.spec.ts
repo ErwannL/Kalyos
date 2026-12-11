@@ -124,6 +124,9 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   const news = `demo-news-${tag}@e2e.test`;
   await page.goto("/en");
   await page.waitForLoadState("networkidle");
+  // L'accueil démarre en version légère puis passe en 3D une fois ses capacités mesurées (≈ 0,7 s) : ses formulaires sont
+  // alors remontés et une saisie commencée avant est perdue. « networkidle » peut rendre la main avant ce passage.
+  await expect(hero).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Kalyos" })).toBeVisible();
   await shot(page, "site-en-accueil", false);
   const formEn = page.getByRole("region", { name: en.home.newsletterTitle });
@@ -144,6 +147,7 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   // Newsletter : consentement explicite, e-mail de confirmation dans la boîte en mémoire.
   await page.goto("/");
   await page.waitForLoadState("networkidle");
+  await expect(hero).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 }); // même raison que sur /en : pas de saisie avant la fin de la détection
   const form = page.getByRole("region", { name: fr.home.newsletterTitle });
   await form.scrollIntoViewIfNeeded();
   await form.getByLabel(fr.newsletter.email, { exact: true }).fill(news);
