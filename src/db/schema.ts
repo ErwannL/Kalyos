@@ -45,7 +45,8 @@ export const loginAttempts = sqliteTable("login_attempts", {
 
 export type User = typeof users.$inferSelect;
 
-export const GAME_STATUSES = ["en-cours", "en-projet"] as const;
+// « sorti » (chapitre 3) : jeu publié et jouable ; « en-cours » : en construction ; « en-projet » : prévu.
+export const GAME_STATUSES = ["en-cours", "en-projet", "sorti"] as const;
 export type GameStatus = (typeof GAME_STATUSES)[number];
 
 // Fichiers téléversés : le contenu vit dans un MediaStorage (clé aléatoire), la base garde les métadonnées.
@@ -649,3 +650,56 @@ export const auditLog = sqliteTable(
   (t) => [index("audit_log_created_idx").on(t.createdAt)],
 );
 export type AuditEntry = typeof auditLog.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Onboarding (chapitre 3) : visites guidées (utilisateur, admin) et « Quoi de neuf ». Une ligne par compte et par visite :
+// joueur (`player_id`) ou membre du staff (`user_id`), jamais les deux. Supprimées avec le compte (cascade).
+// ---------------------------------------------------------------------------
+
+export const TOUR_KINDS = ["user", "admin", "whats-new"] as const;
+export type TourKind = (typeof TOUR_KINDS)[number];
+/** in-progress : en cours (reprise automatique) ; paused : fermée (reprise depuis « Aide ») ; completed ; skipped : passée. */
+export const TOUR_STATUSES = ["in-progress", "paused", "completed", "skipped"] as const;
+export type TourStatus = (typeof TOUR_STATUSES)[number];
+
+export const onboardingProgress = sqliteTable(
+  "onboarding_progress",
+  {
+    id: text("id").primaryKey(),
+    playerId: text("player_id").references(() => players.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    tour: text("tour", { enum: TOUR_KINDS }).notNull(),
+    status: text("status", { enum: TOUR_STATUSES }).notNull(),
+    // Dernière étape atteinte (identifiant stable, ex. « account-subscriptions ») et sa position : mesure de l'abandon.
+    stepId: text("step_id").notNull().default(""),
+    stepIndex: integer("step_index").notNull().default(0),
+    stepCount: integer("step_count").notNull().default(0),
+    // « desktop » ou « mobile » : appareil de la dernière étape (mesure seulement).
+    device: text("device"),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    uniqueIndex("onboarding_progress_subject_uq").on(sql`coalesce(${t.playerId}, '')`, sql`coalesce(${t.userId}, '')`, t.tour),
+    index("onboarding_progress_tour_idx").on(t.tour, t.status),
+  ],
+);
+export type OnboardingProgress = typeof onboardingProgress.$inferSelect;
+
+// Ce que le compte a déjà vu (jeux et statuts, dernière release par jeu, fonctionnalités du site) : base du « Quoi de neuf ».
+// `session_key` : empreinte de la session où la dernière vérification a eu lieu (une vérification par connexion).
+export const onboardingSeen = sqliteTable(
+  "onboarding_seen",
+  {
+    id: text("id").primaryKey(),
+    playerId: text("player_id").references(() => players.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    // JSON (voir src/lib/onboarding/whats-new.ts).
+    snapshot: text("snapshot").notNull(),
+    sessionKey: text("session_key"),
+    seenAt: integer("seen_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("onboarding_seen_subject_uq").on(sql`coalesce(${t.playerId}, '')`, sql`coalesce(${t.userId}, '')`)],
+);
+export type OnboardingSeen = typeof onboardingSeen.$inferSelect;

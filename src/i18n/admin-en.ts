@@ -254,7 +254,7 @@ export const adminEn: AdminDictionary = {
     publishLabel: (name: string) => `Publish ${name}`,
     editLabel: (name: string) => `Edit ${name}`,
     none: "No game. Run `npm run db:seed` or create one.",
-    statuses: { "en-cours": "In progress", "en-projet": "Planned" },
+    statuses: { "en-cours": "In progress", "en-projet": "Planned", sorti: "Released" },
     newTitle: "New game",
     backToGames: "Back to the games",
     editTitle: (name: string) => `Edit ${name}`,

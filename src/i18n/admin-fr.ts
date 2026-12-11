@@ -259,7 +259,7 @@ export const adminFr = {
     publishLabel: (name: string) => `Publier ${name}`,
     editLabel: (name: string) => `Éditer ${name}`,
     none: "Aucun jeu. Lancez `npm run db:seed` ou créez-en un.",
-    statuses: { "en-cours": "En cours", "en-projet": "En projet" },
+    statuses: { "en-cours": "En cours", "en-projet": "En projet", sorti: "Sorti" },
     newTitle: "Nouveau jeu",
     backToGames: "Retour aux jeux",
     editTitle: (name: string) => `Éditer ${name}`,
