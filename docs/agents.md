@@ -227,7 +227,7 @@ export type AgentErrorCode = "invalid" | "unauthorized" | "rate_limited" | "quot
 
 ## 8. Interface : AgentChat et AgentWidget
 
-État : composants **livrés** ; le montage du widget dans `src/app/layout.tsx` reste **contrat** (lot d'intégration).
+État : composants **livrés** ; montage du widget dans `src/app/layout.tsx` **livré** (lot d'intégration).
 
 - `AgentChat` (`src/components/agent/AgentChat.tsx`) : panneau réutilisable. Props : `endpoint` (ex. `/api/agent/user`), `lang`,
   `texts` (dictionnaire `agent.*`, type `AgentDictionary` de `src/i18n/agent-fr.ts`), `suggestions?`, `renderCard?(card)` pour les
@@ -235,7 +235,13 @@ export type AgentErrorCode = "invalid" | "unauthorized" | "rate_limited" | "quot
   `onClientAction?(action)` (renvoyer `true` quand l'action est prise en charge), `autoFocus?`, `hideTitle?`, `titleId?`.
   Historique, réponse en streaming, sources en liens, « Nouvelle conversation », « Supprimer la conversation », avis utile / pas
   utile, cartes de confirmation. L'agent admin le monte tel quel dans sa page d'admin.
-- `AgentWidget` : lanceur flottant du site public, à monter dans `src/app/layout.tsx` hors `/admin`. Props : `lang`, `texts`,
+- Montage : `src/app/layout.tsx` rend `<AgentMount lang>` (`src/components/agent/AgentMount.tsx`) sur toutes les pages publiques, FR et EN,
+  jamais sous `/admin`, et seulement si `agentsEnabled()` est vrai (clé d'API présente, ou `AGENT_MODEL_DRIVER=fake` autorisé). La
+  condition est lue à chaque requête (le layout est dynamique) : sans clé ni modèle factice, la page ne contient ni bouton ni script
+  de l'assistant. `AgentMount` importe lui-même le dictionnaire de la langue (il contient des fonctions, non transmissibles d'un
+  composant serveur) et charge `AgentWidget` dans son propre lot (`next/dynamic`). `suggestionContext` n'est pas fourni : les noms
+  des jeux demanderaient une requête en base à chaque page ; les questions suggérées restent génériques.
+- `AgentWidget` : lanceur flottant du site public (monté par `AgentMount`). Props : `lang`, `texts`,
   `endpoint`, `suggestionContext?: { games: string[] }`. Le panneau est chargé à la demande (`next/dynamic`) : rien n'est ajouté au
   premier rendu en dehors du bouton.
 - « Nouvelle conversation » vide le panneau sans appel au serveur : la conversation suivante est créée à la première question.
