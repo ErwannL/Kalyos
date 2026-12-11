@@ -19,7 +19,7 @@ import {
   type TourStep,
 } from "@/lib/onboarding/types";
 import type { ProgressUpdate } from "@/lib/onboarding/types";
-import { detectDevice, hrefFor, isExternal, isUsableTarget, nextIndex, placeCard, prevIndex, routeMatches, visibleSteps, type Rect, type Size } from "./engine";
+import { detectDevice, hrefFor, isExternal, isUsableTarget, nextIndex, placeCard, prevIndex, routeMatches, scrollDelta, visibleSteps, type Rect, type Size } from "./engine";
 import { setHelpState, updateHelp } from "./store";
 import "./onboarding.css";
 
@@ -211,7 +211,9 @@ export default function TourHost({ lang, area, persist, autostart, help, targetT
         el = null; // sélecteur invalide : traité comme introuvable
       }
       if (isUsableTarget(el)) {
-        el.scrollIntoView?.({ block: "center", behavior: reduced ? "auto" : "smooth" });
+        // Cible en haut de l'écran pour que la carte tienne dessous (ou au-dessus de la feuille sur mobile).
+        const delta = scrollDelta(el.getBoundingClientRect(), window.innerHeight, device);
+        if (delta !== 0) window.scrollBy({ top: delta, behavior: reduced ? "auto" : "smooth" });
         setTargetEl(el);
         setReadyKey(stepKey);
         return true;

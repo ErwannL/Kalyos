@@ -168,7 +168,7 @@ export const onboardingEn: OnboardingDictionary = {
     releasesNone: "No release received yet.",
     githubTitle: "GitHub links",
     githubBody: (linked: number) =>
-      `${linked} ${plural(linked, "game is", "games are")} linked to a GitHub repo. A public link to the repo is only switched on after an audit (secrets, licences, third-party content): if there is a risk, it stays off, with the reason.`,
+      `${linked} ${plural(linked, "game is", "games are")} linked to a GitHub repo. Enter the repo (owner/name) on a game's page: its releases then arrive on their own.`,
     agentTitle: "The admin agent",
     agentBody: "Ask it about statistics and the change history. It prepares actions, but you always confirm them.",
     statsTitle: "Tour analytics",

@@ -74,6 +74,18 @@ export function placeCard(target: Rect | null, card: Size, viewport: Size, devic
   return center;
 }
 
+/**
+ * Défilement à appliquer (px, positif vers le bas) pour que la cible laisse la place à la carte : en haut de l'écran
+ * (22 % sur ordinateur, la carte se pose dessous ; 12 % sur mobile, au-dessus de la feuille du bas). Une cible plus haute
+ * que 40 % de l'écran est centrée. Moins de 4 px d'écart : aucun défilement.
+ */
+export function scrollDelta(target: Rect, viewportHeight: number, device: Device): number {
+  const ratio = device === "mobile" ? 0.12 : 0.22;
+  const desired = target.height > viewportHeight * 0.4 ? (viewportHeight - target.height) / 2 : viewportHeight * ratio;
+  const delta = Math.round(target.top - Math.max(0, desired));
+  return Math.abs(delta) < 4 ? 0 : delta;
+}
+
 /** Cible exploitable : présente, mesurable, visible, hors zone masquée. */
 export function isUsableTarget(el: Element | null): el is Element {
   if (!el || !el.isConnected) return false;

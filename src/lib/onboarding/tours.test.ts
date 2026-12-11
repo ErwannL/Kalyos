@@ -94,6 +94,19 @@ describe("visite utilisateur générée à partir des données", () => {
     expect(ids(tour.steps)).not.toContain("project-deep-sweep");
   });
 
+  it("récapitulatif des projets : sortis d'abord, puis en construction, puis prévus, quel que soit l'ordre du site", () => {
+    const tour = buildUserTour(
+      studio([game("deep-sweep", "en-projet"), game("riftline", "en-cours"), game("ascendrya", "sorti"), game("lanterne", "sorti")]),
+      anon,
+    );
+    expect(step(tour, "projects").items?.map((i) => i.id)).toEqual([
+      "project-ascendrya",
+      "project-lanterne",
+      "project-riftline",
+      "project-deep-sweep",
+    ]);
+  });
+
   it("exemple du cahier des charges : un seul jeu sorti, détaillé, et les 4 autres en construction ou prévus", () => {
     const tour = buildUserTour(
       studio([

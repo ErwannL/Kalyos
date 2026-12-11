@@ -46,6 +46,7 @@ const key = (k: string) => act(async () => void document.body.dispatchEvent(new 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
   Element.prototype.scrollIntoView = vi.fn();
+  window.scrollBy = vi.fn() as unknown as typeof window.scrollBy;
   saveTourProgressAction.mockClear();
   loadTourAction.mockReset();
   push.mockClear();
