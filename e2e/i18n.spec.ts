@@ -142,7 +142,7 @@ test.describe("/en : site public en anglais", () => {
     await expect(page).toHaveURL(/\/en\/compte\/inscription$/);
     await page.waitForLoadState("networkidle");
     await page.getByLabel("Email address", { exact: true }).fill(`en-acc-${tag}@e2e.test`);
-    await page.getByLabel("Nickname", { exact: true }).fill("English Player");
+    await page.getByLabel("Username", { exact: true }).fill(`En_${tag}`.slice(0, 20));
     await page.getByLabel("Password (at least 12 characters)").fill("mot-de-passe-joueur-e2e");
     await page.getByLabel(/privacy policy/).check();
     await page.getByRole("button", { name: "Create my account" }).click();

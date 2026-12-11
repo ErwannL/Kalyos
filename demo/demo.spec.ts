@@ -258,7 +258,8 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   expect((await request.post(scoresUrl, { headers: auth, data: { score: 42 } })).status()).toBe(422);
   expect((await request.post(scoresUrl, { headers: auth, data: { score: 2500 } })).status()).toBe(200);
   const top = await (await request.get(`/api/v1/games/${slug}/leaderboards/${boardKey}?limit=10`, { headers: auth })).json();
-  expect(top.entries[0]).toMatchObject({ display_name: "Joueuse Démo", score: 2500 });
+  // Le nom affiché du classement est le pseudo choisi à l'inscription (compte unique).
+  expect(top.entries[0]).toMatchObject({ display_name: `Joueuse_${tag}`.slice(0, 20), score: 2500 });
 
   // Crash : clé d'ingestion du jeu créé, deux groupes de test, puis page des crashs.
   await page.goto("/admin/jeux");
