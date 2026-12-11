@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { connection } from "next/server";
+import AgentMount from "@/components/agent/AgentMount";
 import CaptureBridge from "@/components/CaptureBridge";
+import { userAssistantEnabled } from "@/lib/agents/user/enabled";
 import { captureEnabled } from "@/lib/capture";
 import PageTransitions from "@/components/PageTransitions";
 import LanguageSuggestion from "@/components/LanguageSuggestion";
@@ -104,9 +106,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     ? null
     : suggestLanguage({ current: lang, cookie: await getLangCookie(), acceptLanguage: (await headers()).get("accept-language") });
   const tSuggested = suggested ? getDictionary(suggested).language : null;
+  // Assistant : seulement s'il est mis en ligne (AGENT_USER_ENABLED=1 et une clé d'API) ou si le modèle factice est autorisé
+  // (lu à chaque requête). Une clé seule ne suffit pas : Localize lit la même. AgentMount (client) ne rend rien
+  // sous /admin et suit les navigations côté client, que ce layout ne voit pas ; l'attribut ne dit « on » qu'au premier rendu public.
+  const assistantEnabled = userAssistantEnabled();
+  const assistant = assistantEnabled && !path.startsWith("/admin");
   return (
     <html lang={lang} className={`${display.variable} ${text.variable} ${mono.variable}`}>
-      <body className={path.startsWith("/admin") ? "area-admin" : undefined}>
+      <body className={path.startsWith("/admin") ? "area-admin" : undefined} data-assistant={assistant ? "on" : undefined}>
         <a className="skip-link" href="#contenu">
           {t.common.skipLink}
         </a>
@@ -129,6 +136,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </main>
         <SiteFooter />
         <PageTransitions />
+        {assistantEnabled ? <AgentMount lang={lang} /> : null}
         <CaptureBridge enabled={captureEnabled(process.env)} />
       </body>
     </html>

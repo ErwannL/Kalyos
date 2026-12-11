@@ -1,0 +1,537 @@
+/*
+ * Assistant IA : lanceur flottant et panneau de chat. Mobile d'abord (plein écran), puis fenêtre ancrée en bas à droite.
+ * Mêmes variables et mêmes codes que le reste du site (globals.css) : encre, os, signal, mono, angles droits.
+ * z-index : 95, au-dessus du cube et de .cube-a11y (30) et du grain (90), sous le lien d'évitement (100).
+ */
+
+.agent-widget {
+  position: fixed;
+  z-index: 95;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  font-family: var(--f-mono);
+}
+
+/* ---------- Lanceur ---------- */
+.agent-launcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--bone);
+  background: var(--ink);
+  color: var(--bone);
+  box-shadow: 4px 4px 0 var(--signal);
+  font-family: var(--f-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: var(--cursor-hand, pointer);
+}
+
+.agent-launcher[aria-expanded="true"] {
+  background: var(--bone);
+  color: var(--ink);
+}
+
+.agent-launcher:hover {
+  box-shadow: 6px 6px 0 var(--signal);
+}
+
+/* Pastille de statut : forme + texte, jamais la couleur seule. */
+.agent-launcher-icon {
+  width: 0.7rem;
+  height: 0.7rem;
+  background: var(--signal);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 40%);
+}
+
+/* ---------- Dialogue ---------- */
+.agent-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--ink-2);
+  color: var(--bone);
+  border: 1px solid var(--rule);
+}
+
+.agent-dialog[hidden] {
+  display: none;
+}
+
+.agent-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.agent-chat-title {
+  margin: 0;
+  font-family: var(--f-display);
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+@media (min-width: 40rem) {
+  /* Fenêtre ancrée au-dessus du lanceur (le conteneur .agent-widget est fixe, donc repère de position). */
+  .agent-dialog {
+    position: absolute;
+    inset: auto;
+    right: 0;
+    bottom: calc(100% + 0.75rem);
+    width: min(26rem, calc(100vw - 2rem));
+    height: min(40rem, calc(100dvh - 6rem));
+    padding: 0;
+    box-shadow: 6px 6px 0 var(--signal-soft);
+  }
+}
+
+/* ---------- Panneau ---------- */
+.agent-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  font-size: 0.95rem;
+}
+
+.agent-chat-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.9rem 0;
+}
+
+/* Les deux outils tiennent sur une seule ligne sur grand écran (la zone des messages garde sa hauteur) ; sur mobile ils peuvent passer à la ligne. */
+.agent-chat-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+@media (min-width: 40rem) {
+  .agent-chat-tools {
+    flex-wrap: nowrap;
+  }
+
+  .agent-chat-tools .agent-btn {
+    min-height: 2rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+}
+
+.agent-info {
+  margin: 0;
+  padding: 0.3rem 0.9rem 0.4rem;
+  border-bottom: 1px solid var(--rule-faint);
+  color: var(--bone-3);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.agent-info a,
+.agent-sources a,
+.agent-prose a {
+  color: var(--bone);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.agent-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem 0.9rem;
+}
+
+.agent-log:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: -3px;
+}
+
+.agent-messages {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-empty,
+.agent-note,
+.agent-progress {
+  margin: 0.25rem 0;
+  color: var(--bone-2);
+  font-size: 0.85rem;
+}
+
+.agent-msg {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--rule);
+}
+
+/* L'auteur se lit aussi dans l'étiquette, pas seulement dans le décor. */
+.agent-msg-user {
+  border-left-color: var(--signal);
+}
+
+.agent-msg-role {
+  margin: 0 0 0.25rem;
+  color: var(--bone-3);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.agent-msg-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent-prose {
+  max-width: none;
+  color: var(--bone);
+  font-family: var(--f-text);
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.agent-prose > :first-child {
+  margin-top: 0;
+}
+
+.agent-prose > :last-child {
+  margin-bottom: 0;
+}
+
+.agent-prose h1,
+.agent-prose h2,
+.agent-prose h3 {
+  margin: 0.8rem 0 0.3rem;
+  font-size: 1.05rem;
+}
+
+.agent-prose pre,
+.agent-prose code {
+  font-family: var(--f-mono);
+  font-size: 0.85em;
+}
+
+.agent-prose pre {
+  overflow-x: auto;
+  padding: 0.5rem;
+  background: var(--ink);
+}
+
+.agent-link-text {
+  text-decoration: none;
+}
+
+.agent-error {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--error);
+  color: var(--error);
+  font-size: 0.85rem;
+}
+
+.agent-error::before {
+  content: "! ";
+  font-weight: 700;
+}
+
+/* ---------- Sources et avis ---------- */
+.agent-sources {
+  margin-top: 0.6rem;
+  font-size: 0.8rem;
+}
+
+.agent-sources-title {
+  margin: 0 0 0.2rem;
+  color: var(--bone-3);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.agent-sources ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.agent-source-meta {
+  color: var(--bone-3);
+}
+
+.agent-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+/* ---------- Boutons ---------- */
+.agent-btn {
+  min-height: 2.25rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--bone);
+  background: transparent;
+  color: var(--bone);
+  font-family: var(--f-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: var(--cursor-hand, pointer);
+}
+
+.agent-btn:hover:not(:disabled) {
+  background: var(--ink-3);
+}
+
+/* État enfoncé : fond plein ET coche, pas seulement une couleur. */
+.agent-btn[aria-pressed="true"] {
+  background: var(--bone);
+  color: var(--ink);
+}
+
+.agent-btn[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+
+.agent-btn-primary {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--ink);
+}
+
+.agent-btn-primary:hover:not(:disabled) {
+  background: var(--bone);
+  border-color: var(--bone);
+}
+
+.agent-btn-danger {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.agent-btn:disabled {
+  border: 1px dashed var(--bone-3);
+  background: transparent;
+  color: var(--bone-3);
+  cursor: not-allowed;
+}
+
+.agent-btn:focus-visible,
+.agent-launcher:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 3px;
+}
+
+.agent-close {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+/* Cibles tactiles d'au moins 44 px sur mobile (plein écran). */
+@media (max-width: 39.99rem) {
+  .agent-btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+@media (min-width: 40rem) {
+  .agent-close {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+}
+
+/* ---------- Confirmation en ligne et suggestions ---------- */
+.agent-confirm {
+  margin: 0.5rem 0.9rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--error);
+}
+
+.agent-confirm p {
+  margin: 0 0 0.5rem;
+}
+
+.agent-confirm-actions,
+.agent-form-actions,
+.agent-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.agent-suggestions {
+  padding: 0 0.9rem 0.5rem;
+}
+
+.agent-suggestions-title {
+  margin: 0 0 0.3rem;
+  color: var(--bone-3);
+  font-size: 0.75rem;
+}
+
+.agent-suggestions ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-suggestion {
+  width: 100%;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+/* ---------- Carte de confirmation ---------- */
+.agent-card {
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--bone);
+  background: var(--ink);
+}
+
+.agent-card-title {
+  margin: 0 0 0.3rem;
+  font-size: 0.95rem;
+}
+
+.agent-card-lines {
+  margin: 0 0 0.5rem;
+  padding-left: 1.1rem;
+}
+
+.agent-card-meta,
+.agent-card-status {
+  margin: 0.3rem 0;
+  color: var(--bone-2);
+  font-size: 0.8rem;
+}
+
+/* ---------- Saisie ---------- */
+.agent-form {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.5rem 0.9rem 0.6rem;
+  border-top: 1px solid var(--rule);
+}
+
+.agent-label {
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.agent-input {
+  width: 100%;
+  min-height: 3.2rem;
+  max-height: 9rem;
+  resize: vertical;
+  font-size: 1rem; /* 16 px : pas de zoom automatique sur iOS */
+}
+
+.agent-input:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.agent-hint {
+  margin: 0;
+  color: var(--bone-3);
+  font-size: 0.72rem;
+}
+
+/* Aide de saisie à gauche, Envoyer (et Arrêter) à droite, sur la même ligne. */
+.agent-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.agent-form-help {
+  display: grid;
+  min-width: 0;
+}
+
+.agent-form-foot .agent-form-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.agent-counter:empty {
+  display: none;
+}
+
+.agent-counter[data-over] {
+  color: var(--error);
+  font-weight: 700;
+}
+
+/* ---------- Mouvement : seulement si l'utilisateur ne l'a pas réduit ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .agent-launcher,
+  .agent-btn {
+    transition:
+      box-shadow 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .agent-dialog:not([hidden]) {
+    animation: agent-open 0.18s ease-out;
+  }
+
+  .agent-msg[data-streaming] .agent-progress {
+    animation: agent-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes agent-open {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@keyframes agent-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ---------- Pied de page : le lanceur fixe ne doit jamais masquer ses liens, même tout en bas de la page ----------
+   L'attribut est posé par le layout (src/app/layout.tsx) quand l'assistant est monté : pas de sélecteur relationnel
+   « has », absent des Firefox d'avant fin 2023, qui font partie des navigateurs visés. */
+body[data-assistant="on"] .site-footer {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}

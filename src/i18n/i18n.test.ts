@@ -66,6 +66,10 @@ const SAME_IN_BOTH = new Set([
   "admin.localize.format",
   "admin.localize.memory.expression",
   "admin.errors.things.Page",
+  // Agents IA : mots identiques en français et en anglais.
+  "agent.launcher.label",
+  "agent.sources.title",
+  "agent.messages.assistant",
 ]);
 
 describe("dictionnaires", () => {
