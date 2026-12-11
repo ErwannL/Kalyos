@@ -59,6 +59,8 @@ export const gameSchema = z.object({
   accentColor: hexColor,
   externalUrl: httpsUrl.default(null),
   githubRepo: githubRepoSchema.default(null),
+  // Jamais activé par défaut ; saveGame exige en plus un audit accepté pour ce repo.
+  githubLinkPublic: checkbox,
   coverMediaId: optionalId.default(null),
   placeholder: checkbox,
   published: checkbox,

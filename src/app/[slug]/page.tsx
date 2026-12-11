@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import FrenchOnlyNotice from "@/components/FrenchOnlyNotice";
 import Markdown from "@/components/Markdown";
+import StudioMembers from "@/components/StudioMembers";
 import { isLegalPath, localizePath } from "@/i18n/config";
 import { getT } from "@/i18n/server";
 import { getPage } from "@/lib/content/public";
@@ -38,6 +39,7 @@ export default async function ContentPage({ params }: { params: Promise<Params> 
         <h1>{page.title}</h1>
         <Markdown lang={legal ? undefined : lang}>{page.body}</Markdown>
       </div>
+      {slug === "studio" && <StudioMembers t={t} />}
     </article>
   );
 }

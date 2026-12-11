@@ -14,6 +14,18 @@ const res = (status: number, message: string, revalidateSlug?: string): WebhookR
   revalidateSlug,
 });
 
+/** SHA du tag si le payload le donne, sinon `target_commitish` (branche ou SHA), sinon la branche par défaut. */
+export function releaseHeadRef(json: unknown): string {
+  const o = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+  const release = o(o(json).release);
+  for (const k of ["tag_sha", "target_commitish"]) {
+    const v = release[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  const def = o(o(json).repository).default_branch;
+  return typeof def === "string" && def.trim() ? def.trim() : "HEAD";
+}
+
 /** Traite un webhook GitHub : signature, événement, écriture. Ne touche ni à Next ni au réseau. */
 export async function handleGithubWebhook(args: {
   db: Db;
@@ -23,6 +35,11 @@ export async function handleGithubWebhook(args: {
   event: string | null;
   /** Annonce Discord (injectable pour les tests) ; ne doit jamais faire échouer le webhook. */
   announce?: (githubReleaseId: number) => Promise<unknown>;
+  /**
+   * Audit automatique du repo (injectable). À la publication d'une release (prereleases comprises) d'un repo lié à un jeu.
+   * Doit rendre la main vite (la route le planifie avec `after()`) ; toute erreur est journalisée sans changer la réponse.
+   */
+  autoAudit?: (repo: string, headSha: string) => Promise<unknown>;
 }): Promise<WebhookResult> {
   const { db, secret, rawBody, signature, event } = args;
   if (!secret) return res(503, "Webhook non configuré.");
@@ -62,6 +79,13 @@ export async function handleGithubWebhook(args: {
         await (args.announce ?? ((id: number) => announceRelease({ db, githubReleaseId: id })))(plan.values.githubReleaseId);
       } catch (e) {
         console.error("Annonce Discord en échec.", e instanceof Error ? e.name : "inconnue");
+      }
+    }
+    if ((parsed.data.action === "published" || parsed.data.action === "released") && args.autoAudit) {
+      try {
+        await args.autoAudit(parsed.data.repository.full_name, releaseHeadRef(json));
+      } catch (e) {
+        console.error("Audit automatique de release en échec.", e instanceof Error ? e.name : "inconnue");
       }
     }
   } else await deleteReleaseByGithubId(db, game.id, plan.githubReleaseId);
