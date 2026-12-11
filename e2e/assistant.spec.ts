@@ -32,6 +32,8 @@ async function openPanel(page: Page) {
 async function ask(page: Page, question: string): Promise<Locator> {
   const before = await answers(page).count();
   await input(page).fill(question);
+  // Envoi possible seulement quand l'historique est chargé : Entrée serait ignorée avant.
+  await expect(page.locator(".agent-form button[type=submit]")).toBeEnabled();
   await input(page).press("Enter");
   const answer = answers(page).nth(before);
   await expect(answer).toBeVisible();
@@ -82,7 +84,16 @@ async function loginOwner(page: Page) {
 }
 
 /** Relie Lumiraw à un dépôt de test et publie une release par le webhook signé (seul moyen de créer une release en e2e). */
-async function publishLumirawRelease(page: Page, request: Page["request"]) {
+async function publishLumirawRelease(
+  page: Page,
+  request: Page["request"],
+  release: { id: number; tag: string; body: string; publishedAt: string } = {
+    id: 200039777,
+    tag: "v2.7.0",
+    body: "## Nouveautés\n\n- Nouveau biome\n- Correctif de sauvegarde",
+    publishedAt: new Date().toISOString(),
+  },
+) {
   const repo = "e2e-studio/lumiraw-assistant";
   await loginOwner(page);
   await page.goto("/admin/jeux");
@@ -91,17 +102,17 @@ async function publishLumirawRelease(page: Page, request: Page["request"]) {
   await page.getByLabel(/^Repo GitHub/).fill(repo);
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page).toHaveURL(/\/admin\/jeux$/);
-  const now = new Date().toISOString();
+  const now = release.publishedAt;
   const body = JSON.stringify({
     ...fixture,
     repository: { ...fixture.repository, name: "lumiraw-assistant", full_name: repo },
     release: {
       ...fixture.release,
-      id: 200039777,
-      tag_name: "v2.7.0",
-      name: "Lumiraw 2.7.0",
-      html_url: "https://github.com/e2e-studio/lumiraw-assistant/releases/tag/v2.7.0",
-      body: "## Nouveautés\n\n- Nouveau biome\n- Correctif de sauvegarde",
+      id: release.id,
+      tag_name: release.tag,
+      name: `Lumiraw ${release.tag.replace(/^v/, "")}`,
+      html_url: `https://github.com/e2e-studio/lumiraw-assistant/releases/tag/${release.tag}`,
+      body: release.body,
       created_at: now,
       published_at: now,
     },
@@ -113,6 +124,15 @@ async function publishLumirawRelease(page: Page, request: Page["request"]) {
   });
   expect(res.status()).toBe(200);
 }
+
+
+/** Notes de version longues (liste de 40 puces) : une réponse bien plus haute que la zone des messages. Date ancienne : la dernière version de Lumiraw reste v2.7.0. */
+const LONG_NOTES = `## Nouveautés\n\n${Array.from({ length: 40 }, (_, i) => `- Amélioration numéro ${i + 1} de la forge, du biome et des sauvegardes`).join("\n")}`;
+async function publishLongNotes(page: Page, request: Page["request"]) {
+  await publishLumirawRelease(page, request, { id: 200039778, tag: "v2.6.0", body: LONG_NOTES, publishedAt: "2026-01-15T10:00:00.000Z" });
+  await page.context().clearCookies();
+}
+const logBox = async (page: Page) => (await page.locator(".agent-log").boundingBox())!;
 
 test.describe("assistant : visiteur, accueil", () => {
   test("1. bouton, ouverture, suggestions, question sur la dernière version, sources, avis", async ({ page, request }) => {
@@ -284,6 +304,20 @@ test.describe("assistant : clavier, mobile, historique", () => {
       await expect(launcher(page)).toBeFocused();
     });
 
+    test("7b. cibles tactiles d'au moins 44 px dans le panneau plein écran", async ({ page }) => {
+      await page.goto("/?render=lite");
+      await page.waitForLoadState("networkidle");
+      await launcher(page).tap();
+      await expect(panel(page)).toBeVisible();
+      await ask(page, "Quels jeux sont en développement ?");
+      const small = await page.locator(".agent-dialog button").evaluateAll((els) =>
+        els
+          .map((e) => ({ name: (e.textContent ?? "").trim().slice(0, 30), h: Math.round(e.getBoundingClientRect().height), w: Math.round(e.getBoundingClientRect().width) }))
+          .filter((b) => b.h > 0 && (b.h < 44 || b.w < 44)),
+      );
+      expect(small).toEqual([]);
+    });
+
     test("12b. accessibilité (axe) du panneau ouvert en mobile", async ({ page }) => {
       await page.goto("/?render=lite");
       await page.waitForLoadState("networkidle");
@@ -356,6 +390,90 @@ test.describe("assistant : vie privée après déconnexion", () => {
     await expect(page.locator(".agent-msg")).toHaveCount(0);
     await expect(panel(page)).not.toContainText("sauvegarde");
     expect(await page.evaluate(() => document.querySelector(".agent-widget")!.textContent ?? "")).not.toContain("Quelles sont mes sauvegardes");
+  });
+});
+
+test.describe("assistant : finitions du panneau (bureau 1280 × 720)", () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+  test.setTimeout(90_000);
+
+  test("17. la zone des messages fait au moins 300 px, les outils tiennent sur une ligne, le panneau reste dans la fenêtre", async ({ page }) => {
+    await page.goto("/?render=lite");
+    await page.waitForLoadState("networkidle");
+    await openPanel(page);
+    await ask(page, "Quels jeux sont en développement ?");
+    await expect(page.getByRole("button", { name: "Supprimer la conversation" })).toBeVisible();
+    const log = await logBox(page);
+    const dialog = (await panel(page).boundingBox())!;
+    const tools = await page.locator(".agent-chat-tools .agent-btn").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    console.log(`MESURE 1280x720 : .agent-log ${Math.round(log.height)} px, panneau ${Math.round(dialog.height)} px, outils ${JSON.stringify(tools)}`);
+    expect(log.height).toBeGreaterThanOrEqual(300);
+    expect(dialog.height).toBeLessThanOrEqual(720 - 96);
+    expect(new Set(tools).size, "les deux boutons d'outils sur la même ligne").toBe(1);
+    // Le bouton Envoyer est sur la même ligne que l'aide de saisie.
+    const send = (await page.locator(".agent-form button[type=submit]").boundingBox())!;
+    const hint = (await page.locator(".agent-form .agent-hint").first().boundingBox())!;
+    expect(Math.abs(send.y + send.height / 2 - (hint.y + hint.height / 2))).toBeLessThan(send.height);
+    expect(await wcagSeriousViolations(page)).toEqual([]);
+  });
+
+  test("18. réponse longue : la question est en haut, le début de la réponse reste visible, on ne défile plus tout seul", async ({ page, request }) => {
+    await publishLongNotes(page, request);
+    await page.goto("/?render=lite");
+    await page.waitForLoadState("networkidle");
+    await openPanel(page);
+    // Une première question : la longue arrive en deuxième position, donc la zone doit réellement défiler pour la placer en haut.
+    await ask(page, "Comment contacter le studio ?");
+    const answer = await ask(page, "Quelles sont les notes de version 2.6.0 de Lumiraw ?");
+    await expect(answer).toContainText("Amélioration numéro 1 ");
+    await expect(answer).toContainText("Source");
+    const log = await logBox(page);
+    const top = (await answer.boundingBox())!;
+    const question = (await page.locator(".agent-msg-user").last().boundingBox())!;
+    const full = await page.locator(".agent-log").evaluate((e) => ({ scrollTop: e.scrollTop, scrollHeight: e.scrollHeight, clientHeight: e.clientHeight }));
+    console.log(`MESURE B2 : log ${JSON.stringify(full)}, haut réponse ${Math.round(top.y - log.y)}, haut question ${Math.round(question.y - log.y)}`);
+    expect(full.scrollHeight, "la réponse dépasse la zone visible").toBeGreaterThan(full.clientHeight * 2);
+    expect(full.scrollTop, "la zone a défilé pour placer la question en haut").toBeGreaterThan(50);
+    expect(question.y).toBeGreaterThanOrEqual(log.y - 1);
+    expect(question.y).toBeLessThan(log.y + 40);
+    expect(top.y).toBeGreaterThanOrEqual(log.y - 1);
+    expect(top.y + 60).toBeLessThanOrEqual(log.y + log.height);
+    // La personne fait défiler : on ne la contrarie pas (aucun retour automatique), et elle peut atteindre la fin.
+    await page.locator(".agent-log").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+    await page.waitForTimeout(300);
+    const end = await page.locator(".agent-log").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
+    expect(end).toBeLessThan(2);
+    await expect(answer.locator(".agent-sources")).toBeInViewport();
+  });
+
+  test("19. clavier : PageDown, PageUp, Fin et Début depuis un bouton du panneau font défiler les messages, pas la page", async ({ page, request }) => {
+    await publishLongNotes(page, request);
+    await page.goto("/studio");
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => window.scrollTo(0, 150));
+    const pageY = await page.evaluate(() => window.scrollY);
+    expect(pageY, "la page est défilable").toBeGreaterThan(0);
+    await openPanel(page);
+    await ask(page, "Quelles sont les notes de version 2.6.0 de Lumiraw ?");
+    const logTop = () => page.locator(".agent-log").evaluate((e) => Math.round(e.scrollTop));
+    const pageNow = () => page.evaluate(() => Math.round(window.scrollY));
+    const tools = page.getByRole("button", { name: "Nouvelle conversation" });
+    await tools.focus();
+    const start = await logTop();
+    await page.keyboard.press("PageDown");
+    await expect.poll(logTop).toBeGreaterThan(start + 100);
+    const afterDown = await logTop();
+    await page.keyboard.press("PageUp");
+    await expect.poll(logTop).toBeLessThan(afterDown);
+    await page.keyboard.press("End");
+    await expect.poll(() => page.locator(".agent-log").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)).toBeLessThan(2);
+    await page.keyboard.press("Home");
+    await expect.poll(logTop).toBe(0);
+    // Même chose avec le focus sur le bouton Fermer du dialogue (hors du composant de chat).
+    await page.getByRole("button", { name: "Fermer l'assistant", exact: true }).focus();
+    await page.keyboard.press("End");
+    await expect.poll(() => page.locator(".agent-log").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)).toBeLessThan(2);
+    expect(await pageNow(), "la page derrière n'a pas bougé").toBe(pageY);
   });
 });
 

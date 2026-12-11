@@ -32,6 +32,7 @@ import {
 import AgentMarkdown from "./AgentMarkdown";
 import ConfirmationCard from "./ConfirmationCard";
 import { chatReducer, hasConversation, initialChatState, isBusy, shouldResync, toPlainText, type AssistantMessage, type ChatErrorCode } from "./chat-state";
+import { scrollLogOnKey } from "./log-keys";
 import { isAllowedLink, isInternalPath, localizeInternalHref } from "./links";
 import { readSse } from "./sse";
 
@@ -138,7 +139,10 @@ export default function AgentChat({
   const idCounter = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
-  const keepBottomRef = useRef(true);
+  const listRef = useRef<HTMLOListElement>(null);
+  // Vrai entre l'envoi d'une question et son placement en haut de la zone visible.
+  const anchorPendingRef = useRef(false);
+  const shownFirstIdRef = useRef<string | null>(null);
   const keepBtnRef = useRef<HTMLButtonElement>(null);
   // Suppression en attente : aucune question ne part (resetConversation l'effacerait à la fin).
   const deletingRef = useRef(false);
@@ -233,10 +237,42 @@ export default function AgentChat({
     if (prefillNonce !== undefined) textareaRef.current?.focus();
   }, [prefillNonce]);
 
-  // ---- Défilement : reste en bas tant que l'on n'a pas remonté la conversation ----
+  // ---- Défilement ----
+  // Historique chargé : la zone s'ouvre sur la fin. Question envoyée : elle se place en haut de la zone visible, puis on ne défile
+  // plus de nous-mêmes : le début de la réponse reste visible pendant qu'elle arrive, et la personne défile comme elle veut.
+  // Pour que la question puisse monter tout en haut alors que la réponse est encore courte, la liste reçoit en bas la hauteur
+  // qui manque (elle diminue à mesure que la réponse grandit, et disparaît quand elle remplit la zone).
   useEffect(() => {
     const log = logRef.current;
-    if (log && keepBottomRef.current) log.scrollTop = log.scrollHeight;
+    const list = listRef.current;
+    const firstId = state.messages[0]?.id ?? null;
+    if (!log || !list) {
+      shownFirstIdRef.current = firstId;
+      return;
+    }
+    const lastUser = [...state.messages].reverse().find((m) => m.role === "user");
+    const sentHere = lastUser !== undefined && lastUser.id.startsWith("local-user-");
+    if (!sentHere) {
+      list.style.paddingBottom = "";
+      if (shownFirstIdRef.current !== firstId) log.scrollTop = log.scrollHeight;
+      shownFirstIdRef.current = firstId;
+      return;
+    }
+    shownFirstIdRef.current = firstId;
+    const userEls = list.querySelectorAll<HTMLElement>(".agent-msg-user");
+    const userEl = userEls[userEls.length - 1];
+    const lastEl = list.lastElementChild;
+    if (!userEl || !lastEl) return;
+    const style = getComputedStyle(log);
+    const padTop = parseFloat(style.paddingTop) || 0;
+    const padBottom = parseFloat(style.paddingBottom) || 0;
+    const userTop = userEl.getBoundingClientRect().top;
+    const turnHeight = lastEl.getBoundingClientRect().bottom - userTop;
+    list.style.paddingBottom = `${Math.ceil(Math.max(0, log.clientHeight - padTop - padBottom - turnHeight))}px`;
+    if (anchorPendingRef.current) {
+      anchorPendingRef.current = false;
+      log.scrollTop += userTop - log.getBoundingClientRect().top - padTop;
+    }
   }, [state.messages]);
 
   // La dernière réponse annoncée ne survit pas à une conversation vidée ou relue du serveur (ajustement pendant le rendu).
@@ -272,7 +308,7 @@ export default function AgentChat({
       const controller = new AbortController();
       abortRef.current = controller;
       const n = ++idCounter.current;
-      keepBottomRef.current = true;
+      anchorPendingRef.current = true;
       setNotice(null);
       setConfirmingDelete(false);
       setInput("");
@@ -545,7 +581,7 @@ export default function AgentChat({
   const info = state.retentionDays !== null && Number.isFinite(state.retentionDays) ? texts.info.text(state.retentionDays) : texts.info.textUnknown;
 
   return (
-    <div className="agent-chat">
+    <div className="agent-chat" onKeyDown={(e) => void scrollLogOnKey(e, logRef.current)}>
       <div className="agent-chat-header">
         {hideTitle ? null : (
           <h2 id={ownTitleId} className="agent-chat-title">
@@ -590,16 +626,12 @@ export default function AgentChat({
         aria-live="off"
         aria-label={texts.messages.logLabel}
         tabIndex={0}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          keepBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-        }}
       >
         {state.status === "loading-history" ? <p className="agent-note">{texts.status.loading}</p> : null}
         {state.historyFailed ? <p className="agent-note">{texts.panel.historyFailed}</p> : null}
         {state.messages.length === 0 && state.status !== "loading-history" ? <p className="agent-empty">{texts.messages.empty}</p> : null}
         {state.messages.length > 0 ? (
-          <ol className="agent-messages">
+          <ol ref={listRef} className="agent-messages">
             {state.messages.map((m) =>
               m.role === "user" ? (
                 <li key={m.id} className="agent-msg agent-msg-user">
@@ -655,25 +687,29 @@ export default function AgentChat({
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <p id={hintId} className="agent-hint">
-          {texts.input.hint}
-        </p>
-        <p id={counterId} className="agent-hint agent-counter" data-over={tooLong || undefined}>
-          {tooLong
-            ? texts.input.tooLong(MAX_MESSAGE_LENGTH)
-            : input.length >= COUNTER_FROM
-              ? texts.input.counter(input.length, MAX_MESSAGE_LENGTH)
-              : null}
-        </p>
-        <div className="agent-form-actions">
-          <button type="submit" className="agent-btn agent-btn-primary" disabled={!canSend}>
-            {texts.input.send}
-          </button>
-          {busy ? (
-            <button type="button" className="agent-btn" onClick={stop}>
-              {texts.input.stop}
+        <div className="agent-form-foot">
+          <div className="agent-form-help">
+            <p id={hintId} className="agent-hint">
+              {texts.input.hint}
+            </p>
+            <p id={counterId} className="agent-hint agent-counter" data-over={tooLong || undefined}>
+              {tooLong
+                ? texts.input.tooLong(MAX_MESSAGE_LENGTH)
+                : input.length >= COUNTER_FROM
+                  ? texts.input.counter(input.length, MAX_MESSAGE_LENGTH)
+                  : null}
+            </p>
+          </div>
+          <div className="agent-form-actions">
+            <button type="submit" className="agent-btn agent-btn-primary" disabled={!canSend}>
+              {texts.input.send}
             </button>
-          ) : null}
+            {busy ? (
+              <button type="button" className="agent-btn" onClick={stop}>
+                {texts.input.stop}
+              </button>
+            ) : null}
+          </div>
         </div>
       </form>
     </div>

@@ -312,7 +312,7 @@ L'outil d'action journalise lui-même la modification au nom de l'humain, avec l
   (messages, avis, dates ; ni tokens ni coûts).
 - **Lectures agrégées** pour l'agent admin (`getAgentInsights`) : `topQuestions(db, { agent, from, to, limit })`,
   `feedbackSummary(db, { agent, from, to })`, dans `src/lib/agents/core/journal.ts`. Elles ne renvoient jamais l'identité de l'auteur.
-  `topQuestions` rend `{ question, count }[]` (questions regroupées sans casse ni ponctuation finale) ; `feedbackSummary` rend
+  `topQuestions` rend `{ question, count }[]` (questions regroupées sans casse, sans espaces superflus ni ponctuation finale ; le texte renvoyé est la première saisie du groupe, telle qu'écrite, coupée à 200 caractères au plus à la limite d'un mot) ; `feedbackSummary` rend
   `{ up, down, total, recentDown: { question, answer, at }[] }` où `total` compte les réponses notées. Le texte d'une question est
   écrit par un visiteur : pour l'agent admin, c'est une donnée non fiable comme une autre.
 

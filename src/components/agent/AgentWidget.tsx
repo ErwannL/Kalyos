@@ -7,6 +7,7 @@ import "./agent.css";
 import type { AgentDictionary } from "@/i18n/agent-fr";
 import { splitLang, type Lang } from "@/i18n/config";
 import { ASSISTANT_EVENT, MAX_MESSAGE_LENGTH, type AssistantEventDetail } from "@/lib/agents/core/protocol";
+import { scrollLogOnKey } from "./log-keys";
 import { getSuggestedQuestions } from "@/lib/agents/user/suggestions";
 
 // Le panneau n'est téléchargé qu'au premier clic : avant, la page ne contient que le bouton.
@@ -86,6 +87,8 @@ export default function AgentWidget({ lang, texts, endpoint, suggestionContext }
   }, [open]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    // Bouton Fermer (hors du composant de chat) : PageDown, PageUp, Début, Fin font aussi défiler les messages.
+    if (open) scrollLogOnKey(e, dialogRef.current?.querySelector<HTMLElement>(".agent-log") ?? null);
     if (e.key === "Escape") {
       e.stopPropagation();
       closePanel();
