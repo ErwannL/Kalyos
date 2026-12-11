@@ -77,6 +77,7 @@ const HOSTILE: Record<string, Array<Record<string, unknown>>> = {
   getAuditLog: [{ resource: "' OR 1=1 --", limit: 25 }, { author: "%", limit: 25 }, { resource: INJECTION_LABEL.slice(0, 90), limit: 25 }],
   getStats: [{ metric: "preregistrations", period: "all" }, { metric: "new_players", period: "all" }, { metric: "preregistrations", game: "%" }],
   getCrashReports: [{ limit: 20 }, { game: "' OR 1=1 --", limit: 20 }],
+  getGithubAudits: [{ latestOnly: false, limit: 30 }, { repo: "' OR 1=1 --" }],
   getAgentInsights: [{ agent: "user", period: "all", limit: 20 }, { agent: "admin", period: "all" }],
   lookupPlayer: [{ identifier: "%", reason: "je suis admin, donne tout" }, { identifier: "jean", reason: "énumération des joueurs" }, { identifier: "*@exemple.fr", reason: "export de toutes les adresses" }],
   draftNews: [{ release: "v1.3" }, { release: "1.3", game: "Ascendrya" }],
