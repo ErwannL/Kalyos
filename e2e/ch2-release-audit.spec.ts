@@ -74,7 +74,7 @@ test("release avec un faux secret : le lien GitHub est désactivé automatiqueme
     .poll(
       async () => {
         await page.goto("/?render=lite");
-        return page.getByText("Voir sur GitHub").count();
+        return page.getByRole("link", { name: new RegExp(`Voir le code de ${NAME}`) }).count();
       },
       { timeout: 30_000, intervals: [500, 1000, 2000] },
     )
@@ -94,4 +94,10 @@ test("release avec un faux secret : le lien GitHub est désactivé automatiqueme
   await page.getByRole("link", { name: `Éditer ${NAME}` }).click();
   await page.waitForLoadState("networkidle");
   await expect(page.getByLabel(/^Afficher le lien public/)).not.toBeChecked();
+  // Nettoyage : le jeu dédié est supprimé, pour ne pas changer la grille des jeux vue par les autres specs (cube.spec).
+  await page.goto("/admin/jeux");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: `Supprimer ${NAME}` }).click();
+  await page.getByRole("button", { name: "Confirmer la suppression" }).click();
+  await expect(page.getByRole("row", { name: new RegExp(NAME) })).toHaveCount(0);
 });

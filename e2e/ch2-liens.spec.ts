@@ -92,12 +92,18 @@ test("liens GitHub : refus sans audit accepté, import de rapports, bouton publi
   // Page publique : bouton « Voir sur GitHub » vers le repo accepté.
   await page.goto("/?render=lite");
   await expect(page.getByRole("link", { name: new RegExp(`Voir le code de ${NAME}`) })).toHaveAttribute("href", `https://github.com/${REPO_ACCEPTE}`);
-  await expect(page.getByText("Voir sur GitHub")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: new RegExp(`Voir le code de ${NAME}`) })).toHaveCount(1);
 
   // Un refus arrive ensuite : le lien est désactivé et le bouton disparaît.
   await importReport(page, REPO_ACCEPTE, "refuse");
   await expect(page.getByRole("status")).toContainText("désactivé");
   await page.goto("/?render=lite");
   await expect(page.getByText(NAME)).toBeVisible();
-  await expect(page.getByText("Voir sur GitHub")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: new RegExp(`Voir le code de ${NAME}`) })).toHaveCount(0);
+  // Nettoyage : le jeu dédié est supprimé, pour ne pas changer la grille des jeux vue par les autres specs (cube.spec).
+  await page.goto("/admin/jeux");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: `Supprimer ${NAME}` }).click();
+  await page.getByRole("button", { name: "Confirmer la suppression" }).click();
+  await expect(page.getByRole("row", { name: new RegExp(NAME) })).toHaveCount(0);
 });
