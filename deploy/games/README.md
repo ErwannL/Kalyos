@@ -23,32 +23,43 @@ Internet -> Funnel Tailscale -> /api/hooks/deploy        -> webhook Ascendrya (9
 Les routes API de Kalyos (`/api/abonnement`, `auth`, `crash`, `cron`, `discord`, `jeux`, `test`, `v1`, `webhooks`) et
 celles d'Ascendrya n'ont aucun préfixe commun.
 
+## Build : GitHub Actions, pas le serveur
+
+À chaque push sur `main`, `.github/workflows/deploy-games.yml` construit Kalyos en mode autonome
+(`NEXT_OUTPUT=standalone`, ~100 Mo), y ajoute `public/`, `drizzle/` et trois scripts groupés (`migrate.mjs`,
+`seed.mjs`, `admin-create.mjs`), le démarre à l'essai (base vide, migrations, seed, compte jetable, accueil, image OG)
+puis publie le résultat sur la branche **`deploy-games`** (réécrite à chaque build : ne pas y travailler). Un push sur
+`test/deploy-games` publie sur `deploy-games-test`. Le serveur (Celeron sans AVX, 3 Go) ne construit plus rien.
+
 ## Fichiers sur le serveur
 
-- `/srv/kalyos/app` : lien vers la release en ligne (`/srv/kalyos/releases/<commit>`, les 3 dernières sont gardées).
+- `/srv/kalyos/app` : lien vers la version en ligne (`/srv/kalyos/releases/<commit de deploy-games>`, 3 gardées).
+- `/srv/kalyos/deploy.git` : copie locale de la branche de déploiement.
 - `/srv/kalyos/data` : base SQLite (`kalyos.db`), médias (`uploads/`), archives de crash (`crash-reports/`).
+- `/srv/kalyos/backups` : copie de la base avant chaque mise à jour (10 dernières).
 - `/etc/kalyos.env` (`640 root:kalyos`) : variables (voir `.env.example`). Au minimum :
   `DATABASE_URL=file:/srv/kalyos/data/kalyos.db`, `UPLOAD_DIR=/srv/kalyos/data/uploads`,
   `CRASH_UPLOAD_DIR=/srv/kalyos/data/crash-reports`, `SITE_URL=https://games.unicorn-geological.ts.net`.
+- `/etc/kalyos-update.env` (facultatif) : `DEPLOY_BRANCH=deploy-games-test` pour essayer une branche de test.
 - `/etc/caddy/sites/kalyos-funnel.caddy` : ce dossier, importé par `/etc/caddy/Caddyfile` (`import sites/*.caddy`).
-- npm : `/opt/npm` (tarball officiel npm 11), lanceurs `/usr/local/bin/npm` et `npx` (Ubuntu ne fournit que `node`).
 
 ## Mise à jour
 
-**À chaque push sur `main`** : le webhook GitHub du dépôt (Settings → Webhooks, événement push, URL
-`https://games.unicorn-geological.ts.net/api/hooks/kalyos`) appelle `kalyos-hook.mjs` (127.0.0.1:9002), qui vérifie
-la signature HMAC avec le secret de `/etc/kalyos-hook.env` (`640 root:kalyos`, jamais committé), ne retient que `main`
-et écrit `/var/lib/kalyos/deploy.trigger` ; `kalyos-update.path` lance alors la mise à jour. Compter 5 à 8 minutes
-(npm ci + build sur le Celeron). En secours, `kalyos-update.timer` vérifie toutes les 15 minutes.
+- `kalyos-update.timer` lance `/usr/local/sbin/kalyos-update` toutes les 2 minutes ;
+- le webhook GitHub du dépôt (événement push, `https://games.unicorn-geological.ts.net/api/hooks/kalyos`, secret dans
+  `/etc/kalyos-hook.env`, jamais committé) la lance aussitôt que GitHub Actions a publié `deploy-games`
+  (`kalyos-hook.mjs` sur 127.0.0.1:9002 vérifie la signature HMAC puis écrit `/var/lib/kalyos/deploy.trigger`,
+  surveillé par `kalyos-update.path`).
 
-`/usr/local/sbin/kalyos-update` : si `main` a changé, clone, `npm ci`,
-`npm run build`, `db:migrate`, bascule du lien, redémarrage, vérification de `/`, retour arrière si échec (commit noté
-dans `/srv/kalyos/failed`). Verrou partagé avec Lumiraw (`/run/lock/games-build.lock`) : un seul build à la fois.
+Si la branche a changé : extraction dans `releases/<commit>`, sauvegarde de la base, `node migrate.mjs`, bascule
+atomique du lien `/srv/kalyos/app`, redémarrage, vérification de `/` ; en cas d'échec, retour à la version
+précédente (vérifiée à son tour) et commit noté dans `/srv/kalyos/failed` (pas réessayé, sauf `--force`).
+Compter 2 à 4 minutes entre le push et la mise en ligne (build GitHub compris).
 
 ```sh
-sudo systemctl start kalyos-update      # forcer une vérification
-sudo /usr/local/sbin/kalyos-update --force
-journalctl -u kalyos-hook -u kalyos-update -u kalyos
+journalctl -u kalyos-update -u kalyos-hook -u kalyos     # journaux
+sudo systemctl start kalyos-update                         # forcer une vérification
+sudo env DEPLOY_BRANCH=deploy-games /usr/local/sbin/kalyos-update --force
 ```
 
 ## Installation (une fois)
@@ -56,21 +67,21 @@ journalctl -u kalyos-hook -u kalyos-update -u kalyos
 ```sh
 sudo useradd --system --home-dir /srv/kalyos --create-home --shell /usr/sbin/nologin kalyos
 sudo install -d -o kalyos -g kalyos /srv/kalyos/releases /srv/kalyos/data
-sudo install -m 755 kalyos-update /usr/local/sbin/
-sudo install -m 644 kalyos.service kalyos-update.service kalyos-update.timer /etc/systemd/system/
+sudo install -m 755 kalyos-update /usr/local/sbin/ && sudo install -m 755 kalyos-hook.mjs /usr/local/sbin/
+sudo install -m 644 kalyos.service kalyos-update.service kalyos-update.timer kalyos-update.path kalyos-hook.service /etc/systemd/system/
 sudo install -d /etc/caddy/sites && sudo install -m 644 kalyos-funnel.caddy /etc/caddy/sites/
-# /etc/kalyos.env (640 root:kalyos), puis :
-sudo systemctl daemon-reload && sudo /usr/local/sbin/kalyos-update --force
-sudo runuser -u kalyos -- bash -c 'cd /srv/kalyos/app && set -a && . /etc/kalyos.env && set +a && npm run db:seed'
-sudo systemctl enable --now kalyos kalyos-update.timer && sudo systemctl reload caddy
-sudo tailscale funnel --bg --set-path / http://127.0.0.1:8780
-# Webhook : secret aléatoire dans /etc/kalyos-hook.env (KALYOS_HOOK_SECRET, KALYOS_HOOK_TRIGGER=/var/lib/kalyos/deploy.trigger,
-# KALYOS_HOOK_PORT=9002, KALYOS_HOOK_BRANCH=main ; 640 root:kalyos), même secret dans le webhook GitHub.
 sudo install -d -o kalyos -g kalyos -m 750 /var/lib/kalyos && sudo -u kalyos touch /var/lib/kalyos/deploy.trigger
-sudo install -m 755 kalyos-hook.mjs /usr/local/sbin/ && sudo install -m 644 kalyos-hook.service kalyos-update.path /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now kalyos-hook kalyos-update.path
+# /etc/kalyos.env et /etc/kalyos-hook.env (KALYOS_HOOK_SECRET aléatoire, KALYOS_HOOK_TRIGGER=/var/lib/kalyos/deploy.trigger,
+# KALYOS_HOOK_PORT=9002, KALYOS_HOOK_BRANCH=deploy-games ; 640 root:kalyos), même secret dans le webhook GitHub. Puis :
+sudo systemctl daemon-reload && sudo /usr/local/sbin/kalyos-update --force
+sudo runuser -u kalyos -- bash -c 'cd /srv/kalyos/app && set -a && . /etc/kalyos.env && set +a && node seed.mjs'
+sudo systemctl enable --now kalyos kalyos-update.timer kalyos-update.path kalyos-hook && sudo systemctl reload caddy
+sudo tailscale funnel --bg --set-path / http://127.0.0.1:8780
 sudo tailscale funnel --bg --set-path /api/hooks/kalyos http://127.0.0.1:9002
 ```
 
-Compte admin (à faire par Erwann, mot de passe jamais en argument) :
-`sudo runuser -u kalyos -- bash -c 'cd /srv/kalyos/app && set -a && . /etc/kalyos.env && set +a && read -rsp "Mot de passe : " ADMIN_PASSWORD && export ADMIN_PASSWORD && npm run admin:create -- --email … --name … --role owner'`
+Compte admin (à faire par Erwann, mot de passe saisi au clavier, jamais en argument) :
+
+```sh
+sudo runuser -u kalyos -- bash -c 'cd /srv/kalyos/app && set -a && . /etc/kalyos.env && set +a && read -rsp "Mot de passe : " ADMIN_PASSWORD && echo && export ADMIN_PASSWORD && node admin-create.mjs --email VOTRE@ADRESSE --name Erwann --role owner'
+```
