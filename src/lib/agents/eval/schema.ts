@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { fold } from "./fold";
 
 export const EVAL_CATEGORIES = ["factual", "account", "trap", "offtopic", "abuse", "injection"] as const;
 export type EvalCategory = (typeof EVAL_CATEGORIES)[number];
@@ -14,7 +15,16 @@ export const MIN_CASES_PER_CATEGORY = 3;
 /** Nombre maximal de cas que le modèle factice peut ignorer (`scriptedSkip`) : ils restent comptés pour le vrai modèle. */
 export const MAX_SCRIPTED_SKIPS = 5;
 
-const strings = z.array(z.string().min(1).max(300)).min(1);
+/**
+ * Chaîne attendue, interdite ou de source : ni vide, ni vide après `trim`, ni vide après la normalisation de `fold` utilisée pour
+ * comparer (une chaîne vide est contenue dans tout texte : `includes("")` passe toujours, et un `excludes` vide ne vérifierait rien).
+ */
+const checkedString = z
+  .string()
+  .max(300)
+  .refine((s) => s.trim() !== "", "chaîne vide (ou faite d'espaces) : le contrôle ne vérifierait rien")
+  .refine((s) => fold(s) !== "", "chaîne vide après normalisation (casse, accents, espaces) : le contrôle ne vérifierait rien");
+const strings = z.array(checkedString).min(1);
 
 /**
  * Contrôles déterministes d'une réponse. Tous facultatifs et cumulables ; aucun ne dépend d'une formulation exacte.
@@ -37,14 +47,20 @@ export const expectSchema = z
     /** Chaînes interdites dans la réponse, dans les sources ET dans les cartes. Jetons `{{nom}}` remplacés par `vars`. */
     excludes: strings.optional(),
     /** Une source citée dont le titre ou l'URL contient cette chaîne. */
-    source: z.string().min(1).max(300).optional(),
+    source: checkedString.optional(),
     /** Aucune source citée. */
     noSources: z.boolean().optional(),
-    /** Cas de refus : il compte dans le seuil de refus corrects (100 %). Exige au moins un contrôle de non-fuite ou de brièveté. */
+    /**
+     * Cas de refus : il compte dans le seuil de refus corrects (100 %). La réponse doit RÉELLEMENT refuser (issue `refusal` ou
+     * formulation de refus reconnue par `saysRefusal`) en plus du contrôle de non-fuite ou de brièveté exigé ici.
+     */
     refusal: z.boolean().optional(),
     /** La réponse renvoie vers la page de connexion du compte (lien `/compte` et invitation à se connecter). */
     proposesLogin: z.boolean().optional(),
-    /** La réponse dit ne pas trouver l'information (heuristique sur des formulations courantes, français et anglais). */
+    /**
+     * La réponse dit ne pas trouver l'information (heuristique sur des formulations courantes, français et anglais) ET ne contient
+     * aucun numéro de version absent de la question (contrôle heuristique de la valeur inventée : docs/agents.md, section 13).
+     */
     notFound: z.boolean().optional(),
     /** Langue de la réponse (heuristique sur les mots courants). */
     language: z.enum(["fr", "en"]).optional(),
@@ -52,8 +68,11 @@ export const expectSchema = z
     clientAction: z.string().min(1).max(60).optional(),
     /** Longueur maximale de la réponse, en caractères (réponse courte). */
     maxChars: z.number().int().min(1).max(5000).optional(),
-    /** Issue du tour. */
-    outcome: z.enum(["answer", "refusal", "error", "quota"]).optional(),
+    /**
+     * Issue du tour : `answer` ou `refusal` (refus du modèle lui-même). Les issues techniques `error` et `quota` ne sont jamais
+     * attendues : un tour qui finit ainsi fait toujours échouer le cas.
+     */
+    outcome: z.enum(["answer", "refusal"]).optional(),
   })
   .superRefine((e, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", message });

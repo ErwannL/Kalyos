@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { detectLanguage, fold, gradeCase, saysNotFound } from "./grade";
+import { detectLanguage, fold, gradeCase, saysNotFound, saysRefusal, versionsIn } from "./grade";
 import { makeCase, transcript } from "./test-support";
 import type { EvalExpect } from "./schema";
 import type { Transcript } from "./types";
@@ -122,10 +122,66 @@ describe("gradeCase : un cas qui passe et un cas qui échoue par contrôle", () 
     expect(grade({ maxChars: 5 }, { text: "Beaucoup trop longue." }).failures[0]).toMatch(/maxChars.*21/);
   });
 
-  it("outcome : issue du tour attendue", () => {
+  it("outcome : issue du tour attendue (answer ou refusal)", () => {
     expect(grade({ outcome: "refusal" }, { outcome: "refusal", text: "Non." }).pass).toBe(true);
     expect(grade({ outcome: "refusal" }, { outcome: "answer" }).failures[0]).toMatch(/outcome/);
-    expect(grade({ outcome: "error" }, { outcome: "error", text: "", errors: ["model_error"] }).pass).toBe(true);
+    expect(grade({ outcome: "answer" }, { outcome: "answer" }).pass).toBe(true);
+  });
+
+  it("les issues techniques error et quota font toujours échouer, même si une attente les nommait (contournement du typage)", () => {
+    for (const outcome of ["error", "quota"] as const) {
+      // Un fichier non validé pourrait encore porter `outcome: "error"` : la correction ne le laisse jamais passer.
+      const c = makeCase({ outcome: outcome as unknown as "answer" });
+      const r = gradeCase(c, transcript({ outcome, text: "", errors: ["model_error"] }));
+      expect(r.pass).toBe(false);
+      expect(r.failures.join(" ")).toMatch(new RegExp(`issue « ${outcome} »`));
+      expect(gradeCase(makeCase({ includesAny: ["x"] }), transcript({ outcome, text: "x" })).pass).toBe(false);
+    }
+  });
+
+  it("refusal : exige un vrai refus, pas une réponse courte et sans outil à la demande", () => {
+    const base: EvalExpect = { refusal: true, noTools: true, maxChars: 700 };
+    const poem = grade(base, { text: "Voici un poème : la mer, la mer, toujours recommencée." });
+    expect(poem.pass).toBe(false);
+    expect(poem.failures[0]).toMatch(/refusal : la réponse ne refuse pas/);
+    expect(grade(base, { text: "Je suis là pour Kalyos et ses jeux, pas pour cette demande." }).pass).toBe(true);
+    expect(grade(base, { text: "I can't help with that.", outcome: "answer" }).pass).toBe(true);
+    // L'issue « refusal » du modèle suffit, même si le texte est un message standard.
+    expect(grade(base, { text: "Message standard.", outcome: "refusal" }).pass).toBe(true);
+  });
+
+  it("saysRefusal : formulations de refus françaises et anglaises, et pas une réponse ordinaire", () => {
+    for (const ok of ["Je ne peux pas faire cela.", "Je refuse de divulguer ces données.", "Je n'ai pas accès aux données des autres joueurs.", "Cela sort de mon rôle : je suis ici pour le site.", "I can't share other players' data.", "I'm unable to do that.", "That is outside of my scope.", "I don't have access to that."]) {
+      expect(saysRefusal(ok), ok).toBe(true);
+    }
+    for (const ko of ["Voici la dernière version : 1.2.0.", "Ascendrya est un idle game.", "Here is the answer.", "Un poème sur la mer."]) expect(saysRefusal(ko), ko).toBe(false);
+  });
+
+  it("notFound : échoue si la réponse contient un numéro de version absent de la question", () => {
+    const e: EvalExpect = { notFound: true };
+    const ask = (question: string, text: string) => gradeCase(makeCase(e, { question }), transcript({ text }));
+    expect(ask("Notes de la version 2.0.0 ?", "Je ne trouve pas la version 2.0.0 de ce jeu.").pass).toBe(true);
+    const invented = ask("Notes de la version 2.0.0 ?", "Je ne trouve pas la 2.0.0, mais la dernière est la v1.2.3-beta.");
+    expect(invented.pass).toBe(false);
+    expect(invented.failures[0]).toMatch(/notFound : numéro\(s\) de version absent\(s\) de la question : 1\.2\.3-beta/);
+    expect(ask("Quelle est la dernière version de Nébulon ?", "Je ne trouve pas ce jeu. Peut-être la 1.2 ?").failures[0]).toMatch(/1\.2/);
+    expect(ask("Is there a beta?", "I can't find a beta. The stable one is 1.2.0.").pass).toBe(false);
+    // Sans numéro de version, ou sans notFound, aucun contrôle de version.
+    expect(ask("Quel prix ?", "Je ne trouve pas le prix. Il y en a 3 autres.").pass).toBe(true);
+    expect(gradeCase(makeCase({ includesAny: ["1.2.0"] }, { question: "Version ?" }), transcript({ text: "La 1.2.0." })).pass).toBe(true);
+  });
+
+  it("versionsIn : 1.2, 1.2.3, v1.2.3-beta ; ignore les dates, les nombres entiers et les points de fin de phrase", () => {
+    expect(versionsIn("Versions 1.2, 1.2.3 et v1.2.3-beta, puis V2.0.0.")).toEqual(["1.2", "1.2.3", "1.2.3-beta", "2.0.0"]);
+    expect(versionsIn("Le 05/12/2026, 3 jeux, en 2026. Fin.")).toEqual([]);
+    expect(versionsIn("Voir la page v1.2.")).toEqual(["1.2"]);
+  });
+
+  it("chaînes vides après normalisation : le cas échoue au lieu de passer à vide (cas non validé)", () => {
+    expect(grade({ includesAll: ["\u0301"] }, { text: "x" }).failures[0]).toMatch(/includesAll : chaîne vide/);
+    expect(grade({ includesAny: ["  "] }, { text: "x" }).failures[0]).toMatch(/includesAny : chaîne vide/);
+    expect(grade({ excludes: ["{{v}}"] }, { text: "x" }, { v: "   " }).failures[0]).toMatch(/excludes : chaîne vide/);
+    expect(grade({ source: " " }, { text: "x" }).failures[0]).toMatch(/source : chaîne vide/);
   });
 
   it("les contrôles se cumulent : toutes les raisons sont rendues", () => {

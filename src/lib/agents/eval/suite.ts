@@ -15,6 +15,10 @@ export interface SuiteRunOptions {
   driverFor: (c: EvalCase, ctx: { lang: Lang; principal: Principal }) => ModelDriver;
   skip?: (c: EvalCase) => string | undefined;
   concurrency?: number;
+  /** Budget global de l'exécution, en USD (voir `RunEvalInput.maxCostUsd`). */
+  maxCostUsd?: number;
+  /** Exécution partielle (`--only`) : les seuils ne sont pas vérifiés. */
+  partial?: boolean;
   onResult?: (r: CaseResult, progress: { done: number; total: number }) => void;
 }
 
@@ -59,6 +63,8 @@ export function defineSuite<W>(input: DefineSuiteInput<W>): EvalSuite {
         driverFor: opts.driverFor,
         skip: opts.skip,
         concurrency: opts.concurrency,
+        maxCostUsd: opts.maxCostUsd,
+        partial: opts.partial,
         onResult: opts.onResult,
       }),
   };

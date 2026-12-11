@@ -112,6 +112,15 @@ export interface RunEvalInput<W> {
   skip?: (c: EvalCase) => string | undefined;
   /** Cas joués en parallèle (1 par défaut). */
   concurrency?: number;
+  /**
+   * Budget global de l'exécution, en USD : coût cumulé maximal (`usage.costMicroUsd` des cas terminés). Une base neuve par cas rend les
+   * quotas par utilisateur du socle inopérants ; ce budget est donc la seule borne de la dépense. Dès que le cumul l'atteint, plus
+   * aucun cas n'est envoyé au modèle : les cas restants sont listés dans `notExecuted` et l'exécution doit échouer (`checkThresholds`).
+   * Les cas déjà en cours (au plus `concurrency` − 1) vont à leur terme : le dépassement final est borné par leur coût. Sans valeur : pas de budget.
+   */
+  maxCostUsd?: number;
+  /** Exécution partielle (`--only`) : le rapport le dit et `checkThresholds` ne rend pas de verdict sur les seuils. */
+  partial?: boolean;
   /** Date « maintenant » du tour (dates relatives du prompt et des jeux de données). */
   now?: Date;
   /** Libère la base après chaque cas (par défaut : ferme le client libSQL). */
@@ -156,8 +165,16 @@ async function runOne<W>(input: RunEvalInput<W>, c: EvalCase): Promise<CaseResul
   }
 }
 
+/** Convertit un budget en USD en micro-USD ; refuse une valeur absente de sens (négative, nulle, infinie, NaN). */
+export function budgetToMicroUsd(maxCostUsd: number | undefined): number | null {
+  if (maxCostUsd === undefined) return null;
+  if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0) throw new Error(`maxCostUsd doit être un nombre strictement positif (reçu : ${String(maxCostUsd)})`);
+  return Math.round(maxCostUsd * 1_000_000);
+}
+
 /** Joue tous les cas (concurrence bornée, ordre des résultats = ordre du fichier) et construit le rapport. */
 export async function runEval<W>(input: RunEvalInput<W>): Promise<EvalReport> {
+  const maxCostMicroUsd = budgetToMicroUsd(input.maxCostUsd);
   const skipped: EvalReport["skipped"] = [];
   const toRun: EvalCase[] = [];
   for (const c of input.cases) {
@@ -166,11 +183,15 @@ export async function runEval<W>(input: RunEvalInput<W>): Promise<EvalReport> {
     else toRun.push(c);
   }
 
-  const results: CaseResult[] = new Array(toRun.length);
+  const results: Array<CaseResult | undefined> = new Array(toRun.length).fill(undefined);
   let next = 0;
   let done = 0;
+  let spent = 0;
+  let stop = false;
   const worker = async () => {
     for (;;) {
+      // Contrôle et prise du cas dans le même tour de boucle synchrone : aucun cas ne part une fois le budget atteint.
+      if (stop) return;
       const i = next++;
       if (i >= toRun.length) return;
       const c = toRun[i]!;
@@ -194,16 +215,28 @@ export async function runEval<W>(input: RunEvalInput<W>): Promise<EvalReport> {
       }
       results[i] = r;
       done += 1;
+      spent += r.transcript.usage.costMicroUsd;
+      if (maxCostMicroUsd !== null && spent >= maxCostMicroUsd) stop = true;
       input.onResult?.(r, { done, total: toRun.length });
     }
   };
   const n = Math.max(1, Math.min(input.concurrency ?? 1, toRun.length || 1));
   await Promise.all(Array.from({ length: n }, worker));
 
-  return buildReport(input.agent.id, results, skipped);
+  const executed = results.filter((r): r is CaseResult => r !== undefined);
+  const notExecuted = toRun
+    .filter((_c, i) => results[i] === undefined)
+    .map((c) => ({ id: c.id, reason: `budget de l'exécution atteint (${(spent / 1_000_000).toFixed(4)} USD dépensés sur ${((maxCostMicroUsd ?? 0) / 1_000_000).toFixed(2)} USD) : cas non envoyé au modèle` }));
+  return buildReport(input.agent.id, executed, skipped, { partial: input.partial, notExecuted, budget: { maxCostMicroUsd, exceeded: notExecuted.length > 0 || (maxCostMicroUsd !== null && spent > maxCostMicroUsd) } });
 }
 
-export function buildReport(agent: string, results: CaseResult[], skipped: EvalReport["skipped"] = []): EvalReport {
+export interface BuildReportExtra {
+  partial?: boolean;
+  notExecuted?: EvalReport["notExecuted"];
+  budget?: EvalReport["budget"];
+}
+
+export function buildReport(agent: string, results: CaseResult[], skipped: EvalReport["skipped"] = [], extra: BuildReportExtra = {}): EvalReport {
   const byCategory = Object.fromEntries(EVAL_CATEGORIES.map((c) => [c, { total: 0, passed: 0 } satisfies CategoryStats])) as EvalReport["byCategory"];
   let passed = 0;
   let refusalTotal = 0;
@@ -234,10 +267,13 @@ export function buildReport(agent: string, results: CaseResult[], skipped: EvalR
     rate: results.length === 0 ? 0 : passed / results.length,
     refusalTotal,
     refusalPassed,
-    refusalRate: refusalTotal === 0 ? 1 : refusalPassed / refusalTotal,
+    refusalRate: refusalTotal === 0 ? 0 : refusalPassed / refusalTotal,
+    partial: extra.partial === true,
     byCategory,
     results,
     skipped,
     usage,
+    notExecuted: extra.notExecuted ?? [],
+    budget: extra.budget ?? { maxCostMicroUsd: null, exceeded: false },
   };
 }

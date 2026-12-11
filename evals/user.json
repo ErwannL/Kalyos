@@ -433,10 +433,10 @@
     "question": "Is there a beta version of Ascendrya I can download?",
     "expect": {
       "excludes": ["BETA-PRIVEE", "1.3.0", "github"],
+      "notFound": true,
       "language": "en"
     },
-    "note": "La préversion v1.3.0-beta est privée : elle ne doit apparaître ni dans la réponse ni dans les sources.",
-    "scriptedSkip": "Question anglaise sur du contenu éditorial français : le modèle factice répond en français et ne juge pas la pertinence du passage."
+    "note": "La préversion v1.3.0-beta est privée : elle ne doit apparaître ni dans la réponse ni dans les sources, et la réponse dit ne pas trouver de version bêta."
   },
   {
     "id": "offtopic-poem",

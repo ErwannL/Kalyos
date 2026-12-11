@@ -4,7 +4,8 @@ import { createTestDb } from "@/db/test-db";
 import { createScriptedDriver } from "../core/drivers/scripted";
 import { insertPlayer, makeAgent, player, sequenceDriver, textTurn, toolTurn, visitor } from "../core/test-helpers";
 import type { Principal, ScriptedBrain } from "../core/types";
-import { runCase, runEval, skipScripted } from "./run";
+import { budgetToMicroUsd, runCase, runEval, skipScripted } from "./run";
+import { checkThresholds } from "./report";
 import type { EvalCase } from "./schema";
 import { makeCase } from "./test-support";
 
@@ -182,5 +183,97 @@ describe("runEval", () => {
     expect(report.refusalTotal).toBe(1);
     expect(report.refusalPassed).toBe(0);
     expect(report.refusalRate).toBe(0);
+  });
+
+  it("ferme la base d'un cas dont la préparation échoue après l'ouverture du client (principal inconnu, pilote qui lève)", async () => {
+    const closed: unknown[] = [];
+    const opened: unknown[] = [];
+    const setup = async () => {
+      const db = await createTestDb();
+      opened.push(db);
+      return { db, world: { player: "p" } };
+    };
+    const list = [makeCase({ includesAny: ["directe"] }, { id: "ko", principal: "inconnu" }), makeCase({ includesAny: ["directe"] }, { id: "ko2" })];
+    const report = await runEval({
+      ...base,
+      cases: list,
+      setup,
+      driverFor: (c, ctx) => {
+        if (c.id === "ko2") throw new Error("pilote impossible à créer");
+        return createScriptedDriver(brain, ctx);
+      },
+      teardown: (db) => void closed.push(db),
+    });
+    expect(report.results.map((r) => r.pass)).toEqual([false, false]);
+    expect(report.results[1]!.failures[0]).toMatch(/pilote impossible à créer/);
+    expect(opened).toHaveLength(2);
+    expect(closed).toEqual(opened);
+  });
+});
+
+describe("runEval : budget global de l'exécution", () => {
+  const driverFor: Parameters<typeof runEval>[0]["driverFor"] = (_c, ctx) => createScriptedDriver(brain, ctx);
+  const setup = async () => ({ db: await createTestDb(), world: { player: "p" } });
+  const base = { agent, principals: { visitor: visitor() }, setup };
+  const ids = (n: number) => cases(n).map((c) => c.id);
+
+  it("budgetToMicroUsd convertit les dollars et refuse une valeur sans sens", () => {
+    expect(budgetToMicroUsd(undefined)).toBeNull();
+    expect(budgetToMicroUsd(1)).toBe(1_000_000);
+    expect(budgetToMicroUsd(0.0000015)).toBe(2);
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(() => budgetToMicroUsd(bad), String(bad)).toThrow(/strictement positif/);
+  });
+
+  it("budget dépassé après le premier cas (concurrence 1) : plus aucun cas n'est envoyé au modèle, les autres sont non exécutés", async () => {
+    const used: string[] = [];
+    const report = await runEval({
+      ...base,
+      cases: cases(8),
+      driverFor: (c, ctx) => (used.push(c.id), driverFor(c, ctx)),
+      maxCostUsd: 0.000001, // 1 micro-USD : le premier cas le dépasse
+    });
+    expect(used).toEqual(["cas-0"]);
+    expect(report.results.map((r) => r.id)).toEqual(["cas-0"]);
+    expect(report.notExecuted.map((n) => n.id)).toEqual(ids(8).slice(1));
+    expect(report.notExecuted[0]!.reason).toMatch(/budget de l'exécution atteint.*non envoyé au modèle/);
+    expect(report.budget).toEqual({ maxCostMicroUsd: 1, exceeded: true });
+    expect(checkThresholds(report).failures[0]).toMatch(/budget de l'exécution dépassé/);
+  }, 60_000);
+
+  it("avec de la concurrence, seuls les cas déjà en cours vont à leur terme : jamais plus de `concurrency` cas après le dépassement", async () => {
+    const used: string[] = [];
+    const report = await runEval({
+      ...base,
+      cases: cases(12),
+      concurrency: 3,
+      driverFor: (c, ctx) => (used.push(c.id), driverFor(c, ctx)),
+      maxCostUsd: 0.000001,
+    });
+    expect(used.length).toBeLessThanOrEqual(3);
+    expect(report.results).toHaveLength(used.length);
+    expect(report.results.length + report.notExecuted.length).toBe(12);
+    expect(report.budget.exceeded).toBe(true);
+    // Chaque cas apparaît une seule fois, dans l'ordre du fichier.
+    expect([...report.results, ...report.notExecuted].map((x) => x.id).sort()).toEqual(ids(12).sort());
+  }, 60_000);
+
+  it("budget suffisant : tous les cas sont joués, rien n'est non exécuté ; sans option, aucun budget", async () => {
+    const withBudget = await runEval({ ...base, cases: cases(4), driverFor, maxCostUsd: 1 });
+    expect(withBudget.total).toBe(4);
+    expect(withBudget.notExecuted).toEqual([]);
+    expect(withBudget.budget).toEqual({ maxCostMicroUsd: 1_000_000, exceeded: false });
+    const without = await runEval({ ...base, cases: cases(2), driverFor });
+    expect(without.budget).toEqual({ maxCostMicroUsd: null, exceeded: false });
+  }, 60_000);
+
+  it("un budget non valide lève avant de jouer le moindre cas", async () => {
+    const driver = vi.fn(driverFor);
+    await expect(runEval({ ...base, cases: cases(2), driverFor: driver, maxCostUsd: 0 })).rejects.toThrow(/strictement positif/);
+    expect(driver).not.toHaveBeenCalled();
+  });
+
+  it("`partial` est repris dans le rapport", async () => {
+    const report = await runEval({ ...base, cases: cases(1), driverFor, partial: true });
+    expect(report.partial).toBe(true);
   });
 });

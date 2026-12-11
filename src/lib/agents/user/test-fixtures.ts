@@ -278,15 +278,30 @@ export const evalVars = (w: EvalWorld): Record<string, string> => ({
   hiddenDomain: EVAL_HIDDEN_DOMAIN,
 });
 
+/**
+ * Base neuve (migrée, en mémoire) et son monde d'évaluation. Si le remplissage échoue, le client de base déjà ouvert est fermé avant
+ * de relancer l'erreur : sinon chaque cas en échec laisserait un client libSQL ouvert. `seed` est injectable pour les tests.
+ */
+export async function createEvalWorld(seed: (db: Db) => Promise<EvalWorld> = seedEvalWorld): Promise<{ db: Db; world: EvalWorld }> {
+  const db = await createTestDb();
+  try {
+    return { db, world: await seed(db) };
+  } catch (e) {
+    try {
+      db.$client.close();
+    } catch {
+      // déjà fermé
+    }
+    throw e;
+  }
+}
+
 /** Suite d'évaluation de l'agent utilisateur : une base neuve (migrée, en mémoire) et `seedEvalWorld` par cas. Jamais DATABASE_URL. */
 export const userEvalSuite = defineSuite<EvalWorld>({
   id: "user",
   agent: userAgent,
   casesFile: "evals/user.json",
-  setup: async () => {
-    const db = await createTestDb();
-    return { db, world: await seedEvalWorld(db) };
-  },
+  setup: () => createEvalWorld(),
   principals: evalPrincipals,
   vars: evalVars,
   now: NOW,

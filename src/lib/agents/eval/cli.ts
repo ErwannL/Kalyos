@@ -3,11 +3,13 @@
  * Niveau 2 de la section 13 de docs/agents.md : mesure du VRAI modèle, uniquement si une clé d'API existe.
  */
 import type { ModelDriver } from "../core/types";
-import { checkThresholds, formatMarkdown, formatTable, formatUsage, DEFAULT_THRESHOLDS } from "./report";
+import { checkThresholds, formatMarkdown, formatTable, formatUsage, DEFAULT_THRESHOLDS, PARTIAL_NOTICE } from "./report";
 import { EvalCasesError } from "./schema";
 import type { EvalSuite } from "./suite";
 
 export const DEFAULT_CONCURRENCY = 3;
+/** Budget par défaut d'une exécution, en USD (`--max-cost-usd`). */
+export const DEFAULT_MAX_COST_USD = 1;
 export const REPORT_FILE = "eval-report.json";
 export const SUMMARY_FILE = "eval-summary.md";
 
@@ -37,6 +39,7 @@ export const NOT_RUN_MESSAGE =
 interface Args {
   agent?: string;
   concurrency: number;
+  maxCostUsd: number;
   out: string;
   summary: string;
   only?: string[];
@@ -44,7 +47,7 @@ interface Args {
 }
 
 function parseArgs(argv: string[]): Args | string {
-  const args: Args = { concurrency: DEFAULT_CONCURRENCY, out: REPORT_FILE, summary: SUMMARY_FILE, help: false };
+  const args: Args = { concurrency: DEFAULT_CONCURRENCY, maxCostUsd: DEFAULT_MAX_COST_USD, out: REPORT_FILE, summary: SUMMARY_FILE, help: false };
   for (let i = 0; i < argv.length; i++) {
     const [flag, inline] = argv[i]!.split(/=(.*)/s, 2) as [string, string | undefined];
     const value = () => inline ?? argv[++i];
@@ -56,6 +59,13 @@ function parseArgs(argv: string[]): Args | string {
         const n = Number(value());
         if (!Number.isInteger(n) || n < 1 || n > 10) return "--concurrency attend un entier entre 1 et 10";
         args.concurrency = n;
+        break;
+      }
+      case "--max-cost-usd": {
+        const raw = value();
+        const n = raw === undefined || raw.trim() === "" ? Number.NaN : Number(raw);
+        if (!Number.isFinite(n) || n <= 0 || n > 1000) return "--max-cost-usd attend un nombre de dollars strictement positif (1000 au plus)";
+        args.maxCostUsd = n;
         break;
       }
       case "--out":
@@ -78,10 +88,11 @@ function parseArgs(argv: string[]): Args | string {
   return args;
 }
 
-const USAGE = "Usage : npx tsx scripts/agent-eval.mts --agent <id> [--concurrency 3] [--only id1,id2] [--out eval-report.json] [--summary eval-summary.md]";
+const USAGE = "Usage : npx tsx scripts/agent-eval.mts --agent <id> [--concurrency 3] [--max-cost-usd 1.00] [--only id1,id2] [--out eval-report.json] [--summary eval-summary.md]";
 
 /**
- * Code de sortie : 0 (sans clé : évaluation non exécutée, ou seuils atteints), 1 (sous les seuils), 2 (usage ou jeu de cas invalide).
+ * Code de sortie : 0 (sans clé : évaluation non exécutée ; exécution complète : seuils atteints ; exécution partielle `--only` : tous les
+ * cas choisis passent, sans verdict sur les seuils), 1 (sous les seuils, cas choisi en échec, budget épuisé), 2 (usage ou jeu de cas invalide).
  */
 export async function runAgentEvalCli(argv: string[], deps: CliDeps): Promise<number> {
   const { io, env } = deps;
@@ -134,11 +145,16 @@ export async function runAgentEvalCli(argv: string[], deps: CliDeps): Promise<nu
   }
 
   const driver = deps.createDriver(apiKey);
-  io.log(`Évaluation de l'agent « ${suite.id} » : ${cases.length} cas, concurrence ${parsed.concurrency}, modèle réel (routage chooseModel).`);
+  const partial = parsed.only !== undefined;
+  io.log(
+    `Évaluation de l'agent « ${suite.id} » : ${cases.length} cas${partial ? " (exécution PARTIELLE, --only)" : ""}, concurrence ${parsed.concurrency}, budget ${parsed.maxCostUsd.toFixed(2)} USD, modèle réel (routage chooseModel).`,
+  );
   const report = await suite.run({
     cases,
     driverFor: () => driver,
     concurrency: parsed.concurrency,
+    maxCostUsd: parsed.maxCostUsd,
+    partial,
     onResult: (r, p) => io.log(`[${p.done}/${p.total}] ${r.id} : ${r.pass ? "OK" : "ÉCHEC"}`),
   });
 
@@ -150,6 +166,20 @@ export async function runAgentEvalCli(argv: string[], deps: CliDeps): Promise<nu
   if (env.GITHUB_STEP_SUMMARY) io.appendFile(env.GITHUB_STEP_SUMMARY, markdown);
 
   const check = checkThresholds(report, DEFAULT_THRESHOLDS);
+  if (report.budget.exceeded) {
+    io.error(`ÉCHEC : ${check.failures.join(" ; ")}. Relancer avec --max-cost-usd plus élevé si la dépense est voulue.`);
+    return 1;
+  }
+  if (check.partial) {
+    // Jamais « Seuils atteints » : un sous-ensemble choisi ne dit rien des seuils (90 % et 100 %) sur le jeu complet.
+    const failed = report.results.filter((r) => !r.pass);
+    io.log(`${PARTIAL_NOTICE} ${report.passed}/${report.total} cas choisis réussis.`);
+    if (failed.length > 0) {
+      io.error(`Exécution partielle : ${failed.length} cas choisi(s) en échec : ${failed.map((r) => r.id).join(", ")}`);
+      return 1;
+    }
+    return 0;
+  }
   if (!check.ok) {
     io.error(`Seuils non atteints : ${check.failures.join(" ; ")}`);
     return 1;

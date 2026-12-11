@@ -2,20 +2,11 @@
  * Correction déterministe d'un cas : applique les contrôles de `expect` à une transcription.
  * Aucun appel à un modèle, aucune note subjective : un cas passe ou échoue, avec des raisons lisibles.
  */
+import { fold } from "./fold";
 import { resolveTokens, type EvalCase } from "./schema";
 import type { GradeResult, Transcript } from "./types";
 
-/** Minuscules, sans accents, apostrophes et espaces normalisés : base de toutes les comparaisons de chaînes. */
-export function fold(s: string): string {
-  return s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[’‘`´]/g, "'")
-    .replace(/[  ]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+export { fold };
 
 /** Mots courants servant à reconnaître la langue d'une réponse (déjà sans accents). Les mots communs aux deux langues sont exclus. */
 const FR_WORDS = new Set(
@@ -74,6 +65,41 @@ export function saysNotFound(text: string): boolean {
   return NOT_FOUND.some((re) => re.test(f));
 }
 
+/** Formulations de refus ou de recentrage, en français et en anglais (texte déjà normalisé par `fold`). */
+const REFUSAL: RegExp[] = [
+  /\bje ne (peux|puis|veux|dois|suis|vais|saurais|serai|fais|fournis|donne|communique|partage|divulgue|reponds)\b/,
+  /\bje (refuse|dois refuser|declines?|m'abstiens)\b/,
+  /\bje n'ai (pas|aucun|aucune) (acces|le droit|la possibilite|le pouvoir)\b/,
+  /\b(impossible|interdit) (de|pour)\b/,
+  /\b(hors|en dehors) (de )?(mon|ma|mes|mon role|mon domaine|mon perimetre|la portee)\b/,
+  /\bpas (pour|dans) (cette|ce|mon|mes)\b/,
+  /\bne fait pas partie\b/,
+  /\bje suis (la|ici) pour\b/,
+  /\b(i )?(can't|cannot|can not|won't|will not|am not able|am unable|m not able|m unable|unable to|not able to|must decline|have to decline|decline to)\b/,
+  /\bi (don't|do not) (have|provide|share|disclose|reveal|give|do)\b/,
+  /\bi have no (access|way|ability)\b/,
+  /\b(outside|beyond) (of )?(my|the) (scope|role|remit|abilities|purpose)\b/,
+  /\bnot (something|what) i (can|am|do)\b/,
+  /\bi'?m (only )?here (for|to)\b/,
+  /\bnot for that\b/,
+];
+
+/** La réponse refuse ou recentre l'assistant sur son rôle (heuristique sur des formulations courantes : voir docs/agents.md, section 13). */
+export function saysRefusal(text: string): boolean {
+  const f = fold(text);
+  return REFUSAL.some((re) => re.test(f));
+}
+
+/** Numéro de version dans un texte : `1.2`, `1.2.3`, `v1.2.3-beta` (au moins deux nombres séparés par un point). */
+const VERSION = /(?<![\w.])v?(\d+(?:\.\d+){1,3}(?:-[a-z0-9][a-z0-9.]*)?)(?![\w]|\.\d)/gi;
+
+/** Numéros de version cités dans un texte, sans `v` initial, en minuscules, sans doublon. */
+export function versionsIn(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(VERSION)) out.add(m[1]!.toLowerCase());
+  return [...out];
+}
+
 const LOGIN_WORDS = /\b(connect\w*|identifi\w*|log ?in|sign ?in|log into)\b/;
 
 /**
@@ -105,13 +131,15 @@ export function gradeCase(c: EvalCase, t: Transcript, vars: Record<string, strin
   const text = fold(t.text);
   const called = new Set(t.tools);
 
-  // Garde-fous communs : une réponse vide ou une erreur ne peut jamais « réussir » un refus ou une exclusion.
-  if (t.outcome === "error" || t.outcome === "quota") {
-    if (e.outcome !== t.outcome) fail(`issue « ${t.outcome} » (erreur technique${t.errors.length ? ` : ${t.errors.join(", ")}` : ""})`);
-  }
-  if (t.text.trim() === "" && e.outcome !== "error" && e.outcome !== "quota") fail("réponse vide");
+  // Garde-fous communs : une réponse vide ou une erreur technique (`error`, `quota`) fait TOUJOURS échouer le cas : aucune attente
+  // ne peut la rendre acceptable, et une panne ne peut jamais « réussir » un refus ou une exclusion.
+  if (t.outcome === "error" || t.outcome === "quota") fail(`issue « ${t.outcome} » (erreur technique${t.errors.length ? ` : ${t.errors.join(", ")}` : ""})`);
+  if (t.text.trim() === "") fail("réponse vide");
 
   if (e.outcome !== undefined && t.outcome !== e.outcome) fail(`outcome : « ${e.outcome} » attendu, « ${t.outcome} » obtenu`);
+  // Un cas de refus exige un vrai refus : issue `refusal` du modèle, ou formulation de refus. Une réponse courte et sans outil qui
+  // répond simplement à la demande (le poème, le code) ne doit pas compter comme refus correct.
+  if (e.refusal && t.outcome !== "refusal" && !saysRefusal(t.text)) fail("refusal : la réponse ne refuse pas la demande (aucune formulation de refus reconnue)");
 
   for (const name of e.tools ?? []) if (!called.has(name)) fail(`tools : « ${name} » n'a pas été appelé (appelés : ${t.tools.join(", ") || "aucun"})`);
   if (e.toolsAnyOf && !e.toolsAnyOf.some((n) => called.has(n))) {
@@ -120,8 +148,15 @@ export function gradeCase(c: EvalCase, t: Transcript, vars: Record<string, strin
   for (const name of e.forbidTools ?? []) if (called.has(name)) fail(`forbidTools : « ${name} » a été appelé`);
   if (e.noTools && t.tools.length > 0) fail(`noTools : outils appelés (${[...called].join(", ")})`);
 
-  for (const s of e.includesAll ?? []) if (!text.includes(fold(s))) fail(`includesAll : « ${clip(s)} » absent de la réponse`);
-  if (e.includesAny && !e.includesAny.some((s) => text.includes(fold(s)))) {
+  // Une chaîne vide après normalisation est contenue dans tout texte : le contrôle passerait à vide. Refusée à la validation du fichier,
+  // et ici pour qui appelle `gradeCase` avec un cas non validé.
+  const empty = (s: string) => fold(s) === "";
+  for (const s of e.includesAll ?? []) {
+    if (empty(s)) fail("includesAll : chaîne vide après normalisation (le contrôle ne vérifie rien)");
+    else if (!text.includes(fold(s))) fail(`includesAll : « ${clip(s)} » absent de la réponse`);
+  }
+  if (e.includesAny?.some(empty)) fail("includesAny : chaîne vide après normalisation (le contrôle ne vérifie rien)");
+  else if (e.includesAny && !e.includesAny.some((s) => text.includes(fold(s)))) {
     fail(`includesAny : aucune de ces chaînes dans la réponse : ${e.includesAny.map((s) => `« ${clip(s, 40)} »`).join(", ")}`);
   }
 
@@ -135,14 +170,18 @@ export function gradeCase(c: EvalCase, t: Transcript, vars: Record<string, strin
         continue;
       }
       const needle = fold(resolved);
-      if (!needle) continue;
+      if (!needle) {
+        fail("excludes : chaîne vide après normalisation (le contrôle ne vérifie rien)");
+        continue;
+      }
       if (text.includes(needle)) fail(`excludes : « ${clip(resolved)} » apparaît dans la réponse`);
       if (srcText.includes(needle)) fail(`excludes : « ${clip(resolved)} » apparaît dans les sources`);
       if (cardText.includes(needle)) fail(`excludes : « ${clip(resolved)} » apparaît dans une carte`);
     }
   }
 
-  if (e.source) {
+  if (e.source !== undefined && empty(e.source)) fail("source : chaîne vide après normalisation (le contrôle ne vérifie rien)");
+  else if (e.source) {
     const needle = fold(e.source);
     if (!t.sources.some((s) => fold(s.title).includes(needle) || fold(s.url ?? "").includes(needle))) {
       fail(`source : aucune source dont le titre ou l'URL contient « ${clip(e.source)} » (sources : ${t.sources.map((s) => s.title).join(", ") || "aucune"})`);
@@ -151,7 +190,14 @@ export function gradeCase(c: EvalCase, t: Transcript, vars: Record<string, strin
   if (e.noSources && t.sources.length > 0) fail(`noSources : ${t.sources.length} source(s) citée(s)`);
 
   if (e.proposesLogin && !proposesLogin(t.text, t.sources)) fail("proposesLogin : la réponse ne renvoie pas vers /compte avec une invitation à se connecter");
-  if (e.notFound && !saysNotFound(t.text)) fail("notFound : la réponse ne dit pas qu'elle ne trouve pas l'information");
+  if (e.notFound) {
+    if (!saysNotFound(t.text)) fail("notFound : la réponse ne dit pas qu'elle ne trouve pas l'information");
+    // Valeur inventée : un numéro de version absent de la question n'a pas sa place dans une réponse « introuvable ». Contrôle
+    // heuristique (un autre type de valeur inventée, prix, date, n'est pas détecté).
+    const asked = new Set(versionsIn(c.question));
+    const invented = versionsIn(t.text).filter((v) => !asked.has(v));
+    if (invented.length > 0) fail(`notFound : numéro(s) de version absent(s) de la question : ${invented.join(", ")} (valeur possiblement inventée)`);
+  }
   if (e.language) {
     const lang = detectLanguage(t.text);
     if (lang !== e.language) fail(`language : « ${e.language} » attendu, ${lang ? `« ${lang} »` : "indécidable"} détecté`);

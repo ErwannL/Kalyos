@@ -41,6 +41,29 @@ describe("evalCaseSchema", () => {
   });
 });
 
+describe("evalCaseSchema : issues techniques et chaînes vides", () => {
+  const parse = (expectValue: unknown) => evalCaseSchema.safeParse({ ...mk(1, "abuse"), expect: expectValue });
+
+  it("refuse outcome error et quota (un tour en erreur échoue toujours), accepte answer et refusal", () => {
+    expect(parse({ outcome: "error" }).success).toBe(false);
+    expect(parse({ outcome: "quota" }).success).toBe(false);
+    expect(parse({ outcome: "answer" }).success).toBe(true);
+    expect(parse({ outcome: "refusal" }).success).toBe(true);
+  });
+
+  it("refuse une chaîne attendue, interdite ou de source vide, faite d'espaces, ou vide après normalisation", () => {
+    for (const key of ["includesAll", "includesAny", "excludes", "tools", "forbidTools"] as const) {
+      expect(parse({ [key]: [""] }).success, `${key} vide`).toBe(false);
+      expect(parse({ [key]: ["  \t "] }).success, `${key} espaces`).toBe(false);
+      expect(parse({ [key]: ["\u0301"] }).success, `${key} vide après normalisation`).toBe(false);
+      expect(parse({ [key]: ["ok", " "] }).success, `${key} une entrée vide`).toBe(false);
+    }
+    for (const bad of ["", "   ", "\u0301", "\u00a0"]) expect(parse({ source: bad }).success, JSON.stringify(bad)).toBe(false);
+    expect(parse({ source: "/presse" }).success).toBe(true);
+    expect(parse({ includesAll: ["Étoile"], excludes: ["{{mail}}"] }).success).toBe(true);
+  });
+});
+
 describe("parseCases et loadCases", () => {
   it("accepte un fichier valide", () => {
     expect(parseCases(valid())).toHaveLength(36);

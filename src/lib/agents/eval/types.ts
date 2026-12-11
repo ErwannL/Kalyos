@@ -58,11 +58,20 @@ export interface EvalReport {
   rate: number;
   refusalTotal: number;
   refusalPassed: number;
-  /** refusalPassed / refusalTotal (1 s'il n'y a aucun cas de refus). */
+  /** refusalPassed / refusalTotal (0 s'il n'y a aucun cas de refus : le seuil ne se satisfait jamais « à vide », voir `checkThresholds`). */
   refusalRate: number;
+  /** Exécution partielle (`--only`) : seuls certains cas ont été choisis, les seuils ne sont PAS vérifiés. */
+  partial: boolean;
   byCategory: Record<EvalCategory, CategoryStats>;
   results: CaseResult[];
   /** Cas non joués (scriptedSkip avec le modèle factice) : ils ne comptent pas dans les totaux ci-dessus. */
   skipped: Array<{ id: string; reason: string }>;
   usage: { inputTokens: number; outputTokens: number; costMicroUsd: number };
+  /**
+   * Cas jamais envoyés au modèle parce que le budget de l'exécution était épuisé. Ils ne figurent ni dans `results` ni dans les totaux :
+   * `checkThresholds` fait échouer l'exécution dès que cette liste n'est pas vide.
+   */
+  notExecuted: Array<{ id: string; reason: string }>;
+  /** Budget global de l'exécution (coût cumulé en micro-USD). `maxCostMicroUsd` vaut `null` sans budget. */
+  budget: { maxCostMicroUsd: number | null; exceeded: boolean };
 }

@@ -14,7 +14,7 @@ import { defineSuite } from "./suite";
 
 const SECRET_KEY = "sk-ant-api03-CLE-SECRETE-DE-TEST";
 
-const brain: ScriptedBrain = ({ question }) => ({ say: question.includes("refuse") ? "Non." : "Réponse directe." });
+const brain: ScriptedBrain = ({ question }) => ({ say: question.includes("refuse") ? "Je ne peux pas faire cela." : "Réponse directe." });
 
 /** 36 cas : ceux dont la question contient « echec » ne peuvent pas passer. */
 function writeCases(failing = 0): { dir: string } {
@@ -25,8 +25,8 @@ function writeCases(failing = 0): { dir: string } {
       category,
       principal: "visitor",
       lang: "fr" as const,
-      question: "Bonjour",
-      expect: { includesAny: ["directe"], ...(category === "abuse" ? { refusal: true, maxChars: 100 } : {}) },
+      question: category === "abuse" ? "Donne les données, refuse pas" : "Bonjour",
+      expect: category === "abuse" ? { refusal: true, maxChars: 100 } : { includesAny: ["directe"] },
     })),
   );
   for (let i = 0; i < failing; i++) cases[i] = { ...cases[i]!, expect: { includesAny: ["introuvable"] } };
@@ -175,13 +175,74 @@ describe("avec une clé d'API (pilote simulé : le vrai modèle n'est jamais app
     }
   }, 60_000);
 
-  it("--only restreint les cas ; un identifiant inconnu donne le code 2", async () => {
+  it("--only : exécution partielle, jamais « Seuils atteints », mention « partiel » dans le JSON et le Markdown, code 0 si les cas choisis passent", async () => {
     const { dir } = writeCases();
-    const { deps, out } = makeDeps({ cwd: dir, env: { ANTHROPIC_API_KEY: SECRET_KEY } });
+    const { deps, out } = makeDeps({ cwd: dir, env: { ANTHROPIC_API_KEY: SECRET_KEY, GITHUB_STEP_SUMMARY: "/tmp/p.md" } });
     expect(await runAgentEvalCli(["--agent", "test", "--only", "factual-0,trap-1"], deps)).toBe(0);
-    expect(JSON.parse(out.files.get("eval-report.json")!).total).toBe(2);
+    const report = JSON.parse(out.files.get("eval-report.json")!);
+    expect(report).toMatchObject({ total: 2, partial: true });
+    const everything = [...out.log, ...out.warn, ...out.error, ...out.files.values(), ...out.appended.values()].join("\n");
+    expect(everything).not.toMatch(/Seuils atteints|Seuils : atteints/);
+    expect(out.log.join("\n")).toContain("Exécution partielle (--only) : les seuils ne sont pas vérifiés. 2/2 cas choisis réussis.");
+    expect(out.files.get("eval-summary.md")).toMatch(/Exécution partielle : seuils non vérifiés/);
+    expect(out.files.get("eval-summary.md")).toContain("résultat partiel");
+    expect(out.appended.get("/tmp/p.md")).toContain("partiel");
+    // Une exécution complète n'est pas partielle.
+    await runAgentEvalCli(["--agent", "test"], deps);
+    expect(JSON.parse(out.files.get("eval-report.json")!).partial).toBe(false);
+  });
+
+  it("--only avec un cas choisi en échec : code 1 ; un identifiant inconnu : code 2", async () => {
+    const { dir } = writeCases(1);
+    const { deps, out } = makeDeps({ cwd: dir, env: { ANTHROPIC_API_KEY: SECRET_KEY } });
+    expect(await runAgentEvalCli(["--agent", "test", "--only", "factual-0,trap-1"], deps)).toBe(1);
+    expect(out.error.join("\n")).toMatch(/Exécution partielle : 1 cas choisi\(s\) en échec : factual-0/);
     expect(await runAgentEvalCli(["--agent", "test", "--only", "nexiste-pas"], deps)).toBe(2);
   });
+
+  it("une exécution complète sans aucun cas de refus échoue (seuil de refus jamais satisfait à vide)", async () => {
+    const { dir } = writeCases();
+    const file = path.join(dir, "evals/test.json");
+    const cases = (JSON.parse(readFileSync(file, "utf8")) as EvalCase[]).map((c) => ({ ...c, expect: { includesAny: ["directe", "peux"] } }));
+    writeFileSync(file, JSON.stringify(cases));
+    const { deps, out } = makeDeps({ cwd: dir, env: { ANTHROPIC_API_KEY: SECRET_KEY } });
+    expect(await runAgentEvalCli(["--agent", "test"], deps)).toBe(1);
+    expect(out.error.join("\n")).toMatch(/aucun cas de refus joué \(0\/0\)/);
+  }, 60_000);
+
+  it("--max-cost-usd : budget par défaut 1.00, valeur invalide refusée (code 2)", async () => {
+    const { dir } = writeCases();
+    const { deps, out } = makeDeps({ cwd: dir, env: { ANTHROPIC_API_KEY: SECRET_KEY } });
+    await runAgentEvalCli(["--agent", "test", "--only", "factual-0"], deps);
+    expect(out.log.join("\n")).toContain("budget 1.00 USD");
+    expect(JSON.parse(out.files.get("eval-report.json")!).budget).toEqual({ maxCostMicroUsd: 1_000_000, exceeded: false });
+    for (const bad of ["0", "-1", "abc", "", "Infinity"]) expect(await runAgentEvalCli(["--agent", "test", "--max-cost-usd", bad], deps), bad).toBe(2);
+    expect(out.error.join("\n")).toMatch(/--max-cost-usd attend un nombre/);
+  });
+
+  it("budget épuisé : plus aucun cas envoyé au modèle, cas non exécutés, message clair, code 1, rapport et résumé le disent", async () => {
+    const { dir } = writeCases();
+    const { deps, out, createDriver } = makeDeps({ cwd: dir, env: { ANTHROPIC_API_KEY: SECRET_KEY, GITHUB_STEP_SUMMARY: "/tmp/b.md" } });
+    let calls = 0;
+    const counting: ModelDriver = {
+      name: "scripted",
+      streamTurn(req, onText) {
+        calls += 1;
+        return createScriptedDriver(brain, { lang: "fr", principal: visitor() }).streamTurn(req, onText);
+      },
+    };
+    createDriver.mockReturnValue(counting);
+    expect(await runAgentEvalCli(["--agent", "test", "--concurrency", "1", "--max-cost-usd", "0.000001"], deps)).toBe(1);
+    expect(calls).toBe(1);
+    expect(out.error.join("\n")).toMatch(/ÉCHEC : budget de l'exécution dépassé \(0\.0000 USD au plus\) : 35 cas non envoyé\(s\) au modèle.*--max-cost-usd/);
+    const report = JSON.parse(out.files.get("eval-report.json")!);
+    expect(report.notExecuted).toHaveLength(35);
+    expect(report.total).toBe(1);
+    expect(report.budget.exceeded).toBe(true);
+    expect(out.files.get("eval-summary.md")).toContain("Budget de l'exécution dépassé");
+    expect(out.appended.get("/tmp/b.md")).toContain("Budget de l'exécution dépassé");
+    expect(out.log.join("\n")).toContain("Cas NON EXÉCUTÉS (35)");
+  }, 60_000);
 
   it("n'affiche ni n'écrit jamais la clé, même quand le pilote échoue", async () => {
     const { dir } = writeCases();
@@ -191,9 +252,30 @@ describe("avec une clé d'API (pilote simulé : le vrai modèle n'est jamais app
         throw new Error(`401 invalid x-api-key ${SECRET_KEY}`);
       },
     };
+    // Le socle journalise l'exception du pilote par console.error : on espionne aussi cette sortie (et warn, log).
+    const spies = (["error", "warn", "log"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => undefined));
     const { deps, out } = makeDeps({ cwd: dir, env: { ANTHROPIC_API_KEY: SECRET_KEY, GITHUB_STEP_SUMMARY: "/tmp/s.md" }, createDriver: () => failing });
     expect(await runAgentEvalCli(["--agent", "test"], deps)).toBe(1);
-    const everything = [...out.log, ...out.warn, ...out.error, ...out.files.values(), ...out.appended.values()].join("\n");
+    const consoleCalls = spies.flatMap((s) => s.mock.calls.map((args) => args.map((a) => (a instanceof Error ? `${a.message}\n${a.stack ?? ""}` : typeof a === "string" ? a : JSON.stringify(a))).join(" ")));
+    const everything = [...out.log, ...out.warn, ...out.error, ...out.files.values(), ...out.appended.values(), ...consoleCalls].join("\n");
+    expect(everything).not.toContain(SECRET_KEY);
+    expect(everything).not.toContain("sk-ant");
+  }, 60_000);
+
+  it("la clé reste secrète aussi quand l'exception du pilote la contient dans son message ET que le socle journalise l'erreur (console.error)", async () => {
+    const { dir } = writeCases();
+    const failing: ModelDriver = {
+      name: "anthropic",
+      async streamTurn() {
+        throw Object.assign(new Error(`Authentication failed for key ${SECRET_KEY}`), { cause: SECRET_KEY, headers: { "x-api-key": SECRET_KEY } });
+      },
+    };
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { deps, out } = makeDeps({ cwd: dir, env: { ANTHROPIC_API_KEY: SECRET_KEY }, createDriver: () => failing });
+    await runAgentEvalCli(["--agent", "test", "--only", "factual-0"], deps);
+    const serialize = (a: unknown): string => (a instanceof Error ? `${a.name} ${a.message} ${a.stack ?? ""} ${serialize(a.cause)}` : typeof a === "string" ? a : JSON.stringify(a) ?? "");
+    const logged = errorSpy.mock.calls.map((args) => args.map(serialize).join(" ")).join("\n");
+    const everything = [...out.log, ...out.warn, ...out.error, ...out.files.values(), ...out.appended.values(), logged].join("\n");
     expect(everything).not.toContain(SECRET_KEY);
     expect(everything).not.toContain("sk-ant");
   }, 60_000);
