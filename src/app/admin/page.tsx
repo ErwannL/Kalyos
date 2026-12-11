@@ -58,6 +58,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </>
         )}
         <Link href="/admin/historique">{d.history}</Link>
+        {" · "}
+        <Link href="/admin/agent">{d.agent}</Link>
       </p>
       <LocaleForm lang={lang} />
 

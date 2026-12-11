@@ -53,6 +53,7 @@ export const adminFr = {
     users: "Utilisateurs",
     journal: "Journal des consultations",
     history: "Historique des modifications",
+    agent: "Agent Kalyos (admin)",
     bugs: "Bugs (admin)",
     press: "Espace presse (admin)",
     media: "Médias (admin)",
@@ -103,6 +104,7 @@ export const adminFr = {
     users: "Gérer les utilisateurs",
     journal: "Journal des consultations",
     history: "Historique des modifications",
+    agent: "Agent Kalyos admin",
     sections: {
       games: "Jeux",
       pages: "Pages",
@@ -214,6 +216,28 @@ export const adminFr = {
       player: "Compte joueur",
     },
     filterKeys: { page: "page", lang: "langue", jeu: "jeu" },
+  },
+  agent: {
+    title: "Agent Kalyos admin",
+    intro: "Un assistant pour l'équipe : il retrouve qui a modifié quoi, lit les statistiques et prépare des brouillons, sans rien publier à votre place.",
+    historyLink: "Voir l'historique des modifications",
+    suggestionsTitle: "Questions possibles",
+    suggestions: {
+      banner: "Qui a modifié la bannière d'Ascendrya la semaine dernière ?",
+      prereg: "Combien de préinscriptions hier pour Ascendrya ?",
+      crashes: "Compare les crashs entre la 1.2 et la 1.3",
+      draft: "Prépare un brouillon d'actu pour la dernière release",
+    },
+    notConnected: "L'assistant n'est pas encore connecté : les questions ci-dessus sont des exemples.",
+    chart: {
+      total: "Total sur la période",
+      max: "Maximum journalier",
+      period: "Période",
+      day: "Jour",
+      dataOf: (title: string) => `Valeurs du graphique « ${title} »`,
+      summary: (title: string, total: number, max: number, unit: string, period: string) =>
+        `${title}, ${period} : total ${total} ${unit}, maximum journalier ${max}.`,
+    },
   },
   history: {
     title: "Historique des modifications",

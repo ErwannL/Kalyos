@@ -48,6 +48,7 @@ export const adminEn: AdminDictionary = {
     users: "Users",
     journal: "Access log",
     history: "Change history",
+    agent: "Kalyos agent (admin)",
     bugs: "Bugs (admin)",
     press: "Press area (admin)",
     media: "Media (admin)",
@@ -98,6 +99,7 @@ export const adminEn: AdminDictionary = {
     users: "Manage users",
     journal: "Access log",
     history: "Change history",
+    agent: "Kalyos admin agent",
     sections: {
       games: "Games",
       pages: "Pages",
@@ -209,6 +211,28 @@ export const adminEn: AdminDictionary = {
       player: "Player account",
     },
     filterKeys: { page: "page", lang: "language", jeu: "game" },
+  },
+  agent: {
+    title: "Kalyos admin agent",
+    intro: "An assistant for the team: it finds who changed what, reads the statistics and prepares drafts, without publishing anything on your behalf.",
+    historyLink: "See the change history",
+    suggestionsTitle: "Example questions",
+    suggestions: {
+      banner: "Who changed Ascendrya's banner last week?",
+      prereg: "How many pre-registrations yesterday for Ascendrya?",
+      crashes: "Compare crashes between 1.2 and 1.3",
+      draft: "Prepare a news draft for the latest release",
+    },
+    notConnected: "The assistant is not connected yet: the questions above are examples.",
+    chart: {
+      total: "Total over the period",
+      max: "Daily maximum",
+      period: "Period",
+      day: "Day",
+      dataOf: (title: string) => `Values of the chart "${title}"`,
+      summary: (title: string, total: number, max: number, unit: string, period: string) =>
+        `${title}, ${period}: total ${total} ${unit}, daily maximum ${max}.`,
+    },
   },
   history: {
     title: "Change history",
