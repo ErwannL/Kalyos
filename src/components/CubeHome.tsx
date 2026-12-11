@@ -23,6 +23,7 @@ import { CUBE_FACES, faceLabel, progressToScroll, trackProgress } from "@/lib/cu
 import { plainText } from "@/lib/cube/text";
 import type { FaceKind, FaceSpec } from "@/lib/cube/textures";
 import type { CubePanel } from "./CubeScene";
+import type { GameStatus } from "@/db/schema";
 import "./cube.css";
 
 // three n'est chargé que dans ce chunk, uniquement en mode 3D.
@@ -33,7 +34,7 @@ export type CubeGame = {
   name: string;
   genre: string;
   pitch: string;
-  status: "en-cours" | "en-projet";
+  status: GameStatus;
   accentColor: string;
   /** Site du projet (Kalyos n'a plus de page par jeu) ; `null` : projet provisoire, non cliquable. */
   href: string | null;

@@ -23,7 +23,7 @@ Autres documents : [API v1](docs/api-v1.md), [audit de phase 2](docs/audit-phase
 - [Recette](#recette-avant-mise-en-service-carte-229) · [CSP](#content-security-policy) · [CI](#ci)
 - [Liaison Ascendrya](#liaison-ascendrya-carte-201) · [Liaison GitHub](#liaison-github-carte-200) · [Tableau de bord](#tableau-de-bord-admin-admin-carte-204)
 - [Bot Discord](#bot-discord-carte-205) · [Newsletter](#newsletter-et-préinscriptions-carte-207) · [Journal et mentions légales](#journal-des-consultations-et-mentions-légales-carte-228)
-- [Kalyos Localize](#kalyos-localize-carte-206)
+- [Kalyos Localize](#kalyos-localize-carte-206) · [Onboarding](#onboarding-intelligent-chapitre-3)
 
 ## Installation
 
@@ -330,6 +330,7 @@ Référence : [`.env.example`](.env.example) (copier en `.env.local`, ne jamais 
 | `GITHUB_TOKEN` | Optionnel : jeton pour l'import manuel des releases (relève la limite de l'API) |
 | `DISCORD_PUBLIC_KEY` | Clé publique de l'application Discord (sans elle, `/api/discord/interactions` répond 503) |
 | `DISCORD_RELEASES_WEBHOOK_URL` | Webhook du salon d'annonces des releases |
+| `DISCORD_INVITE_URL` | Optionnelle : lien d'invitation du Discord, proposé à la fin de la visite guidée (`https://discord.gg/…`) |
 | `DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | Uniquement pour `npm run discord:register` (jamais lues par le site) |
 | `ORQEA_API_URL`, `ORQEA_API_TOKEN`, `ORQEA_BUG_LIST_ID`, `ORQEA_CREATE_CARD_PATH` | Création des cartes de bug (voir « Bot Discord ») |
 | `ANTHROPIC_API_KEY` | Clé de l'API Claude pour Localize (serveur uniquement) |
@@ -679,3 +680,11 @@ si un fichier diffère. Le code importe `@manga/series-memory` (point d'entrée 
 - Mise à jour : `npm run vendor:series-memory -- <sha> <chemin-du-clone-manga>` (ou `MANGA_REPO=...`) recopie les fichiers depuis ce commit
   (git archive, jamais le HEAD) et régénère `VENDORED.md` ; puis `npm run vendor:build`, tests, et commit. Un changement cassant se décide
   avec Fable (carte `inter-projets`), pas ici.
+
+## Onboarding intelligent (chapitre 3)
+
+Visite guidée générée à partir des données à la première connexion, « Quoi de neuf » aux connexions suivantes (seulement
+les changements), visite de l'admin au premier accès du staff, menu « Aide » pour passer, reprendre ou relancer. Progression
+enregistrée par compte (`onboarding_progress`, migration 0019), comprise dans l'export et la suppression du compte. Mesure
+(taux de complétion, étape abandonnée) dans le tableau de bord admin. Détails, accroches `data-tour` et événements :
+[`docs/onboarding.md`](docs/onboarding.md).

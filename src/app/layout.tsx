@@ -5,6 +5,7 @@ import CaptureBridge from "@/components/CaptureBridge";
 import { captureEnabled } from "@/lib/capture";
 import PageTransitions from "@/components/PageTransitions";
 import LanguageSuggestion from "@/components/LanguageSuggestion";
+import Onboarding from "@/components/onboarding/Onboarding";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import { isFrOnlyPath, isLegalPath, localizePath } from "@/i18n/config";
@@ -129,6 +130,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </main>
         <SiteFooter />
         <PageTransitions />
+        {/* Visite guidée et « Quoi de neuf » (chapitre 3). */}
+        <Onboarding />
         <CaptureBridge enabled={captureEnabled(process.env)} />
       </body>
     </html>
