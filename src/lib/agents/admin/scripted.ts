@@ -226,7 +226,11 @@ export function composeAnswer(input: ScriptedInput): string {
       }
       case "getGithubAudits": {
         const audits = (d.audits ?? []) as Array<{ repo: string; verdict: string; at: string; reasons: Array<{ code: string }> }>;
-        out.push(lang === "fr" ? `${audits.length} audit(s) GitHub :` : `${audits.length} GitHub audit(s):`);
+        if (!audits.length) {
+          out.push(lang === "fr" ? "Aucun audit GitHub ne correspond à cette demande." : "No GitHub audit matches this request.");
+          break;
+        }
+        out.push(lang === "fr" ? `${audits.length} audit(s) GitHub trouvé(s) :` : `${audits.length} GitHub audit(s) found:`);
         for (const a of audits.slice(0, 8))
           out.push(`- ${a.repo} : ${a.verdict} (${fmtDate(a.at, lang)})${a.reasons.length ? ` — ${a.reasons.map((r) => r.code).join(", ")}` : ""}`);
         break;
