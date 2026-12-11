@@ -144,6 +144,19 @@ describe("« Quoi de neuf » à la connexion suivante", () => {
     expect(d.autostart?.tour.steps.map((s) => s.id)).toEqual(["new-project-g-riftline"]);
   });
 
+  it("l'assistant arrive sur le site : annoncé une fois aux comptes qui avaient déjà fait la visite", async () => {
+    vi.stubEnv("AGENT_MODEL_DRIVER", "");
+    vi.stubEnv("AGENT_ANTHROPIC_API_KEY", "");
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    vi.stubEnv("CLAUDE_API_KEY", "");
+    await finishTour("s1");
+    vi.stubEnv("AGENT_MODEL_DRIVER", "fake"); // widget de l'agent utilisateur désormais rendu (pilote factice, hors production)
+    const d = await decideOnboarding(db, "public", playerViewer("s2"), "fr");
+    vi.unstubAllEnvs();
+    expect(d.autostart?.tour.kind).toBe("whats-new");
+    expect(d.autostart?.tour.steps.map((s) => s.title)).toEqual(["Nouveau sur le site : l'assistant Kalyos"]);
+  });
+
   it("sans démarrage automatique (tests e2e) : la décision garde l'aide mais ne lance rien", async () => {
     const d = await decideOnboarding(db, "public", playerViewer("s1"), "fr", { autostart: false });
     expect(d).toMatchObject({ persist: true, autostart: null });
