@@ -223,4 +223,8 @@ export const en: Dictionary = {
     privacy: "Privacy policy",
     signature: "The Kalyos team",
   },
+  gameGithub: {
+    view: "View on GitHub",
+    label: (name: string) => `View the code of ${name} on GitHub`,
+  },
 };

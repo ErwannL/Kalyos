@@ -1699,3 +1699,31 @@ button,
   margin: 0;
   flex: none;
 }
+
+/* ch2 liens : bouton « Voir sur GitHub » et état d'audit dans l'admin */
+.game-card-github {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 0.5rem;
+  padding: 0 1rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.game-card-github:hover,
+.game-card-github:focus-visible {
+  text-decoration: underline;
+}
+
+.admin-audit-status,
+.admin-hint {
+  margin: 0.25rem 0 0.75rem;
+}
+
+.admin-reasons {
+  margin: 0;
+  padding-left: 1.25rem;
+}

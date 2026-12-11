@@ -230,6 +230,10 @@ export const fr = {
     privacy: "Politique de confidentialité",
     signature: "L'équipe Kalyos",
   },
+  gameGithub: {
+    view: "Voir sur GitHub",
+    label: (name: string) => `Voir le code de ${name} sur GitHub`,
+  },
 };
 
 export type Dictionary = Widen<typeof fr>;

@@ -679,3 +679,9 @@ si un fichier diffère. Le code importe `@manga/series-memory` (point d'entrée 
 - Mise à jour : `npm run vendor:series-memory -- <sha> <chemin-du-clone-manga>` (ou `MANGA_REPO=...`) recopie les fichiers depuis ce commit
   (git archive, jamais le HEAD) et régénère `VENDORED.md` ; puis `npm run vendor:build`, tests, et commit. Un changement cassant se décide
   avec Fable (carte `inter-projets`), pas ici.
+
+## Liens GitHub des projets (chapitre 2)
+
+- Chaque jeu a un champ « Repo » et une case « Afficher le lien public » (décochée par défaut). Le bouton « Voir sur GitHub » n'apparaît que si la case est cochée **et** que le dernier audit enregistré pour ce repo est « accepté » (`canShowRepoLink`, contrôlé à l'enregistrement et à l'affichage).
+- Les audits sont enregistrés dans la table `github_audits` (ajout seul, triggers SQLite). `/admin/liens-github` liste les jeux, l'état du lien et du dernier audit ; `/admin/liens-github/<id>` affiche le rapport (Markdown) et l'historique. Tout le staff peut consulter ; seul l'owner importe un rapport JSON (un refus décoche les jeux liés).
+- Motifs de refus : `prive_ou_inaccessible`, `secret`, `licence_tierce`, `collaborateur_sans_accord`, `licence_absente`, `faille`. Ne jamais committer de rapport d'audit réel (repo public) : tests et e2e utilisent des rapports fictifs.
