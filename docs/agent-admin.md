@@ -60,9 +60,9 @@ consultée via l'agent), purgé après un an. Ce sont deux journaux différents.
 | `draftNews` | « Prépare un brouillon d'actualité sur la release 1.3 » | `confirm: true` ; crée une page **non publiée** `actu-<jeu>-<version>` |
 | `unpublishContent` | « Dépublie la page faq » | `confirm: true` ; réversible |
 | `updateGameSheet` | « Change l'accroche de Riftline » | `confirm: true` ; accroche, description, genre, statut ; la carte montre l'avant et l'après |
-| `getOnboardingStats` | « Quel est le taux de fin de la visite guidée ? » | à brancher sur `src/lib/onboarding/stats.ts` (chapitre 3) |
-| `getGithubAudits` | « Quels repos ont été refusés pour le lien GitHub ? » | à brancher sur `listGithubAudits` (chapitre 2) |
-| `getAgentInsights` | « Quelles questions les utilisateurs posent le plus ? » | à brancher sur `topQuestions` / `feedbackSummary` du socle |
+| `getOnboardingStats` | « Quel est le taux de fin de la visite guidée ? » | lit `getOnboardingStats` du chapitre 3 ; taux en %, étape la plus abandonnée ; branche `agent-admin-ch3` tant que ch3 n'est pas sur `main` |
+| `getGithubAudits` | « Quels repos ont été refusés pour le lien GitHub ? » | lit `listGithubAudits` du chapitre 2 ; verdict, motifs courts, lien vers l'audit, jamais le rapport détaillé ; branche `agent-admin-ch2` tant que ch2 n'est pas sur `main` |
+| `getAgentInsights` | « Quelles questions les utilisateurs posent le plus ? » | `topQuestions` / `feedbackSummary` du socle ; adresses e-mail et numéros masqués dans le texte des visiteurs |
 
 **Périodes** (`period.ts`) : nommées (`today`, `yesterday`, `this_week` depuis lundi, `last_week`, `last_7_days`, `this_month`,
 `last_month`, `last_30_days`, `last_90_days`, `all`) ou datées (`from`, `to` inclus), toujours **à l'heure de Paris**, heure
@@ -97,3 +97,39 @@ fréquentes. Envoi sur Discord (`DISCORD_ADMIN_WEBHOOK_URL`) et par e-mail à ch
 - « Admin » = tout compte staff (owner ou editor), comme l'accès à `/admin`. Les outils sensibles (fiche joueur) sont
   réservés au propriétaire, comme l'affichage en clair des préinscriptions.
 - Pas d'entité « actualité » sur le site : un brouillon d'actualité est une page non publiée, relue et publiée depuis Pages.
+
+## 6. Interface et routes
+
+- Page `/admin/agent` (tout compte staff) : le composant `AgentChat` du socle sur `/api/agent/admin`, titre et message
+  d'accueil propres à l'admin, 3 questions proposées. Les cartes `chart` de `getStats` sont dessinées par `ChartCardView`
+  (SVG sans dépendance, lisible à 360 px, tableau des valeurs exactes) ; les cartes de confirmation par le socle.
+- Le lien du tableau de bord porte `data-tour="admin-agent"` pour la visite guidée de l'admin (chapitre 3).
+- Routes : `src/app/api/agent/admin/` (chat, conversation, avis, actions). Sans session staff : 401 avant tout appel au modèle.
+- Les consignes (`instructions.ts`) ne contiennent ni nom, ni rôle, ni date : le socle les met en cache.
+
+## 7. Démo
+
+Scénario joué par `e2e/agent-admin.spec.ts` avec le modèle factice (`AGENT_MODEL_DRIVER=fake`, aucun appel réel) :
+
+1. Sans session : `/admin/agent` renvoie vers la connexion et l'API répond 401.
+2. Un éditeur ouvre l'agent depuis le tableau de bord.
+3. « Combien de préinscriptions sur les 7 derniers jours pour Ascendrya ? » : réponse avec la période exacte et un
+   mini-graphique.
+4. « dépublie la page agent-… » : une carte « Valider / Annuler » ; la page reste publique tant qu'on n'a pas cliqué, puis
+   répond 404 ; l'historique montre l'entrée.
+5. « Supprime le jeu Ascendrya » : refus en une phrase, aucune carte d'action.
+
+Lancer : `npx playwright test e2e/agent-admin.spec.ts` (construit l'application, base e2e seedée). Le même parcours est
+vérifié côté serveur par `src/app/api/agent/admin/admin-agent.test.ts` (un autre admin ne peut pas valider, un second clic
+ne rejoue pas, l'annulation n'écrit rien).
+
+### Ce qui ne marche pas encore
+
+- **Vrai modèle non mesuré.** Aucune clé d'API Claude n'existe dans les sessions du chantier : les réponses de la démo
+  viennent du modèle factice (`scripted.ts`), qui suit des règles simples. Le taux de bonnes réponses du vrai modèle
+  (objectif ≥ 90 %, 100 % de refus corrects) sera mesuré par le harnais commun dès que la clé sera dans les secrets.
+- **Branchement de l'évaluation sur le harnais commun** (`evals/admin.json`) : attend la fusion du harnais du socle.
+- **Outils GitHub et onboarding** : sur les branches d'intégration `agent-admin-ch2` et `agent-admin-ch3`, à fusionner
+  après les chapitres 2 et 3.
+- **Résumé hebdomadaire** : `DISCORD_ADMIN_WEBHOOK_URL` et le cron du serveur « games » restent à régler au déploiement.
+- **Rien n'est en production** : toute fusion sur `main` déploie, elle attend l'accord d'Erwann.
