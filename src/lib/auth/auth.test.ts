@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { randomBytes, scryptSync } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@/db/test-db";
-import { loginAttempts, sessions } from "@/db/schema";
+import { loginAttempts, sessions, users } from "@/db/schema";
 import { attemptLogin } from "./login";
 import { clientIp, isSameOrigin, trustProxyHeader } from "./origin";
 import { hashPassword, verifyPassword } from "./password";
@@ -90,6 +91,39 @@ describe("rate limiter", () => {
     expect(res.status).toBe(200);
     if (res.status === 200) expect((await getSessionUser(db, res.token))?.email).toBe("a@test.fr");
     expect((await attemptLogin(db, { email: "", password: "" }, "3.3.3.3")).status).toBe(400);
+  });
+});
+
+describe("connexion admin par nom (admins repris d'Ascendrya)", () => {
+  // Hash au format d'Ascendrya : scrypt N=16384, r=8, p=1, clé de 64 octets.
+  const ascendryaHash = (pw: string) => {
+    const salt = randomBytes(16);
+    const key = scryptSync(pw, salt, 64, { N: 16384, r: 8, p: 1 });
+    return ["scrypt", "16384", salt.toString("base64"), key.toString("base64")].join("$");
+  };
+
+  it("connexion par nom (sans casse) ou par e-mail ; `login` remplace `email`", async () => {
+    expect((await attemptLogin(db, { login: "alice", password: PW }, null)).status).toBe(200);
+    expect((await attemptLogin(db, { login: " ALICE ", password: PW }, null)).status).toBe(200);
+    expect((await attemptLogin(db, { login: "a@test.fr", password: PW }, null)).status).toBe(200);
+    expect((await attemptLogin(db, { login: "alice", password: "faux" }, null)).status).toBe(401);
+    expect((await attemptLogin(db, { password: PW }, null)).status).toBe(400);
+  });
+
+  it("un nom porté par deux comptes ne permet pas de se connecter (l'e-mail, si)", async () => {
+    await createUser(db, { email: "autre@test.fr", name: "alice", role: "editor", password: PW });
+    expect((await attemptLogin(db, { login: "Alice", password: PW }, null)).status).toBe(401);
+    expect((await attemptLogin(db, { login: "autre@test.fr", password: PW }, null)).status).toBe(200);
+  });
+
+  it("hash scrypt d'Ascendrya accepté puis réécrit en argon2id", async () => {
+    const pw = "mot-de-passe-admin-ascendrya";
+    await db.update(users).set({ passwordHash: ascendryaHash(pw) }).where(eq(users.id, userId));
+    expect((await attemptLogin(db, { login: "alice", password: "faux" }, null)).status).toBe(401);
+    expect((await attemptLogin(db, { login: "alice", password: pw }, null)).status).toBe(200);
+    const [row] = await db.select().from(users).where(eq(users.id, userId));
+    expect(row?.passwordHash.startsWith("$argon2id$")).toBe(true);
+    expect((await attemptLogin(db, { login: "alice", password: pw }, null)).status).toBe(200);
   });
 });
 
