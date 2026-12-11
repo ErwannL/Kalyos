@@ -37,7 +37,14 @@ export interface KnowledgeDoc {
 /** Releases gardées par jeu (comme la page du jeu, qui en montre 10). */
 const RELEASES_PER_GAME = 10;
 
-const STATUS_TEXT = { "en-cours": "En cours (in progress)", "en-projet": "En projet (upcoming project)" } as const;
+// Libellés bilingues des statuts de jeu. Un statut ajouté par un autre chantier (ex. « sorti ») reste lisible : à défaut de
+// libellé, la valeur brute est indexée.
+const STATUS_TEXT: Record<string, string> = {
+  "en-cours": "En cours (in progress)",
+  "en-projet": "En projet (upcoming project)",
+  sorti: "Sorti (released)",
+};
+const statusText = (status: string) => STATUS_TEXT[status] ?? status;
 
 /** URL externe publique d'un jeu : http(s) valide, jamais GitHub. */
 export function publicGameUrl(externalUrl: string | null | undefined): string | null {
@@ -67,8 +74,8 @@ export async function loadDocuments(db: Db, now = new Date()): Promise<Knowledge
   for (const g of gameRows) {
     const url = publicGameUrl(g.externalUrl);
     const body = g.placeholder
-      ? `${g.name}. Projet du studio pas encore dévoilé. Statut : ${STATUS_TEXT[g.status]}.`
-      : `${g.name}. Statut : ${STATUS_TEXT[g.status]}. Genre : ${g.genre}.\n\n${g.pitch}\n\n${g.description}`;
+      ? `${g.name}. Projet du studio pas encore dévoilé. Statut : ${statusText(g.status)}.`
+      : `${g.name}. Statut : ${statusText(g.status)}. Genre : ${g.genre}.\n\n${g.pitch}\n\n${g.description}`;
     docs.push({ kind: "game", title: g.name, url, updatedAt: g.updatedAt.toISOString(), lang: null, body, markdown: true });
   }
 

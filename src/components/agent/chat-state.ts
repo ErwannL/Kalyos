@@ -71,6 +71,8 @@ export type ChatAction =
   | { type: "history-loading" }
   | { type: "history-loaded"; conversation: { id: string; messages: ChatMessageDTO[] } | null; retentionDays: number }
   | { type: "history-failed" }
+  /** Relecture de l'historique côté serveur (ouverture, changement de chemin) : le serveur est la source de vérité. */
+  | { type: "history-resync"; conversation: { id: string; messages: ChatMessageDTO[] } | null; retentionDays: number }
   | { type: "send"; userId: string; assistantId: string; text: string }
   | { type: "event"; event: AgentEvent }
   /** Réponse non-flux (4xx/5xx JSON) ou échec réseau. */
@@ -154,6 +156,18 @@ function applyEvent(state: ChatState, event: AgentEvent): ChatState {
   }
 }
 
+/** Le panneau affiche une conversation (messages ou identifiant connu). */
+export const hasConversation = (state: ChatState): boolean => state.messages.length > 0 || state.conversationId !== null;
+
+/**
+ * Faut-il remplacer l'état affiché par celui du serveur ? Seulement au repos (aucun envoi, aucun chargement), quand le
+ * panneau contient une conversation et que celle du serveur n'est pas la même (vide comprise). Un panneau vide (« Nouvelle
+ * conversation ») n'est jamais rempli par une relecture : rien n'est ramené de l'ancienne conversation.
+ */
+export function shouldResync(state: ChatState, serverConversationId: string | null): boolean {
+  return state.status === "idle" && hasConversation(state) && state.conversationId !== serverConversationId;
+}
+
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case "history-loading":
@@ -164,6 +178,14 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         status: "idle",
+        retentionDays: action.retentionDays,
+        conversationId: action.conversation?.id ?? null,
+        messages: action.conversation ? action.conversation.messages.map(fromDto) : [],
+      };
+    case "history-resync":
+      if (!shouldResync(state, action.conversation?.id ?? null)) return { ...state, retentionDays: action.retentionDays };
+      return {
+        ...initialChatState,
         retentionDays: action.retentionDays,
         conversationId: action.conversation?.id ?? null,
         messages: action.conversation ? action.conversation.messages.map(fromDto) : [],

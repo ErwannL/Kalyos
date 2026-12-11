@@ -31,7 +31,8 @@ import {
 } from "@/lib/agents/core/protocol";
 import AgentMarkdown from "./AgentMarkdown";
 import ConfirmationCard from "./ConfirmationCard";
-import { chatReducer, initialChatState, isBusy, toPlainText, type AssistantMessage, type ChatErrorCode } from "./chat-state";
+import { chatReducer, hasConversation, initialChatState, isBusy, shouldResync, toPlainText, type AssistantMessage, type ChatErrorCode } from "./chat-state";
+import { scrollLogOnKey } from "./log-keys";
 import { isAllowedLink, isInternalPath, localizeInternalHref } from "./links";
 import { readSse } from "./sse";
 
@@ -49,6 +50,8 @@ export interface AgentChatProps {
   prefill?: { text: string; nonce: number };
   /** Appelée pour chaque action cliente demandée par l'agent ; renvoyer `true` indique qu'elle est prise en charge. */
   onClientAction?: (action: ClientAction) => boolean | void;
+  /** Le panneau est visible (le widget le garde monté, masqué, après la première ouverture). Absent : toujours visible. */
+  open?: boolean;
   /** Place le focus dans le champ au montage. */
   autoFocus?: boolean;
   /** Masque le titre interne (le conteneur, par exemple le dialogue du widget, porte déjà le sien). */
@@ -113,6 +116,7 @@ export default function AgentChat({
   renderCard,
   prefill,
   onClientAction,
+  open = true,
   autoFocus,
   hideTitle,
   titleId,
@@ -135,15 +139,18 @@ export default function AgentChat({
   const idCounter = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
-  const keepBottomRef = useRef(true);
+  const listRef = useRef<HTMLOListElement>(null);
+  // Vrai entre l'envoi d'une question et son placement en haut de la zone visible.
+  const anchorPendingRef = useRef(false);
+  const shownFirstIdRef = useRef<string | null>(null);
   const keepBtnRef = useRef<HTMLButtonElement>(null);
   // Suppression en attente : aucune question ne part (resetConversation l'effacerait à la fin).
   const deletingRef = useRef(false);
   // Valeurs lues dans des fonctions asynchrones sans les rendre dépendantes de chaque rendu.
-  const latest = useRef({ conversationId: state.conversationId, path: "/", onClientAction, lang, endpoint, messages: state.messages });
+  const latest = useRef({ chat: state, path: "/", onClientAction, lang, endpoint });
   const currentPath = splitLang(pathname ?? "/").path;
   useEffect(() => {
-    latest.current = { conversationId: state.conversationId, path: currentPath, onClientAction, lang, endpoint, messages: state.messages };
+    latest.current = { chat: state, path: currentPath, onClientAction, lang, endpoint };
   });
 
   const busy = isBusy(state);
@@ -172,6 +179,52 @@ export default function AgentChat({
     };
   }, [endpoint]);
 
+  // ---- Relecture de l'historique : le serveur est la source de vérité ----
+  // Le layout racine n'est pas rendu de nouveau lors d'une navigation côté client : après une déconnexion, une connexion ou un
+  // changement de compte, le panneau garderait la conversation de la personne précédente. À chaque ouverture et à chaque
+  // changement de chemin, si rien n'est en cours et si le panneau contient une conversation, on redemande la conversation du
+  // principal courant ; si ce n'est pas celle affichée, l'état est remplacé (vide s'il n'y en a pas). « Nouvelle conversation »
+  // vide le panneau : rien à relire, donc rien n'est ramené. Si la relecture échoue, l'affichage reste tel quel.
+  const previousView = useRef({ open, pathname });
+  const resyncRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const before = previousView.current;
+    previousView.current = { open, pathname };
+    const reopened = open && !before.open;
+    if (!reopened && before.pathname === pathname) return;
+    const { chat } = latest.current;
+    if (chat.status !== "idle" || abortRef.current || deletingRef.current || !hasConversation(chat)) return;
+    resyncRef.current?.abort();
+    const controller = new AbortController();
+    resyncRef.current = controller;
+    const { signal, dispose } = timeoutSignal(REQUEST_TIMEOUT_MS, controller.signal);
+    (async () => {
+      try {
+        const res = await fetch(`${latest.current.endpoint}/conversation`, { headers: { Accept: "application/json" }, signal, cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as ConversationResponse;
+        if (controller.signal.aborted) return;
+        const conversation = data.conversation && Array.isArray(data.conversation.messages) ? data.conversation : null;
+        // Même règle que le réducteur, évaluée sur l'état le plus récent : le brouillon et les messages d'état de la personne
+        // précédente partent avec sa conversation.
+        if (shouldResync(latest.current.chat, conversation?.id ?? null) && !abortRef.current && !deletingRef.current) {
+          setInput("");
+          setNotice(null);
+          setConfirmingDelete(false);
+          // L'annonce vocale porte la dernière réponse de la personne précédente : elle part aussi, même si la conversation
+          // relue n'est pas vide.
+          setAnnouncement("");
+        }
+        dispatch({ type: "history-resync", conversation, retentionDays: Number(data.retentionDays) });
+      } catch {
+        // échec réseau ou délai dépassé : on garde l'affichage
+      } finally {
+        dispose();
+      }
+    })();
+  }, [open, pathname]);
+  useEffect(() => () => resyncRef.current?.abort(), []);
+
   // ---- Focus et préremplissage ----
   useEffect(() => {
     if (autoFocus) textareaRef.current?.focus();
@@ -187,11 +240,46 @@ export default function AgentChat({
     if (prefillNonce !== undefined) textareaRef.current?.focus();
   }, [prefillNonce]);
 
-  // ---- Défilement : reste en bas tant que l'on n'a pas remonté la conversation ----
+  // ---- Défilement ----
+  // Historique chargé : la zone s'ouvre sur la fin. Question envoyée : elle se place en haut de la zone visible, puis on ne défile
+  // plus de nous-mêmes : le début de la réponse reste visible pendant qu'elle arrive, et la personne défile comme elle veut.
+  // Pour que la question puisse monter tout en haut alors que la réponse est encore courte, la liste reçoit en bas la hauteur
+  // qui manque (elle diminue à mesure que la réponse grandit, et disparaît quand elle remplit la zone).
   useEffect(() => {
     const log = logRef.current;
-    if (log && keepBottomRef.current) log.scrollTop = log.scrollHeight;
+    const list = listRef.current;
+    const firstId = state.messages[0]?.id ?? null;
+    if (!log || !list) {
+      shownFirstIdRef.current = firstId;
+      return;
+    }
+    const lastUser = [...state.messages].reverse().find((m) => m.role === "user");
+    const sentHere = lastUser !== undefined && lastUser.id.startsWith("local-user-");
+    if (!sentHere) {
+      list.style.paddingBottom = "";
+      if (shownFirstIdRef.current !== firstId) log.scrollTop = log.scrollHeight;
+      shownFirstIdRef.current = firstId;
+      return;
+    }
+    shownFirstIdRef.current = firstId;
+    const userEls = list.querySelectorAll<HTMLElement>(".agent-msg-user");
+    const userEl = userEls[userEls.length - 1];
+    const lastEl = list.lastElementChild;
+    if (!userEl || !lastEl) return;
+    const style = getComputedStyle(log);
+    const padTop = parseFloat(style.paddingTop) || 0;
+    const padBottom = parseFloat(style.paddingBottom) || 0;
+    const userTop = userEl.getBoundingClientRect().top;
+    const turnHeight = lastEl.getBoundingClientRect().bottom - userTop;
+    list.style.paddingBottom = `${Math.ceil(Math.max(0, log.clientHeight - padTop - padBottom - turnHeight))}px`;
+    if (anchorPendingRef.current) {
+      anchorPendingRef.current = false;
+      log.scrollTop += userTop - log.getBoundingClientRect().top - padTop;
+    }
   }, [state.messages]);
+
+  // La dernière réponse annoncée ne survit pas à une conversation vidée ou relue du serveur (ajustement pendant le rendu).
+  if (state.messages.length === 0 && announcement !== "") setAnnouncement("");
 
   // ---- Annonce vocale : « écrit… » au début, réponse complète une seule fois à la fin ----
   const streamingNow = state.messages.some((m) => m.role === "assistant" && m.streaming);
@@ -223,12 +311,12 @@ export default function AgentChat({
       const controller = new AbortController();
       abortRef.current = controller;
       const n = ++idCounter.current;
-      keepBottomRef.current = true;
+      anchorPendingRef.current = true;
       setNotice(null);
       setConfirmingDelete(false);
       setInput("");
       dispatch({ type: "send", userId: `local-user-${n}`, assistantId: `local-assistant-${n}`, text });
-      const { conversationId, path, lang: requestLang, endpoint: url } = latest.current;
+      const { chat: { conversationId }, path, lang: requestLang, endpoint: url } = latest.current;
       const body: ChatRequest = { message: text, lang: requestLang, path, ...(conversationId ? { conversationId } : {}) };
       try {
         const res = await fetch(url, {
@@ -278,7 +366,7 @@ export default function AgentChat({
 
   const deleteConversation = useCallback(async () => {
     if (deletingRef.current) return;
-    const id = latest.current.conversationId;
+    const id = latest.current.chat.conversationId;
     if (id) {
       deletingRef.current = true;
       setDeleting(true);
@@ -326,7 +414,7 @@ export default function AgentChat({
         if (!res.ok) throw new Error("feedback");
       } catch {
         // Retour arrière seulement si l'avis affiché est encore celui de cette requête (pas un choix plus récent).
-        const shown = latest.current.messages.find((m) => m.role === "assistant" && m.id === message.id);
+        const shown = latest.current.chat.messages.find((m) => m.role === "assistant" && m.id === message.id);
         if (shown && shown.role === "assistant" && shown.feedback === value) {
           dispatch({ type: "feedback", messageId: message.id, value: previous });
         }
@@ -496,7 +584,7 @@ export default function AgentChat({
   const info = state.retentionDays !== null && Number.isFinite(state.retentionDays) ? texts.info.text(state.retentionDays) : texts.info.textUnknown;
 
   return (
-    <div className="agent-chat">
+    <div className="agent-chat" onKeyDown={(e) => void scrollLogOnKey(e, logRef.current)}>
       <div className="agent-chat-header">
         {hideTitle ? null : (
           <h2 id={ownTitleId} className="agent-chat-title">
@@ -541,16 +629,12 @@ export default function AgentChat({
         aria-live="off"
         aria-label={texts.messages.logLabel}
         tabIndex={0}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          keepBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-        }}
       >
         {state.status === "loading-history" ? <p className="agent-note">{texts.status.loading}</p> : null}
         {state.historyFailed ? <p className="agent-note">{texts.panel.historyFailed}</p> : null}
         {state.messages.length === 0 && state.status !== "loading-history" ? <p className="agent-empty">{texts.messages.empty}</p> : null}
         {state.messages.length > 0 ? (
-          <ol className="agent-messages">
+          <ol ref={listRef} className="agent-messages">
             {state.messages.map((m) =>
               m.role === "user" ? (
                 <li key={m.id} className="agent-msg agent-msg-user">
@@ -606,25 +690,29 @@ export default function AgentChat({
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <p id={hintId} className="agent-hint">
-          {texts.input.hint}
-        </p>
-        <p id={counterId} className="agent-hint agent-counter" data-over={tooLong || undefined}>
-          {tooLong
-            ? texts.input.tooLong(MAX_MESSAGE_LENGTH)
-            : input.length >= COUNTER_FROM
-              ? texts.input.counter(input.length, MAX_MESSAGE_LENGTH)
-              : null}
-        </p>
-        <div className="agent-form-actions">
-          <button type="submit" className="agent-btn agent-btn-primary" disabled={!canSend}>
-            {texts.input.send}
-          </button>
-          {busy ? (
-            <button type="button" className="agent-btn" onClick={stop}>
-              {texts.input.stop}
+        <div className="agent-form-foot">
+          <div className="agent-form-help">
+            <p id={hintId} className="agent-hint">
+              {texts.input.hint}
+            </p>
+            <p id={counterId} className="agent-hint agent-counter" data-over={tooLong || undefined}>
+              {tooLong
+                ? texts.input.tooLong(MAX_MESSAGE_LENGTH)
+                : input.length >= COUNTER_FROM
+                  ? texts.input.counter(input.length, MAX_MESSAGE_LENGTH)
+                  : null}
+            </p>
+          </div>
+          <div className="agent-form-actions">
+            <button type="submit" className="agent-btn agent-btn-primary" disabled={!canSend}>
+              {texts.input.send}
             </button>
-          ) : null}
+            {busy ? (
+              <button type="button" className="agent-btn" onClick={stop}>
+                {texts.input.stop}
+              </button>
+            ) : null}
+          </div>
         </div>
       </form>
     </div>

@@ -53,6 +53,8 @@ export default defineConfig({
         MAILER: "memory",
         E2E_TEST_ROUTES: "1",
         LOCALIZE_TRANSLATOR: "fake",
+        // Modèle factice de l'assistant (aucun appel à l'API Anthropic) : honoré en production seulement avec E2E_TEST_ROUTES=1.
+        AGENT_MODEL_DRIVER: "fake",
         SITE_URL: `http://localhost:${PORT}`,
         UPLOAD_DIR: UPLOADS,
         CRASH_UPLOAD_DIR: CRASH,
