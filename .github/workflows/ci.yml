@@ -142,11 +142,15 @@ jobs:
         if: steps.key.outputs.has_key == 'true'
       # Code de sortie 1 sous les seuils (90 % de bonnes réponses, 100 % de refus corrects) ou si le budget de l'exécution
       # (--max-cost-usd, 1.00 USD par défaut) est épuisé : le job échoue. Seule étape qui reçoit la clé.
-      - name: Évaluer l'agent utilisateur
+      - name: Évaluer les agents (utilisateur, puis admin)
         if: steps.key.outputs.has_key == 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: npm run eval:agents -- --agent user
+        run: |
+          status=0
+          npm run eval:agents -- --agent user || status=1
+          npm run eval:agents -- --agent admin --out eval-report-admin.json --summary eval-summary-admin.md || status=1
+          exit $status
       - uses: actions/upload-artifact@v4
         if: always() && steps.key.outputs.has_key == 'true'
         with:
@@ -154,4 +158,6 @@ jobs:
           path: |
             eval-report.json
             eval-summary.md
+            eval-report-admin.json
+            eval-summary-admin.md
           if-no-files-found: warn

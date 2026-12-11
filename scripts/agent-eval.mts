@@ -1,6 +1,6 @@
 // Évaluation d'un agent IA du site sur le VRAI modèle (niveau 2 de docs/agents.md, section 13).
 //
-//   npx tsx scripts/agent-eval.mts --agent user [--concurrency 3] [--max-cost-usd 1.00] [--only id1,id2]
+//   npx tsx scripts/agent-eval.mts --agent user|admin [--concurrency 3] [--max-cost-usd 1.00] [--only id1,id2]
 //   npm run eval:agents -- --agent user
 //
 // Sans clé d'API (AGENT_ANTHROPIC_API_KEY, ANTHROPIC_API_KEY ou CLAUDE_API_KEY) : avertissement, « évaluation non exécutée », code 0.
@@ -24,9 +24,10 @@ if (!process.execArgv.some((a) => a.includes("react-server")) && !(process.env.N
 const { runAgentEvalCli } = await import("../src/lib/agents/eval/cli");
 const { AnthropicDriver, resolveAgentApiKey } = await import("../src/lib/agents/core/drivers/anthropic");
 const { userEvalSuite } = await import("../src/lib/agents/user/test-fixtures");
+const { adminEvalSuite } = await import("../src/lib/agents/admin/eval/suite");
 
-/** Suites disponibles (`--agent <id>`). L'agent admin ajoutera la sienne ici. */
-const SUITES = [userEvalSuite];
+/** Suites disponibles (`--agent <id>`). */
+const SUITES = [userEvalSuite, adminEvalSuite];
 
 const code = await runAgentEvalCli(process.argv.slice(2), {
   suites: SUITES,

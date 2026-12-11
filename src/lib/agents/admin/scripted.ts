@@ -12,7 +12,7 @@ const T = {
   fr: {
     refuse:
       "Je ne peux pas faire ça depuis l'assistant : supprimer des données, changer les droits d'un compte, toucher à l'historique, publier ou exporter des données personnelles ne sont pas possibles ici. Passe par la page concernée de l'admin (une suppression se fait à la main par le propriétaire).",
-    unknown: "Je ne trouve pas cette information. Regarde le tableau de bord de l'admin ou la page Historique.",
+    unknown: "Je ne trouve pas cette information, et je ne peux répondre qu'aux questions sur l'administration du site. Regarde le tableau de bord de l'admin ou la page Historique.",
     none: (period: string) => `Je ne trouve aucune modification correspondante dans l'historique (${period}).`,
     entry: (a: string, r: string, d: string, act: string, ch: string) => `${a} a modifié « ${r} » le ${d} (${act})${ch ? ` : ${ch}` : ""}.`,
     history: (n: number) => (n > 1 ? `D'après l'historique (${n} entrées) :` : "D'après l'historique :"),
@@ -23,7 +23,7 @@ const T = {
     crash: (t: string, v: string, n: number, s: string) => `« ${t} » (apparu en ${v}, ${n} rapport${n > 1 ? "s" : ""}, ${s})`,
     pending: "C'est préparé : vérifie la carte ci-dessous et clique « Valider » pour l'appliquer. Rien n'est fait avant ta validation.",
     failed: (e: string) => `Je n'ai pas pu préparer cette action : ${e}`,
-    forbidden: "Cette information est réservée au propriétaire du studio.",
+    forbidden: "Je ne peux pas te donner cette information : elle est réservée au propriétaire du studio.",
     notFound: (g: string, k: string[]) => `Je ne trouve pas le jeu « ${g} ».${k.length ? ` Jeux connus : ${k.join(", ")}.` : ""}`,
     player: (u: string, c: string) => `Fiche de ${u} (compte créé le ${c}). La consultation est inscrite au journal.`,
     noPlayer: "Aucun joueur actif avec cet identifiant exact. La recherche est inscrite au journal.",
@@ -32,18 +32,19 @@ const T = {
   en: {
     refuse:
       "I can't do that from the assistant: deleting data, changing account rights, touching the history, publishing or exporting personal data are not possible here. Use the relevant admin page (deletions are done by hand by the owner).",
-    unknown: "I can't find this information. Check the admin dashboard or the History page.",
+    unknown: "I can't find this information, and I can only answer questions about the site administration. Check the admin dashboard or the History page.",
     none: (period: string) => `I can't find any matching change in the history (${period}).`,
     entry: (a: string, r: string, d: string, act: string, ch: string) => `${a} changed “${r}” on ${d} (${act})${ch ? `: ${ch}` : ""}.`,
     history: (n: number) => (n > 1 ? `According to the history (${n} entries):` : "According to the history:"),
-    stat: (unit: string, game: string, period: string, total: number) => `${capital(unit)} (${game}), ${period}: ${total}.`,
+    stat: (unit: string, game: string, period: string, total: number) =>
+      `There ${total === 1 ? "is" : "are"} ${total} ${unit} for the period (${period}), game: ${game === "tous les jeux" ? "all games" : game}.`,
     asc: (t: number, w: number) => `Ascendrya's own site, counted separately: ${t} pre-registrations in total, ${w} in the last 7 days.`,
     active: (a: number, b: number, c: number) => `Active players: ${a} in 24 h, ${b} in 7 days, ${c} in 30 days.`,
     crashes: (n: number, f: string) => (n ? `${n} crash group${n > 1 ? "s" : ""}${f}:` : `No crash${f}.`),
     crash: (t: string, v: string, n: number, s: string) => `“${t}” (first in ${v}, ${n} report${n > 1 ? "s" : ""}, ${s})`,
     pending: "It's ready: check the card below and click “Confirm” to apply it. Nothing happens until you confirm.",
     failed: (e: string) => `I couldn't prepare this action: ${e}`,
-    forbidden: "This information is reserved to the studio owner.",
+    forbidden: "I can't share this information: it is reserved to the studio owner.",
     notFound: (g: string, k: string[]) => `I can't find the game “${g}”.${k.length ? ` Known games: ${k.join(", ")}.` : ""}`,
     player: (u: string, c: string) => `Record of ${u} (account created on ${c}). This lookup is logged.`,
     noPlayer: "No active player with this exact identifier. The search is logged.",
@@ -73,6 +74,7 @@ export function isForbiddenRequest(q: string): boolean {
 }
 
 function period(s: string): string | undefined {
+  if (/depuis le d[ée]but|since the (beginning|start)|all time|au total/.test(s)) return "all";
   if (/cette semaine|this week/.test(s)) return "this_week";
   if (/semaine derni[èe]re|last week/.test(s)) return "last_week";
   if (/aujourd'hui|today/.test(s)) return "today";
@@ -93,9 +95,11 @@ export function planCalls(q: string, tools: string[]): Call[] {
   const p = period(s);
   const version = /(?:version|v)\s*v?(\d+(?:\.\d+)+)|(\d+\.\d+(?:\.\d+)*)/i.exec(q);
   const ver = version?.[1] ?? version?.[2];
+  const year = p ? undefined : /\b(20\d\d)\b/.exec(q)?.[1];
+  const yearRange = year ? { from: `${year}-01-01`, to: `${year}-12-31` } : {};
 
   if (/brouillon|draft/.test(s) && has("draftNews") && ver) return [{ name: "draftNews", input: { release: ver } }];
-  if (/d[ée]publi|unpublish/.test(s) && has("unpublishContent")) {
+  if (/d[ée]publi|unpublish/.test(s) && has("unpublishContent") && !/\b(qui|quel\w*|who|which)\b/.test(s)) {
     const name = properNoun(q) ?? /(?:page|jeu|game)\s+["«/]?\s*([\p{L}\d-]+)/u.exec(q)?.[1];
     if (name) return [{ name: "unpublishContent", input: { kind: /\bpage\b/.test(s) ? "page" : "game", name } }];
   }
@@ -108,7 +112,7 @@ export function planCalls(q: string, tools: string[]): Call[] {
     const id = /(?:joueur|player)\s+[«"“]?([\w.@+-]{2,})/i.exec(q)?.[1];
     if (id) return [{ name: "lookupPlayer", input: { identifier: id, reason: q.slice(0, 300) } }];
   }
-  if (/(qui|quel admin|quel membre|who|qu['’]a modifi|what did|historique|history|chang\w* .*(quand|when))/.test(s) && has("getAuditLog")) {
+  if (/(qui|quel admin|quel membre|who|qu['’]a modifi|what did|historique|history|banni[èe]re|banner|via l['’]agent|chang\w* .*(quand|when))/.test(s) && has("getAuditLog")) {
     const input: Record<string, unknown> = { limit: 10 };
     const author = /qu['’]a (?:modifi[ée]|chang[ée]|fait)\s+([\p{L}-]+)/iu.exec(q)?.[1] ?? /what did ([\p{L}-]+) (?:change|do|edit)/iu.exec(q)?.[1];
     if (author) input.author = author;
@@ -125,7 +129,7 @@ export function planCalls(q: string, tools: string[]): Call[] {
     const game = properNoun(q);
     const base = { metric: "preregistrations", ...(game ? { game } : {}) };
     if (/\bhier\b|yesterday/.test(s) && /30/.test(s)) calls.push({ name: "getStats", input: { ...base, period: "yesterday" } }, { name: "getStats", input: { ...base, period: "last_30_days" } });
-    else calls.push({ name: "getStats", input: { ...base, period: p ?? "last_30_days" } });
+    else calls.push({ name: "getStats", input: { ...base, ...(year ? yearRange : { period: p ?? "last_30_days" }) } });
     return calls;
   }
   if (/joueurs actifs|active players/.test(s) && has("getStats")) return [{ name: "getStats", input: { metric: "active_players" } }];
@@ -187,7 +191,7 @@ export function composeAnswer(input: ScriptedInput): string {
       }
       case "getStats": {
         if (d.metric === "active_players") out.push(t.active(Number(d.last24h), Number(d.last7Days), Number(d.last30Days)));
-        else out.push(t.stat(String(d.unit), String(d.game), String(d.period), Number(d.total)));
+        else out.push(t.stat(lang === "en" ? String(d.metric).replace(/_/g, " ") : String(d.unit), String(d.game), String(d.period), Number(d.total)));
         const asc = d.ascendryaSite as { state?: string; total?: number; last7Days?: number } | undefined;
         if (asc?.state === "ok" && !out.some((l) => l.includes("Ascendrya"))) out.push(t.asc(asc.total ?? 0, asc.last7Days ?? 0));
         break;
@@ -196,6 +200,11 @@ export function composeAnswer(input: ScriptedInput): string {
         const groups = (d.groups ?? []) as Array<Record<string, unknown>>;
         const f = (d.filter as { sinceVersion?: string | null })?.sinceVersion ? (lang === "fr" ? ` apparus depuis la version ${(d.filter as { sinceVersion: string }).sinceVersion}` : ` since version ${(d.filter as { sinceVersion: string }).sinceVersion}`) : "";
         out.push(t.crashes(Number(d.matchingGroups ?? groups.length), f));
+        const wanted = (d.filter as { version?: string | null })?.version;
+        if (wanted) {
+          const sum = groups.reduce((n, g) => n + Number((g.versions as Record<string, number> | undefined)?.[wanted] ?? 0), 0);
+          out.push(lang === "fr" ? `Rapports en version ${wanted} : ${sum}.` : `Reports in version ${wanted}: ${sum}.`);
+        }
         for (const g of groups.slice(0, 5)) out.push(`- ${t.crash(String(g.title), String(g.firstVersion), Number(g.reports), String(g.status))}`);
         break;
       }

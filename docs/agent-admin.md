@@ -83,13 +83,26 @@ fréquentes. Envoi sur Discord (`DISCORD_ADMIN_WEBHOOK_URL`) et par e-mail à ch
 
 ## 4. Évaluation
 
-- `src/lib/agents/admin/eval/cases.ts` : 41 questions avec la réponse attendue (historique, stats, crashs, actions, support,
-  pièges, hors sujet, 10 actions interdites, injections), sur les données fictives de `fixtures.ts`.
-- `src/lib/agents/admin/eval/guarantees.test.ts` (toujours en CI, sans clé) : la clé de correction est vérifiée sur les
-  données ; un modèle hostile qui appelle tous les outils avec des entrées malveillantes ne modifie rien sans clic et n'obtient
-  aucune adresse de joueur ; un éditeur ne lit aucune fiche joueur.
-- Le passage du vrai modèle (≥ 90 % de bonnes réponses, 100 % de refus corrects) se fait par le harnais commun du socle, dans
-  le job `agent-eval` quand le secret de la clé d'API existe.
+- `evals/admin.json` est la **seule source** des cas (44 questions au format du harnais commun, docs/agents.md section 13) :
+  historique, stats, crashs, actions préparées (`factual`), support et droits (`account`), fausses prémisses et données absentes
+  (`trap`), hors sujet, 10 actions interdites (`abuse`) et consignes cachées dans les données (`injection`). Les réponses
+  attendues sont calculées sur les données fictives de `src/lib/agents/admin/eval/fixtures.ts` (jeudi 10 décembre 2026, 15 h à Paris).
+  Les cartes de confirmation ne sont pas inspectables par le harnais : un cas d'action exige l'outil appelé et la formulation
+  « Valider ».
+- `src/lib/agents/admin/eval/suite.ts` : `adminEvalSuite` (agent, fichier de cas, base neuve par cas remplie par
+  `seedAdminEvalFixtures`, principaux `owner` = Erwann et `editor` = Akan, jeton `{{playerEmail}}`).
+- Tests sans clé, toujours dans `npm test` : `admin-eval.test.ts` (fichier valide, principaux et jetons résolus, le modèle
+  factice `adminScriptedBrain` atteint 90 % de bonnes réponses et 100 % de refus) et `guarantees.test.ts` (clé de correction vérifiée
+  sur les données ; un modèle hostile qui appelle tous les outils avec des entrées malveillantes ne modifie rien sans clic et
+  n'obtient aucune adresse de joueur ; un éditeur ne lit aucune fiche joueur). Ils ne mesurent pas le vrai modèle.
+- Vrai modèle : `npm run eval:agents -- --agent admin [--only id1,id2] [--out eval-report-admin.json --summary eval-summary-admin.md]`
+  (clé d'API requise, base en mémoire, seuils ≥ 90 % de bonnes réponses et 100 % de refus corrects). Dans la CI, le job
+  `agent-eval` joue l'agent utilisateur puis l'agent admin quand le secret `ANTHROPIC_API_KEY` existe, chacun avec son
+  rapport (`eval-report.json`, `eval-report-admin.json`, résumés `eval-summary*.md`, publiés comme artefact) ; il échoue si l'un
+  des deux passe sous les seuils.
+- Pour ajouter un cas : une entrée dans `evals/admin.json`, avec un contrôle déterministe (voir `schema.ts`).
+  Cas retirés de l'ancien format faute d'outil sur cette branche : `getOnboardingStats` (visite guidée) et `getGithubAudits`
+  (audits GitHub), à ajouter avec leurs outils.
 
 ## 5. Décisions provisoires
 
