@@ -23,7 +23,8 @@
     "subscriptions:purge": "tsx --env-file-if-exists=.env.local scripts/subscriptions-purge.mts",
     "discord:register": "tsx --env-file-if-exists=.env.local scripts/discord-register.mts",
     "crash:sample": "tsx scripts/crash-sample.mts",
-    "vendor:series-memory": "tsx scripts/vendor-series-memory.mts"
+    "vendor:series-memory": "tsx scripts/vendor-series-memory.mts",
+    "eval:agents": "tsx --env-file-if-exists=.env.local scripts/agent-eval.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
