@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { adminT, localizeAdminMessage } from "@/i18n/admin";
 import { getDb } from "@/db/client";
 import { requireRole, requireUser } from "@/lib/auth/guards";
-import { NotFoundError, SlugTakenError } from "@/lib/content/errors";
+import { GithubLinkRefusedError, NotFoundError, SlugTakenError } from "@/lib/content/errors";
 import { deleteGame, getGameById, moveGame, setGamePublished } from "@/lib/content/games";
 import { revalidateGames } from "@/lib/content/revalidate";
 import { fetchPublishedReleases, GithubImportError } from "@/lib/github/client";
@@ -31,6 +31,7 @@ export async function saveGameAction(_prev: SaveGameState, formData: FormData): 
     accentColor: values.accentColor ?? "",
     externalUrl: values.externalUrl ?? "",
     githubRepo: values.githubRepo ?? "",
+    githubLinkPublic: values.githubLinkPublic ?? null,
     coverMediaId: values.coverMediaId ?? "",
     placeholder: values.placeholder ?? null,
     published: values.published ?? null,
@@ -40,6 +41,11 @@ export async function saveGameAction(_prev: SaveGameState, formData: FormData): 
     await saveGameWithHistory(getDb(), actorOf(user), parsed.data);
     revalidateGames();
   } catch (e) {
+    if (e instanceof GithubLinkRefusedError) {
+      const g = adminT(user.locale).githubLinks;
+      const labels = e.reasons.map((r) => g.reasonLabels[r.code as keyof typeof g.reasonLabels] ?? r.code);
+      return { error: labels.length ? g.form.refusedReasons(labels.join(", ")) : g.form.refusedNoAudit, values };
+    }
     if (e instanceof SlugTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message), values };
     throw e;
   }
