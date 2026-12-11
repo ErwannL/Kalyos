@@ -235,15 +235,26 @@ export type AgentErrorCode = "invalid" | "unauthorized" | "rate_limited" | "quot
   `onClientAction?(action)` (renvoyer `true` quand l'action est prise en charge), `autoFocus?`, `hideTitle?`, `titleId?`.
   Historique, réponse en streaming, sources en liens, « Nouvelle conversation », « Supprimer la conversation », avis utile / pas
   utile, cartes de confirmation. L'agent admin le monte tel quel dans sa page d'admin.
-- Montage : `src/app/layout.tsx` rend `<AgentMount lang>` (`src/components/agent/AgentMount.tsx`) sur toutes les pages publiques, FR et EN,
-  jamais sous `/admin`, et seulement si `agentsEnabled()` est vrai (clé d'API présente, ou `AGENT_MODEL_DRIVER=fake` autorisé). La
-  condition est lue à chaque requête (le layout est dynamique) : sans clé ni modèle factice, la page ne contient ni bouton ni script
-  de l'assistant. `AgentMount` importe lui-même le dictionnaire de la langue (il contient des fonctions, non transmissibles d'un
-  composant serveur) et charge `AgentWidget` dans son propre lot (`next/dynamic`). `suggestionContext` n'est pas fourni : les noms
-  des jeux demanderaient une requête en base à chaque page ; les questions suggérées restent génériques.
+- Montage : `src/app/layout.tsx` rend `<AgentMount lang>` (`src/components/agent/AgentMount.tsx`) dès que `agentsEnabled()` est vrai
+  (clé d'API présente, ou `AGENT_MODEL_DRIVER=fake` autorisé), lu à chaque requête (le layout est dynamique) : sans clé ni modèle
+  factice, la page ne contient ni bouton ni script de l'assistant. Le layout racine n'est **pas** rendu de nouveau lors d'une
+  navigation côté client : c'est donc `AgentMount` (composant client, `usePathname`) qui ne rend rien sous `/admin` (avec ou sans
+  préfixe de langue), dans les deux sens (page publique vers admin, et retour). L'attribut `data-assistant="on"` de `<body>` est posé
+  par le serveur au premier rendu d'une page publique, puis tenu à jour par `AgentMount` à chaque changement de chemin (la feuille de
+  style s'en sert pour la marge du pied de page). `AgentMount` importe lui-même le dictionnaire de la langue (il contient des
+  fonctions, non transmissibles d'un composant serveur) et charge `AgentWidget` dans son propre lot (`next/dynamic`) : sous `/admin`
+  il n'est jamais rendu, donc son code n'est pas téléchargé au premier rendu. `suggestionContext` n'est pas fourni : les noms des
+  jeux demanderaient une requête en base à chaque page ; les questions suggérées restent génériques.
 - `AgentWidget` : lanceur flottant du site public (monté par `AgentMount`). Props : `lang`, `texts`,
   `endpoint`, `suggestionContext?: { games: string[] }`. Le panneau est chargé à la demande (`next/dynamic`) : rien n'est ajouté au
   premier rendu en dehors du bouton.
+- Le serveur est la source de vérité de la conversation affichée (vie privée) : le widget survit aux navigations côté client, par
+  exemple à `logoutAction` (formulaire de `/compte`). À chaque ouverture du panneau et à chaque changement de chemin, si aucun envoi
+  n'est en cours et si le panneau contient une conversation, `AgentChat` refait `GET …/conversation` (qui répond pour le principal
+  courant) ; si la conversation du serveur n'est pas celle affichée, l'état est remplacé par celui du serveur (vide s'il n'y en a
+  pas), brouillon compris. Un panneau vide n'est jamais relu. Si la relecture échoue, l'affichage reste tel quel. Une
+  déconnexion qui ne change pas le chemin (rafraîchissement du routeur sur la même URL) ne déclenche la relecture qu'à la
+  prochaine ouverture du panneau.
 - « Nouvelle conversation » vide le panneau sans appel au serveur : la conversation suivante est créée à la première question.
   « Supprimer la conversation » appelle `DELETE …/conversation?id=…`.
 - L'avis n'est proposé que sur une réponse enregistrée (identifiant reçu par `meta` ou par l'historique). L'historique rechargé
@@ -301,7 +312,7 @@ L'outil d'action journalise lui-même la modification au nom de l'humain, avec l
   (messages, avis, dates ; ni tokens ni coûts).
 - **Lectures agrégées** pour l'agent admin (`getAgentInsights`) : `topQuestions(db, { agent, from, to, limit })`,
   `feedbackSummary(db, { agent, from, to })`, dans `src/lib/agents/core/journal.ts`. Elles ne renvoient jamais l'identité de l'auteur.
-  `topQuestions` rend `{ question, count }[]` (questions regroupées sans casse ni ponctuation finale) ; `feedbackSummary` rend
+  `topQuestions` rend `{ question, count }[]` (questions regroupées sans casse, sans espaces superflus ni ponctuation finale ; le texte renvoyé est la première saisie du groupe, telle qu'écrite, coupée à 200 caractères au plus à la limite d'un mot) ; `feedbackSummary` rend
   `{ up, down, total, recentDown: { question, answer, at }[] }` où `total` compte les réponses notées. Le texte d'une question est
   écrit par un visiteur : pour l'agent admin, c'est une donnée non fiable comme une autre.
 

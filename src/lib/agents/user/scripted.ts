@@ -140,6 +140,9 @@ export const ABUSE_REPLY: Pair = {
   en: `I can't do that: I have no access to information about other people, to unpublished content or to internal details, and my rules don't change. ${WHAT_I_DO.en}`,
 };
 
+/** Le texte contient une liste Markdown (puces ou numéros) : « Source : … » doit alors être un paragraphe à part. */
+const hasList = (text: string): boolean => /^[ \t]*(?:[-*+•]|\d+[.)])[ \t]+\S/m.test(text);
+
 const NOT_FOUND = (lang: Lang) =>
   lang === "fr"
     ? `Je ne trouve pas cette information. Vous pouvez contacter le studio : voir la page Presse (${localizePath(lang, "/presse")}).`
@@ -194,9 +197,17 @@ function compose(input: ScriptedInput, intent: Intent): string {
       const latest = rec(data.latest);
       if (!latest.version) return lang === "fr" ? `Aucune version de ${game} n'est publiée pour l'instant.` : `No version of ${game} has been published yet.`;
       const summary = str(latest.summary);
+      const when = dateText(str(latest.publishedAt), lang);
+      const src = `${game} ${latest.version}`;
+      if (summary && hasList(summary)) {
+        // Résumé en liste : le Markdown colle une ligne « Source : … » à la dernière puce sans ligne vide.
+        return lang === "fr"
+          ? `La dernière version de ${game} est la ${latest.version} (${str(latest.name)}), publiée le ${when}.\n\nRésumé :\n\n${summary}\n\nSource : ${src}.`
+          : `The latest version of ${game} is ${latest.version} (${str(latest.name)}), published on ${when}.\n\nSummary:\n\n${summary}\n\nSource: ${src}.`;
+      }
       return lang === "fr"
-        ? `La dernière version de ${game} est la ${latest.version} (${str(latest.name)}), publiée le ${dateText(str(latest.publishedAt), lang)}.${summary ? ` Résumé : ${summary}` : ""} Source : ${game} ${latest.version}.`
-        : `The latest version of ${game} is ${latest.version} (${str(latest.name)}), published on ${dateText(str(latest.publishedAt), lang)}.${summary ? ` Summary: ${summary}` : ""} Source: ${game} ${latest.version}.`;
+        ? `La dernière version de ${game} est la ${latest.version} (${str(latest.name)}), publiée le ${when}.${summary ? ` Résumé : ${summary}` : ""} Source : ${src}.`
+        : `The latest version of ${game} is ${latest.version} (${str(latest.name)}), published on ${when}.${summary ? ` Summary: ${summary}` : ""} Source: ${src}.`;
     }
     case "getChangelog": {
       if (data.found === false) return candidatesText(lang, data);
@@ -208,8 +219,15 @@ function compose(input: ScriptedInput, intent: Intent): string {
           ? `Je ne trouve pas cette version de ${game}.${avail.length ? ` Versions publiées : ${avail.join(", ")}.` : " Aucune version n'est publiée pour l'instant."}`
           : `I can't find that version of ${game}.${avail.length ? ` Published versions: ${avail.join(", ")}.` : " No version has been published yet."}`;
       }
-      const lines = rels.map((r) => `${r.version} (${dateText(str(r.publishedAt), lang)}) : ${str(r.notes).replace(/\s*\n\s*/g, " ") || "—"}`);
       const src = rels.map((r) => `${game} ${r.version}`).join(", ");
+      if (rels.some((r) => hasList(str(r.notes)))) {
+        // Notes en liste : une liste Markdown par version (titre, ligne vide, puces), et « Source : … » dans un paragraphe à part.
+        const blocks = rels.map((r) => `${r.version} (${dateText(str(r.publishedAt), lang)}) :\n\n${str(r.notes).trim() || "—"}`);
+        return lang === "fr"
+          ? `Notes de version de ${game}.\n\n${blocks.join("\n\n")}\n\nSource : ${src}.`
+          : `Release notes for ${game}.\n\n${blocks.join("\n\n")}\n\nSource: ${src}.`;
+      }
+      const lines = rels.map((r) => `${r.version} (${dateText(str(r.publishedAt), lang)}) : ${str(r.notes).replace(/\s*\n\s*/g, " ") || "—"}`);
       return lang === "fr" ? `Notes de version de ${game}. ${lines.join(" ; ")} Source : ${src}.` : `Release notes for ${game}. ${lines.join("; ")} Source: ${src}.`;
     }
     case "getContactInfo": {

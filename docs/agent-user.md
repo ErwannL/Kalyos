@@ -86,4 +86,4 @@ Aucune clé d'API n'est nécessaire en test, en e2e ou en démo (`AGENT_MODEL_DR
 
 `/api/agent/user` (chat, flux SSE), `/api/agent/user/conversation` (GET, POST, DELETE), `/api/agent/user/feedback`, `/api/agent/user/actions/[id]`
 (toujours 404 : l'agent n'a aucune action). Elles sont créées par `createAgentHandlers(userAgent)` et déclarées `force-dynamic`.
-L'interface (widget, suggestions de questions) est un autre chantier : cette livraison ne contient que le serveur.
+L'interface (widget flottant, suggestions de questions) est livrée : le widget est monté par le layout racine (`AgentMount`, voir `docs/agents.md`, section 8).

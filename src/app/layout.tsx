@@ -106,8 +106,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     ? null
     : suggestLanguage({ current: lang, cookie: await getLangCookie(), acceptLanguage: (await headers()).get("accept-language") });
   const tSuggested = suggested ? getDictionary(suggested).language : null;
-  // Assistant : pages publiques seulement, et seulement si une clé d'API ou le modèle factice existe (lu à chaque requête).
-  const assistant = !path.startsWith("/admin") && agentsEnabled();
+  // Assistant : seulement si une clé d'API ou le modèle factice existe (lu à chaque requête). AgentMount (client) ne rend rien
+  // sous /admin et suit les navigations côté client, que ce layout ne voit pas ; l'attribut ne dit « on » qu'au premier rendu public.
+  const assistantEnabled = agentsEnabled();
+  const assistant = assistantEnabled && !path.startsWith("/admin");
   return (
     <html lang={lang} className={`${display.variable} ${text.variable} ${mono.variable}`}>
       <body className={path.startsWith("/admin") ? "area-admin" : undefined} data-assistant={assistant ? "on" : undefined}>
@@ -133,7 +135,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </main>
         <SiteFooter />
         <PageTransitions />
-        {assistant ? <AgentMount lang={lang} /> : null}
+        {assistantEnabled ? <AgentMount lang={lang} /> : null}
         <CaptureBridge enabled={captureEnabled(process.env)} />
       </body>
     </html>
