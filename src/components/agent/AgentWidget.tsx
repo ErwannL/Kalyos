@@ -91,7 +91,7 @@ export default function AgentWidget({ lang, texts, endpoint, suggestionContext }
       closePanel();
       return;
     }
-    if (e.key !== "Tab" || !fullscreen || !dialogRef.current) return;
+    if (e.key !== "Tab" || !open || !fullscreen || !dialogRef.current) return;
     const items = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.hasAttribute("hidden"));
     const first = items[0];
     const last = items[items.length - 1];

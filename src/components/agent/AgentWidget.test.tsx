@@ -152,4 +152,18 @@ describe("AgentWidget", () => {
     await act(async () => void first.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true })));
     expect(document.activeElement).toBe(last);
   });
+
+  it("sous 640 px, panneau fermé : Tab depuis le lanceur n'est pas capturé", async () => {
+    const mql = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    vi.stubGlobal("matchMedia", vi.fn(() => mql));
+    await mount();
+    await openByClick();
+    await act(async () => void textarea()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(dialog()!.hidden).toBe(true);
+    launcher().focus();
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    await act(async () => void launcher().dispatchEvent(tab));
+    expect(tab.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(launcher());
+  });
 });

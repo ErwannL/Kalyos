@@ -71,4 +71,14 @@ describe("readSse", () => {
   it("flux vide : aucun événement", async () => {
     expect(await collect([])).toEqual([]);
   });
+
+  it("fin de ligne CRLF coupée entre deux morceaux : pas de fausse ligne vide", async () => {
+    const out = await collect(['data: {"type":"text",\r', '\ndata: "delta":"a"}\r\n\r\n']);
+    expect(out).toEqual([{ type: "text", delta: "a" }]);
+  });
+
+  it("\r final en fin de flux : le dernier bloc est lu", async () => {
+    const out = await collect(['data: {"type":"done","outcome":"answer"}\r']);
+    expect(out).toEqual([{ type: "done", outcome: "answer" }]);
+  });
 });

@@ -31,10 +31,16 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  // `\r` final d'un morceau, gardé en attente : le morceau suivant peut commencer par `\n` (fin de ligne CRLF coupée).
+  let pendingCr = false;
+  let completed = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      buffer += decoder.decode(value, { stream: !done }).replace(/\r\n?/g, "\n");
+      let text: string = (pendingCr ? "\r" : "") + decoder.decode(value, { stream: !done });
+      pendingCr = !done && text.endsWith("\r");
+      if (pendingCr) text = text.slice(0, -1);
+      buffer += text.replace(/\r\n?/g, "\n");
       let end: number;
       while ((end = buffer.indexOf("\n\n")) !== -1) {
         const event = parseSseBlock(buffer.slice(0, end));
@@ -45,8 +51,11 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
     }
     // Flux fermé sans ligne vide finale : le dernier bloc compte quand même.
     const rest = parseSseBlock(buffer);
+    completed = true;
     if (rest) yield rest;
   } finally {
+    // Sortie anticipée du consommateur (événement final reçu, flux resté ouvert) : le flux est annulé.
+    if (!completed) await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }

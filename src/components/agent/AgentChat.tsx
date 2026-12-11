@@ -61,6 +61,28 @@ const JSON_HEADERS = { "Content-Type": "application/json", Accept: "application/
 const COUNTER_FROM = Math.floor(MAX_MESSAGE_LENGTH * 0.8);
 const STATUSES: readonly PendingActionStatus[] = ["pending", "confirmed", "cancelled", "failed", "expired"];
 
+/** Délai maximal des requêtes courtes (historique, avis, décision, suppression), jamais du flux de chat. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/**
+ * Signal qui s'interrompt après `ms` ou dès que `parent` s'interrompt. Fait à la main : `AbortSignal.any` n'existe
+ * que depuis Chrome 116, Firefox 124 et Safari 17.4, au-delà des 5 dernières années visées. `dispose` nettoie le minuteur.
+ */
+function timeoutSignal(ms: number, parent?: AbortSignal): { signal: AbortSignal; dispose: () => void } {
+  const controller = new AbortController();
+  const onParentAbort = () => controller.abort();
+  if (parent?.aborted) controller.abort();
+  else parent?.addEventListener("abort", onParentAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), ms);
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      clearTimeout(timer);
+      parent?.removeEventListener("abort", onParentAbort);
+    },
+  };
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 /** Lit le corps d'erreur `{ error: { code, message?, retryAfter? } }` d'une réponse non-flux. */
@@ -100,6 +122,7 @@ export default function AgentChat({
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   const pathname = usePathname();
   const ids = useId();
@@ -114,11 +137,13 @@ export default function AgentChat({
   const logRef = useRef<HTMLDivElement>(null);
   const keepBottomRef = useRef(true);
   const keepBtnRef = useRef<HTMLButtonElement>(null);
+  // Suppression en attente : aucune question ne part (resetConversation l'effacerait à la fin).
+  const deletingRef = useRef(false);
   // Valeurs lues dans des fonctions asynchrones sans les rendre dépendantes de chaque rendu.
-  const latest = useRef({ conversationId: state.conversationId, path: "/", onClientAction, lang, endpoint });
+  const latest = useRef({ conversationId: state.conversationId, path: "/", onClientAction, lang, endpoint, messages: state.messages });
   const currentPath = splitLang(pathname ?? "/").path;
   useEffect(() => {
-    latest.current = { conversationId: state.conversationId, path: currentPath, onClientAction, lang, endpoint };
+    latest.current = { conversationId: state.conversationId, path: currentPath, onClientAction, lang, endpoint, messages: state.messages };
   });
 
   const busy = isBusy(state);
@@ -126,16 +151,19 @@ export default function AgentChat({
   // ---- Historique au montage ----
   useEffect(() => {
     const controller = new AbortController();
+    const { signal, dispose } = timeoutSignal(REQUEST_TIMEOUT_MS, controller.signal);
     dispatch({ type: "history-loading" });
     (async () => {
       try {
-        const res = await fetch(`${endpoint}/conversation`, { headers: { Accept: "application/json" }, signal: controller.signal });
+        const res = await fetch(`${endpoint}/conversation`, { headers: { Accept: "application/json" }, signal });
         if (!res.ok) throw new Error("history");
         const data = (await res.json()) as ConversationResponse;
         const conversation = data.conversation && Array.isArray(data.conversation.messages) ? data.conversation : null;
         dispatch({ type: "history-loaded", conversation, retentionDays: Number(data.retentionDays) });
       } catch {
         if (!controller.signal.aborted) dispatch({ type: "history-failed" });
+      } finally {
+        dispose();
       }
     })();
     return () => {
@@ -191,7 +219,7 @@ export default function AgentChat({
   const send = useCallback(
     async (raw: string) => {
       const text = raw.trim();
-      if (!text || text.length > MAX_MESSAGE_LENGTH || abortRef.current) return;
+      if (!text || text.length > MAX_MESSAGE_LENGTH || abortRef.current || deletingRef.current) return;
       const controller = new AbortController();
       abortRef.current = controller;
       const n = ++idCounter.current;
@@ -211,13 +239,16 @@ export default function AgentChat({
         });
         const isStream = (res.headers.get("content-type") ?? "").includes("text/event-stream");
         if (!res.ok || !isStream || !res.body) {
-          dispatch({ type: "request-error", error: await readErrorResponse(res) });
+          const error = await readErrorResponse(res);
+          if (!controller.signal.aborted) dispatch({ type: "request-error", error });
           return;
         }
         for await (const event of readSse(res.body)) {
           if (controller.signal.aborted) break;
           dispatch({ type: "event", event });
           if (event.type === "action") handleClientAction(event.action);
+          // `done` ou `error` : le tour est terminé même si le serveur laisse le flux ouvert (readSse annule le flux en sortant).
+          if (event.type === "done" || event.type === "error") break;
         }
         if (!controller.signal.aborted) dispatch({ type: "stream-ended" });
       } catch {
@@ -246,15 +277,29 @@ export default function AgentChat({
   }, []);
 
   const deleteConversation = useCallback(async () => {
+    if (deletingRef.current) return;
     const id = latest.current.conversationId;
     if (id) {
+      deletingRef.current = true;
+      setDeleting(true);
+      // La réponse en cours est interrompue AVANT le DELETE : sinon le serveur pourrait écrire la fin après la suppression.
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+        dispatch({ type: "stop" });
+      }
+      const { signal, dispose } = timeoutSignal(REQUEST_TIMEOUT_MS);
       try {
-        const res = await fetch(`${latest.current.endpoint}/conversation?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+        const res = await fetch(`${latest.current.endpoint}/conversation?id=${encodeURIComponent(id)}`, { method: "DELETE", signal });
         if (!res.ok) throw new Error("delete");
       } catch {
         setNotice(texts.panel.deleteFailed);
         setConfirmingDelete(false);
         return;
+      } finally {
+        dispose();
+        deletingRef.current = false;
+        setDeleting(false);
       }
     }
     resetConversation();
@@ -270,16 +315,24 @@ export default function AgentChat({
     async (message: AssistantMessage, value: 1 | -1) => {
       const previous = message.feedback;
       dispatch({ type: "feedback", messageId: message.id, value });
+      const { signal, dispose } = timeoutSignal(REQUEST_TIMEOUT_MS);
       try {
         const res = await fetch(`${latest.current.endpoint}/feedback`, {
           method: "POST",
           headers: JSON_HEADERS,
           body: JSON.stringify({ messageId: message.id, value }),
+          signal,
         });
         if (!res.ok) throw new Error("feedback");
       } catch {
-        dispatch({ type: "feedback", messageId: message.id, value: previous });
+        // Retour arrière seulement si l'avis affiché est encore celui de cette requête (pas un choix plus récent).
+        const shown = latest.current.messages.find((m) => m.role === "assistant" && m.id === message.id);
+        if (shown && shown.role === "assistant" && shown.feedback === value) {
+          dispatch({ type: "feedback", messageId: message.id, value: previous });
+        }
         setNotice(texts.feedback.failed);
+      } finally {
+        dispose();
       }
     },
     [texts.feedback.failed],
@@ -289,11 +342,13 @@ export default function AgentChat({
   const decide = useCallback(
     async (messageId: string, actionId: string, decision: "confirm" | "cancel") => {
       dispatch({ type: "card-busy", messageId, actionId, busy: true });
+      const { signal, dispose } = timeoutSignal(REQUEST_TIMEOUT_MS);
       try {
         const res = await fetch(`${latest.current.endpoint}/actions/${encodeURIComponent(actionId)}`, {
           method: "POST",
           headers: JSON_HEADERS,
           body: JSON.stringify({ decision }),
+          signal,
         });
         const data: unknown = await res.json().catch(() => null);
         const status = isRecord(data) ? data.status : null;
@@ -306,6 +361,8 @@ export default function AgentChat({
       } catch {
         dispatch({ type: "card-busy", messageId, actionId, busy: false });
         setNotice(texts.errors.network);
+      } finally {
+        dispose();
       }
     },
     [texts.errors.network],
@@ -313,7 +370,7 @@ export default function AgentChat({
 
   // ---- Saisie ----
   const tooLong = input.length > MAX_MESSAGE_LENGTH;
-  const canSend = input.trim().length > 0 && !tooLong && !busy && state.status !== "loading-history";
+  const canSend = input.trim().length > 0 && !tooLong && !busy && !deleting && state.status !== "loading-history";
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (canSend) void send(input);

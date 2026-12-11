@@ -151,7 +151,7 @@ describe("AgentChat", () => {
         ),
       ),
     );
-    await act(async () => pump.close());
+    // Pas de pump.close() : `done` suffit, le flux est annulé par le client.
     await flush();
 
     const log = q('[role="log"]')!;
@@ -424,5 +424,177 @@ describe("AgentChat", () => {
     await ask("deux");
     const posts = calls.filter((c) => c.method === "POST");
     expect(posts[1]!.body).toMatchObject({ conversationId: "c1" });
+  });
+
+  /** `fetch` simulé sans réponse tant que le test ne la fournit pas ; historique vide. */
+  function stubWith(handler: (url: string, init: RequestInit) => Promise<Response>) {
+    calls = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        const url = String(input);
+        const method = init.method ?? "GET";
+        calls.push({ url, method, body: init.body ? JSON.parse(String(init.body)) : null, headers: new Headers(init.headers) });
+        if (method === "GET" && url === `${ENDPOINT}/conversation`) return json(EMPTY_HISTORY);
+        return handler(url, init);
+      }),
+    );
+  }
+  /** Promesse qui échoue en `AbortError` quand le signal s'interrompt. */
+  const hangUntilAbort = (signal?: AbortSignal | null) =>
+    new Promise<Response>((_, reject) => signal?.addEventListener("abort", () => reject(new DOMException("annulé", "AbortError"))));
+  const openStream = (events: AgentEvent[]) => new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(enc.encode(sse(events))) });
+
+  it("suppression pendant une réponse : le chat est interrompu avant le DELETE, l'envoi est bloqué en attendant", async () => {
+    let chatSignal: AbortSignal | null | undefined;
+    let abortedAtDelete: boolean | undefined;
+    let releaseDelete!: () => void;
+    stubWith(async (url, init) => {
+      if (init.method === "DELETE") {
+        abortedAtDelete = chatSignal?.aborted;
+        await new Promise<void>((r) => (releaseDelete = r));
+        return new Response(null, { status: 204 });
+      }
+      chatSignal = init.signal;
+      return streamResponse(openStream([{ type: "meta", conversationId: "c7", messageId: "m1" }, { type: "text", delta: "début" }]));
+    });
+    await mount({ suggestions: ["S ?"] });
+    await ask("q");
+    await click(byText(agentFr.panel.deleteConversation));
+    await click(byText(agentFr.panel.deleteYes));
+    expect(abortedAtDelete).toBe(true);
+    await type("autre question");
+    expect(byText(agentFr.input.send)!.hasAttribute("disabled")).toBe(true);
+    await act(async () => void textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    await flush();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    await act(async () => releaseDelete());
+    await flush();
+    expect(q('[role="log"]')!.textContent).not.toContain("début");
+  });
+
+  it("erreur HTTP lue après un arrêt : rien n'est affiché sur le tour interrompu", async () => {
+    let closeBody!: () => void;
+    stubWith(async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start: (c) => {
+          closeBody = () => {
+            c.enqueue(enc.encode(JSON.stringify({ error: { code: "model_error" } })));
+            c.close();
+          };
+        },
+      });
+      return new Response(body, { status: 500, headers: { "Content-Type": "application/json" } });
+    });
+    await mount();
+    await ask("q");
+    await click(byText(agentFr.input.stop));
+    await act(async () => closeBody());
+    await flush();
+    expect(q('[role="alert"]')).toBeNull();
+    expect(host!.textContent).toContain(agentFr.messages.stopped);
+  });
+
+  it("`done` reçu, flux laissé ouvert : le flux est annulé et la question suivante part", async () => {
+    let cancelled = false;
+    stubWith(async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start: (c) => c.enqueue(enc.encode(sse([{ type: "meta", conversationId: "c1", messageId: "m1" }, { type: "text", delta: "r" }, { type: "done", outcome: "answer" }]))),
+        cancel: () => void (cancelled = true),
+      });
+      return streamResponse(body);
+    });
+    await mount();
+    await ask("un");
+    expect(cancelled).toBe(true);
+    await ask("deux");
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(2);
+  });
+
+  describe("délai maximal des requêtes courtes", () => {
+    afterEach(() => vi.useRealTimers());
+    const advance = async () => act(async () => void (await vi.advanceTimersByTimeAsync(15_000)));
+
+    it("historique : history-failed après 15 s", async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal("fetch", vi.fn((_: RequestInfo | URL, init?: RequestInit) => hangUntilAbort(init?.signal)));
+      host = document.createElement("div");
+      document.body.appendChild(host);
+      root = createRoot(host);
+      await act(async () => root!.render(<AgentChat endpoint={ENDPOINT} lang="fr" texts={agentFr} />));
+      expect(host.textContent).toContain(agentFr.status.loading);
+      await advance();
+      expect(host.textContent).toContain(agentFr.panel.historyFailed);
+    });
+
+    const streamAnswer = [{ type: "meta" as const, conversationId: "c1", messageId: "m1" }, { type: "text" as const, delta: "r" }, { type: "done" as const, outcome: "answer" as const }];
+
+    it("avis : retour arrière et message d'erreur après 15 s", async () => {
+      stubWith((url, init) => (url.endsWith("/feedback") ? hangUntilAbort(init.signal) : Promise.resolve(streamResponse(sse(streamAnswer)))));
+      await mount();
+      await ask("q");
+      vi.useFakeTimers();
+      await act(async () => byText(agentFr.feedback.useful)!.click());
+      expect(byText(agentFr.feedback.useful)!.getAttribute("aria-pressed")).toBe("true");
+      await advance();
+      expect(byText(agentFr.feedback.useful)!.getAttribute("aria-pressed")).toBe("false");
+      expect(host!.textContent).toContain(agentFr.feedback.failed);
+    });
+
+    it("décision sur une carte : message réseau après 15 s, carte de nouveau active", async () => {
+      const card = { type: "confirmation" as const, actionId: "a1", title: "Action", lines: [], expiresAt: new Date(Date.now() + 600_000).toISOString() };
+      stubWith((url, init) => (url.includes("/actions/") ? hangUntilAbort(init.signal) : Promise.resolve(streamResponse(sse([{ type: "card", card }, { type: "done", outcome: "answer" }])))));
+      await mount();
+      await ask("q");
+      vi.useFakeTimers();
+      await act(async () => byText(agentFr.card.confirm)!.click());
+      await advance();
+      expect(host!.textContent).toContain(agentFr.errors.network);
+      expect(byText(agentFr.card.confirm)!.hasAttribute("disabled")).toBe(false);
+    });
+
+    it("suppression : message d'échec après 15 s, la conversation reste", async () => {
+      stubWith((url, init) => (init.method === "DELETE" ? hangUntilAbort(init.signal) : Promise.resolve(streamResponse(sse(streamAnswer)))));
+      await mount();
+      await ask("q");
+      await click(byText(agentFr.panel.deleteConversation));
+      vi.useFakeTimers();
+      await act(async () => byText(agentFr.panel.deleteYes)!.click());
+      await advance();
+      expect(host!.textContent).toContain(agentFr.panel.deleteFailed);
+      expect(q('[role="log"]')!.textContent).toContain("r");
+      expect(byText(agentFr.input.send)).toBeTruthy();
+    });
+
+    it("le flux de chat n'a pas de délai", async () => {
+      let signal: AbortSignal | null | undefined;
+      stubWith(async (_url, init) => {
+        signal = init.signal;
+        return streamResponse(new ReadableStream<Uint8Array>({ start: () => undefined }));
+      });
+      await mount();
+      await ask("long");
+      vi.useFakeTimers();
+      await advance();
+      expect(signal?.aborted).toBe(false);
+    });
+  });
+
+  it("avis : un échec ancien n'écrase pas un choix plus récent", async () => {
+    let failFirst!: () => void;
+    let n = 0;
+    stubWith((url) => {
+      if (!url.endsWith("/feedback")) return Promise.resolve(streamResponse(sse([{ type: "meta", conversationId: "c1", messageId: "m1" }, { type: "text", delta: "r" }, { type: "done", outcome: "answer" }])));
+      return ++n === 1 ? new Promise<Response>((_, reject) => (failFirst = () => reject(new TypeError("offline")))) : Promise.resolve(new Response(null, { status: 204 }));
+    });
+    await mount();
+    await ask("q");
+    await click(byText(agentFr.feedback.useful));
+    await click(byText(agentFr.feedback.notUseful));
+    await act(async () => failFirst());
+    await flush();
+    expect(byText(agentFr.feedback.notUseful)!.getAttribute("aria-pressed")).toBe("true");
+    expect(byText(agentFr.feedback.useful)!.getAttribute("aria-pressed")).toBe("false");
+    expect(host!.textContent).toContain(agentFr.feedback.failed);
   });
 });
