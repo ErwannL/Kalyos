@@ -684,4 +684,11 @@ export const adminEn: AdminDictionary = {
       refusedReasons: (reasons: string) => `Link refused: ${reasons}`,
     },
   },
+  githubAutoAudit: {
+    relaunch: "Re-run the automatic audit",
+    help: "Scans the latest state of the default branch (secrets, license, public repo). It can only keep or withdraw the link authorization, never restore it.",
+    done: "Automatic audit done.",
+    nothing: "No risk found, but there is no previous audit: the repo stays unaudited.",
+    failed: "Automatic audit impossible (GitHub unreachable or repo not found).",
+  },
 };

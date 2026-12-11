@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { relaunchAutoAuditAction } from "../actions";
 import { requireUser } from "@/lib/auth/guards";
 import Markdown from "@/components/Markdown";
 import { adminT } from "@/i18n/admin";
@@ -35,6 +36,9 @@ export default async function AuditDetailPage({
   ]);
   const reasons = parseReasons(audit.reasons);
   const reasonLabel = (code: string) => g.reasonLabels[code as keyof typeof g.reasonLabels] ?? code;
+  const a = adminT(user.locale).githubAutoAudit;
+  const autoRaw = Array.isArray(sp.auto) ? sp.auto[0] : sp.auto;
+  const autoMsg = autoRaw === "ok" ? a.done : autoRaw === "rien" ? a.nothing : autoRaw === "impossible" ? a.failed : null;
   const disabledRaw = Array.isArray(sp.desactives) ? sp.desactives[0] : sp.desactives;
   const disabled = Number.parseInt(disabledRaw ?? "", 10);
   let orqea: URL | null = null;
@@ -50,6 +54,7 @@ export default async function AuditDetailPage({
         <Link href="/admin/liens-github">{d.back}</Link>
       </p>
       {audit.verdict === "refuse" && disabled > 0 && <p role="status">{g.import.disabled(disabled)}</p>}
+      {autoMsg && <p role="status">{autoMsg}</p>}
       <dl>
         <dt>{d.verdict}</dt>
         <dd data-testid="audit-verdict">{d.verdicts[audit.verdict]}</dd>
@@ -88,6 +93,15 @@ export default async function AuditDetailPage({
       </dl>
       <h2>{d.report}</h2>
       {audit.report ? <Markdown contentLang="fr">{audit.report}</Markdown> : <p>{d.reportEmpty}</p>}
+      {user.role === "owner" && (
+        <form action={relaunchAutoAuditAction}>
+          <input type="hidden" name="id" value={audit.id} />
+          <p>{a.help}</p>
+          <button type="submit">
+            {a.relaunch}
+          </button>
+        </form>
+      )}
       <h2>{d.history}</h2>
       <table>
         <caption className="sr-only">{d.historyCaption}</caption>

@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({ redirect }));
 let db: Awaited<ReturnType<typeof createTestDb>>;
 vi.mock("@/db/client", async (orig) => ({ ...(await orig<typeof import("@/db/client")>()), getDb: () => db }));
 
-const { importAuditAction } = await import("./actions");
+const { importAuditAction, relaunchAutoAuditAction } = await import("./actions");
 
 const fd = (o: Record<string, string>) => {
   const f = new FormData();
@@ -73,5 +73,25 @@ describe("importAuditAction", () => {
     ).rejects.toBe(REDIRECT);
     expect((await db.select().from(games))[0]!.githubLinkPublic).toBe(false);
     expect(redirect).toHaveBeenCalledWith(expect.stringMatching(/\?desactives=1$/));
+  });
+});
+
+describe("relaunchAutoAuditAction", () => {
+  it("un editor ne peut pas relancer l'audit automatique", async () => {
+    await expect(relaunchAutoAuditAction(fd({ id: "x" }))).rejects.toBe(FORBIDDEN);
+  });
+  it("l'owner : identifiant inconnu -> retour à la liste, GitHub injoignable -> message sans rien enregistrer", async () => {
+    role = "owner";
+    await expect(relaunchAutoAuditAction(fd({ id: "inconnu" }))).rejects.toBe(REDIRECT);
+    expect(redirect).toHaveBeenLastCalledWith("/admin/liens-github");
+    const a = await recordAudit(db, { repo: "kalyos-e2e/demo", verdict: "accepte", reasons: [], report: "r", trigger: "manuel" });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("réseau"); }));
+    try {
+      await expect(relaunchAutoAuditAction(fd({ id: a.id }))).rejects.toBe(REDIRECT);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(redirect).toHaveBeenLastCalledWith(`/admin/liens-github/${a.id}?auto=impossible`);
+    expect(await listGithubAudits(db)).toHaveLength(1);
   });
 });

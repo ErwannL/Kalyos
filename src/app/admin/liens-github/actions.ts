@@ -7,7 +7,7 @@ import { getDb } from "@/db/client";
 import { adminT } from "@/i18n/admin";
 import { requireRole } from "@/lib/auth/guards";
 import { revalidateGames } from "@/lib/content/revalidate";
-import { AuditInputError, disableLinksForRepo, importAudit } from "@/lib/github-audit";
+import { AuditInputError, disableLinksForRepo, fetchDefaultBranchHead, getAudit, importAudit, runAutoAudit } from "@/lib/github-audit";
 import { MAX_REPORT_LENGTH } from "@/lib/github-audit/schemas";
 
 export type ImportAuditState = { error?: string };
@@ -43,4 +43,26 @@ export async function importAuditAction(_prev: ImportAuditState, formData: FormD
   revalidateGames();
   revalidatePath("/admin/liens-github");
   redirect(`/admin/liens-github/${id}${disabled > 0 ? `?desactives=${disabled}` : ""}`);
+}
+
+// Réservé au rôle owner : relance l'audit automatique sur le HEAD actuel de la branche par défaut du repo de cet audit.
+export async function relaunchAutoAuditAction(formData: FormData): Promise<void> {
+  await requireRole("owner");
+  const parsed = z.object({ id: z.string().trim().min(1).max(100) }).safeParse({ id: formData.get("id") });
+  if (!parsed.success) redirect("/admin/liens-github");
+  const db = getDb();
+  const current = await getAudit(db, parsed.data.id);
+  if (!current) redirect("/admin/liens-github");
+  let target = `/admin/liens-github/${current.id}?auto=impossible`;
+  try {
+    const headSha = await fetchDefaultBranchHead(current.repo);
+    const summary = await runAutoAudit(db, current.repo, { headSha });
+    if (!summary.audit) target = `/admin/liens-github/${current.id}?auto=rien`;
+    else target = `/admin/liens-github/${summary.audit.id}?auto=ok${summary.disabledGames > 0 ? `&desactives=${summary.disabledGames}` : ""}`;
+  } catch (e) {
+    console.error("Auto audit relaunch failed.", e instanceof Error ? e.name : "inconnue");
+  }
+  revalidateGames();
+  revalidatePath("/admin/liens-github");
+  redirect(target);
 }

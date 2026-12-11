@@ -691,6 +691,13 @@ export const adminFr = {
       refusedReasons: (reasons: string) => `Lien refusé : ${reasons}`,
     },
   },
+  githubAutoAudit: {
+    relaunch: "Relancer l'audit automatique",
+    help: "Analyse le dernier état de la branche par défaut (secrets, licence, repo public). Ne peut que maintenir ou retirer l'autorisation du lien, jamais la rétablir.",
+    done: "Audit automatique effectué.",
+    nothing: "Aucun risque détecté, mais aucun audit précédent : le repo reste non audité.",
+    failed: "Audit automatique impossible (GitHub injoignable ou repo introuvable).",
+  },
 };
 
 export type AdminDictionary = Widen<typeof adminFr>;

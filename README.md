@@ -333,6 +333,7 @@ Référence : [`.env.example`](.env.example) (copier en `.env.local`, ne jamais 
 | `DISCORD_RELEASES_WEBHOOK_URL` | Webhook du salon d'annonces des releases |
 | `DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | Uniquement pour `npm run discord:register` (jamais lues par le site) |
 | `ORQEA_API_URL`, `ORQEA_API_TOKEN`, `ORQEA_BUG_LIST_ID`, `ORQEA_CREATE_CARD_PATH` | Création des cartes de bug (voir « Bot Discord ») |
+| `ORQEA_AUDIT_LIST_ID` | Facultatif : liste Orqea où créer la carte « [ch2] Lien GitHub désactivé : <repo> » quand l'audit automatique de release refuse un repo (avec `ORQEA_API_URL` et `ORQEA_API_TOKEN`) |
 | `ANTHROPIC_API_KEY` | Clé de l'API Claude pour Localize (serveur uniquement) |
 | `CLAUDE_API_KEY` | Repli si `ANTHROPIC_API_KEY` est vide |
 | `LOCALIZE_ANTHROPIC_BASE_URL` | URL de l'API (défaut `https://api.anthropic.com`). `ANTHROPIC_BASE_URL` est **ignorée** volontairement |
@@ -695,3 +696,11 @@ si un fichier diffère. Le code importe `@manga/series-memory` (point d'entrée 
 - Chaque jeu a un champ « Repo » et une case « Afficher le lien public » (décochée par défaut). Le bouton « Voir sur GitHub » n'apparaît que si la case est cochée **et** que le dernier audit enregistré pour ce repo est « accepté » (`canShowRepoLink`, contrôlé à l'enregistrement et à l'affichage).
 - Les audits sont enregistrés dans la table `github_audits` (ajout seul, triggers SQLite). `/admin/liens-github` liste les jeux, l'état du lien et du dernier audit ; `/admin/liens-github/<id>` affiche le rapport (Markdown) et l'historique. Tout le staff peut consulter ; seul l'owner importe un rapport JSON (un refus décoche les jeux liés).
 - Motifs de refus : `prive_ou_inaccessible`, `secret`, `licence_tierce`, `collaborateur_sans_accord`, `licence_absente`, `faille`. Ne jamais committer de rapport d'audit réel (repo public) : tests et e2e utilisent des rapports fictifs.
+
+### Audit automatique à chaque release
+
+- Quand le webhook GitHub signé reçoit une release publiée (`published` / `released`, prereleases comprises) d'un repo lié à un jeu, `runAutoAudit` (`src/lib/github-audit/auto.ts`) s'exécute **après** la réponse à GitHub (`after()`), sur le SHA du tag si le payload le donne, sinon `target_commitish`. Toute erreur est journalisée sans détail et ne change pas la réponse du webhook.
+- Contrôles : repo public et accessible, licence présente, puis secrets (clés AWS, jetons GitHub, clés privées, Slack, Stripe, Google, Anthropic, OpenAI, Discord, affectations `password = "…"` à forte entropie, fichiers `.env`, `*.pem`, `*.key`, `id_rsa`, etc.) dans les **lignes ajoutées** depuis le commit du dernier audit (`compare`) ou, sans base, dans les 30 derniers commits. Les valeurs ne sont jamais reproduites : le rapport donne le type, le fichier, la ligne, le commit court et une empreinte masquée (4 caractères + longueur).
+- Règle de sécurité : refus par défaut. Repo privé, 404/403, erreur réseau, 5xx ou limite d'API atteinte => refus `prive_ou_inaccessible` (« audit automatique impossible »). Un risque => audit « refusé » (déclencheur `release`), cases décochées, carte Orqea facultative. L'audit automatique ne peut que maintenir ou retirer : dernier audit accepté + rien trouvé => accepté reconduit ; dernier audit refusé => refus reconduit ; aucun audit précédent et rien trouvé => rien n'est enregistré (le repo reste « non audité », donc sans lien).
+- Variables : `GITHUB_TOKEN` (facultatif, relève la limite de l'API et donne accès aux repos privés autorisés), `ORQEA_API_URL` + `ORQEA_API_TOKEN` + `ORQEA_AUDIT_LIST_ID` (carte « [ch2] Lien GitHub désactivé : <repo> », facultative et best-effort).
+- Admin : sur `/admin/liens-github/<id>`, le bouton « Relancer l'audit automatique » (owner) audite le HEAD actuel de la branche par défaut.
