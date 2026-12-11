@@ -224,7 +224,8 @@ function compose(input: ScriptedInput, intent: Intent): string {
     case "listProjects": {
       const projects = arr(data.projects).map(rec);
       if (projects.length === 0) return lang === "fr" ? "Aucun jeu ou projet n'est publié pour l'instant." : "No game or project is published yet.";
-      const label = (s: unknown) => (s === "en-cours" ? (lang === "fr" ? "en cours" : "in progress") : lang === "fr" ? "en projet" : "upcoming");
+      const label = (s: unknown) =>
+        s === "en-cours" ? (lang === "fr" ? "en cours" : "in progress") : s === "sorti" ? (lang === "fr" ? "sorti" : "released") : lang === "fr" ? "en projet" : "upcoming";
       const parts = projects.map((p) => `${str(p.name)} (${label(p.status)}${p.pitch ? ` : ${str(p.pitch)}` : ""})`);
       return lang === "fr" ? `Les jeux et projets du studio : ${parts.join(" ; ")}. Source : liste des jeux du site.` : `The studio's games and projects: ${parts.join("; ")}. Source: the site's game list.`;
     }

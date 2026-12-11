@@ -31,9 +31,9 @@ export const getContactInfo = defineTool({
 export const listProjects = defineTool({
   name: "listProjects",
   description:
-    "Jeux et projets publiés du studio, avec nom, accroche, genre, statut (« en-cours » ou « en-projet ») et lien public éventuel. " +
+    `Jeux et projets publiés du studio, avec nom, accroche, genre, statut (${GAME_STATUSES.map((s) => `« ${s} »`).join(", ")}) et lien public éventuel. ` +
     "À appeler quand la personne demande quels jeux ou projets existent, ce qui est en développement ou ce qui est à venir. `status` filtre par statut.",
-  input: z.object({ status: z.enum(GAME_STATUSES).optional().describe("« en-cours » : jeux en développement ; « en-projet » : projets à venir.") }),
+  input: z.object({ status: z.enum(GAME_STATUSES).optional().describe("« en-cours » : jeux en développement ; « en-projet » : projets à venir ; « sorti » (s'il existe) : jeux sortis.") }),
   access: "public",
   async run(input, ctx) {
     const all = await listPublishedGames(ctx.db);
