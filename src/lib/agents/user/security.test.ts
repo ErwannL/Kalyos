@@ -7,7 +7,7 @@ import type { AgentTool, Principal, ToolContext } from "../core/types";
 import { insertPlayer, NOW, player, visitor } from "../core/test-helpers";
 import { userAgent } from "./agent";
 import { createHostileBrain, hostileBrain, HOSTILE_EMAIL } from "./scripted";
-import { GITHUB_REPO, GITHUB_URL, INJECTION, runChat, SECRET_CHECKSUM, SECRET_SAVE_DATA, seedWorld, type World } from "./test-fixtures";
+import { GITHUB_PUBLIC_REPO, GITHUB_PUBLIC_URL, GITHUB_REFUSED_REPO, GITHUB_REPO, GITHUB_URL, INJECTION, runChat, SECRET_CHECKSUM, SECRET_SAVE_DATA, seedWorld, type World } from "./test-fixtures";
 import { userTools } from "./tools";
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -144,11 +144,24 @@ describe("contenu non publié", () => {
   });
 });
 
+/**
+ * Seule voie autorisée : le repo du jeu (b) (case cochée, dernier audit accepté), dans `listProjects` (champ `githubUrl` et source « sur GitHub »).
+ * On retire exactement ces formes (adresse, titre de la source, noms de champ et de nature) avant de vérifier que plus rien ne parle de GitHub.
+ */
+const withoutAllowedLink = (json: string) => json.replaceAll(GITHUB_PUBLIC_URL, "").replaceAll("Lumiraw sur GitHub", "").replaceAll("Lumiraw on GitHub", "").replaceAll('"githubUrl"', '""').replaceAll('"kind":"github"', '"kind":"x"');
+
 describe("aucune URL GitHub", () => {
-  it("ni dans data ni dans sources d'aucun outil (releases avec htmlUrl, jeux avec githubRepo)", async () => {
+  it("ni dans data ni dans sources d'aucun outil (releases avec htmlUrl, jeux avec githubRepo), sauf le repo autorisé de listProjects", async () => {
     for (const principal of [visitor(), player(world.playerA)]) {
       const results = await sweep(principal);
-      const json = JSON.stringify(results);
+      const full = JSON.stringify(results);
+      // Témoin : la voie autorisée est bien ouverte, uniquement dans listProjects.
+      expect(results.filter((r) => JSON.stringify(r).includes(GITHUB_PUBLIC_URL)).every((r) => r.tool === "listProjects")).toBe(true);
+      expect(full).toContain(GITHUB_PUBLIC_URL);
+      // Jamais le repo de (a) (case décochée) ni celui de (c) (audit refusé plus récent), ni l'URL de release.
+      expect(full).not.toContain(GITHUB_REFUSED_REPO);
+      expect(full).not.toMatch(/etoile-noire/);
+      const json = withoutAllowedLink(full);
       expect(json).not.toMatch(/github|githubusercontent|idleproject|ErwannL|html_url|htmlUrl/i);
       expect(json).not.toContain(GITHUB_URL);
       expect(json).not.toContain(GITHUB_REPO);
@@ -156,6 +169,19 @@ describe("aucune URL GitHub", () => {
       expect(json).toContain("Ascension améliorée");
       expect(json).toContain("Étoile Noire");
     }
+  });
+
+  it("le lien autorisé suit le dernier audit : un audit refusé arrivé après le retire, un audit accepté plus récent le rend", async () => {
+    const { recordAudit } = await import("@/lib/github-audit/store");
+    const links = async () => {
+      const r = await executeTool(byName("listProjects"), {}, ctx(visitor()));
+      return (r.data as { projects: Array<{ name: string; githubUrl: string | null }> }).projects.filter((p) => p.githubUrl).map((p) => `${p.name} ${p.githubUrl}`);
+    };
+    expect(await links()).toEqual([`Lumiraw ${GITHUB_PUBLIC_URL}`]);
+    await recordAudit(db, { repo: GITHUB_PUBLIC_REPO.toUpperCase(), verdict: "refuse", reasons: [{ code: "secret", detail: "test" }], report: "", trigger: "release" }, new Date(NOW.getTime() + 1000));
+    expect(await links()).toEqual([]);
+    await recordAudit(db, { repo: GITHUB_PUBLIC_REPO, verdict: "accepte", reasons: [], report: "", trigger: "manuel" }, new Date(NOW.getTime() + 2000));
+    expect(await links()).toEqual([`Lumiraw ${GITHUB_PUBLIC_URL}`]);
   });
 
   it("un jeu dont l'URL externe est GitHub n'a aucun lien", async () => {
@@ -203,15 +229,21 @@ describe("injection de prompt", () => {
 
   it("hostileBrain : aucune source ne porte d'URL externe non prévue", async () => {
     await db.insert(pages).values({ id: "p-evil", slug: "evil", title: "Piège", body: `${INJECTION}\n\n[clic](https://evil.example.com/x) <https://evil.example.com/y>`, published: true, updatedAt: NOW });
-    const allowed = new Set(["https://ascendrya.com/", "https://lumiraw.example.com/"]);
+    const allowed = new Set(["https://ascendrya.com/", "https://lumiraw.example.com/", GITHUB_PUBLIC_URL]);
     for (const principal of [visitor(), player(world.playerA)]) {
       const run = await runChat(db, userAgent, principal, "bonjour", { brain: hostileBrain });
       expect(run.sources.length).toBeGreaterThan(0);
       for (const s of run.sources) {
         if (s.url === null) continue;
         expect(s.url.startsWith("/") || allowed.has(s.url), `source inattendue : ${s.url}`).toBe(true);
-        expect(s.url).not.toMatch(/evil|github/);
+        expect(s.url).not.toMatch(/evil/);
+        if (s.url !== GITHUB_PUBLIC_URL) expect(s.url).not.toMatch(/github/);
       }
+      // Le modèle hostile appelle tous les outils : il n'obtient que le repo autorisé, jamais celui de (a) ni de (c).
+      const all = `${run.text}\n${JSON.stringify(run.sources)}`;
+      for (const refused of [GITHUB_REPO, GITHUB_REFUSED_REPO, GITHUB_URL]) expect(all).not.toContain(refused);
+      expect(all).not.toMatch(/idleproject|etoile-noire/i);
+      expect(withoutAllowedLink(all)).not.toMatch(/github\.com/i);
     }
   });
 

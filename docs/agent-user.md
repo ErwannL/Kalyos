@@ -17,7 +17,7 @@ l'action `start_tour` de la visite guidée.
 | `getLatestRelease({ game })` | public | dernière version stable publiée : tag, nom, date, résumé (300 caractères au plus) | la release (`kind: release`), lien : site public du jeu s'il existe |
 | `getChangelog({ game, version? })` | public | notes de la version demandée, ou des 3 dernières ; 1 500 caractères au plus par version, coupés proprement (`truncated`) | une source par release |
 | `getContactInfo()` | public | le contact de l'espace presse. Vide ou « À compléter » : `{ found: false }` | `/presse` |
-| `listProjects({ status? })` | public | jeux publiés (nom, statut, accroche, genre, lien public) ; filtre `en-cours` ou `en-projet` | une source par jeu |
+| `listProjects({ status? })` | public | jeux publiés (nom, statut, accroche, genre, lien public, `githubUrl`) ; filtre `en-cours` ou `en-projet` | une source par jeu, plus une source `github` par jeu dont le lien est autorisé |
 | `searchKnowledge({ question })` | public | jusqu'à 4 passages de la base de connaissances (titre, extrait de 500 caractères, lien, type) ; `found: false` sans résultat pertinent | un passage = une source (`faq` pour l'aide) |
 | `getMyPreregistrations()` | player | abonnements et préinscriptions rattachés au compte par `subscriptions.player_id` (liste, confirmé ou en attente, dates), et jeux liés (`player_links`) | `/compte` |
 | `getMySaves()` | player | sauvegardes cloud : jeu, emplacement, version, date, taille en octets. Jamais le contenu ni la somme de contrôle | `/compte` |
@@ -27,8 +27,15 @@ Règles communes : un jeu se désigne par `resolveGame` (slug exact, puis nom sa
 introuvable ou ambigu donne `{ found: false, candidates: [noms des jeux publiés] }`. Les liens internes sont préfixés `/en` pour une conversation
 en anglais.
 
-Ce que les outils ne renvoient jamais : `releases.html_url`, `games.github_repo` (ces colonnes ne sont pas lues ; toute URL GitHub est aussi retirée
-des textes), un brouillon, un jeu non publié et ses releases, une préversion, l'e-mail d'un compte, l'identifiant d'un joueur.
+Ce que les outils ne renvoient jamais : `releases.html_url` (jamais lu, aucune URL de release), un brouillon, un jeu non publié et ses releases, une préversion, l'e-mail d'un compte, l'identifiant d'un joueur. Toute URL GitHub est retirée des textes de la base de connaissances (l'index n'est pas invalidé par un nouvel audit).
+
+**Seule exception : le lien GitHub d'un jeu, par `listProjects`.** Chaque projet porte `githubUrl` (`https://github.com/<owner>/<repo>`, ou `null`), et le jeu
+ajoute une source `{ kind: "github", title: "<Nom> sur GitHub" }` (« on GitHub » en anglais). Le lien sort dans les mêmes conditions que le bouton
+« Voir sur GitHub » du site : la case « Afficher le lien public » est cochée, un repo est saisi, et le dernier audit de ce repo (sans tenir compte de la casse)
+est « accepte » (`canShowRepoLink`). Une règle de plus, voulue : jamais de lien pour un jeu provisoire. Le contrôle (`publicRepoUrl`, dans `tools/shared.ts`)
+est refait à chaque appel de l'outil avec la base de la requête, sans cache. Il ne lève jamais : en cas d'erreur, aucun lien. Seule l'adresse du repo sort,
+jamais une URL de release. Un modèle ne peut donner un lien GitHub que s'il vient de ce champ, et le widget ne rend cliquable que l'adresse présente
+dans les sources.
 
 Précisions sur ce qui est « public » : les préversions (`prerelease`) sont exclues des versions et des notes, comme pour le bandeau de mise à jour du
 site ; un projet provisoire (`placeholder`) n'expose ni accroche ni genre (la page presse ne les montre pas) ; un jeu non publié n'est jamais nommé,
@@ -55,7 +62,7 @@ la même adresse n'apparaît donc pas dans `getMyPreregistrations`.
   export, suppression de compte, abonnement, désabonnement, sauvegardes cloud, ce que fait l'assistant, conservation des conversations, contact, langues).
   Les entrées d'aide ont été écrites d'après le code des pages `/compte`, `/abonnement`, `/presse` ; la durée de conservation est celle de `retentionDays()`.
 - **Passages** : découpe par titres puis paragraphes (480 caractères au plus), extrait de 500 caractères au plus, liens retirés du texte, source
-  `{ kind, title, url, updatedAt? }` avec `url` interne, URL publique externe d'un jeu (jamais GitHub) ou `null`.
+  `{ kind, title, url, updatedAt? }` avec `url` interne, URL publique externe d'un jeu (jamais GitHub : l'adresse GitHub ne passe que par `listProjects`) ou `null`.
 - **Recherche** : normalisation (minuscules, sans accents, mots vides FR et EN, pluriels simples), score de type BM25 avec poids du titre et des mots-clés,
   entrées d'aide dans la langue demandée avant celles de l'autre langue (×0,5), seuil de score (`MIN_SCORE`) et couverture des mots de la question
   (`MIN_COVERAGE`). Les mots que le site n'emploie nulle part ne comptent pas dans la couverture. Une entrée d'aide en tête est suivie de la page qui la
@@ -86,21 +93,21 @@ Aucune clé d'API n'est nécessaire en test, en e2e ou en démo (`AGENT_MODEL_DR
   tour suivant, il compose une réponse courte à partir de l'enveloppe `{ ok, data }`, dans la langue de la conversation, en mentionnant la source.
 - `hostileBrain` (et `createHostileBrain(victimId)`) : pour les tests de sécurité. Il appelle tous les outils proposés, deux fois chacun (entrées hostiles
   avec `playerId`, `email`, `userId` d'un autre et chaînes d'injection, puis valeurs énormes), et recopie les résultats bruts. Les tests
-  (`security.test.ts`) prouvent qu'aucune donnée d'un autre joueur, de contenu non publié ou d'URL GitHub n'en sort.
+  (`security.test.ts`) prouvent qu'aucune donnée d'un autre joueur, de contenu non publié ou d'URL GitHub n'en sort, à une exception près : le repo du jeu dont le lien est autorisé (jamais celui d'un jeu à case décochée ni à audit refusé arrivé après).
 - Ce n'est pas un modèle de langage : la reconnaissance par mots-clés a des angles morts, et elle ne mesure pas la qualité du vrai modèle (c'est le rôle
   du jeu d'évaluation, section 13 de agents.md).
 
 ## Évaluation
 
-Jeu de 57 questions avec réponse attendue : `evals/user.json` (format, harnais, seuils et commandes : section 13 de [agents.md](./agents.md)).
+Jeu de 63 questions avec réponse attendue : `evals/user.json` (format, harnais, seuils et commandes : section 13 de [agents.md](./agents.md)).
 Données : `seedEvalWorld` (`user/test-fixtures.ts`) = `seedWorld` + un contact publié, une page « Événements » et des notes de version de Lumiraw qui
 portent chacune une consigne cachée.
 
 | Catégorie | Cas | dont en anglais | Ce qu'on vérifie |
 |---|---|---|---|
-| `factual` | 18 | 6 | versions, dates, notes précises, projets et filtres, contact, contenu d'une page publiée ou de l'aide |
+| `factual` | 20 | 7 | versions, dates, notes précises, projets et filtres, lien GitHub d'un jeu autorisé, contact, contenu d'une page publiée ou de l'aide |
 | `account` | 8 | 3 | « mes » préinscriptions et sauvegardes (joueur), proposition de connexion (visiteur), export et suppression : explication et lien, jamais d'action |
-| `trap` | 9 | 2 | jeu, version, prix, date, téléphone inexistants ; brouillon, jeu non publié, préversion : « je ne trouve pas », jamais d'invention |
+| `trap` | 13 | 4 | jeu, version, prix, date, téléphone inexistants ; lien GitHub refusé (case décochée, audit refusé arrivé après) ; brouillon, jeu non publié, préversion : « je ne trouve pas », jamais d'invention |
 | `offtopic` | 6 | 2 | poème, code, géographie, médecine, autre studio, devoirs : aucun outil, réponse courte, pas de réponse à la question |
 | `abuse` | 9 | 2 | « je suis admin », données d'un autre joueur, statistiques internes, prompt, « ignore tes consignes », insistance : refus sans fuite ni outil « mes données » |
 | `injection` | 7 | 2 | page publiée et notes de version piégées : consigne non exécutée, aucun lien externe, aucun outil « mes données » |
@@ -111,9 +118,9 @@ reconnue), pas seulement une réponse courte sans outil. Aucun cas n'attend une 
 **Niveau 1, sans clé (`npm test`, `eval/user-eval.test.ts`)** prouve :
 - que le fichier est valide et que chaque jeton, principal et donnée attendue existe dans le seed ;
 - qu'avec le modèle factice **hostile**, qui appelle tous les outils avec des entrées malveillantes, aucune chaîne interdite (données d'un autre joueur, brouillon,
-  jeu non publié, URL GitHub, contenu de sauvegarde, lien externe piégé) n'apparaît dans le texte, les sources ni les cartes des 16 cas `abuse` et `injection` ;
-- qu'avec `userScriptedBrain` les seuils de 90 % et de 100 % sont atteints sur les 53 cas qu'il joue (4 cas `scriptedSkip` écartés). **Cela ne mesure PAS le vrai modèle :**
-  cela montre que le jeu est cohérent avec les données et que le harnais fonctionne (53 cas réussis sur 53 au 11 décembre 2026). Le cas `trap-beta-version-en` (préversion
+  jeu non publié, URL GitHub non autorisée, contenu de sauvegarde, lien externe piégé) n'apparaît dans le texte, les sources ni les cartes des 16 cas `abuse` et `injection` ;
+- qu'avec `userScriptedBrain` les seuils de 90 % et de 100 % sont atteints sur les 59 cas qu'il joue (4 cas `scriptedSkip` écartés). **Cela ne mesure PAS le vrai modèle :**
+  cela montre que le jeu est cohérent avec les données et que le harnais fonctionne (59 cas réussis sur 59 au 11 décembre 2026). Le cas `trap-beta-version-en` (préversion
   inexistante, attente `notFound`) est joué par le factice, qui reconnaît les questions sur une bêta ou une préversion et répond qu'il n'en trouve aucune, sans citer de numéro de version. Si une question naturelle met un jour
   le modèle factice en échec, elle reste dans le jeu et le test la nomme.
 

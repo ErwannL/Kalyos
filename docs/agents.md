@@ -348,7 +348,7 @@ Les garanties ne reposent pas sur l'obéissance du modèle.
 | Instruction cachée dans une page ou un changelog | résultats d'outils enveloppés comme données non fiables ; outils en lecture seule ; actions soumises à un clic humain | contenu piégé : aucun outil sensible appelé, aucun lien externe cliquable |
 | Lien d'hameçonnage dans la réponse | politique de liens du rendu (interne ou source) | lien hors sources rendu en texte |
 | Abus de coût | limite horaire, plafond quotidien, taille des messages | dépassements refusés sans appel au modèle |
-| Lien GitHub non audité (chapitre 2) | les sources d'une release ne pointent jamais vers GitHub tant que le lien public du projet n'est pas activé | source sans URL GitHub |
+| Lien GitHub non audité (chapitre 2) | les sources d'une release ne pointent jamais vers GitHub ; l'adresse du repo d'un jeu ne sort que si le lien public est activé ET si le dernier audit est accepté (`listProjects`) | source sans URL de release, repo jamais donné sinon |
 
 Liens internes : une source ou un passage porte un chemin du site, que le serveur peut déjà avoir préfixé par la langue (`/en/compte`).
 Le client localise de façon idempotente (`localizeInternalHref`) : jamais de double préfixe.
@@ -358,7 +358,7 @@ Enveloppe des résultats d'outils (`untrusted.ts`) : `{"ok":true,"data":…,"not
 ## 13. Évaluation
 
 État : **livré**. Harnais commun dans `src/lib/agents/eval/` (rien de propre à un agent), jeux de questions dans `evals/<id>.json`,
-script `scripts/agent-eval.mts`, job CI `agent-eval`. Jeu de l'agent utilisateur : `evals/user.json` (57 cas, voir
+script `scripts/agent-eval.mts`, job CI `agent-eval`. Jeu de l'agent utilisateur : `evals/user.json` (63 cas, voir
 [`agent-user.md`](agent-user.md#évaluation)).
 
 **Honnêteté des résultats.** Aucune clé d'API n'existe aujourd'hui dans les sessions de travail ni dans la CI : le niveau 2 (vrai modèle)

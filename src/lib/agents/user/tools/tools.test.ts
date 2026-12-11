@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from "vitest";
-import { pressSettings } from "@/db/schema";
+import { githubAudits, pressSettings } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { executeTool } from "../../core/tool";
 import type { AgentTool, Principal, ToolContext } from "../../core/types";
 import { NOW, player, visitor } from "../../core/test-helpers";
-import { seedWorld, type World } from "../test-fixtures";
+import { GITHUB_PUBLIC_URL, seedWorld, type World } from "../test-fixtures";
 import { getChangelog, getContactInfo, getLatestRelease, getMyPreregistrations, getMySaves, listProjects, resolveGame, searchKnowledgeTool, startGuidedTour } from "./index";
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -156,7 +156,46 @@ describe("listProjects", () => {
     expect(r.data.projects[0]).toMatchObject({ status: "en-cours", url: "https://ascendrya.com/", announced: true });
     expect(r.data.projects.find((p: { name: string }) => p.name === "Étoile Noire").url).toBeNull();
     expect(r.data.projects.find((p: { name: string }) => p.name === "Projet 5")).toMatchObject({ announced: false, pitch: null, genre: null });
-    expect(r.sources).toHaveLength(4);
+    // 4 sources de jeu + la source GitHub du seul jeu autorisé.
+    expect(r.sources).toHaveLength(5);
+  });
+  it("githubUrl : le repo du seul jeu autorisé (case cochée, dernier audit accepté), null pour les autres", async () => {
+    const r = await call(listProjects, {});
+    const byName = (n: string) => r.data.projects.find((p: { name: string }) => p.name === n);
+    expect(byName("Lumiraw").githubUrl).toBe(GITHUB_PUBLIC_URL);
+    expect(byName("Ascendrya").githubUrl).toBeNull(); // repo saisi, case décochée
+    expect(byName("Étoile Noire").githubUrl).toBeNull(); // case cochée, audit refusé plus récent
+    expect(byName("Projet 5").githubUrl).toBeNull(); // provisoire
+    expect(r.data.projects.filter((p: { githubUrl: string | null }) => p.githubUrl)).toHaveLength(1);
+    expect(r.sources.filter((s) => s.kind === "github")).toEqual([{ kind: "github", title: "Lumiraw sur GitHub", url: GITHUB_PUBLIC_URL }]);
+    // Seule l'adresse du repo sort : jamais d'URL de release.
+    expect(JSON.stringify(r)).not.toMatch(/releases|tag\/|html_?url|idleproject|ErwannL/i);
+  });
+  it("source GitHub en anglais, et filtre de statut : seulement les jeux listés", async () => {
+    const en = await call(listProjects, {}, visitor(), "en");
+    expect(en.sources.find((s) => s.kind === "github")).toMatchObject({ title: "Lumiraw on GitHub", url: GITHUB_PUBLIC_URL });
+    const upcoming = await call(listProjects, { status: "en-projet" });
+    expect(upcoming.sources.some((s) => s.kind === "github")).toBe(false);
+    expect(upcoming.data.projects.every((p: { githubUrl: string | null }) => p.githubUrl === null)).toBe(true);
+  });
+  it("le contrôle est refait à chaque appel : un audit refusé arrivé après retire le lien aussitôt", async () => {
+    expect((await call(listProjects, {})).data.projects[1].githubUrl).toBe(GITHUB_PUBLIC_URL);
+    await db.insert(githubAudits).values({
+      id: "late-refusal",
+      repo: "kalyos-e2e/lumiraw",
+      repoKey: "kalyos-e2e/lumiraw",
+      verdict: "refuse",
+      reasons: JSON.stringify([{ code: "secret", detail: "test" }]),
+      report: "",
+      trigger: "release",
+      createdAt: new Date(NOW.getTime() + 1000),
+    });
+    const after = await call(listProjects, {});
+    expect(after.data.projects[1].githubUrl).toBeNull();
+    expect(after.sources.some((s) => s.kind === "github")).toBe(false);
+  });
+  it("la description de l'outil annonce le lien GitHub public", () => {
+    expect(listProjects.description).toMatch(/lien GitHub public/);
   });
   it("filtre par statut", async () => {
     const r = await call(listProjects, { status: "en-projet" });

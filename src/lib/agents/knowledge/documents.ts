@@ -4,6 +4,8 @@
  * - jeu provisoire (`placeholder`) : nom, genre et statut seulement (la page presse ne montre pas son accroche) ;
  * - notes de version : releases des seuls jeux publiés, sans les préversions (le site n'annonce que la dernière version stable) ;
  * - jamais `releases.htmlUrl` ni `games.githubRepo` : ces colonnes ne sont même pas lues ; toute URL GitHub est retirée des textes.
+ *   Le seul lien GitHub de l'assistant passe par l'outil `listProjects` (`publicRepoUrl`, mêmes règles que le site) : l'index n'est pas
+ *   invalidé par un nouvel audit, donc aucun lien GitHub ne doit y entrer.
  */
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
