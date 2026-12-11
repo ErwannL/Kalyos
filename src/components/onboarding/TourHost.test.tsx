@@ -118,6 +118,37 @@ describe("TourHost", () => {
     expect(dialog()!.dataset.stepId).toBe("last");
   });
 
+  it("étape assistant : surligne le bouton du widget, et une question ouvre l'assistant prérempli (contrat agent user)", async () => {
+    // Bouton du widget tel que le livre l'agent utilisateur (src/components/agent/AgentWidget.tsx).
+    const widget = document.createElement("button");
+    widget.setAttribute("data-tour", "assistant");
+    widget.getBoundingClientRect = () => ({ top: 600, left: 1100, width: 56, height: 56, right: 1156, bottom: 656, x: 1100, y: 600, toJSON() {} });
+    document.body.appendChild(widget);
+    const withAssistant: Tour = {
+      kind: "user",
+      title: "Visite",
+      steps: [
+        { id: "assistant", title: "Votre assistant", body: ["Posez-lui vos questions."], target: '[data-tour="assistant"]', optional: true, questions: ["Quand sort Ascendrya ?", "Comment exporter mes données ?"] },
+        { id: "finish", title: "Fin", body: ["Au revoir"] },
+      ],
+    };
+    const opened: unknown[] = [];
+    const onAssistant = (e: Event) => opened.push((e as CustomEvent).detail);
+    window.addEventListener("kalyos:assistant", onAssistant);
+    await mount({ autostart: { tour: withAssistant, stepIndex: 0 } });
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    expect(dialog()!.dataset.stepId).toBe("assistant");
+    expect(document.querySelector('[data-testid="tour-spotlight"]')).not.toBeNull();
+    const question = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "Comment exporter mes données ?")!;
+    await act(async () => void question.click());
+    // La visite se ferme (terminée), puis l'assistant s'ouvre prérempli, une fois le focus rendu.
+    expect(dialog()).toBeNull();
+    expect(saveTourProgressAction).toHaveBeenLastCalledWith(expect.objectContaining({ status: "completed", stepId: "assistant" }));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    window.removeEventListener("kalyos:assistant", onAssistant);
+    expect(opened).toEqual([{ action: "open", question: "Comment exporter mes données ?" }]);
+  });
+
   it("affiche l'erreur quand la visite est indisponible", async () => {
     loadTourAction.mockResolvedValue({ status: "unavailable" });
     await mount({ autostart: null });
