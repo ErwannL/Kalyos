@@ -111,7 +111,9 @@ test("préinscription à un jeu en-projet depuis le compte joueur ; absente pour
   await expect(section.getByRole("checkbox")).not.toBeChecked();
   await section.getByRole("checkbox").check();
   await section.getByRole("button", { name: "S'abonner : Projet 5" }).click();
-  await expect(section.getByRole("status")).toBeVisible();
+  // Une fois abonné, le formulaire de ce jeu quitte la page : l'abonnement apparaît dans « Mes abonnements », en attente.
+  await expect(page.getByRole("list", { name: "Mes abonnements" })).toContainText("Projet 5 : en attente de confirmation par e-mail");
+  await expect(page.getByRole("button", { name: "S'abonner : Projet 5" })).toHaveCount(0);
 
   const links = await mailLinks(request, email);
   await confirm(page, links.confirm);

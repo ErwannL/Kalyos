@@ -87,6 +87,8 @@ test.describe("Cube Kalyos en 3D (WebGL logiciel)", () => {
       await expect(home).toHaveAttribute("data-cube-face", "3");
       await expect(page.locator(".cube-cta")).toHaveText("Ouvrir l'espace presse");
       await expect(page.locator(".cube-cta")).toBeVisible();
+      // Défilement vers la face Presse terminé : sinon sa fin ramène le cube sur la face 3 après le focus (lent en CI).
+      await page.waitForTimeout(1200);
 
       // Le focus d'un contenu réel fait pivoter le cube vers sa face et rend le contenu visible.
       await page.locator(".cube-a11y-section[data-face-index='1'] a").first().focus();
@@ -160,8 +162,20 @@ test.describe("Cube Kalyos en 3D (WebGL logiciel)", () => {
       for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 5);
       await expect(home).toHaveAttribute("data-cube-face", "1");
       await page.waitForTimeout(800);
-      // Rafale : 40 deltas de 30 px sans pause.
-      for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 30);
+      // Rafale de trackpad : 40 deltas de 30 px toutes les 16 ms, émis dans la page. Via page.mouse.wheel, chaque delta
+      // attend un aller-retour et une image en WebGL logiciel (> 160 ms en CI) : on simulait des crans séparés, pas une rafale.
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            let n = 0;
+            const tick = () => {
+              window.dispatchEvent(new WheelEvent("wheel", { deltaY: 30, deltaMode: 0, cancelable: true }));
+              if (++n < 40) setTimeout(tick, 16);
+              else resolve();
+            };
+            tick();
+          }),
+      );
       await expect(home).toHaveAttribute("data-cube-face", "2");
       await page.waitForTimeout(1200);
       await expect(home).toHaveAttribute("data-cube-face", "2");
