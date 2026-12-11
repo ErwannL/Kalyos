@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TourStep } from "@/lib/onboarding/types";
-import { detectDevice, hrefFor, isExternal, isUsableTarget, nextIndex, placeCard, prevIndex, routeMatches, visibleSteps } from "./engine";
+import { detectDevice, hrefFor, isExternal, isUsableTarget, nextIndex, placeCard, prevIndex, routeMatches, scrollDelta, visibleSteps } from "./engine";
 
 const mk = (id: string, devices?: TourStep["devices"]): TourStep => ({ id, title: id, body: [], devices });
 const steps = [mk("a"), mk("b", ["mobile"]), mk("c", ["desktop"]), mk("d")];
@@ -96,5 +96,18 @@ describe("isUsableTarget", () => {
   it("refuse dans [hidden] ou [aria-hidden=true]", () => {
     expect(isUsableTarget(el('<div hidden><span id="t"></span></div>'))).toBe(false);
     expect(isUsableTarget(el('<div aria-hidden="true"><span id="t"></span></div>'))).toBe(false);
+  });
+});
+
+describe("scrollDelta", () => {
+  it("remonte une petite cible vers le haut pour laisser la place à la carte dessous (ordinateur)", () => {
+    expect(scrollDelta({ top: 330, left: 0, width: 600, height: 60 }, 720, "desktop")).toBe(330 - Math.round(720 * 0.22));
+  });
+  it("sur mobile, place la cible au-dessus de la feuille du bas", () => {
+    expect(scrollDelta({ top: 500, left: 0, width: 300, height: 40 }, 844, "mobile")).toBe(Math.round(500 - 844 * 0.12));
+  });
+  it("centre une grande cible et ne bouge pas pour un écart de moins de 4 px", () => {
+    expect(scrollDelta({ top: 100, left: 0, width: 600, height: 400 }, 720, "desktop")).toBe(100 - 160);
+    expect(scrollDelta({ top: 160, left: 0, width: 600, height: 50 }, 720, "desktop")).toBe(0);
   });
 });

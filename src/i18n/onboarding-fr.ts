@@ -177,7 +177,7 @@ export const onboardingFr = {
     releasesNone: "Aucune release reçue pour l'instant.",
     githubTitle: "Liens GitHub",
     githubBody: (linked: number) =>
-      `${linked} ${plural(linked, "jeu est relié", "jeux sont reliés")} à un repo GitHub. Un lien public vers le repo n'est activé qu'après un audit (secrets, licences, contenus tiers) : en cas de risque, il reste désactivé, avec le motif.`,
+      `${linked} ${plural(linked, "jeu est relié", "jeux sont reliés")} à un repo GitHub. Renseignez le repo (owner/nom) dans la fiche d'un jeu : ses releases arrivent ensuite toutes seules.`,
     agentTitle: "L'agent admin",
     agentBody: "Posez-lui vos questions sur les statistiques et l'historique des modifications. Il prépare les actions, mais c'est toujours vous qui validez.",
     statsTitle: "Mesure de la visite",

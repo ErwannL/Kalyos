@@ -19,13 +19,15 @@ import {
   type TourStep,
 } from "@/lib/onboarding/types";
 import type { ProgressUpdate } from "@/lib/onboarding/types";
-import { detectDevice, hrefFor, isExternal, isUsableTarget, nextIndex, placeCard, prevIndex, routeMatches, visibleSteps, type Rect, type Size } from "./engine";
+import { detectDevice, hrefFor, isExternal, isUsableTarget, nextIndex, placeCard, prevIndex, routeMatches, scrollDelta, visibleSteps, type Rect, type Size } from "./engine";
 import { setHelpState, updateHelp } from "./store";
 import "./onboarding.css";
 
 /** Durée maximale d'attente de la cible d'une étape (modifiable dans les tests). */
 export const TARGET_TIMEOUT_MS = 4000;
 const POLL_MS = 100;
+/** Délai entre la fermeture de la visite (retour du focus) et l'ouverture de l'assistant. */
+const ASK_DELAY_MS = 30;
 const SPOT_PAD = 8;
 const CHECK = "✓";
 const BOX = "○";
@@ -211,7 +213,9 @@ export default function TourHost({ lang, area, persist, autostart, help, targetT
         el = null; // sélecteur invalide : traité comme introuvable
       }
       if (isUsableTarget(el)) {
-        el.scrollIntoView?.({ block: "center", behavior: reduced ? "auto" : "smooth" });
+        // Cible en haut de l'écran pour que la carte tienne dessous (ou au-dessus de la feuille sur mobile).
+        const delta = scrollDelta(el.getBoundingClientRect(), window.innerHeight, device);
+        if (delta !== 0) window.scrollBy({ top: delta, behavior: reduced ? "auto" : "smooth" });
         setTargetEl(el);
         setReadyKey(stepKey);
         return true;
@@ -362,9 +366,12 @@ export default function TourHost({ lang, area, persist, autostart, help, targetT
     const placement = placeCard(activeRect, cardSize, viewport, device);
     mode = placement.mode;
     placementStyle = placement.mode === "sheet" ? {} : { top: placement.top, left: placement.left };
+    // Une question d'exemple ferme la visite (comptée comme terminée : la personne est allée jusqu'à l'assistant et s'en sert)
+    // puis ouvre l'assistant prérempli. L'ouverture attend le retour du focus, pour que le widget garde le focus sur son champ.
     const ask = (question: string) => {
       const detail: AssistantEventDetail = { action: "open", question };
-      window.dispatchEvent(new CustomEvent(ASSISTANT_EVENT, { detail }));
+      finish("completed");
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent(ASSISTANT_EVENT, { detail })), ASK_DELAY_MS);
     };
     content = (
       <div

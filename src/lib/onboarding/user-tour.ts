@@ -76,7 +76,8 @@ export function buildUserTour(state: StudioState, ctx: UserTourContext): Tour {
   // 2. Projets : vue d'ensemble, puis détail des projets sortis et des projets en construction montrables.
   const detailedReleased = released.slice(0, MAX_RELEASED_STEPS);
   const detailedBuilding = building.filter(isShowable).slice(0, MAX_BUILDING_STEPS);
-  const projectItems: TourItem[] = state.games.map((g) => {
+  // Même ordre que la visite : sortis, puis en construction, puis prévus (ordre du site à l'intérieur de chaque groupe).
+  const projectItems: TourItem[] = [...released, ...building, ...planned].map((g) => {
     const stable = latestStable(g);
     const version = g.status === "en-projet" ? null : (stable ?? g.releases[0])?.tag ?? null;
     return {

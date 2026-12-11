@@ -68,7 +68,9 @@ est sautée si elle est optionnelle.
 
 - `kalyos:tour` `{ action: "start" | "resume", tour: "user" | "admin" | "whats-new" }` : lance une visite. Le moteur appelle
   `preventDefault()` quand il la prend en charge.
-- `kalyos:assistant` `{ action: "open", question }` : envoyé par les boutons de questions de l'étape assistant. Le widget l'écoute.
+- `kalyos:assistant` `{ action: "open", question }` : envoyé par les boutons de questions de l'étape assistant. Le widget l'écoute,
+  ouvre son panneau et préremplit le champ sans envoyer. Cliquer une question ferme d'abord la visite (comptée comme terminée :
+  la personne est allée jusqu'à l'assistant), puis ouvre l'assistant une fois le focus rendu.
 
 ## Données et RGPD
 
