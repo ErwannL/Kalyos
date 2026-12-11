@@ -5,6 +5,7 @@ import { defineConfig } from "@playwright/test";
 const localChromium = "/opt/pw-browsers/chromium";
 const PORT = 3100;
 const ASCENDRYA_PORT = 3199;
+const GITHUB_PORT = 3198;
 
 // Base dédiée aux e2e, recréée à chaque lancement. Mot de passe de test uniquement ici.
 export const E2E_PASSWORD = "e2e-password-not-secret";
@@ -33,6 +34,8 @@ const prepare = [
   seed("editor@e2e.test", "Edgar Editor", "editor"),
   // Compte dédié au test de langue de l'admin (change de préférence : ne pas partager avec les autres specs, qui tournent en parallèle).
   seed("intl@e2e.test", "Ida Intl", "editor"),
+  // Compte dédié au test des profils GitHub des membres (ch2) : son profil et son accord sont modifiés par le test.
+  seed("github@e2e.test", "Gaël GitHub", "editor"),
 ].join(" && ");
 
 export default defineConfig({
@@ -55,6 +58,14 @@ export default defineConfig({
       gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
     },
     {
+      // Faux serveur de l'API GitHub (GET /users/:login ; d'autres routes /repos/... peuvent s'y ajouter).
+      command: "node e2e/fake-github.mjs",
+      env: { FAKE_GITHUB_PORT: String(GITHUB_PORT) },
+      url: `http://localhost:${GITHUB_PORT}/users/octocat-e2e`,
+      reuseExistingServer: !process.env.CI,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
+    },
+    {
       command: `${prepare} && npm run build && npx next start -p ${PORT}`,
       env: {
         DATABASE_URL: E2E_DB,
@@ -70,6 +81,7 @@ export default defineConfig({
         CRASH_UPLOAD_DIR: E2E_CRASH,
         GITHUB_WEBHOOK_SECRET: E2E_WEBHOOK_SECRET,
         DISCORD_PUBLIC_KEY: E2E_DISCORD_PUBLIC_KEY,
+        GITHUB_API_URL: `http://localhost:${GITHUB_PORT}`,
         ASCENDRYA_API_URL: `http://localhost:${ASCENDRYA_PORT}`,
         ASCENDRYA_ADMIN_USERNAME: "kalyos-e2e",
         ASCENDRYA_ADMIN_PASSWORD: "fake-ascendrya-password",

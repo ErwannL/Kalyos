@@ -17,7 +17,8 @@ const PASSWORD_MIN = 12; // MIN_PASSWORD_LENGTH (src/lib/auth/validation.ts)
 // Ascendrya (faux serveur), GitHub (webhook signé local), Claude (traducteur factice), e-mails (mémoire).
 const OUT = "demo/out";
 mkdirSync(OUT, { recursive: true });
-for (const f of readdirSync(OUT)) if (f.endsWith(".png")) rmSync(`${OUT}/${f}`); // pas de captures périmées
+// Pas de captures périmées : seulement les captures numérotées de ce parcours (les autres specs *.demo.spec.ts gèrent les leurs).
+for (const f of readdirSync(OUT)) if (/^\d{2}-.*\.png$/.test(f)) rmSync(`${OUT}/${f}`);
 
 const tag = Date.now().toString(36);
 const PLAYER_PASSWORD = "mot-de-passe-joueur-demo";

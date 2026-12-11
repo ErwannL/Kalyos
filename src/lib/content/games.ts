@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { games, media, type Game } from "@/db/schema";
-import { NotFoundError, SlugTakenError, isUniqueViolation } from "./errors";
+import { latestAudit } from "@/lib/github-audit/store";
+import { parseReasons } from "@/lib/github-audit/schemas";
+import { GithubLinkRefusedError, NotFoundError, SlugTakenError, isUniqueViolation } from "./errors";
 import type { GameInput } from "./validation";
 
 export type GameWithCover = Game & { coverKey: string | null; coverAlt: string | null };
@@ -53,6 +55,12 @@ export async function saveGame(
   now = new Date(),
 ): Promise<{ game: Game; previousSlug: string | null }> {
   if (await slugTaken(db, input.slug, input.id)) throw new SlugTakenError();
+  // Le lien public n'est jamais activé sans un audit accepté du repo saisi (rien n'est enregistré sinon).
+  if (input.githubLinkPublic) {
+    const audit = input.githubRepo ? await latestAudit(db, input.githubRepo) : null;
+    if (!audit) throw new GithubLinkRefusedError([]);
+    if (audit.verdict !== "accepte") throw new GithubLinkRefusedError(parseReasons(audit.reasons));
+  }
   const values = {
     slug: input.slug,
     name: input.name,
@@ -63,6 +71,7 @@ export async function saveGame(
     accentColor: input.accentColor,
     externalUrl: input.externalUrl,
     githubRepo: input.githubRepo,
+    githubLinkPublic: input.githubLinkPublic,
     coverMediaId: input.coverMediaId,
     placeholder: input.placeholder,
     published: input.published,

@@ -20,6 +20,11 @@ export const users = sqliteTable("users", {
   // Langue de l'interface d'admin (préférence de l'utilisateur, modifiable depuis l'admin).
   locale: text("locale", { enum: LOCALES }).notNull().default("fr"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  // Chapitre 2 : profil GitHub du membre (saisi dans l'admin, existence vérifiée auprès de GitHub à l'enregistrement).
+  githubUsername: text("github_username"),
+  githubVerifiedAt: integer("github_verified_at", { mode: "timestamp_ms" }),
+  // Accord du membre (« Afficher mon GitHub ») : coché uniquement par le membre lui-même, remis à faux si le profil change.
+  githubPublic: integer("github_public", { mode: "boolean" }).notNull().default(false),
 });
 
 // id = SHA-256 (hex) du jeton ; le jeton lui-même n'est jamais stocké.
@@ -75,6 +80,9 @@ export const games = sqliteTable(
     externalUrl: text("external_url"),
     // Repo GitHub lié (`owner/name`), pour le changelog et le webhook de releases.
     githubRepo: text("github_repo"),
+    // Chapitre 2 : « Afficher le lien public » (décoché par défaut). Le bouton « Voir sur GitHub » n'apparaît que si la case est
+    // cochée ET que le dernier audit du repo est « accepte » (voir src/lib/github-audit).
+    githubLinkPublic: integer("github_link_public", { mode: "boolean" }).notNull().default(false),
     coverMediaId: text("cover_media_id").references(() => media.id, { onDelete: "set null" }),
     // Jeu provisoire dont le contenu reste à définir.
     placeholder: integer("placeholder", { mode: "boolean" }).notNull().default(false),
@@ -742,3 +750,51 @@ export const agentPendingActions = sqliteTable(
   },
   (t) => [index("agent_action_conv_idx").on(t.conversationId)],
 );
+
+// ---------------------------------------------------------------------------
+// Chapitre 2 : audits des repos GitHub avant d'afficher un lien public. Table en ajout seul (des triggers SQLite refusent
+// UPDATE et DELETE) : le statut d'un repo est celui de son dernier audit. Pas de clé étrangère vers `games` : un audit
+// porte sur un repo, et survit à la suppression ou au changement de repo d'un jeu.
+// ---------------------------------------------------------------------------
+
+export const GITHUB_AUDIT_VERDICTS = ["accepte", "refuse"] as const;
+export type GithubAuditVerdict = (typeof GITHUB_AUDIT_VERDICTS)[number];
+
+export const GITHUB_AUDIT_REASONS = [
+  "prive_ou_inaccessible",
+  "secret",
+  "licence_tierce",
+  "collaborateur_sans_accord",
+  "licence_absente",
+  "faille",
+] as const;
+export type GithubAuditReasonCode = (typeof GITHUB_AUDIT_REASONS)[number];
+
+// manuel : rapport d'audit complet saisi ou importé dans l'admin ; release : nouvel audit automatique à la publication d'une release.
+export const GITHUB_AUDIT_TRIGGERS = ["manuel", "release"] as const;
+export type GithubAuditTrigger = (typeof GITHUB_AUDIT_TRIGGERS)[number];
+
+export const githubAudits = sqliteTable(
+  "github_audits",
+  {
+    id: text("id").primaryKey(),
+    // `owner/name` tel que saisi ; `repo_key` = minuscules, pour les recherches insensibles à la casse.
+    repo: text("repo").notNull(),
+    repoKey: text("repo_key").notNull(),
+    verdict: text("verdict", { enum: GITHUB_AUDIT_VERDICTS }).notNull(),
+    // JSON : [{ code: GithubAuditReasonCode, detail: string }]. Jamais la valeur d'un secret.
+    reasons: text("reasons").notNull().default("[]"),
+    // Rapport complet en Markdown (affiché dans l'admin uniquement, jamais en public).
+    report: text("report").notNull().default(""),
+    // Commit audité (HEAD de la branche par défaut, ou tag de la release).
+    commitSha: text("commit_sha"),
+    trigger: text("trigger", { enum: GITHUB_AUDIT_TRIGGERS }).notNull(),
+    // Lien vers la carte Orqea du rapport, si elle existe.
+    orqeaCardUrl: text("orqea_card_url"),
+    // Compte staff qui a enregistré le rapport (null : audit automatique, ou compte supprimé).
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("github_audits_repo_created_idx").on(t.repoKey, t.createdAt)],
+);
+export type GithubAudit = typeof githubAudits.$inferSelect;

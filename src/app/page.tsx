@@ -8,12 +8,14 @@ import { localizePath } from "@/i18n/config";
 import { getT } from "@/i18n/server";
 import { externalGameUrl } from "@/lib/content/game-links";
 import { firstParagraph, getGames, getPage } from "@/lib/content/public";
+import { getPublicRepoLinks } from "@/lib/github-audit/public";
 
 
 export default async function Home() {
   const { lang, t } = await getT();
   const [games, studio] = await Promise.all([getGames(), getPage("studio")]);
   const studioText = studio ? firstParagraph(studio.body) : "";
+  const githubUrls = await getPublicRepoLinks(games);
   return (
     <CubeHome
       lang={lang}
@@ -53,7 +55,7 @@ export default async function Home() {
             <Reveal>
               <h2 id="jeux-titre">{t.home.gamesTitle}</h2>
             </Reveal>
-            <GameGrid games={games} lang={lang} />
+            <GameGrid games={games} lang={lang} githubUrls={githubUrls} />
           </section>
         ),
         press: (
