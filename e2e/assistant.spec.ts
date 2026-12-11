@@ -596,7 +596,8 @@ test.describe("assistant : le bouton flottant ne masque rien", () => {
 });
 
 test.describe("assistant : décision prise à l'exécution", () => {
-  test.setTimeout(120_000);
+  // Six démarrages de serveur à la suite.
+  test.setTimeout(240_000);
   const PORT = 3104;
 
   /** Lance un second `next start` sur le MÊME build (.next) avec l'environnement donné, lit l'accueil, puis l'arrête. */
@@ -646,7 +647,7 @@ test.describe("assistant : décision prise à l'exécution", () => {
     }
   }
 
-  test("sans clé d'API ni modèle factice : ni bouton ni script de l'assistant ; avec la variable : bouton rendu (même build)", async () => {
+  test("sans mise en ligne explicite : ni bouton ni script de l'assistant, même avec une clé ; clé + AGENT_USER_ENABLED=1 : bouton rendu (même build)", async () => {
     const off = await homeWith({});
     expect(off.html).not.toContain("agent-launcher");
     expect(off.scripts.some((code) => code.includes("agent-launcher"))).toBe(false);
@@ -655,7 +656,16 @@ test.describe("assistant : décision prise à l'exécution", () => {
     const fakeOnly = await homeWith({ AGENT_MODEL_DRIVER: "fake" });
     expect(fakeOnly.html).not.toContain("agent-launcher");
 
-    const keyed = await homeWith({ ANTHROPIC_API_KEY: "sk-ant-e2e-not-a-real-key" });
+    // Une clé seule (celle de Localize, par exemple) ne publie PAS l'assistant : c'est l'état d'une production qui a déjà une clé.
+    const keyOnly = await homeWith({ ANTHROPIC_API_KEY: "sk-ant-e2e-not-a-real-key" });
+    expect(keyOnly.html).not.toContain("agent-launcher");
+    expect(keyOnly.scripts.some((code) => code.includes("agent-launcher"))).toBe(false);
+
+    // La variable sans clé ne suffit pas non plus.
+    const flagOnly = await homeWith({ AGENT_USER_ENABLED: "1" });
+    expect(flagOnly.html).not.toContain("agent-launcher");
+
+    const keyed = await homeWith({ ANTHROPIC_API_KEY: "sk-ant-e2e-not-a-real-key", AGENT_USER_ENABLED: "1" });
     expect(keyed.html).toContain("agent-launcher");
     expect(keyed.scripts.some((code) => code.includes("agent-launcher"))).toBe(true);
 

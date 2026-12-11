@@ -1,4 +1,5 @@
 import { defineAgent } from "../core/agent";
+import { USER_AGENT_ENABLE_ENV } from "./enable-env";
 import { userScriptedBrain } from "./scripted";
 import { userTools } from "./tools";
 
@@ -31,4 +32,6 @@ export const userAgent = defineAgent({
   instructions: () => USER_AGENT_INSTRUCTIONS,
   tools: userTools,
   scripted: userScriptedBrain,
+  // Agent ouvert à tous les visiteurs : sa mise en ligne est une décision explicite, pas un effet de la présence d'une clé.
+  enableEnv: USER_AGENT_ENABLE_ENV,
 });

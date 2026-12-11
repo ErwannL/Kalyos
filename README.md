@@ -341,6 +341,7 @@ Référence : [`.env.example`](.env.example) (copier en `.env.local`, ne jamais 
 | `LOCALIZE_MODEL` | Modèle (défaut `claude-haiku-5-5`) |
 | `LOCALIZE_DAILY_TOKEN_LIMIT` | Quota journalier de tokens par membre du staff (défaut 50000) |
 | `AGENT_ANTHROPIC_API_KEY` | Clé dédiée aux assistants IA (sinon `ANTHROPIC_API_KEY`, puis `CLAUDE_API_KEY`) ; sans aucune clé, le widget n'est pas rendu (voir « Assistants IA ») |
+| `AGENT_USER_ENABLED` | `1` met en ligne l'assistant du site public. Absent ou autre valeur : assistant fermé, même si une clé existe (voir « Assistants IA ») |
 | `AGENT_MODEL_FAST`, `AGENT_MODEL_DEEP` | Modèles des assistants : rapide (défaut `claude-haiku-5-5`) et approfondi (défaut `claude-sonnet-5-5`) |
 | `AGENT_MESSAGES_PER_HOUR`, `AGENT_MESSAGES_PER_HOUR_IP` | Messages par heure et par personne (défaut 20) et par adresse IP (défaut 60, seulement si `TRUST_PROXY_HEADER` est réglé) |
 | `AGENT_DAILY_COST_CAP_USD` | Plafond de coût par assistant et par jour UTC, en dollars (défaut 2) |
@@ -700,14 +701,15 @@ si un fichier diffère. Le code importe `@manga/series-memory` (point d'entrée 
 
 Serveur uniquement, jamais dans le code. Le modèle de fichier est `.env.example` (aucune valeur réelle). La liste est dans le tableau « Variables d'environnement » ci-dessus. Le point important :
 
-- La clé est lue dans cet ordre : `AGENT_ANTHROPIC_API_KEY`, puis `ANTHROPIC_API_KEY` (celle de Localize), puis `CLAUDE_API_KEY`. Une clé dédiée aux assistants permet de les couper sans toucher à Localize.
+- La clé est lue dans cet ordre : `AGENT_ANTHROPIC_API_KEY`, puis `ANTHROPIC_API_KEY` (celle de Localize), puis `CLAUDE_API_KEY`.
+- `AGENT_USER_ENABLED=1` met en ligne l'assistant du site public. La clé seule ne suffit pas : elle est partagée avec Localize, et sa présence ne doit pas publier l'assistant auprès de tous les visiteurs. Toute autre valeur que `1` le laisse fermé.
 - `AGENT_MODEL_DRIVER=fake` remplace le modèle par le modèle factice. Il n'est honoré en production qu'avec `E2E_TEST_ROUTES=1` : ne jamais l'activer sur un vrai site.
 
 ### Activer et désactiver
 
-- **Activer** : poser une clé d'API dans l'environnement du serveur, puis redéployer ou redémarrer. Le bouton apparaît sur les pages publiques (pas dans l'admin).
-- **Désactiver** : retirer la clé (les trois variables ci-dessus) et redémarrer. Le bouton disparaît des pages et son code n'est plus chargé ; les routes `/api/agent/*` répondent « non configuré ».
-- Sans clé, rien ne s'affiche : c'est l'état actuel de la production.
+- **Activer** : poser une clé d'API **et** `AGENT_USER_ENABLED=1` dans l'environnement du serveur, puis redéployer ou redémarrer. Le bouton apparaît sur les pages publiques (pas dans l'admin).
+- **Désactiver** : retirer `AGENT_USER_ENABLED` (ou la mettre à `0`) et redémarrer. Le bouton disparaît des pages et son code n'est plus chargé ; les routes `/api/agent/user/*` répondent « non configuré » et n'appellent plus le modèle. Localize garde sa clé.
+- Déployer ce code ne met donc rien en ligne : tant que `AGENT_USER_ENABLED=1` n'est pas posée, rien ne s'affiche, que le serveur ait déjà une clé (pour Localize) ou non.
 
 ### Quotas (provisoires)
 
@@ -728,10 +730,11 @@ Serveur uniquement, jamais dans le code. Le modèle de fichier est `.env.example
 
 ### Mise en service
 
-1. Créer une clé d'API Claude. Elle va dans le fichier d'environnement du serveur (`AGENT_ANTHROPIC_API_KEY`, ou `ANTHROPIC_API_KEY`) **et** dans le secret GitHub Actions `ANTHROPIC_API_KEY` (Settings > Secrets and variables > Actions). Jamais dans le code, jamais dans un commit.
+1. Créer une clé d'API Claude. Elle va dans le fichier d'environnement du serveur (`AGENT_ANTHROPIC_API_KEY`, ou `ANTHROPIC_API_KEY`) **et** dans le secret GitHub Actions `ANTHROPIC_API_KEY` (Settings > Secrets and variables > Actions). Jamais dans le code, jamais dans un commit. À ce stade l'assistant reste fermé.
 2. Pour la CI, utiliser de préférence une **clé dédiée avec un plafond de dépense** chez le fournisseur : le job `agent-eval` exécute le code de la branche avec cette clé, et `--max-cost-usd` n'est qu'une estimation interne.
 3. Lancer une première fois `npm run eval:agents -- --agent user` et lire le rapport : c'est la seule mesure du vrai modèle. Régler ensuite les contrôles heuristiques du jeu d'évaluation si besoin.
-4. Faire valider par un humain la mention de l'assistant dans la politique de confidentialité avant d'activer la clé en production.
+4. Faire valider par un humain la mention de l'assistant dans la politique de confidentialité.
+5. Seulement ensuite, poser `AGENT_USER_ENABLED=1` dans le fichier d'environnement du serveur et redémarrer : c'est ce réglage qui met l'assistant en ligne.
 
 ### Pour en savoir plus
 
