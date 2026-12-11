@@ -151,6 +151,29 @@ describe("rétention", () => {
     expect(await purgeExpiredConversations(db, NOW)).toBe(0);
     expect(await purgeExpiredConversations(db, NOW, 7)).toBe(1);
   });
+
+  it("purge aussi les messages et actions sans conversation (base sans clés étrangères appliquées)", async () => {
+    const kept = await talk(visitor("v1"), "gardé", "a", NOW);
+    await db.$client.execute("PRAGMA foreign_keys = OFF");
+    await db.insert(agentMessages).values({ id: "orphelin", conversationId: "conversation-supprimee", role: "assistant", content: "fin de réponse tardive", createdAt: NOW });
+    await db.insert(agentPendingActions).values({
+      id: "action-orpheline",
+      conversationId: "conversation-supprimee",
+      agent: "test",
+      tool: "t",
+      input: "{}",
+      summary: "{}",
+      createdAt: NOW,
+      expiresAt: NOW,
+    });
+    await db.$client.execute("PRAGMA foreign_keys = ON");
+    await purgeExpiredConversations(db, NOW);
+    const contents = (await db.select().from(agentMessages)).map((m) => m.content);
+    expect(contents).not.toContain("fin de réponse tardive");
+    expect(contents).toContain("gardé");
+    expect(await db.select().from(agentPendingActions)).toHaveLength(0);
+    expect((await db.select().from(agentConversations)).map((c) => c.id)).toContain(kept.conversationId);
+  });
 });
 
 describe("avis", () => {
