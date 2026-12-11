@@ -70,7 +70,7 @@ describe("loadAgentFeedback", () => {
     for (const q of ["c", "d", "e", "f"]) await talk(visitor(`z${q}`), `Question ${q}`, "R", ago(1));
     const r = await loadAgentFeedback(db, "owner", NOW);
     expect(r.excerpts!.topQuestions).toHaveLength(5);
-    expect(r.excerpts!.topQuestions.slice(0, 2)).toEqual([{ question: "quand sort ascendrya", count: 3 }, { question: "où télécharger", count: 2 }]);
+    expect(r.excerpts!.topQuestions.slice(0, 2)).toEqual([{ question: "Quand sort Ascendrya ?", count: 3 }, { question: "Où télécharger ?", count: 2 }]);
   });
 
   it("aucune identité ni identifiant de conversation dans le résultat", async () => {
