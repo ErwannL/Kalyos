@@ -58,7 +58,7 @@ test("liens GitHub : refus sans audit accepté, import de rapports, bouton publi
   await expect(page.getByLabel(/^Afficher le lien public/)).not.toBeChecked(); // jamais activé par défaut
   await page.getByLabel(/^Afficher le lien public/).check();
   await page.getByRole("button", { name: "Créer le jeu" }).click();
-  await expect(page.getByRole("alert")).toContainText("Lien refusé");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Lien refusé");
   await expect(page).toHaveURL(/\/admin\/jeux\/nouveau/);
 
   // Création sans la case.
@@ -76,7 +76,7 @@ test("liens GitHub : refus sans audit accepté, import de rapports, bouton publi
   await expect(page.getByTestId("repo-audit-status")).toContainText("Audit refusé le");
   await page.getByLabel(/^Afficher le lien public/).check();
   await page.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(page.getByRole("alert")).toContainText("Lien refusé : Secret détecté");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Lien refusé : Secret détecté");
 
   // Repo accepté : rapport importé, puis la case est enregistrée.
   await importReport(page, REPO_ACCEPTE, "accepte");
