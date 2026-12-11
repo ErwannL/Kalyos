@@ -5,7 +5,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import { agentEnabled } from "@/lib/agents/core/drivers";
 import { adminAgent, allowStaff } from "./agent";
 
-const READ_ONLY = ["getAuditLog", "getStats", "getCrashReports", "getAgentInsights", "getOnboardingStats", "lookupPlayer"];
+const READ_ONLY = ["getAuditLog", "getStats", "getCrashReports", "getAgentInsights", "getGithubAudits", "getOnboardingStats", "lookupPlayer"];
 const WRITES = ["draftNews", "unpublishContent", "updateGameSheet"];
 
 describe("définition de l'agent admin", () => {

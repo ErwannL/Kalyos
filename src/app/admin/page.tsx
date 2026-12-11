@@ -12,6 +12,7 @@ import { AgentFeedbackBlock } from "./_components/AgentFeedbackBlock";
 import { logoutAction } from "./actions";
 import LocaleForm from "./LocaleForm";
 import OnboardingStats from "@/components/onboarding/OnboardingStats";
+import GithubConsentForm from "./GithubConsentForm";
 
 export const dynamic = "force-dynamic";
 export const generateMetadata = adminMetadata((t) => t.meta.dashboard);
@@ -48,6 +49,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <li><Link href="/admin/ascendrya">{d.sections.ascendrya}</Link></li>
           <li><Link href="/admin/abonnements">{d.sections.subscriptions}</Link></li>
           <li><Link href="/admin/localize">{d.sections.localize}</Link></li>
+          <li><Link href="/admin/liens-github">{d.sections.githubLinks}</Link></li>
         </ul>
       </nav>
       <p>
@@ -64,6 +66,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <Link href="/admin/agent" data-tour="admin-agent">{d.agent}</Link>
       </p>
       <LocaleForm lang={lang} />
+      <GithubConsentForm lang={lang} login={user.githubVerifiedAt ? user.githubUsername : null} isPublic={user.githubPublic} />
 
       <h2>{d.title}</h2>
       <form method="get" action="/admin" className="admin-actions dashboard-bar">

@@ -1,14 +1,30 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import type { Game, Media } from "@/db/schema";
 import { adminT } from "@/i18n/admin";
 import type { Lang } from "@/i18n/config";
 import { saveGameAction, type SaveGameState } from "./actions";
 
-export default function GameForm({ game, medias, lang }: { game?: Game; medias: Media[]; lang: Lang }) {
+/** État du dernier audit du repo enregistré (calculé côté serveur par la page d'édition). */
+export type RepoAuditStatus = { id: string; verdict: "accepte" | "refuse"; date: string; reasons: string[] } | null;
+
+export default function GameForm({
+  game,
+  medias,
+  lang,
+  audit = null,
+}: {
+  game?: Game;
+  medias: Media[];
+  lang: Lang;
+  audit?: RepoAuditStatus;
+}) {
   const t = adminT(lang);
   const f = t.games.form;
+  const g = t.githubLinks;
+  const reasonLabel = (code: string) => g.reasonLabels[code as keyof typeof g.reasonLabels] ?? code;
   const [state, action, pending] = useActionState<SaveGameState, FormData>(saveGameAction, {});
   const v = state.values;
   const val = (name: string, fallback: string) => v?.[name] ?? fallback;
@@ -39,12 +55,42 @@ export default function GameForm({ game, medias, lang }: { game?: Game; medias: 
       <label htmlFor="githubRepo">{f.githubRepo}</label>
       <input
         id="githubRepo"
+        data-tour="admin-github"
+        aria-describedby="githubRepo-audit"
         name="githubRepo"
         maxLength={140}
         placeholder="ErwannL/idleproject"
         pattern="[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+"
         defaultValue={val("githubRepo", game?.githubRepo ?? "")}
       />
+      <p id="githubRepo-audit" className="admin-audit-status" data-testid="repo-audit-status">
+        <strong>{g.form.statusLabel} : </strong>
+        {!game?.githubRepo ? (
+          g.form.noRepo
+        ) : !audit ? (
+          g.form.notAudited
+        ) : (
+          <>
+            {audit.verdict === "accepte"
+              ? g.form.accepted(audit.date)
+              : g.form.refused(audit.date, audit.reasons.map(reasonLabel).join(", "))}{" "}
+            <Link href={`/admin/liens-github/${audit.id}`}>{g.form.viewReport}</Link>
+          </>
+        )}
+      </p>
+      <label className="admin-check" htmlFor="githubLinkPublic">
+        <input
+          id="githubLinkPublic"
+          name="githubLinkPublic"
+          type="checkbox"
+          defaultChecked={checked("githubLinkPublic", game?.githubLinkPublic ?? false)}
+          aria-describedby="githubLinkPublic-help"
+        />
+        {g.form.linkPublic}
+      </label>
+      <p id="githubLinkPublic-help" className="admin-hint">
+        {g.form.linkHelp}
+      </p>
       <label htmlFor="coverMediaId">{f.cover}</label>
       <select id="coverMediaId" name="coverMediaId" defaultValue={val("coverMediaId", game?.coverMediaId ?? "")}>
         <option value="">{f.coverNone}</option>

@@ -181,6 +181,37 @@ describe("webhook (base en mémoire)", () => {
     await send({ ...fixture, action: "unpublished" });
     expect(await db.select().from(releases)).toHaveLength(0);
   });
+  it("published (prerelease comprise) -> audit automatique avec le repo et la référence cible ; jamais sur edited/deleted ni repo inconnu", async () => {
+    const autoAudit = vi.fn(async () => {});
+    const go = (payload: unknown) => {
+      const rawBody = raw(payload);
+      return handleGithubWebhook({ db, secret: SECRET, rawBody, signature: signBody(SECRET, rawBody), event: "release", announce: async () => {}, autoAudit });
+    };
+    expect((await go(fixture)).status).toBe(200);
+    expect(autoAudit).toHaveBeenCalledTimes(1);
+    expect(autoAudit).toHaveBeenCalledWith("ErwannL/idleproject", "main");
+    const sha = "d".repeat(40);
+    await go({ ...fixture, release: { ...fixture.release, prerelease: true, target_commitish: sha } });
+    expect(autoAudit).toHaveBeenLastCalledWith("ErwannL/idleproject", sha);
+    await go({ ...fixture, action: "released" });
+    expect(autoAudit).toHaveBeenCalledTimes(3);
+    await go({ ...fixture, action: "edited" });
+    await go({ ...fixture, action: "deleted" });
+    await go({ ...fixture, repository: { ...fixture.repository, full_name: "x/inconnu" } });
+    await go({ ...fixture, release: { ...fixture.release, draft: true } });
+    expect(autoAudit).toHaveBeenCalledTimes(3);
+  });
+  it("une erreur de l'audit automatique ne change pas la réponse du webhook", async () => {
+    const rawBody = raw(fixture);
+    const r = await handleGithubWebhook({
+      db, secret: SECRET, rawBody, signature: signBody(SECRET, rawBody), event: "release",
+      announce: async () => {},
+      autoAudit: async () => {
+        throw new Error("boom");
+      },
+    });
+    expect(r).toMatchObject({ status: 200, revalidateSlug: "ascendrya" });
+  });
   it("payload invalide signé -> 400", async () => {
     expect((await send({ action: "published" })).status).toBe(400);
   });
