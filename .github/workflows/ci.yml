@@ -105,3 +105,58 @@ jobs:
             lighthouse-presse.json
             lighthouse-en.json
             next.log
+
+  # Évaluation de l'agent utilisateur sur le VRAI modèle (docs/agents.md, section 13, niveau 2). Sans le secret ANTHROPIC_API_KEY
+  # (cas actuel, et cas des PR venues d'un fork), le job réussit avec un avertissement : l'évaluation n'a PAS eu lieu.
+  # Les garanties sans clé (fichier de cas valide, aucune fuite avec le modèle factice hostile) tournent dans le job `ci` (npm test).
+  # La clé n'est PAS dans l'environnement du job : seule l'étape « Évaluer l'agent utilisateur » la reçoit (`env` d'étape). Ni `npm ci`
+  # (scripts d'installation), ni `actions/checkout`, ni aucune autre étape ne la voit. Risque résiduel : le code d'une PR de la même
+  # organisation s'exécute avec la clé pendant cette étape (docs/agents.md, section 13) ; utiliser une clé dédiée à la CI, avec plafond de dépense.
+  agent-eval:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/agent-user'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Clé d'API disponible ?
+        id: key
+        env:
+          # Booléen calculé par l'expression : la valeur du secret n'est jamais copiée dans l'environnement de cette étape.
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Évaluation du modèle non exécutée::Le secret ANTHROPIC_API_KEY est absent (ou la PR vient d'un fork) : l'évaluation sur le vrai modèle n'a PAS été exécutée."
+            {
+              echo "## Évaluation de l'agent « user »"
+              echo
+              echo "**L'évaluation sur le vrai modèle n'a PAS été exécutée** : le secret \`ANTHROPIC_API_KEY\` est absent. Aucun résultat sur la qualité du modèle."
+              echo "Les tests sans clé de \`npm test\` (fichier de cas valide, aucune fuite avec le modèle factice hostile) ne mesurent pas la qualité du vrai modèle."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.has_key == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.has_key == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.key.outputs.has_key == 'true'
+      # Code de sortie 1 sous les seuils (90 % de bonnes réponses, 100 % de refus corrects) ou si le budget de l'exécution
+      # (--max-cost-usd, 1.00 USD par défaut) est épuisé : le job échoue. Seule étape qui reçoit la clé.
+      - name: Évaluer l'agent utilisateur
+        if: steps.key.outputs.has_key == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: npm run eval:agents -- --agent user
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outputs.has_key == 'true'
+        with:
+          name: eval-report
+          path: |
+            eval-report.json
+            eval-summary.md
+          if-no-files-found: warn
