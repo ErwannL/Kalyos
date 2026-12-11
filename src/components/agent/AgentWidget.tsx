@@ -139,7 +139,7 @@ export default function AgentWidget({ lang, texts, endpoint, suggestionContext }
               {texts.panel.close}
             </button>
           </div>
-          <AgentChat endpoint={endpoint} lang={lang} texts={texts} suggestions={suggestions} prefill={prefill} autoFocus hideTitle />
+          <AgentChat endpoint={endpoint} lang={lang} texts={texts} suggestions={suggestions} prefill={prefill} open={open} autoFocus hideTitle />
         </div>
       ) : null}
     </div>

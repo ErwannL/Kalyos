@@ -334,6 +334,31 @@ test.describe("assistant : clavier, mobile, historique", () => {
   });
 });
 
+test.describe("assistant : vie privée après déconnexion", () => {
+  test("16. après la déconnexion par le bouton de /compte (sans rechargement), l'assistant rouvert n'affiche rien de la conversation", async ({ page }) => {
+    await registerPlayer(page);
+    await openPanel(page);
+    const answer = await ask(page, "Quelles sont mes sauvegardes ?");
+    await expect(answer).toContainText("Vous n'avez aucune sauvegarde cloud");
+    await expect(page.locator(".agent-msg-user")).toHaveText(/Quelles sont mes sauvegardes/);
+    // Marqueur posé sur window : s'il disparaît, la page a été rechargée et le test ne prouverait plus la navigation côté client.
+    await page.evaluate(() => ((window as unknown as { __noReload: boolean }).__noReload = true));
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+
+    await page.getByRole("button", { name: "Se déconnecter" }).click();
+    await expect(page).toHaveURL(/\/compte\/connexion/);
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
+
+    await launcher(page).click();
+    await expect(panel(page)).toBeVisible();
+    await expect(page.locator(".agent-empty")).toBeVisible();
+    await expect(page.locator(".agent-msg")).toHaveCount(0);
+    await expect(panel(page)).not.toContainText("sauvegarde");
+    expect(await page.evaluate(() => document.querySelector(".agent-widget")!.textContent ?? "")).not.toContain("Quelles sont mes sauvegardes");
+  });
+});
+
 test.describe("assistant : intégration au site", () => {
   test("11. aucun bouton sous /admin (staff connecté), bouton sur le site public", async ({ page }) => {
     await loginOwner(page);
@@ -345,6 +370,40 @@ test.describe("assistant : intégration au site", () => {
     await expect(launcher(page)).toHaveCount(0);
     await page.goto("/presse");
     await expect(launcher(page)).toBeVisible();
+  });
+
+  test("11c. premier rendu sous /admin : aucun script de l'assistant n'est téléchargé (contrôle positif sur l'accueil)", async ({ request }) => {
+    const scriptsOf = async (path: string) => {
+      const html = await (await request.get(path)).text();
+      const srcs = [...new Set([...html.matchAll(/\/_next\/static\/[^"'\\\s<>)]+?\.js/g)].map((m) => m[0]))];
+      expect(srcs.length, path).toBeGreaterThan(0);
+      return { html, code: await Promise.all(srcs.map(async (src) => (await request.get(src)).text())) };
+    };
+    const home = await scriptsOf("/");
+    expect(home.html).toContain("agent-launcher");
+    expect(home.code.some((c) => c.includes("agent-launcher"))).toBe(true);
+    for (const path of ["/admin/connexion", "/admin"]) {
+      const admin = await scriptsOf(path);
+      expect(admin.html, path).not.toContain("agent-launcher");
+      expect(admin.code.some((c) => c.includes("agent-launcher")), path).toBe(false);
+    }
+  });
+
+  test("11b. navigation côté client : le bouton disparaît en allant vers /admin et revient, data-assistant suit le chemin", async ({ page }) => {
+    await page.goto("/");
+    await expect(launcher(page)).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-assistant", "on");
+    await page.evaluate(() => ((window as unknown as { __noReload: boolean }).__noReload = true));
+    // Navigation côté client par le routeur de Next (comme le lien de src/app/forbidden.tsx) : le layout n'est pas rendu de nouveau.
+    await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push("/admin/connexion"));
+    await expect(page).toHaveURL(/\/admin\/connexion/);
+    await expect(launcher(page)).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveAttribute("data-assistant", "on");
+    await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push("/presse"));
+    await expect(page).toHaveURL(/\/presse/);
+    await expect(launcher(page)).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-assistant", "on");
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
   });
 
   test("12a. accessibilité (axe) du panneau ouvert en bureau", async ({ page }) => {
@@ -435,6 +494,8 @@ test.describe("assistant : décision prise à l'exécution", () => {
       },
       stdio: "ignore",
     });
+    // Fin réelle du processus : le serveur suivant ne doit jamais trouver celui-ci encore à l'écoute sur le même port.
+    const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
     try {
       let html = "";
       await expect
@@ -448,14 +509,22 @@ test.describe("assistant : décision prise à l'exécution", () => {
           }
         }, { timeout: 60_000 })
         .toBe(200);
-      // Tous les fichiers JS cités par la page : balises <script>, préchargements <link> et références du flux RSC.
-      const srcs = [...new Set([...html.matchAll(/\/_next\/static\/chunks\/[\w.~-]+\.js/g)].map((m) => m[0]))];
+      // TOUS les fichiers JS cités par la page, sans filtre sur le dossier : balises <script>, préchargements <link>, références du
+      // flux RSC, y compris les lots imbriqués (/_next/static/chunks/app/...). Les noms contiennent parfois des crochets ou des « %5B ».
+      const srcs = [...new Set([...html.matchAll(/\/_next\/static\/[^"'\\\s<>)]+?\.js/g)].map((m) => m[0]))];
+      expect(srcs.length, "la page cite des scripts").toBeGreaterThan(0);
       const scripts: string[] = [];
-      for (const src of srcs) scripts.push(await (await fetch(new URL(src, `http://localhost:${PORT}`))).text());
+      for (const src of srcs) {
+        const res = await fetch(new URL(src, `http://localhost:${PORT}`));
+        expect(res.status, src).toBe(200);
+        scripts.push(await res.text());
+      }
       return { html, scripts };
     } finally {
       child.kill("SIGTERM");
-      await new Promise((r) => setTimeout(r, 500));
+      const killer = setTimeout(() => child.kill("SIGKILL"), 10_000);
+      await exited;
+      clearTimeout(killer);
     }
   }
 
@@ -519,17 +588,29 @@ test.describe("assistant : cube 3D (WebGL logiciel)", () => {
       await page.keyboard.press("ArrowUp");
       await page.waitForTimeout(800);
       await expect(home).toHaveAttribute("data-cube-face", "0");
-      // Un geste tactile dans le panneau (événements touch sur window) n'avance pas non plus le cube.
-      await page.evaluate(() => {
-        const target = document.querySelector(".agent-log")!;
-        const t = (type: string, y: number) =>
-          target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [new Touch({ identifier: 1, target, clientX: 640, clientY: y })] }));
-        t("touchstart", 500);
-        t("touchmove", 300);
-        t("touchend", 300);
-      });
+      // Geste tactile réel (protocole DevTools : de vrais événements touch, avec `touches` puis `changedTouches` à la fin).
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+      const swipe = async (x: number, from: number, to: number) => {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from, id: 1 }] });
+        for (let i = 1; i <= 6; i++) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: from + ((to - from) * i) / 6, id: 1 }] });
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      // Dans le panneau : le cube ne bouge pas.
+      const log = (await page.locator(".agent-log").boundingBox())!;
+      await swipe(Math.round(log.x + log.width / 2), Math.round(log.y + log.height - 20), Math.round(log.y + 20));
       await page.waitForTimeout(800);
       await expect(home).toHaveAttribute("data-cube-face", "0");
+      // Contrôle positif : le même geste hors du panneau (à gauche) avance le cube, donc le contrôle ci-dessus n'est pas vide.
+      await swipe(300, 600, 200);
+      await expect(home).toHaveAttribute("data-cube-face", "1");
+      await page.waitForTimeout(1200);
+      await swipe(300, 200, 600);
+      await expect(home).toHaveAttribute("data-cube-face", "0");
+      await page.waitForTimeout(1200);
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
       // Panneau fermé : le cube réagit de nouveau.
       await page.keyboard.press("Escape");

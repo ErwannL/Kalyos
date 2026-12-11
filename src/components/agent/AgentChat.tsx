@@ -31,7 +31,7 @@ import {
 } from "@/lib/agents/core/protocol";
 import AgentMarkdown from "./AgentMarkdown";
 import ConfirmationCard from "./ConfirmationCard";
-import { chatReducer, initialChatState, isBusy, toPlainText, type AssistantMessage, type ChatErrorCode } from "./chat-state";
+import { chatReducer, hasConversation, initialChatState, isBusy, shouldResync, toPlainText, type AssistantMessage, type ChatErrorCode } from "./chat-state";
 import { isAllowedLink, isInternalPath, localizeInternalHref } from "./links";
 import { readSse } from "./sse";
 
@@ -49,6 +49,8 @@ export interface AgentChatProps {
   prefill?: { text: string; nonce: number };
   /** Appelée pour chaque action cliente demandée par l'agent ; renvoyer `true` indique qu'elle est prise en charge. */
   onClientAction?: (action: ClientAction) => boolean | void;
+  /** Le panneau est visible (le widget le garde monté, masqué, après la première ouverture). Absent : toujours visible. */
+  open?: boolean;
   /** Place le focus dans le champ au montage. */
   autoFocus?: boolean;
   /** Masque le titre interne (le conteneur, par exemple le dialogue du widget, porte déjà le sien). */
@@ -113,6 +115,7 @@ export default function AgentChat({
   renderCard,
   prefill,
   onClientAction,
+  open = true,
   autoFocus,
   hideTitle,
   titleId,
@@ -140,10 +143,10 @@ export default function AgentChat({
   // Suppression en attente : aucune question ne part (resetConversation l'effacerait à la fin).
   const deletingRef = useRef(false);
   // Valeurs lues dans des fonctions asynchrones sans les rendre dépendantes de chaque rendu.
-  const latest = useRef({ conversationId: state.conversationId, path: "/", onClientAction, lang, endpoint, messages: state.messages });
+  const latest = useRef({ chat: state, path: "/", onClientAction, lang, endpoint });
   const currentPath = splitLang(pathname ?? "/").path;
   useEffect(() => {
-    latest.current = { conversationId: state.conversationId, path: currentPath, onClientAction, lang, endpoint, messages: state.messages };
+    latest.current = { chat: state, path: currentPath, onClientAction, lang, endpoint };
   });
 
   const busy = isBusy(state);
@@ -171,6 +174,49 @@ export default function AgentChat({
       abortRef.current?.abort();
     };
   }, [endpoint]);
+
+  // ---- Relecture de l'historique : le serveur est la source de vérité ----
+  // Le layout racine n'est pas rendu de nouveau lors d'une navigation côté client : après une déconnexion, une connexion ou un
+  // changement de compte, le panneau garderait la conversation de la personne précédente. À chaque ouverture et à chaque
+  // changement de chemin, si rien n'est en cours et si le panneau contient une conversation, on redemande la conversation du
+  // principal courant ; si ce n'est pas celle affichée, l'état est remplacé (vide s'il n'y en a pas). « Nouvelle conversation »
+  // vide le panneau : rien à relire, donc rien n'est ramené. Si la relecture échoue, l'affichage reste tel quel.
+  const previousView = useRef({ open, pathname });
+  const resyncRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const before = previousView.current;
+    previousView.current = { open, pathname };
+    const reopened = open && !before.open;
+    if (!reopened && before.pathname === pathname) return;
+    const { chat } = latest.current;
+    if (chat.status !== "idle" || abortRef.current || deletingRef.current || !hasConversation(chat)) return;
+    resyncRef.current?.abort();
+    const controller = new AbortController();
+    resyncRef.current = controller;
+    const { signal, dispose } = timeoutSignal(REQUEST_TIMEOUT_MS, controller.signal);
+    (async () => {
+      try {
+        const res = await fetch(`${latest.current.endpoint}/conversation`, { headers: { Accept: "application/json" }, signal, cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as ConversationResponse;
+        if (controller.signal.aborted) return;
+        const conversation = data.conversation && Array.isArray(data.conversation.messages) ? data.conversation : null;
+        // Même règle que le réducteur, évaluée sur l'état le plus récent : le brouillon et les messages d'état de la personne
+        // précédente partent avec sa conversation.
+        if (shouldResync(latest.current.chat, conversation?.id ?? null) && !abortRef.current && !deletingRef.current) {
+          setInput("");
+          setNotice(null);
+          setConfirmingDelete(false);
+        }
+        dispatch({ type: "history-resync", conversation, retentionDays: Number(data.retentionDays) });
+      } catch {
+        // échec réseau ou délai dépassé : on garde l'affichage
+      } finally {
+        dispose();
+      }
+    })();
+  }, [open, pathname]);
+  useEffect(() => () => resyncRef.current?.abort(), []);
 
   // ---- Focus et préremplissage ----
   useEffect(() => {
@@ -205,6 +251,11 @@ export default function AgentChat({
     wasStreaming.current = streamingNow;
   }, [streamingNow, lastMessage, texts.status.writing]);
 
+  // La région d'annonce garde la dernière réponse : elle part avec la conversation (vidée, supprimée, relue depuis le serveur).
+  useEffect(() => {
+    if (state.messages.length === 0) setAnnouncement("");
+  }, [state.messages.length]);
+
   // ---- Actions client ----
   const handleClientAction = useCallback((action: ClientAction) => {
     if (latest.current.onClientAction?.(action) === true) return;
@@ -228,7 +279,7 @@ export default function AgentChat({
       setConfirmingDelete(false);
       setInput("");
       dispatch({ type: "send", userId: `local-user-${n}`, assistantId: `local-assistant-${n}`, text });
-      const { conversationId, path, lang: requestLang, endpoint: url } = latest.current;
+      const { chat: { conversationId }, path, lang: requestLang, endpoint: url } = latest.current;
       const body: ChatRequest = { message: text, lang: requestLang, path, ...(conversationId ? { conversationId } : {}) };
       try {
         const res = await fetch(url, {
@@ -278,7 +329,7 @@ export default function AgentChat({
 
   const deleteConversation = useCallback(async () => {
     if (deletingRef.current) return;
-    const id = latest.current.conversationId;
+    const id = latest.current.chat.conversationId;
     if (id) {
       deletingRef.current = true;
       setDeleting(true);
@@ -326,7 +377,7 @@ export default function AgentChat({
         if (!res.ok) throw new Error("feedback");
       } catch {
         // Retour arrière seulement si l'avis affiché est encore celui de cette requête (pas un choix plus récent).
-        const shown = latest.current.messages.find((m) => m.role === "assistant" && m.id === message.id);
+        const shown = latest.current.chat.messages.find((m) => m.role === "assistant" && m.id === message.id);
         if (shown && shown.role === "assistant" && shown.feedback === value) {
           dispatch({ type: "feedback", messageId: message.id, value: previous });
         }
