@@ -239,6 +239,9 @@ export default function AgentChat({
     if (log && keepBottomRef.current) log.scrollTop = log.scrollHeight;
   }, [state.messages]);
 
+  // La dernière réponse annoncée ne survit pas à une conversation vidée ou relue du serveur (ajustement pendant le rendu).
+  if (state.messages.length === 0 && announcement !== "") setAnnouncement("");
+
   // ---- Annonce vocale : « écrit… » au début, réponse complète une seule fois à la fin ----
   const streamingNow = state.messages.some((m) => m.role === "assistant" && m.streaming);
   const wasStreaming = useRef(false);
@@ -250,11 +253,6 @@ export default function AgentChat({
     }
     wasStreaming.current = streamingNow;
   }, [streamingNow, lastMessage, texts.status.writing]);
-
-  // La région d'annonce garde la dernière réponse : elle part avec la conversation (vidée, supprimée, relue depuis le serveur).
-  useEffect(() => {
-    if (state.messages.length === 0) setAnnouncement("");
-  }, [state.messages.length]);
 
   // ---- Actions client ----
   const handleClientAction = useCallback((action: ClientAction) => {
