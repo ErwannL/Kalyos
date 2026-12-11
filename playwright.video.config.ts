@@ -9,6 +9,7 @@ const which = process.env.VIDEO === "pub" ? "pub" : "demo";
 const localChromium = "/opt/pw-browsers/chromium";
 const PORT = which === "pub" ? 3112 : 3111;
 const ASCENDRYA_PORT = which === "pub" ? 3117 : 3118;
+const GITHUB_PORT = which === "pub" ? 3115 : 3116; // faux GitHub : l'audit automatique des releases ne doit jamais joindre api.github.com
 const DB = `file:./data/video-${which}.db`;
 const UPLOADS = `data/video-${which}-uploads`;
 const CRASH = `data/video-${which}-crash`;
@@ -48,6 +49,13 @@ export default defineConfig({
       gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
     },
     {
+      command: "node e2e/fake-github.mjs",
+      env: { FAKE_GITHUB_PORT: String(GITHUB_PORT) },
+      url: `http://localhost:${GITHUB_PORT}/users/octocat-e2e`,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
+    },
+    {
       command: `${prepare} && ${build}npx next start -p ${PORT}`,
       env: {
         DATABASE_URL: DB,
@@ -58,6 +66,7 @@ export default defineConfig({
         UPLOAD_DIR: UPLOADS,
         CRASH_UPLOAD_DIR: CRASH,
         GITHUB_WEBHOOK_SECRET: E2E_WEBHOOK_SECRET,
+        GITHUB_API_URL: `http://localhost:${GITHUB_PORT}`,
         ASCENDRYA_API_URL: `http://localhost:${ASCENDRYA_PORT}`,
         ASCENDRYA_ADMIN_USERNAME: "kalyos-e2e",
         ASCENDRYA_ADMIN_PASSWORD: "fake-ascendrya-password",

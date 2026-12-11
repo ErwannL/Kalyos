@@ -21,7 +21,7 @@ Sorties dans `demo/out/` (ignoré par git) :
 - `NN-<page>-<état>.png` : les captures, numérotées dans l'ordre du parcours ;
 - `test-results/**/video.webm` : la vidéo.
 
-La démo utilise le port 3101, le faux Ascendrya sur 3198 et la base `data/demo.db` (recréée à chaque lancement), donc elle ne gêne pas `npm run test:e2e`. Ses specs vivent dans `demo/` et ne sont jamais exécutées par `test:e2e`. Variable utile : `DEMO_SKIP_BUILD=1` saute le build si `.next` est déjà à jour (utilisé par le workflow).
+La démo utilise le port 3101, le faux Ascendrya sur 3198, le faux GitHub sur 3197 et la base `data/demo.db` (recréée à chaque lancement), donc elle ne gêne pas `npm run test:e2e`. Ses specs vivent dans `demo/` et ne sont jamais exécutées par `test:e2e`. Variable utile : `DEMO_SKIP_BUILD=1` saute le build si `.next` est déjà à jour (utilisé par le workflow).
 
 ## Ce que montre chaque capture
 
@@ -57,6 +57,34 @@ Parcours admin :
 | `admin-localize-projet-importe`, `admin-localize-confirmation-traduction`, `admin-localize-traduction-factice` | Localize : import CSV, traduction avec le traducteur factice (préfixe `[fr]`, pas de vraie IA) |
 | `admin-journal` | Journal des consultations |
 | `admin-en-*` | Admin en anglais (préférence de langue du compte) |
+
+## Chapitre 2 : liens GitHub
+
+Test dédié : `demo/ch2-github.demo.spec.ts` (une seule vidéo, ses propres captures préfixées `ch2-`, sans numéro, listées dans l'ordre du parcours). Aucun appel réel : l'API GitHub est le faux serveur `e2e/fake-github.mjs` (port 3197, `GITHUB_API_URL`), les rapports d'audit sont fictifs. Compte du membre : `github@e2e.test` (créé dans `prepare`).
+
+| Capture | Contenu |
+|---|---|
+| `ch2-admin-membre-github-introuvable` | L'owner saisit un profil GitHub inexistant dans Utilisateurs : erreur « introuvable » |
+| `ch2-admin-membre-github-verifie` | `https://github.com/ErwannL` : profil vérifié et enregistré, « Non affiché (accord du membre manquant) » |
+| `ch2-studio-sans-accord` | `/studio` sans lien GitHub : le membre n'a pas donné son accord |
+| `ch2-studio-equipe-github` | Après la case « Afficher mon GitHub » cochée par le membre : section « L'équipe sur GitHub » avec son lien |
+| `ch2-admin-rapport-audit` | Import d'un rapport fictif de refus (motifs `secret` et `licence_absente`) et détail du rapport |
+| `ch2-admin-lien-refuse` | Case « Afficher le lien public » cochée sur le jeu au repo refusé : « Lien refusé : … » |
+| `ch2-admin-liens-github` | Page Liens GitHub avec les motifs de refus |
+| `ch2-accueil-voir-sur-github` | Jeu dont le repo `kalyos-e2e/demo-secret` a un rapport accepté : bouton « Voir sur GitHub » sur l'accueil (`/?render=lite`) |
+| `ch2-accueil-lien-desactive` | Après le webhook de release signé dont le diff contient un faux secret : le bouton a disparu |
+| `ch2-admin-audit-auto-refus` | Liens GitHub : refus automatique avec le motif « Secret détecté » |
+
+### Ce qui ne marche pas encore (chapitre 2)
+
+- **Rapports réels absents** : les rapports d'audit réels des 6 repos ne sont ni dans ce repo (public) ni dans une base de démo ; ils sont dans Orqea et restent à importer dans l'admin de production (Liens GitHub, rôle owner).
+- **Les 6 repos réels sont tous refusés à ce jour** : aucun lien « Voir sur GitHub » ne s'affichera en production tant qu'un repo n'a pas de rapport accepté.
+- **Audit automatique limité** : il ne couvre que les motifs vérifiables automatiquement (visibilité, licence, secrets dans les changements depuis le dernier audit) et ne réactive jamais un lien : il ne peut que le maintenir ou le retirer.
+- **GitHub simulé** : le « repo de test avec un faux secret » (`kalyos-e2e/demo-secret`) est simulé par le faux GitHub ; aucun vrai repo de test n'a été créé. Le comportement face au vrai api.github.com n'est pas vérifié par la démo.
+- **Webhook à configurer** : il doit être configuré sur chaque repo de jeu, sinon aucune release ne déclenche l'audit automatique.
+- **GitHub injoignable** : l'audit automatique refuse par défaut (le lien est désactivé) plutôt que de laisser un lien non vérifié.
+- **Historique non branché** : les actions de ce chapitre (profil, accord, import de rapport, audit automatique) ne sont pas encore écrites dans le journal d'audit de l'agent admin.
+- La démo existante (release de `erwannl/idleproject`) déclenche désormais aussi l'audit automatique ; le faux GitHub ne connaît pas ce repo, ce qui n'a pas d'effet visible dans le parcours.
 
 ## Ce qui ne marche pas encore
 
