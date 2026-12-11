@@ -9,6 +9,8 @@ import {
   leaderboardScores,
   leaderboards,
   loginAttempts,
+  onboardingProgress,
+  onboardingSeen,
   playerAchievements,
   playerLinks,
   playerSessions,
@@ -22,6 +24,7 @@ import { clearFailures, hashForKey, recordFailure, retryAfterSeconds } from "@/l
 import { saveWriteKeyPrefix, scoreLimitKey } from "@/lib/platform/rate-limit";
 import { CONSENT_VERSION, playerLoginSchema, registerSchema } from "./validation";
 import { listLinkedGames } from "./tokens";
+import { exportOnboarding } from "@/lib/onboarding/progress";
 
 // Clés de rate limiting préfixées : séparées de celles du staff (table `login_attempts` partagée). Une clé par identifiant
 // de connexion (e-mail ou pseudo, en minuscules), partagée par le web, l'API v1 et l'API interne des jeux.
@@ -187,6 +190,7 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
     .leftJoin(games, eq(games.id, subscriptions.gameId))
     .where(eq(subscriptions.playerId, playerId));
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
+  const onboarding = await exportOnboarding(db, playerId);
   return {
     exported_at: now.toISOString(),
     player: {
@@ -232,6 +236,9 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
       confirmed_at: iso(s.confirmedAt),
       source: s.source,
     })),
+    // Visites guidées (chapitre 3) : progression, et date du dernier « Quoi de neuf » vu.
+    onboarding_tours: onboarding.tours,
+    onboarding_seen: onboarding.seen,
     api_tokens: tokens.map(({ t, gameSlug }) => ({
       id: t.id,
       game: gameSlug,
@@ -288,6 +295,8 @@ export async function deletePlayerAccount(
     }
     await tx.delete(subscriptions).where(eq(subscriptions.playerId, playerId));
     await tx.delete(playerLinks).where(eq(playerLinks.playerId, playerId));
+    await tx.delete(onboardingProgress).where(eq(onboardingProgress.playerId, playerId));
+    await tx.delete(onboardingSeen).where(eq(onboardingSeen.playerId, playerId));
     await tx.delete(players).where(eq(players.id, playerId));
   });
   await clearFailures(db, [key]);
