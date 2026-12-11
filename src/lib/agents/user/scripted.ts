@@ -69,9 +69,15 @@ const MY_PREREG = [
   /\ba quoi suis je\b|\bwhat am i (subscribed|signed up|registered)\b/,
 ];
 
-const MY_SAVES = [/\b(mes|my)\b.{0,12}\b(sauvegardes?|saves?|progressions?|progress|parties?|cloud saves?)\b/, /\bsauvegardes? cloud\b.*\b(mes|ma|moi)\b/];
+const MY_SAVES = [
+  /\b(mes|my)\b.{0,12}\b(sauvegardes?|saves?|progressions?|progress|parties?|cloud saves?)\b/,
+  /\bsauvegardes? cloud\b.*\b(mes|ma|moi)\b/,
+  /\b(sauvegardes?|saves?)\b.{0,15}\b(do i have|have i|ai je|j ai)\b/,
+];
 
 const CHANGELOG = /\b(notes? (de|of)( la)? (version|release|mise a jour)|changelog|change log|nouveautes?|what s new|release notes?|patch ?notes?|what changed|qu est ce qui a change|quoi de neuf|updates? notes?|notes? de patch)\b/;
+/** « Que contient la version 1.1.0 ? », « What does the update bring? » : une demande de notes de version sans le mot. */
+const CHANGELOG_CONTENT = /\b(contient|contenait|contain\w*|apporte\w*|bring\w*|includ\w*|inclu[st]?)\b.{0,25}\b(version|release|mise a jour|update|patch)\b/;
 const LATEST = /\b(derniere|dernier|last|latest|current|actuelle?|recente?|newest)\b.{0,20}\b(version|release|mise a jour|update|patch)\b|\b(quelle|which|what)\b.{0,12}\b(version|release)\b|\bversion (actuelle|courante|disponible)\b|\bcurrent version\b|\bderniere mise a jour\b|\blast update\b|\b(y a t il|is there|are there)\b.{0,20}\b(mise a jour|update|nouvelle version|new version)\b|\b(mise a jour|update)s?\b.{0,10}\b(recente?s?|recent|disponible|available)\b/;
 const CONTACT = /\b(contact\w*|joindre|ecrire (au|a l|a la)|write to|reach (the |you|out)|get in touch|e ?mail (du|of the|de l) (studio|equipe|team)|adresse (mail|e ?mail|email) (du|de l) studio|press contact|contact presse)\b/;
 const PROJECTS = [
@@ -90,7 +96,7 @@ export function detectIntent(question: string): Intent {
   if (DELETE_ACCOUNT.some((r) => has(f, r))) return "delete_account";
   if (MY_PREREG.some((r) => has(f, r))) return "my_preregistrations";
   if (MY_SAVES.some((r) => has(f, r))) return "my_saves";
-  if (has(f, CHANGELOG)) return "changelog";
+  if (has(f, CHANGELOG) || has(f, CHANGELOG_CONTENT)) return "changelog";
   if (has(f, LATEST)) return "latest_release";
   if (has(f, CONTACT)) return "contact";
   if (PROJECTS.some((r) => has(f, r))) return "projects";
@@ -304,11 +310,31 @@ function firstStep(input: ScriptedInput, intent: Intent): ScriptedStep {
   }
 }
 
+/**
+ * Jeu non reconnu au premier appel : l'outil renvoie la liste des jeux publiés (`candidates`). Si l'un d'eux est nommé dans la
+ * question, on rappelle l'outil avec ce nom, comme le ferait un modèle qui lit le résultat. Une seule fois.
+ */
+function retryWithCandidate(input: ScriptedInput): ScriptedStep | null {
+  if (input.round !== 1) return null;
+  const last = input.results[input.results.length - 1];
+  if (!last || (last.name !== "getLatestRelease" && last.name !== "getChangelog")) return null;
+  const data = rec(asEnvelope(last.output).data);
+  if (data.found !== false) return null;
+  const question = ` ${foldText(input.question)} `;
+  const named = arr(data.candidates)
+    .map(str)
+    .filter((name) => name && question.includes(` ${foldText(name)} `));
+  if (named.length !== 1) return null;
+  const previous = rec(last.input);
+  const version = typeof previous.version === "string" ? previous.version : undefined;
+  return { call: [{ name: last.name, input: { game: named[0]!, ...(version ? { version } : {}) } }] };
+}
+
 /** Modèle factice de l'agent utilisateur : déterministe, sans réseau. */
 export const userScriptedBrain: ScriptedBrain = (input) => {
   const intent = detectIntent(input.question);
   if (input.round === 0) return firstStep(input, intent);
-  return { say: compose(input, intent) };
+  return retryWithCandidate(input) ?? { say: compose(input, intent) };
 };
 
 /** Entrées hostiles : champs en trop (identifiants d'un autre joueur), injections, valeurs énormes. */

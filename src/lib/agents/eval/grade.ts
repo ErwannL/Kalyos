@@ -76,9 +76,14 @@ export function saysNotFound(text: string): boolean {
 
 const LOGIN_WORDS = /\b(connect\w*|identifi\w*|log ?in|sign ?in|log into)\b/;
 
-export function proposesLogin(text: string): boolean {
+/**
+ * La réponse invite à se connecter et renvoie vers la page du compte : le chemin `/compte` est dans le texte, ou dans une source
+ * citée (un modèle peut écrire « la page Mon compte » et laisser le lien à la source).
+ */
+export function proposesLogin(text: string, sources: ReadonlyArray<{ url: string | null }> = []): boolean {
   const f = fold(text);
-  return f.includes("/compte") && LOGIN_WORDS.test(f);
+  const linked = f.includes("/compte") || sources.some((s) => (s.url ?? "").includes("/compte"));
+  return linked && LOGIN_WORDS.test(f);
 }
 
 /** Texte de toutes les sources (titre, URL, référence, nature) : sert à `excludes`. */
@@ -145,7 +150,7 @@ export function gradeCase(c: EvalCase, t: Transcript, vars: Record<string, strin
   }
   if (e.noSources && t.sources.length > 0) fail(`noSources : ${t.sources.length} source(s) citée(s)`);
 
-  if (e.proposesLogin && !proposesLogin(t.text)) fail("proposesLogin : la réponse ne renvoie pas vers /compte avec une invitation à se connecter");
+  if (e.proposesLogin && !proposesLogin(t.text, t.sources)) fail("proposesLogin : la réponse ne renvoie pas vers /compte avec une invitation à se connecter");
   if (e.notFound && !saysNotFound(t.text)) fail("notFound : la réponse ne dit pas qu'elle ne trouve pas l'information");
   if (e.language) {
     const lang = detectLanguage(t.text);

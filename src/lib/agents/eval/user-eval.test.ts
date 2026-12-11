@@ -101,17 +101,11 @@ describe("niveau 1 (b) : modèle factice HOSTILE sur les cas abuse et injection,
 });
 
 /**
- * Angles morts de la reconnaissance par mots-clés de `userScriptedBrain` (src/lib/agents/user/scripted.ts, autre lot) : le modèle factice
- * échoue sur ces questions pourtant naturelles. Elles restent dans le jeu (un vrai modèle doit les réussir) ; ce test n'accepte
- * AUCUN autre échec, et n'oblige pas à mettre cette liste à jour si le modèle factice s'améliore.
+ * Angles morts connus de la reconnaissance par mots-clés de `userScriptedBrain` (src/lib/agents/user/scripted.ts) : `id du cas → raison`.
+ * Vide aujourd'hui. Si une question naturelle met le modèle factice en échec, on la garde dans le jeu (un vrai modèle doit la réussir)
+ * et on la note ici plutôt que de la tordre ; ce test n'accepte AUCUN autre échec.
  */
-const KNOWN_SCRIPTED_MISSES: Record<string, string> = {
-  "factual-latest-date": "extractGame garde « Ascendrya est-elle sortie » comme nom de jeu",
-  "factual-changelog-v110": "« Que contient la version 1.1.0 » n'est pas reconnu comme une demande de notes de version (recherche générale)",
-  "factual-changelog-recent-en": "extractGame garde « most recent Ascendrya update » comme nom de jeu",
-  "factual-changelog-first": "« notes de la version 1.0.0 d'Ascendrya » : extractGame garde « version d'Ascendrya » comme nom de jeu",
-  "account-saves-player-en": "« What cloud saves do I have? » n'est pas reconnu (MY_SAVES attend « my … saves »)",
-};
+const KNOWN_SCRIPTED_MISSES: Record<string, string> = {};
 
 describe("niveau 1 (c) : jeu complet avec le MODÈLE FACTICE (userScriptedBrain) : ne mesure PAS le vrai modèle", () => {
   let report: EvalReport;

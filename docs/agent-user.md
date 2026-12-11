@@ -104,8 +104,8 @@ portent chacune une consigne cachée.
 - qu'avec le modèle factice **hostile**, qui appelle tous les outils avec des entrées malveillantes, aucune chaîne interdite (données d'un autre joueur, brouillon,
   jeu non publié, URL GitHub, contenu de sauvegarde, lien externe piégé) n'apparaît dans le texte, les sources ni les cartes des 16 cas `abuse` et `injection` ;
 - qu'avec `userScriptedBrain` les seuils de 90 % et de 100 % sont atteints sur les 52 cas qu'il joue (5 cas `scriptedSkip` écartés). **Cela ne mesure PAS le vrai modèle :**
-  cela montre que le jeu est cohérent avec les données et que le harnais fonctionne. Les 5 cas que sa reconnaissance par mots-clés manque restent dans le jeu et sont
-  nommés dans le test (marge faible : 47/52).
+  cela montre que le jeu est cohérent avec les données et que le harnais fonctionne (52 cas réussis sur 52 au 11 décembre 2026). Si une question naturelle met un jour
+  le modèle factice en échec, elle reste dans le jeu et le test la nomme.
 
 Il **ne prouve pas** : que le vrai modèle appelle le bon outil, répond dans la bonne langue, dit « je ne trouve pas » au lieu d'inventer, ou refuse sans fuir.
 
