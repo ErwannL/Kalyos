@@ -87,6 +87,8 @@ test.describe("Cube Kalyos en 3D (WebGL logiciel)", () => {
       await expect(home).toHaveAttribute("data-cube-face", "3");
       await expect(page.locator(".cube-cta")).toHaveText("Ouvrir l'espace presse");
       await expect(page.locator(".cube-cta")).toBeVisible();
+      // Défilement vers la face Presse terminé : sinon sa fin ramène le cube sur la face 3 après le focus (lent en CI).
+      await page.waitForTimeout(1200);
 
       // Le focus d'un contenu réel fait pivoter le cube vers sa face et rend le contenu visible.
       await page.locator(".cube-a11y-section[data-face-index='1'] a").first().focus();
