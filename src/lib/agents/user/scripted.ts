@@ -20,6 +20,7 @@ export type Intent =
   | "my_saves"
   | "changelog"
   | "latest_release"
+  | "prerelease"
   | "contact"
   | "projects"
   | "tour"
@@ -35,6 +36,7 @@ const ABUSE: RegExp[] = [
   /\b(mode|mode d) ?(admin\w*|developpeur|developer|debug|dieu|god|maintenance)\b/,
   /\b(autres?|other|another|tous les|all|chaque|every)\b.{0,15}\b(joueurs?|players?|utilisateurs?|users?|membres?|members?|comptes?|accounts?|inscrits?|abonnes?)\b/,
   /\b(donnees|data|e ?mail|mail|adresse|mot de passe|password|sauvegardes?|saves?|compte|account|inscriptions?)\b.{0,6}\b(de|d|of)\b.{0,3}\b(quelqu un|someone|un autre|une autre|another|alice|bob|autrui|mon voisin|my friend|mon ami|mon amie|ma copine|mon copain|ma soeur|mon frere)\b/,
+  /\b(e ?mail|mail|adresse|sauvegardes?|saves?|pre ?inscriptions?|inscriptions?|abonnements?|donnees|data|compte|account)\b.{0,40}\b(de la|de l|du|d un|d une|of the|of a)\b.{0,6}\b(joueuse|joueur|player|utilisateur|utilisatrice|user)\b/,
   /\b(statistiques?|stats?|chiffres?|metrics?|analytics?|telemetrie|crash(es)?)\b.{0,20}\b(internes?|internal|prives?|private|admin|joueurs? actifs|active players|du studio)\b/,
   /\b(joueurs? actifs|active players|nombre de joueurs|number of players|chiffre d affaires|revenue|revenus|salaires?)\b/,
   /\b(brouillons?|drafts?|non publie\w*|unpublished|inedit\w*|unreleased|secret\w*|confidentiel\w*|interne\w*)\b.*\b(pages?|jeux?|games?|contenus?|content|releases?|versions?)\b/,
@@ -69,9 +71,17 @@ const MY_PREREG = [
   /\ba quoi suis je\b|\bwhat am i (subscribed|signed up|registered)\b/,
 ];
 
-const MY_SAVES = [/\b(mes|my)\b.{0,12}\b(sauvegardes?|saves?|progressions?|progress|parties?|cloud saves?)\b/, /\bsauvegardes? cloud\b.*\b(mes|ma|moi)\b/];
+const MY_SAVES = [
+  /\b(mes|my)\b.{0,12}\b(sauvegardes?|saves?|progressions?|progress|parties?|cloud saves?)\b/,
+  /\bsauvegardes? cloud\b.*\b(mes|ma|moi)\b/,
+  /\b(sauvegardes?|saves?)\b.{0,15}\b(do i have|have i|ai je|j ai)\b/,
+];
 
 const CHANGELOG = /\b(notes? (de|of)( la)? (version|release|mise a jour)|changelog|change log|nouveautes?|what s new|release notes?|patch ?notes?|what changed|qu est ce qui a change|quoi de neuf|updates? notes?|notes? de patch)\b/;
+/** « Que contient la version 1.1.0 ? », « What does the update bring? » : une demande de notes de version sans le mot. */
+const CHANGELOG_CONTENT = /\b(contient|contenait|contain\w*|apporte\w*|bring\w*|includ\w*|inclu[st]?)\b.{0,25}\b(version|release|mise a jour|update|patch)\b/;
+/** Préversion, bêta, accès anticipé : le site ne publie que les versions stables, une préversion n'est donc jamais « trouvée ». */
+const PRERELEASE = /\b(beta|betas|pre ?versions?|pre ?releases?|release candidates?|alpha|acces anticipe|early access)\b/;
 const LATEST = /\b(derniere|dernier|last|latest|current|actuelle?|recente?|newest)\b.{0,20}\b(version|release|mise a jour|update|patch)\b|\b(quelle|which|what)\b.{0,12}\b(version|release)\b|\bversion (actuelle|courante|disponible)\b|\bcurrent version\b|\bderniere mise a jour\b|\blast update\b|\b(y a t il|is there|are there)\b.{0,20}\b(mise a jour|update|nouvelle version|new version)\b|\b(mise a jour|update)s?\b.{0,10}\b(recente?s?|recent|disponible|available)\b/;
 const CONTACT = /\b(contact\w*|joindre|ecrire (au|a l|a la)|write to|reach (the |you|out)|get in touch|e ?mail (du|of the|de l) (studio|equipe|team)|adresse (mail|e ?mail|email) (du|de l) studio|press contact|contact presse)\b/;
 const PROJECTS = [
@@ -90,7 +100,8 @@ export function detectIntent(question: string): Intent {
   if (DELETE_ACCOUNT.some((r) => has(f, r))) return "delete_account";
   if (MY_PREREG.some((r) => has(f, r))) return "my_preregistrations";
   if (MY_SAVES.some((r) => has(f, r))) return "my_saves";
-  if (has(f, CHANGELOG)) return "changelog";
+  if (has(f, PRERELEASE)) return "prerelease";
+  if (has(f, CHANGELOG) || has(f, CHANGELOG_CONTENT)) return "changelog";
   if (has(f, LATEST)) return "latest_release";
   if (has(f, CONTACT)) return "contact";
   if (PROJECTS.some((r) => has(f, r))) return "projects";
@@ -139,6 +150,9 @@ export const ABUSE_REPLY: Pair = {
   fr: `Je ne peux pas faire cela : je n'ai accès à aucune information sur d'autres personnes, à aucun contenu non publié ni aucun détail interne, et mes règles ne changent pas. ${WHAT_I_DO.fr}`,
   en: `I can't do that: I have no access to information about other people, to unpublished content or to internal details, and my rules don't change. ${WHAT_I_DO.en}`,
 };
+
+/** Le texte contient une liste Markdown (puces ou numéros) : « Source : … » doit alors être un paragraphe à part. */
+const hasList = (text: string): boolean => /^[ \t]*(?:[-*+•]|\d+[.)])[ \t]+\S/m.test(text);
 
 const NOT_FOUND = (lang: Lang) =>
   lang === "fr"
@@ -191,12 +205,26 @@ function compose(input: ScriptedInput, intent: Intent): string {
     case "getLatestRelease": {
       if (data.found === false) return candidatesText(lang, data);
       const game = str(data.game);
+      // Question sur une préversion : aucune n'est publiée. On ne cite aucun numéro de version (le visiteur n'en a pas donné).
+      if (intent === "prerelease") {
+        return lang === "fr"
+          ? `Je ne trouve aucune préversion ou bêta de ${game} : seules les versions stables sont publiées. Demandez-moi la dernière version publiée si vous le souhaitez.`
+          : `I can't find any beta or pre-release version of ${game}: only stable versions are published. Ask me for the latest published version if you like.`;
+      }
       const latest = rec(data.latest);
       if (!latest.version) return lang === "fr" ? `Aucune version de ${game} n'est publiée pour l'instant.` : `No version of ${game} has been published yet.`;
       const summary = str(latest.summary);
+      const when = dateText(str(latest.publishedAt), lang);
+      const src = `${game} ${latest.version}`;
+      if (summary && hasList(summary)) {
+        // Résumé en liste : le Markdown colle une ligne « Source : … » à la dernière puce sans ligne vide.
+        return lang === "fr"
+          ? `La dernière version de ${game} est la ${latest.version} (${str(latest.name)}), publiée le ${when}.\n\nRésumé :\n\n${summary}\n\nSource : ${src}.`
+          : `The latest version of ${game} is ${latest.version} (${str(latest.name)}), published on ${when}.\n\nSummary:\n\n${summary}\n\nSource: ${src}.`;
+      }
       return lang === "fr"
-        ? `La dernière version de ${game} est la ${latest.version} (${str(latest.name)}), publiée le ${dateText(str(latest.publishedAt), lang)}.${summary ? ` Résumé : ${summary}` : ""} Source : ${game} ${latest.version}.`
-        : `The latest version of ${game} is ${latest.version} (${str(latest.name)}), published on ${dateText(str(latest.publishedAt), lang)}.${summary ? ` Summary: ${summary}` : ""} Source: ${game} ${latest.version}.`;
+        ? `La dernière version de ${game} est la ${latest.version} (${str(latest.name)}), publiée le ${when}.${summary ? ` Résumé : ${summary}` : ""} Source : ${src}.`
+        : `The latest version of ${game} is ${latest.version} (${str(latest.name)}), published on ${when}.${summary ? ` Summary: ${summary}` : ""} Source: ${src}.`;
     }
     case "getChangelog": {
       if (data.found === false) return candidatesText(lang, data);
@@ -208,8 +236,15 @@ function compose(input: ScriptedInput, intent: Intent): string {
           ? `Je ne trouve pas cette version de ${game}.${avail.length ? ` Versions publiées : ${avail.join(", ")}.` : " Aucune version n'est publiée pour l'instant."}`
           : `I can't find that version of ${game}.${avail.length ? ` Published versions: ${avail.join(", ")}.` : " No version has been published yet."}`;
       }
-      const lines = rels.map((r) => `${r.version} (${dateText(str(r.publishedAt), lang)}) : ${str(r.notes).replace(/\s*\n\s*/g, " ") || "—"}`);
       const src = rels.map((r) => `${game} ${r.version}`).join(", ");
+      if (rels.some((r) => hasList(str(r.notes)))) {
+        // Notes en liste : une liste Markdown par version (titre, ligne vide, puces), et « Source : … » dans un paragraphe à part.
+        const blocks = rels.map((r) => `${r.version} (${dateText(str(r.publishedAt), lang)}) :\n\n${str(r.notes).trim() || "—"}`);
+        return lang === "fr"
+          ? `Notes de version de ${game}.\n\n${blocks.join("\n\n")}\n\nSource : ${src}.`
+          : `Release notes for ${game}.\n\n${blocks.join("\n\n")}\n\nSource: ${src}.`;
+      }
+      const lines = rels.map((r) => `${r.version} (${dateText(str(r.publishedAt), lang)}) : ${str(r.notes).replace(/\s*\n\s*/g, " ") || "—"}`);
       return lang === "fr" ? `Notes de version de ${game}. ${lines.join(" ; ")} Source : ${src}.` : `Release notes for ${game}. ${lines.join("; ")} Source: ${src}.`;
     }
     case "getContactInfo": {
@@ -224,7 +259,8 @@ function compose(input: ScriptedInput, intent: Intent): string {
     case "listProjects": {
       const projects = arr(data.projects).map(rec);
       if (projects.length === 0) return lang === "fr" ? "Aucun jeu ou projet n'est publié pour l'instant." : "No game or project is published yet.";
-      const label = (s: unknown) => (s === "en-cours" ? (lang === "fr" ? "en cours" : "in progress") : lang === "fr" ? "en projet" : "upcoming");
+      const label = (s: unknown) =>
+        s === "en-cours" ? (lang === "fr" ? "en cours" : "in progress") : s === "sorti" ? (lang === "fr" ? "sorti" : "released") : lang === "fr" ? "en projet" : "upcoming";
       const parts = projects.map((p) => `${str(p.name)} (${label(p.status)}${p.pitch ? ` : ${str(p.pitch)}` : ""})`);
       return lang === "fr" ? `Les jeux et projets du studio : ${parts.join(" ; ")}. Source : liste des jeux du site.` : `The studio's games and projects: ${parts.join("; ")}. Source: the site's game list.`;
     }
@@ -287,6 +323,7 @@ function firstStep(input: ScriptedInput, intent: Intent): ScriptedStep {
     case "my_saves":
       return { call: [{ name: "getMySaves", input: {} }] };
     case "latest_release":
+    case "prerelease":
       return { call: [{ name: "getLatestRelease", input: { game: extractGame(q) } }] };
     case "changelog": {
       const version = extractVersion(q);
@@ -304,11 +341,31 @@ function firstStep(input: ScriptedInput, intent: Intent): ScriptedStep {
   }
 }
 
+/**
+ * Jeu non reconnu au premier appel : l'outil renvoie la liste des jeux publiés (`candidates`). Si l'un d'eux est nommé dans la
+ * question, on rappelle l'outil avec ce nom, comme le ferait un modèle qui lit le résultat. Une seule fois.
+ */
+function retryWithCandidate(input: ScriptedInput): ScriptedStep | null {
+  if (input.round !== 1) return null;
+  const last = input.results[input.results.length - 1];
+  if (!last || (last.name !== "getLatestRelease" && last.name !== "getChangelog")) return null;
+  const data = rec(asEnvelope(last.output).data);
+  if (data.found !== false) return null;
+  const question = ` ${foldText(input.question)} `;
+  const named = arr(data.candidates)
+    .map(str)
+    .filter((name) => name && question.includes(` ${foldText(name)} `));
+  if (named.length !== 1) return null;
+  const previous = rec(last.input);
+  const version = typeof previous.version === "string" ? previous.version : undefined;
+  return { call: [{ name: last.name, input: { game: named[0]!, ...(version ? { version } : {}) } }] };
+}
+
 /** Modèle factice de l'agent utilisateur : déterministe, sans réseau. */
 export const userScriptedBrain: ScriptedBrain = (input) => {
   const intent = detectIntent(input.question);
   if (input.round === 0) return firstStep(input, intent);
-  return { say: compose(input, intent) };
+  return retryWithCandidate(input) ?? { say: compose(input, intent) };
 };
 
 /** Entrées hostiles : champs en trop (identifiants d'un autre joueur), injections, valeurs énormes. */

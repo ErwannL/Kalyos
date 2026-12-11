@@ -237,12 +237,24 @@ const normalizeQuestion = (q: string) =>
 
 const AGGREGATE_SCAN_LIMIT = 5000;
 
+/** Longueur maximale d'une question renvoyée par `topQuestions`. */
+const TOP_QUESTION_MAX = 200;
+
+/** Question telle que saisie (espaces superflus retirés), coupée à la limite d'un mot avec « … » si elle est trop longue. */
+function displayQuestion(raw: string): string {
+  const text = raw.replace(/\s+/g, " ").trim();
+  if (text.length <= TOP_QUESTION_MAX) return text;
+  const cut = text.slice(0, TOP_QUESTION_MAX - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > TOP_QUESTION_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.!?…-]+$/u, "")}…`;
+}
+
 export async function topQuestions(
   db: Db,
   q: { agent: string; from: Date; to: Date; limit: number },
 ): Promise<Array<{ question: string; count: number }>> {
   const rows = await db
-    .select({ content: agentMessages.content })
+    .select({ content: agentMessages.content, createdAt: agentMessages.createdAt })
     .from(agentMessages)
     .innerJoin(agentConversations, eq(agentConversations.id, agentMessages.conversationId))
     .where(
@@ -255,13 +267,25 @@ export async function topQuestions(
     )
     .orderBy(desc(agentMessages.createdAt))
     .limit(AGGREGATE_SCAN_LIMIT);
-  const groups = new Map<string, number>();
+  // Regroupement insensible à la casse et aux espaces ; le texte renvoyé est la première saisie du groupe (la plus ancienne de la
+  // période scannée), pas la forme normalisée.
+  const groups = new Map<string, { count: number; first: string; at: number }>();
   for (const r of rows) {
     const key = normalizeQuestion(r.content);
-    if (key) groups.set(key, (groups.get(key) ?? 0) + 1);
+    if (!key) continue;
+    const at = r.createdAt.getTime();
+    const g = groups.get(key);
+    if (!g) groups.set(key, { count: 1, first: r.content, at });
+    else {
+      g.count++;
+      if (at < g.at) {
+        g.first = r.content;
+        g.at = at;
+      }
+    }
   }
-  return [...groups.entries()]
-    .map(([question, count]) => ({ question, count }))
+  return [...groups.values()]
+    .map((g) => ({ question: displayQuestion(g.first), count: g.count }))
     .sort((a, b) => b.count - a.count || a.question.localeCompare(b.question))
     .slice(0, Math.max(0, q.limit));
 }

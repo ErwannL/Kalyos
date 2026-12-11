@@ -16,3 +16,5 @@ vendor/series-memory/dist/
 demo/out/
 .claude/worktrees/
 crash-test.cr1
+eval-report.json
+eval-summary.md
