@@ -593,6 +593,28 @@ export const adminFr = {
       "Limite de l'API GitHub atteinte, réessayez plus tard.": "Limite de l'API GitHub atteinte, réessayez plus tard.",
     } as Record<string, string>,
   },
+  githubMembers: {
+    column: "GitHub",
+    fieldLabel: "Profil GitHub",
+    fieldHint: "Identifiant, @identifiant ou https://github.com/identifiant. Laisser vide pour effacer.",
+    verifiedOn: (date: string) => `vérifié le ${date}`,
+    none: "Aucun",
+    shown: "Affiché sur la page studio",
+    notShown: "Non affiché (accord du membre manquant)",
+    saved: "Profil GitHub enregistré.",
+    cleared: "Profil GitHub effacé.",
+    invalid: "Identifiant GitHub invalide.",
+    notFound: "Profil GitHub introuvable.",
+    notAUser: "Ce n'est pas un profil personnel (organisation).",
+    rateLimited: "Limite de l'API GitHub atteinte, réessayez plus tard.",
+    unavailable: "GitHub est injoignable, réessayez plus tard.",
+    invalidResponse: "Réponse GitHub inattendue.",
+    consentLegend: "Profil GitHub sur la page studio",
+    consentLabel: "Afficher mon GitHub sur la page studio",
+    consentSaved: "Préférence enregistrée.",
+    consentNone: "Aucun profil GitHub n'est renseigné pour votre compte ; un propriétaire peut l'ajouter dans Utilisateurs.",
+    consentFailed: "Impossible d'enregistrer : aucun profil GitHub vérifié.",
+  },
 };
 
 export type AdminDictionary = Widen<typeof adminFr>;

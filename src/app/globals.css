@@ -1699,3 +1699,24 @@ button,
   margin: 0;
   flex: none;
 }
+
+/* ch2 : membres du studio sur GitHub (page studio). Couleurs héritées du thème (contraste AA déjà vérifié). */
+.studio-members {
+  margin-top: 2rem;
+}
+
+.studio-members ul {
+  list-style: none;
+  padding: 0;
+}
+
+.studio-members li {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.studio-members a {
+  text-decoration: underline;
+}

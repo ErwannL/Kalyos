@@ -10,6 +10,7 @@ import { adminT } from "@/i18n/admin";
 import { adminMetadata } from "@/i18n/admin-server";
 import { logoutAction } from "./actions";
 import LocaleForm from "./LocaleForm";
+import GithubConsentForm from "./GithubConsentForm";
 
 export const dynamic = "force-dynamic";
 export const generateMetadata = adminMetadata((t) => t.meta.dashboard);
@@ -56,6 +57,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </p>
       )}
       <LocaleForm lang={lang} />
+      <GithubConsentForm lang={lang} login={user.githubVerifiedAt ? user.githubUsername : null} isPublic={user.githubPublic} />
 
       <h2>{d.title}</h2>
       <form method="get" action="/admin" className="admin-actions dashboard-bar">

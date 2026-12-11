@@ -223,4 +223,8 @@ export const en: Dictionary = {
     privacy: "Privacy policy",
     signature: "The Kalyos team",
   },
+  studioGithub: {
+    title: "The team on GitHub",
+    profileOf: (name: string) => `GitHub profile of ${name}`,
+  },
 };

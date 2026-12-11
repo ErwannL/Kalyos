@@ -327,6 +327,7 @@ Référence : [`.env.example`](.env.example) (copier en `.env.local`, ne jamais 
 | `IDENTITY_API_SECRET` | Secret (≥ 32 caractères) de l'API interne du compte unique `/api/internal/identity/*` ; absent : 503 (voir « Compte unique ») |
 | `ASCENDRYA_INTERNAL_URL` | Adresse locale d'Ascendrya (ex. `http://127.0.0.1:8787`), prévenue avant la suppression d'un compte lié |
 | `GITHUB_WEBHOOK_SECRET` | Secret partagé du webhook GitHub (sans lui, `/api/webhooks/github` répond 503) |
+| `GITHUB_API_URL` | Tests uniquement : base de l'API GitHub (faux serveur e2e `e2e/fake-github.mjs`) ; vide en production |
 | `GITHUB_TOKEN` | Optionnel : jeton pour l'import manuel des releases (relève la limite de l'API) |
 | `DISCORD_PUBLIC_KEY` | Clé publique de l'application Discord (sans elle, `/api/discord/interactions` répond 503) |
 | `DISCORD_RELEASES_WEBHOOK_URL` | Webhook du salon d'annonces des releases |
@@ -505,6 +506,15 @@ Les sessions d'Ascendrya sont en mémoire (12 h, perdues au redémarrage) : le c
 et se reconnecte une fois sur 401. Sans variables, la page indique que l'intégration n'est pas configurée ; si
 Ascendrya est injoignable (timeout 8 s), un message s'affiche sans faire planter la page. Les e2e utilisent un faux
 serveur (`e2e/fake-ascendrya.mjs`, port 3199).
+
+## Profil GitHub des membres (chapitre 2)
+
+Les comptes staff peuvent avoir un profil GitHub affiché sur la page `/studio` (section « L'équipe sur GitHub »).
+- Un propriétaire renseigne l'identifiant (`login`, `@login` ou `https://github.com/login`) dans `/admin/utilisateurs` ; l'existence d'un profil
+  **personnel** est vérifiée auprès de l'API GitHub (`GET /users/:login`, 10 s, `GITHUB_TOKEN` optionnel) et la casse canonique est enregistrée.
+- Le lien n'apparaît sur `/studio` que si le membre a coché « Afficher mon GitHub sur la page studio » sur son tableau de bord `/admin`.
+  Changer ou effacer le profil remet cet accord à faux. L'e-mail n'est jamais exposé.
+- Tests : `src/lib/github-members/`, `src/app/admin/github-permissions.test.ts`, e2e `e2e/ch2-membres.spec.ts` (faux GitHub sur le port 3198).
 
 ## Liaison GitHub (carte 200)
 
