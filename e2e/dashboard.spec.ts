@@ -98,3 +98,13 @@ test("tableau de bord : blocs, chiffres reflétant joueur et crash créés via l
   await expect(page.getByTestId("chart-players-table").getByRole("row", { name: new RegExp(today) })).toBeVisible();
   await expect(page.getByTestId("chart-players-table").getByRole("row")).toHaveCount(31);
 });
+
+test("tableau de bord : bloc des avis de l'assistant, avec son état vide et ses tableaux", async ({ page }) => {
+  await adminLogin(page);
+  const block = page.getByTestId("block-agent-feedback");
+  await expect(block.getByRole("heading", { name: "Assistant : avis sur les réponses" })).toBeVisible();
+  // Aucun pilote de modèle factice sur le serveur e2e : aucun avis ne peut être créé sans bricolage, on vérifie l'état vide.
+  await expect(block.getByTestId("agent-feedback-empty")).toHaveText("Aucun avis pour l'instant.");
+  await expect(block.getByTestId("agent-feedback-rate")).toHaveCount(0);
+  await expect(block.getByRole("columnheader", { name: "Question du visiteur" })).toHaveCount(2);
+});

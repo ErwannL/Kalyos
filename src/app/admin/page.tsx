@@ -8,6 +8,7 @@ import { BarChart } from "@/components/charts/BarChart";
 import { LineChart } from "@/components/charts/LineChart";
 import { adminT } from "@/i18n/admin";
 import { adminMetadata } from "@/i18n/admin-server";
+import { AgentFeedbackBlock } from "./_components/AgentFeedbackBlock";
 import { logoutAction } from "./actions";
 import LocaleForm from "./LocaleForm";
 
@@ -190,6 +191,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         )}
         <p><Link href="/admin/abonnements">{d.subs.see}</Link></p>
       </section>
+
+      <AgentFeedbackBlock lang={lang} />
 
       <form action={logoutAction}>
         <button type="submit">{d.logout}</button>
