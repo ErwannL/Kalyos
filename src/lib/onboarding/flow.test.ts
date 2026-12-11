@@ -149,9 +149,14 @@ describe("« Quoi de neuf » à la connexion suivante", () => {
     vi.stubEnv("AGENT_ANTHROPIC_API_KEY", "");
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     vi.stubEnv("CLAUDE_API_KEY", "");
+    vi.stubEnv("AGENT_USER_ENABLED", "");
     await finishTour("s1");
+    // Une clé d'API seule (partagée avec Localize) ne met pas l'assistant en ligne : rien à annoncer.
+    vi.stubEnv("AGENT_ANTHROPIC_API_KEY", "cle-de-test");
+    expect((await decideOnboarding(db, "public", playerViewer("s2"), "fr")).autostart).toBeNull();
+    vi.stubEnv("AGENT_ANTHROPIC_API_KEY", "");
     vi.stubEnv("AGENT_MODEL_DRIVER", "fake"); // widget de l'agent utilisateur désormais rendu (pilote factice, hors production)
-    const d = await decideOnboarding(db, "public", playerViewer("s2"), "fr");
+    const d = await decideOnboarding(db, "public", playerViewer("s3"), "fr");
     vi.unstubAllEnvs();
     expect(d.autostart?.tour.kind).toBe("whats-new");
     expect(d.autostart?.tour.steps.map((s) => s.title)).toEqual(["Nouveau sur le site : l'assistant Kalyos"]);

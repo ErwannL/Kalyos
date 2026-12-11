@@ -29,7 +29,8 @@ du staff. Tout est généré à partir des données en direct : aucune étape n'
    (2 au plus). Les jeux **prévus** tiennent en une ligne dans le récapitulatif.
 4. Le compte : pour un joueur, trois étapes sur `/compte` (préinscriptions et newsletter, jeux liés, confidentialité) ;
    pour un visiteur sans compte, une étape qui montre « Mon compte ».
-5. L'assistant, avec 3 questions d'exemple. Étape **optionnelle** : elle est sautée tant que `[data-tour="assistant"]` n'est pas dans la page.
+5. L'assistant, avec 3 questions d'exemple tirées des données. Étape **optionnelle** : elle est sautée quand
+   `[data-tour="assistant"]` n'est pas dans la page (assistant pas en ligne).
 6. Bien démarrer : checklist (profil ou création de compte, inscription à un jeu, Discord si `DISCORD_INVITE_URL` est définie).
 
 **Quoi de neuf** (`tour = "whats-new"`) : à la fin de la visite utilisateur, on enregistre un instantané de ce qui a été montré
@@ -47,7 +48,8 @@ depuis le menu « Aide » de l'en-tête.
 
 `src/lib/onboarding/features.ts` liste les fonctionnalités du site. Ajouter un identifiant, son titre et son texte dans
 `onboarding.features` (FR et EN) : les comptes qui ont déjà fait la visite la verront une fois, à leur prochaine connexion.
-L'identifiant `assistant` est prévu pour l'arrivée du widget de l'agent utilisateur.
+`assistant` n'est disponible que quand l'assistant est en ligne (`userAssistantEnabled()` : clé d'API **et**
+`AGENT_USER_ENABLED=1`, ou modèle factice hors production), la même condition que le rendu du widget.
 
 ## Accroches dans les pages (`data-tour`)
 

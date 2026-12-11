@@ -1,4 +1,4 @@
-import { agentsEnabled } from "@/lib/agents/core/drivers";
+import { userAssistantEnabled } from "@/lib/agents/user/enabled";
 
 /**
  * Fonctionnalités du site annoncées par le « Quoi de neuf » (chapitre 3). Un compte qui a déjà vu le site voit une
@@ -15,8 +15,8 @@ export type FeatureId = "guided-tour" | "whats-new" | "assistant";
 const ALL_FEATURES: SiteFeature[] = [
   { id: "guided-tour" },
   { id: "whats-new" },
-  // Le widget de l'agent utilisateur n'est rendu que si une clé d'API existe (ou avec le pilote factice hors production).
-  { id: "assistant", available: () => agentsEnabled() },
+  // Même condition que le rendu du widget dans le layout : clé d'API et AGENT_USER_ENABLED=1 (ou modèle factice hors production).
+  { id: "assistant", available: () => userAssistantEnabled() },
 ];
 
 /** Fonctionnalités présentes dans ce déploiement, dans l'ordre de la liste. */

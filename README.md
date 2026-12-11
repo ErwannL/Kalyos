@@ -23,9 +23,7 @@ Autres documents : [API v1](docs/api-v1.md), [audit de phase 2](docs/audit-phase
 - [Recette](#recette-avant-mise-en-service-carte-229) · [CSP](#content-security-policy) · [CI](#ci)
 - [Liaison Ascendrya](#liaison-ascendrya-carte-201) · [Liaison GitHub](#liaison-github-carte-200) · [Tableau de bord](#tableau-de-bord-admin-admin-carte-204)
 - [Bot Discord](#bot-discord-carte-205) · [Newsletter](#newsletter-et-préinscriptions-carte-207) · [Journal et mentions légales](#journal-des-consultations-et-mentions-légales-carte-228)
-- [Kalyos Localize](#kalyos-localize-carte-206) · [Onboarding](#onboarding-intelligent-chapitre-3)
-
-- [Kalyos Localize](#kalyos-localize-carte-206) · [Assistants IA](#assistants-ia)
+- [Kalyos Localize](#kalyos-localize-carte-206) · [Assistants IA](#assistants-ia) · [Onboarding](#onboarding-intelligent-chapitre-3)
 
 ## Installation
 
@@ -705,14 +703,6 @@ si un fichier diffère. Le code importe `@manga/series-memory` (point d'entrée 
   (git archive, jamais le HEAD) et régénère `VENDORED.md` ; puis `npm run vendor:build`, tests, et commit. Un changement cassant se décide
   avec Fable (carte `inter-projets`), pas ici.
 
-## Onboarding intelligent (chapitre 3)
-
-Visite guidée générée à partir des données à la première connexion, « Quoi de neuf » aux connexions suivantes (seulement
-les changements), visite de l'admin au premier accès du staff, menu « Aide » pour passer, reprendre ou relancer. Progression
-enregistrée par compte (`onboarding_progress`, migration 0019), comprise dans l'export et la suppression du compte. Mesure
-(taux de complétion, étape abandonnée) dans le tableau de bord admin. Détails, accroches `data-tour` et événements :
-[`docs/onboarding.md`](docs/onboarding.md).
-
 ## Assistants IA
 
 **À quoi ça sert.** Un assistant IA apparaît dans un bouton flottant sur le site public. Il répond aux visiteurs (dernière version d'un jeu, notes de version, projets, contact, aide) et aux joueurs connectés (leurs sauvegardes cloud et leurs préinscriptions). Il refuse le hors sujet et les demandes abusives, et il n'agit jamais à la place de la personne (il explique où faire une action). Le code est dans `src/lib/agents/` et `src/components/agent/`.
@@ -777,3 +767,11 @@ Serveur uniquement, jamais dans le code. Le modèle de fichier est `.env.example
 - Règle de sécurité : refus par défaut. Repo privé, 404/403, erreur réseau, 5xx ou limite d'API atteinte => refus `prive_ou_inaccessible` (« audit automatique impossible »). Un risque => audit « refusé » (déclencheur `release`), cases décochées, carte Orqea facultative. L'audit automatique ne peut que maintenir ou retirer : dernier audit accepté + rien trouvé => accepté reconduit ; dernier audit refusé => refus reconduit ; aucun audit précédent et rien trouvé => rien n'est enregistré (le repo reste « non audité », donc sans lien).
 - Variables : `GITHUB_TOKEN` (facultatif, relève la limite de l'API et donne accès aux repos privés autorisés), `ORQEA_API_URL` + `ORQEA_API_TOKEN` + `ORQEA_AUDIT_LIST_ID` (carte « [ch2] Lien GitHub désactivé : <repo> », facultative et best-effort).
 - Admin : sur `/admin/liens-github/<id>`, le bouton « Relancer l'audit automatique » (owner) audite le HEAD actuel de la branche par défaut.
+
+## Onboarding intelligent (chapitre 3)
+
+Visite guidée générée à partir des données à la première connexion, « Quoi de neuf » aux connexions suivantes (seulement
+les changements), visite de l'admin au premier accès du staff, menu « Aide » pour passer, reprendre ou relancer. Progression
+enregistrée par compte (`onboarding_progress`, migration 0019), comprise dans l'export et la suppression du compte. Mesure
+(taux de complétion, étape abandonnée) dans le tableau de bord admin. Détails, accroches `data-tour` et événements :
+[`docs/onboarding.md`](docs/onboarding.md).

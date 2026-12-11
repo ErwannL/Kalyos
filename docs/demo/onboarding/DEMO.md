@@ -1,17 +1,19 @@
 # Démo : onboarding intelligent (chapitre 3)
 
-Quatre parcours filmés dans un vrai navigateur (Chromium, Playwright), sur la branche `ch3-onboarding`. Les vidéos sont
+Cinq parcours filmés dans un vrai navigateur (Chromium, Playwright), sur la branche `ch3-onboarding` à jour de `main`
+(qui contient l'assistant du site, ici en modèle factice : aucun appel à l'API). Les vidéos sont
 sans son, avec un sous-titre orange qui dit ce que l'on regarde.
 
 | Vidéo | Durée | Ce qu'elle montre |
 |---|---|---|
-| [1-premiere-connexion.mp4](1-premiere-connexion.mp4) | 49 s | Un joueur crée son compte : la visite démarre seule, présente le studio avec ses vrais chiffres, les projets par statut, un jeu sorti en détail, des jeux en construction, puis son compte (la visite change de page et surligne chaque section) et la checklist de fin. Navigation au clavier et à la souris. |
-| [2-quoi-de-neuf.mp4](2-quoi-de-neuf.mp4) | 12 s | Pendant son absence, une nouvelle version est publiée sur GitHub. À la connexion suivante, « Quoi de neuf » ne montre que cette version. À la connexion d'après, plus rien. |
+| [1-premiere-connexion.mp4](1-premiere-connexion.mp4) | 48 s | Un joueur crée son compte : la visite démarre seule, présente le studio avec ses vrais chiffres, les projets par statut, un jeu sorti en détail, des jeux en construction, puis son compte (la visite change de page et surligne chaque section), l'assistant avec 3 questions tirées des données, et la checklist de fin. Navigation au clavier et à la souris. |
+| [2-quoi-de-neuf.mp4](2-quoi-de-neuf.mp4) | 14 s | Pendant son absence, une nouvelle version est publiée sur GitHub. À la connexion suivante, « Quoi de neuf » ne montre que cette version. À la connexion d'après, plus rien. |
 | [3-visite-admin.mp4](3-visite-admin.mp4) | 40 s | Un nouveau membre du staff se connecte à l'admin : visite de l'admin, page par page, jusqu'au bloc de mesure du tableau de bord. Au retour sur l'admin, elle ne revient pas. |
 | [4-mobile.mp4](4-mobile.mp4) | 16 s | Sur un téléphone, la visite lancée depuis le menu « Aide » s'affiche en feuille du bas. |
+| [5-assistant.mp4](5-assistant.mp4) | 10 s | À l'étape assistant, un clic sur une question d'exemple ferme la visite et ouvre l'assistant avec la question déjà écrite, sans l'envoyer. |
 
-Captures : [`captures/`](captures/) (bienvenue, projets, jeu sorti, jeu en construction, compte surligné, checklist,
-quoi de neuf, admin, GitHub, mesure, mobile).
+Captures : [`captures/`](captures/) (bienvenue, projets, jeu sorti, jeu en construction, compte surligné, étape assistant,
+question préremplie, checklist, quoi de neuf, admin, GitHub, mesure, mobile).
 
 ## Données de démonstration
 
@@ -20,6 +22,7 @@ quoi de neuf, admin, GitHub, mesure, mobile).
 - Ses versions v1.0.0 et v1.1.0 arrivent par le **webhook GitHub, signé en local** avec le secret de test : aucun appel à GitHub.
 - Le lien Discord de la checklist est **factice** (`https://discord.gg/kalyos-demo`).
 - Les comptes (joueuse « Lina », membre du staff « Akan ») sont créés pendant la démo, dans une base jetable (`data/demo-onboarding.db`).
+- L'assistant tourne avec le **modèle factice** (`AGENT_MODEL_DRIVER=fake`) : la démo montre l'ouverture préremplie, pas une vraie réponse.
 
 ## Rejouer la démo
 
@@ -35,10 +38,12 @@ Les MP4 de ce dossier sont ces vidéos réencodées en H.264 (`ffmpeg -c:v libx2
 
 ## Ce qui ne marche pas encore
 
-- **L'étape « assistant » n'apparaît pas.** Le widget de l'agent utilisateur n'est pas encore sur `main` ni sur cette branche :
-  l'étape est prévue mais sautée tant que le bouton `data-tour="assistant"` est absent (d'où « 10 étapes » au lieu de 11).
-  Elle sera branchée dès que le widget de l'agent utilisateur sera mergé.
-- **L'étape « agent admin » de la visite admin est sautée** pour la même raison : l'agent admin n'est pas encore mergé.
+- **En production, l'étape « assistant » restera absente** tant que l'assistant n'est pas mis en ligne (clé d'API **et**
+  `AGENT_USER_ENABLED=1`, voir le README) : l'étape est alors sautée, et l'assistant n'est annoncé dans le « Quoi de neuf »
+  qu'à sa mise en ligne. Dans la démo, il est présent grâce au modèle factice.
+- **Cliquer une question d'exemple termine la visite** : la checklist de fin n'est pas montrée dans ce cas. C'est voulu
+  (la visite est modale et empêcherait d'écrire dans l'assistant), mais la personne ne voit la checklist qu'en relançant la visite.
+- **L'étape « agent admin » de la visite admin est sautée** : l'agent admin n'est pas encore dans cette branche.
 - **« Compléter votre profil » n'a pas de formulaire derrière.** `/compte` affiche le profil mais ne permet pas de le modifier.
   La case se coche quand le pseudo et l'adresse e-mail sont renseignés, ce qui est toujours le cas d'un compte créé sur le site.
   Elle devient utile pour un compte créé depuis un jeu (sans e-mail), mais le lien mène à une page sans formulaire d'édition.
@@ -53,4 +58,5 @@ Les MP4 de ce dossier sont ces vidéos réencodées en H.264 (`ffmpeg -c:v libx2
 - **La vidéo n'est pas produite par la CI.** Elle a été enregistrée dans la session de travail, avec le ffmpeg du système
   (celui de Playwright n'était pas téléchargeable ici). La démo n'est pas branchée sur `ci.yml`.
 - **Rien n'est en production.** La PR [#1](https://github.com/ErwannL/Kalyos/pull/1) est en brouillon et ne sera mergée
-  qu'avec l'accord d'Erwann, car un merge sur `main` déploie.
+  qu'avec l'accord d'Erwann, car un merge sur `main` déploie. Ordre convenu sur `main` : liens GitHub (migration 0018),
+  puis cet onboarding (0019), puis l'agent admin (0020).
