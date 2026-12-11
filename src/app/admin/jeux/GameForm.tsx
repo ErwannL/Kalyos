@@ -44,6 +44,7 @@ export default function GameForm({
       <select id="status" name="status" defaultValue={val("status", game?.status ?? "en-projet")}>
         <option value="en-cours">{t.games.statuses["en-cours"]}</option>
         <option value="en-projet">{t.games.statuses["en-projet"]}</option>
+        <option value="sorti">{t.games.statuses.sorti}</option>
       </select>
       <label htmlFor="genre">{f.genre}</label>
       <input id="genre" name="genre" required maxLength={60} defaultValue={val("genre", game?.genre ?? "")} />

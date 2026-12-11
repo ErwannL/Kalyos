@@ -148,9 +148,9 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   await expect(hero).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 }); // même raison que sur /en : pas de saisie avant la fin de la détection
-  // Captures en fenêtre, jamais en page entière, tant que le formulaire est rempli : une capture de page entière redimensionne
-  // la fenêtre, le cube 3D rame pendant ce temps sur une machine lente, l'accueil bascule en version légère et remonte le
-  // formulaire, qui perd l'adresse et la case cochée. Le clic envoie alors un formulaire vide et la confirmation n'arrive jamais.
+  // Captures en fenêtre, jamais en page entière, pendant la saisie : une capture de page entière redimensionne la fenêtre, le
+  // cube 3D rame pendant ce temps sur une machine lente et l'accueil bascule en version légère au milieu du parcours filmé.
+  // Le formulaire garde sa saisie à travers cette bascule (SubscribeForm), mais la démo doit montrer l'accueil tel qu'il s'ouvre.
   const form = page.getByRole("region", { name: fr.home.newsletterTitle });
   await form.scrollIntoViewIfNeeded();
   await form.getByLabel(fr.newsletter.email, { exact: true }).fill(news);

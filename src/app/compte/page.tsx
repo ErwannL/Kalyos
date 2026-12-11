@@ -31,7 +31,7 @@ export default async function ComptePage() {
   return (
     <section className="admin-card">
       <h1>{a.title}</h1>
-      <h2>{a.profile}</h2>
+      <h2 data-tour="account-profile">{a.profile}</h2>
       <dl>
         <dt>{a.nickname}</dt>
         <dd>{player.username ?? player.displayName}</dd>
@@ -41,7 +41,7 @@ export default async function ComptePage() {
         <dd>{dateFmt.format(player.createdAt)}</dd>
       </dl>
 
-      <h2>{a.linkedGames}</h2>
+      <h2 data-tour="account-games">{a.linkedGames}</h2>
       {linked.length === 0 ? (
         <p>{a.noLinkedGames}</p>
       ) : (
@@ -52,7 +52,7 @@ export default async function ComptePage() {
         </ul>
       )}
 
-      <h2>{a.subsTitle}</h2>
+      <h2 data-tour="account-subscriptions">{a.subsTitle}</h2>
       <p>{a.subsIntro}</p>
       {subs.length === 0 ? (
         <p>{a.noSubs}</p>
@@ -82,7 +82,7 @@ export default async function ComptePage() {
           />
         ))}
 
-      <h2>{a.myData}</h2>
+      <h2 data-tour="account-data">{a.myData}</h2>
       <p>
         {a.myDataIntro}{" "}
         {/* Lien direct (pas next/link) : réponse en téléchargement, pas une page. */}
