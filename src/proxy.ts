@@ -17,6 +17,16 @@ export function blobPublicOrigin(raw: string | undefined): string | null {
   }
 }
 
+/**
+ * Next.js 16 rappelle le proxy sur la route réécrite (`/en/studio` → `/studio`) : ce second passage, sans préfixe, remettait
+ * `x-lang` à « fr » et `/en` s'affichait en français. Le premier passage marque donc la requête avec ce jeton, propre au
+ * processus et jamais renvoyé au client ; un passage qui le trouve garde la langue et le chemin déjà posés. Un client ne peut
+ * pas le deviner : un `x-lang` envoyé par le navigateur reste toujours écrasé.
+ */
+const REWRITE_PROOF_HEADER = "x-kalyos-lang-proof";
+const globalProof = globalThis as typeof globalThis & { __kalyosLangProof?: string };
+const REWRITE_PROOF = (globalProof.__kalyosLangProof ??= crypto.randomUUID());
+
 // Calculée une fois : l'avertissement n'est émis qu'au démarrage, pas à chaque requête.
 const BLOB_ORIGIN = blobPublicOrigin(process.env.BLOB_PUBLIC_BASE_URL);
 
@@ -46,8 +56,14 @@ export function buildCsp(nonce: string, isDev: boolean, blobOrigin: string | nul
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  // Second passage de Next.js après notre propre réécriture : la langue et le chemin du premier passage font foi.
+  const rewritten = request.headers.get(REWRITE_PROOF_HEADER) === REWRITE_PROOF;
+  const prevLang = request.headers.get(LANG_HEADER);
   // Langue : `/en/...` est réécrit vers la route sans préfixe (l'URL affichée reste `/en/...`), le français reste à la racine.
-  const { lang, path } = splitLang(pathname);
+  const { lang, path } =
+    rewritten && prevLang === "en"
+      ? { lang: "en" as const, path: request.headers.get(PATH_HEADER) ?? pathname }
+      : splitLang(pathname);
   // Admin, API et médias n'existent qu'en français : `/en/admin` renvoie vers `/admin`.
   if (lang === "en" && isFrOnlyPath(path)) {
     return NextResponse.redirect(new URL(`${path}${search}`, request.url));
@@ -63,9 +79,11 @@ export function proxy(request: NextRequest) {
   // Toujours écrasés : un client ne choisit pas la langue par en-tête.
   requestHeaders.set(LANG_HEADER, lang);
   requestHeaders.set(PATH_HEADER, path);
+  if (lang === "en") requestHeaders.set(REWRITE_PROOF_HEADER, REWRITE_PROOF);
+  else requestHeaders.delete(REWRITE_PROOF_HEADER);
 
   const response =
-    lang === "en"
+    lang === "en" && !rewritten
       ? NextResponse.rewrite(new URL(`${path}${search}`, request.url), { request: { headers: requestHeaders } })
       : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
