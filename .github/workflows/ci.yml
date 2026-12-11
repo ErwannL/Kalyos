@@ -166,3 +166,29 @@ jobs:
             eval-report-admin.json
             eval-summary-admin.md
           if-no-files-found: warn
+
+  # Démo de l'assistant IA (captures et vidéos) avec le modèle FACTICE : aucune clé d'API, aucun appel à Anthropic.
+  # Ports 3105 (site) et 3195 (faux Ascendrya), base data/assistant-demo.db : aucun conflit avec les autres jobs.
+  demo-assistant:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      # Le build est déjà fait ci-dessus : la config de démo ne le refait pas.
+      - run: npm run demo:assistant
+        env:
+          DEMO_SKIP_BUILD: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-assistant
+          path: |
+            demo/out/assistant/captures/*.png
+            demo/out/assistant/test-results/**/*.webm
+          if-no-files-found: warn

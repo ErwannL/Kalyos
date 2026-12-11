@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+import { agentEnabled } from "@/lib/agents/core/drivers";
 import { adminAgent, allowStaff } from "./agent";
 
 const READ_ONLY = ["getAuditLog", "getStats", "getCrashReports", "getAgentInsights", "getOnboardingStats", "lookupPlayer"];
@@ -37,5 +38,14 @@ describe("définition de l'agent admin", () => {
   it("l'entrée est revalidée par zod avant run", async () => {
     const tool = adminAgent.tools.find((t) => t.name === "getStats")!;
     await expect(tool.run({ metric: "pas-une-metrique" }, {} as never)).rejects.toThrow();
+  });
+
+  it("mise en ligne explicite : une clé seule (celle de Localize) ne suffit pas, il faut AGENT_ADMIN_ENABLED=1", () => {
+    expect(adminAgent.enableEnv).toBe("AGENT_ADMIN_ENABLED");
+    const prod = { NODE_ENV: "production", ANTHROPIC_API_KEY: "sk-test" };
+    expect(agentEnabled(adminAgent, prod)).toBe(false);
+    expect(agentEnabled(adminAgent, { ...prod, AGENT_ADMIN_ENABLED: "oui" })).toBe(false);
+    expect(agentEnabled(adminAgent, { ...prod, AGENT_ADMIN_ENABLED: "1" })).toBe(true);
+    expect(agentEnabled(adminAgent, { NODE_ENV: "production", AGENT_ADMIN_ENABLED: "1" })).toBe(false);
   });
 });

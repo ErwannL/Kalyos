@@ -214,6 +214,7 @@ export const adminEn: AdminDictionary = {
   },
   agent: {
     title: "Kalyos admin agent",
+    disabled: "The assistant is not online on this server yet: it needs an API key and AGENT_ADMIN_ENABLED=1 in the deployment secrets.",
     intro: "An assistant for the team: it finds who changed what, reads the statistics and prepares drafts, without publishing anything on your behalf.",
     historyLink: "See the change history",
     suggestions: {

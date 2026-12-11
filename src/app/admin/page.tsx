@@ -8,6 +8,7 @@ import { BarChart } from "@/components/charts/BarChart";
 import { LineChart } from "@/components/charts/LineChart";
 import { adminT } from "@/i18n/admin";
 import { adminMetadata } from "@/i18n/admin-server";
+import { AgentFeedbackBlock } from "./_components/AgentFeedbackBlock";
 import { logoutAction } from "./actions";
 import LocaleForm from "./LocaleForm";
 import OnboardingStats from "@/components/onboarding/OnboardingStats";
@@ -200,6 +201,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       {/* Mesure de la visite guidée (chapitre 3) : taux de fin et étape la plus abandonnée. */}
       <OnboardingStats lang={lang} />
+      <AgentFeedbackBlock lang={lang} role={user.role} />
 
       <form action={logoutAction}>
         <button type="submit">{d.logout}</button>
