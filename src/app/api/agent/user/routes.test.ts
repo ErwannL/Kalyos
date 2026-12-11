@@ -75,6 +75,25 @@ describe("routes /api/agent/user", () => {
     expect(del.status).toBe(204);
   });
 
+  it("production avec une clé mais sans AGENT_USER_ENABLED=1 : 503 not_configured, aucun appel réseau", async () => {
+    vi.stubEnv("AGENT_MODEL_DRIVER", "");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AGENT_ANTHROPIC_API_KEY", "");
+    vi.stubEnv("CLAUDE_API_KEY", "");
+    vi.stubEnv("ANTHROPIC_API_KEY", "cle-de-test-pas-une-vraie");
+    vi.stubEnv("AGENT_USER_ENABLED", "");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("aucun appel réseau attendu"));
+    try {
+      const res = await chatRoute.POST(post("/api/agent/user", { message: "Bonjour", lang: "fr", path: "/" }));
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("not_configured");
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("origine étrangère refusée (403) avant tout appel", async () => {
     const res = await chatRoute.POST(post("/api/agent/user", { message: "Bonjour", lang: "fr" }, { origin: "https://evil.example", host: "localhost:3000" }));
     expect(res.status).toBe(403);

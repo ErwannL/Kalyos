@@ -16,6 +16,8 @@
     "video:demo": "VIDEO=demo playwright test -c playwright.video.config.ts",
     "video:pub": "VIDEO=pub playwright test -c playwright.video.config.ts",
     "demo:publish": "node scripts/demo-publish.mjs",
+    "demo:assistant": "playwright test -c playwright.assistant-demo.config.ts",
+    "demo:assistant:publish": "node scripts/assistant-demo-publish.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.mts",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.mts",

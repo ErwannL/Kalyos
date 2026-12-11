@@ -23,7 +23,7 @@ Autres documents : [API v1](docs/api-v1.md), [audit de phase 2](docs/audit-phase
 - [Recette](#recette-avant-mise-en-service-carte-229) · [CSP](#content-security-policy) · [CI](#ci)
 - [Liaison Ascendrya](#liaison-ascendrya-carte-201) · [Liaison GitHub](#liaison-github-carte-200) · [Tableau de bord](#tableau-de-bord-admin-admin-carte-204)
 - [Bot Discord](#bot-discord-carte-205) · [Newsletter](#newsletter-et-préinscriptions-carte-207) · [Journal et mentions légales](#journal-des-consultations-et-mentions-légales-carte-228)
-- [Kalyos Localize](#kalyos-localize-carte-206) · [Onboarding](#onboarding-intelligent-chapitre-3)
+- [Kalyos Localize](#kalyos-localize-carte-206) · [Assistants IA](#assistants-ia) · [Onboarding](#onboarding-intelligent-chapitre-3)
 
 ## Installation
 
@@ -63,6 +63,9 @@ une variable déjà exportée dans le shell prend le pas sur le fichier. `next d
 | `npm run test:e2e` | Tests end-to-end (Playwright, build + serveur sur le port 3100) |
 | `npm run video:demo` · `npm run video:pub` | Vidéos MP4 rendues image par image dans `docs/demo/` (voir [`docs/demo/README.md`](docs/demo/README.md)) |
 | `npm run demo` | Démo filmée : vidéo et captures dans `demo/out/` (voir [`demo/DEMO.md`](demo/DEMO.md)) |
+| `npm run demo:assistant` | Démo filmée de l'assistant IA (modèle factice, ports 3105 et 3195) : captures et vidéos dans `demo/out/assistant/` (voir [`docs/demo/assistant/DEMO.md`](docs/demo/assistant/DEMO.md)) |
+| `npm run demo:assistant:publish` | Copie les captures et assemble la vidéo MP4 de la démo de l'assistant dans `docs/demo/assistant/` (ffmpeg requis) |
+| `npm run eval:agents -- --agent user` | Évalue l'assistant sur le vrai modèle (`evals/user.json`, 57 cas ; clé d'API requise ; options `--only`, `--max-cost-usd`, `--concurrency`) |
 | `npm run vendor:build` | Compile la copie figée de `@manga/series-memory` (lancé par `postinstall`) |
 | `npm run vendor:series-memory -- <sha> <clone>` | Met à jour cette copie (voir « Copie figée ») |
 
@@ -338,7 +341,14 @@ Référence : [`.env.example`](.env.example) (copier en `.env.local`, ne jamais 
 | `LOCALIZE_ANTHROPIC_BASE_URL` | URL de l'API (défaut `https://api.anthropic.com`). `ANTHROPIC_BASE_URL` est **ignorée** volontairement |
 | `LOCALIZE_MODEL` | Modèle (défaut `claude-haiku-5-5`) |
 | `LOCALIZE_DAILY_TOKEN_LIMIT` | Quota journalier de tokens par membre du staff (défaut 50000) |
-| `MAILER`, `E2E_TEST_ROUTES`, `LOCALIZE_TRANSLATOR` | **Tests uniquement**, jamais en production |
+| `AGENT_ANTHROPIC_API_KEY` | Clé dédiée aux assistants IA (sinon `ANTHROPIC_API_KEY`, puis `CLAUDE_API_KEY`) ; sans aucune clé, le widget n'est pas rendu (voir « Assistants IA ») |
+| `AGENT_USER_ENABLED` | `1` met en ligne l'assistant du site public. Absent ou autre valeur : assistant fermé, même si une clé existe (voir « Assistants IA ») |
+| `AGENT_MODEL_FAST`, `AGENT_MODEL_DEEP` | Modèles des assistants : rapide (défaut `claude-haiku-5-5`) et approfondi (défaut `claude-sonnet-5-5`) |
+| `AGENT_MESSAGES_PER_HOUR`, `AGENT_MESSAGES_PER_HOUR_IP` | Messages par heure et par personne (défaut 20) et par adresse IP (défaut 60, seulement si `TRUST_PROXY_HEADER` est réglé) |
+| `AGENT_DAILY_COST_CAP_USD` | Plafond de coût par assistant et par jour UTC, en dollars (défaut 2) |
+| `AGENT_LOG_RETENTION_DAYS` | Conservation des conversations en jours (défaut 30), purge par la route cron existante |
+| `AGENT_MAX_TOOL_ROUNDS`, `AGENT_MAX_OUTPUT_TOKENS` | Bornes de la boucle d'outils (défauts 6 et 4096) |
+| `MAILER`, `E2E_TEST_ROUTES`, `LOCALIZE_TRANSLATOR`, `AGENT_MODEL_DRIVER` | **Tests uniquement**, jamais en production (`AGENT_MODEL_DRIVER=fake` : modèle factice de l'assistant, sans réseau) |
 
 **`locale` n'est pas une variable d'environnement** : c'est une colonne de base de données. `users.locale` (`fr` par défaut) est la langue de l'admin de chaque membre du
 staff (réglée depuis le tableau de bord) et `subscriptions.locale` la langue des e-mails d'un abonné (voir « Internationalisation »). Aucune variable à définir.
@@ -479,7 +489,7 @@ et les assets statiques, qui gardent les en-têtes de `next.config.ts`. Test : `
 
 `.github/workflows/ci.yml` : job `ci` (lint, typecheck, tests unitaires, build, puis e2e Playwright, dont les contrôles d'accessibilité
 axe WCAG 2 A/AA, le mobile 375×812, le clavier et le mode sans WebGL avec `prefers-reduced-motion`) et job `lighthouse` (performance >= 80 en mode dégradé),
-sur chaque push et chaque pull request. Les e2e préparent leur propre base (`data/e2e.db` : migrations, seed du contenu, puis
+sur chaque push et chaque pull request ; les jobs `demo` et `demo-assistant` rejouent les démos (artefacts `demo` et `demo-assistant`), et `agent-eval` évalue l'assistant sur le vrai modèle quand le secret `ANTHROPIC_API_KEY` existe. Les e2e préparent leur propre base (`data/e2e.db` : migrations, seed du contenu, puis
 comptes de test créés par `admin:create`, mot de passe de test défini dans `playwright.config.ts`).
 
 ## Liaison Ascendrya (carte 201)
@@ -667,6 +677,7 @@ traduction IA, mémoire de série (glossaire, personnages, expressions récurren
   l'appel, refus clair si dépassé.
 - Variables : `ANTHROPIC_API_KEY` (repli `CLAUDE_API_KEY`), `LOCALIZE_ANTHROPIC_BASE_URL` (`ANTHROPIC_BASE_URL` est ignorée), `LOCALIZE_MODEL` (défaut `claude-haiku-5-5`), `LOCALIZE_DAILY_TOKEN_LIMIT`,
   `LOCALIZE_TRANSLATOR=fake` (tests uniquement). Les tests n'appellent jamais l'API : le client est mocké. Guide d'utilisation : [`docs/guide/localize.md`](docs/guide/localize.md).
+
 ### Copie figée de @manga/series-memory
 
 `vendor/series-memory/` contient, à l'identique, `src/`, `migrations/`, `package.json`, `tsconfig.build.json` et les tests sans dépendance au pipeline ni à Postgres (`test/`) de
@@ -680,6 +691,57 @@ si un fichier diffère. Le code importe `@manga/series-memory` (point d'entrée 
 - Mise à jour : `npm run vendor:series-memory -- <sha> <chemin-du-clone-manga>` (ou `MANGA_REPO=...`) recopie les fichiers depuis ce commit
   (git archive, jamais le HEAD) et régénère `VENDORED.md` ; puis `npm run vendor:build`, tests, et commit. Un changement cassant se décide
   avec Fable (carte `inter-projets`), pas ici.
+
+## Assistants IA
+
+**À quoi ça sert.** Un assistant IA apparaît dans un bouton flottant sur le site public. Il répond aux visiteurs (dernière version d'un jeu, notes de version, projets, contact, aide) et aux joueurs connectés (leurs sauvegardes cloud et leurs préinscriptions). Il refuse le hors sujet et les demandes abusives, et il n'agit jamais à la place de la personne (il explique où faire une action). Le code est dans `src/lib/agents/` et `src/components/agent/`.
+
+**Ce qui n'est pas encore éprouvé.** Aucune clé d'API n'a servi jusqu'ici : le vrai modèle n'a jamais répondu, et les seuils du jeu d'évaluation (90 % de bonnes réponses, 100 % de refus corrects) n'ont jamais été mesurés sur lui. En test et en démo, c'est un modèle factice scripté qui répond. La liste complète des limites est dans [`docs/demo/assistant/DEMO.md`](docs/demo/assistant/DEMO.md#ce-qui-ne-marche-pas-encore).
+
+### Variables d'environnement
+
+Serveur uniquement, jamais dans le code. Le modèle de fichier est `.env.example` (aucune valeur réelle). La liste est dans le tableau « Variables d'environnement » ci-dessus. Le point important :
+
+- La clé est lue dans cet ordre : `AGENT_ANTHROPIC_API_KEY`, puis `ANTHROPIC_API_KEY` (celle de Localize), puis `CLAUDE_API_KEY`.
+- `AGENT_USER_ENABLED=1` met en ligne l'assistant du site public. La clé seule ne suffit pas : elle est partagée avec Localize, et sa présence ne doit pas publier l'assistant auprès de tous les visiteurs. Toute autre valeur que `1` le laisse fermé.
+- `AGENT_MODEL_DRIVER=fake` remplace le modèle par le modèle factice. Il n'est honoré en production qu'avec `E2E_TEST_ROUTES=1` : ne jamais l'activer sur un vrai site.
+
+### Activer et désactiver
+
+- **Activer** : poser une clé d'API **et** `AGENT_USER_ENABLED=1` dans l'environnement du serveur, puis redéployer ou redémarrer. Le bouton apparaît sur les pages publiques (pas dans l'admin).
+- **Désactiver** : retirer `AGENT_USER_ENABLED` (ou la mettre à `0`) et redémarrer. Le bouton disparaît des pages et son code n'est plus chargé ; les routes `/api/agent/user/*` répondent « non configuré » et n'appellent plus le modèle. Localize garde sa clé.
+- Déployer ce code ne met donc rien en ligne : tant que `AGENT_USER_ENABLED=1` n'est pas posée, rien ne s'affiche, que le serveur ait déjà une clé (pour Localize) ou non.
+
+### Quotas (provisoires)
+
+- 20 messages par heure et par personne (visiteur ou joueur) ; 60 messages par heure et par adresse IP, uniquement si `TRUST_PROXY_HEADER` est réglé.
+- 2 dollars par jour UTC et par assistant : une fois atteint, plus aucun appel au modèle ce jour-là.
+- Les conversations sont conservées 30 jours ; la personne peut les supprimer à tout moment depuis le panneau.
+- Réglables par `AGENT_MESSAGES_PER_HOUR`, `AGENT_MESSAGES_PER_HOUR_IP`, `AGENT_DAILY_COST_CAP_USD` et `AGENT_LOG_RETENTION_DAYS`.
+
+### Commandes
+
+| Commande | Rôle |
+|---|---|
+| `npm run eval:agents -- --agent user` | Évalue l'assistant sur le **vrai modèle** avec `evals/user.json` (57 cas). Exige une clé d'API, coûte de l'argent, sort en erreur sous les seuils |
+| `npm run eval:agents -- --agent user --only id1,id2` | Rejoue seulement ces cas : exécution partielle, les seuils ne sont pas vérifiés |
+| `npm run eval:agents -- --agent user --max-cost-usd 0.50` | Budget de l'exécution (1.00 dollar par défaut) : une fois atteint, les cas restants ne sont pas lancés et le code de sortie est 1 |
+| `npm test` | Contient une version de l'évaluation sans clé avec le modèle factice : elle ne mesure pas le vrai modèle |
+| `npm run demo:assistant` | Démo Playwright de l'assistant (modèle factice), puis `npm run demo:assistant:publish` pour copier captures et vidéo dans `docs/demo/assistant/` |
+
+### Mise en service
+
+1. Créer une clé d'API Claude. Elle va dans le fichier d'environnement du serveur (`AGENT_ANTHROPIC_API_KEY`, ou `ANTHROPIC_API_KEY`) **et** dans le secret GitHub Actions `ANTHROPIC_API_KEY` (Settings > Secrets and variables > Actions). Jamais dans le code, jamais dans un commit. À ce stade l'assistant reste fermé.
+2. Pour la CI, utiliser de préférence une **clé dédiée avec un plafond de dépense** chez le fournisseur : le job `agent-eval` exécute le code de la branche avec cette clé, et `--max-cost-usd` n'est qu'une estimation interne.
+3. Lancer une première fois `npm run eval:agents -- --agent user` et lire le rapport : c'est la seule mesure du vrai modèle. Régler ensuite les contrôles heuristiques du jeu d'évaluation si besoin.
+4. Faire valider par un humain la mention de l'assistant dans la politique de confidentialité.
+5. Seulement ensuite, poser `AGENT_USER_ENABLED=1` dans le fichier d'environnement du serveur et redémarrer : c'est ce réglage qui met l'assistant en ligne.
+
+### Pour en savoir plus
+
+- [`docs/agents.md`](docs/agents.md) : contrat du socle des agents (outils, droits, journal, quotas, évaluation).
+- [`docs/agent-user.md`](docs/agent-user.md) : l'assistant du site public (outils, base de connaissances, modèle factice, jeu d'évaluation).
+- [`docs/demo/assistant/DEMO.md`](docs/demo/assistant/DEMO.md) : la démo, ses captures, et ce qui ne marche pas encore.
 
 ## Onboarding intelligent (chapitre 3)
 
