@@ -1,0 +1,10 @@
+var R=require("../../../chunks/[turbopack]_runtime.js")("server/app/media/[key]/route.js")
+R.c("server/chunks/node_modules_@vercel_oidc_dist_06-5l77d08tcp._.js")
+R.c("server/chunks/_20rmr64r-u4gv._.js")
+R.c("server/chunks/[externals]__0mza-22ea0gw7._.js")
+R.c("server/chunks/node_modules_1qmbfbl34kco1._.js")
+R.c("server/chunks/[root-of-the-server]__1cftuj8xtta7t._.js")
+R.c("server/chunks/_0mc24-q8d_kjq._.js")
+R.c("server/chunks/_next-internal_server_app_media_[key]_route_actions_mjs_0gif9rycaccqq._.js")
+R.m(959)
+module.exports=R.m(959).exports

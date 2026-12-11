@@ -1,0 +1,3 @@
+(()=>{"use strict";module.exports=[21394,a=>{var b=a.i(87924),c=a.i(72131);a.s(["f",0,function({id:a,showLabel:d,hideLabel:e,...f}){let[g,h]=(0,c.useState)(!1);return(0,b.jsxs)("div",{className:"password-field",children:[(0,b.jsx)("input",{...f,id:a,type:g?"text":"password",autoCapitalize:"off",spellCheck:!1}),(0,b.jsx)("button",{type:"button",className:"password-toggle secondary","aria-controls":a,"aria-pressed":g,onClick:()=>h(a=>!a),children:g?e:d})]})}])},75478,a=>{var b=a.i(15219);a.s(["f",0,a=>(0,b.f)(a).admin])}];})()
+
+//# sourceMappingURL=src_1w_4057kjt484._.js.map

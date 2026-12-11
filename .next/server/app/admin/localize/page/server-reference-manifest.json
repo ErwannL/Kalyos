@@ -1,0 +1,35 @@
+{
+  "node": {
+    "606c02692985d9e7088558262cbfd3b21cb8f01c04": {
+      "workers": {
+        "app/admin/localize/page": {
+          "moduleId": 6907,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "40b0547a8196b1cd02b62f210e880f384dee0f1d61": {
+      "workers": {
+        "app/admin/localize/page": {
+          "moduleId": 6907,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "6024bd79a6c1e9e65ebaa786eac67908bfaef74b66": {
+      "workers": {
+        "app/admin/localize/page": {
+          "moduleId": 6907,
+          "async": true
+        }
+      },
+      "exportedName": "createProjectAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    }
+  },
+  "edge": {}
+}

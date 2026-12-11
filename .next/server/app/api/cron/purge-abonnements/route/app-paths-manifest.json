@@ -1,0 +1,3 @@
+{
+  "/api/cron/purge-abonnements/route": "app/api/cron/purge-abonnements/route.js"
+}

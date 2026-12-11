@@ -1,0 +1,3 @@
+{
+  "/api/jeux/[slug]/derniere-version/route": "app/api/jeux/[slug]/derniere-version/route.js"
+}

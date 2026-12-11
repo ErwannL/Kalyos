@@ -1,0 +1,11 @@
+var R=require("../../../../chunks/[turbopack]_runtime.js")("server/app/api/abonnement/desinscrire/route.js")
+R.c("server/chunks/[root-of-the-server]__1qm7yrav5nxp9._.js")
+R.c("server/chunks/_0reux6j653xqa._.js")
+R.c("server/chunks/_17euy1q-m4x21._.js")
+R.c("server/chunks/node_modules_zod_v4_classic_external_0qoqh-q5drsgn.js")
+R.c("server/chunks/[root-of-the-server]__1cftuj8xtta7t._.js")
+R.c("server/chunks/src_i18n_fr_ts_11d6fco-q4thz._.js")
+R.c("server/chunks/_1oa110rrt8r7u._.js")
+R.c("server/chunks/1oeh_server_app_api_abonnement_desinscrire_route_actions_mjs_1sk2_9zi48wmy._.js")
+R.m(81021)
+module.exports=R.m(81021).exports

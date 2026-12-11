@@ -1,0 +1,3 @@
+{
+  "/jeux/[[...slug]]/route": "app/jeux/[[...slug]]/route.js"
+}
