@@ -205,11 +205,13 @@ export const adminFr = {
       view_clear: "Affichage en clair",
       export_csv: "Export CSV",
       delete_crash_group: "Suppression d'un groupe de crashs",
+      agent_player_lookup: "Fiche joueur consultée via l'agent admin",
     },
     targets: {
       ascendrya_preregistrations: "Préinscriptions Ascendrya",
       subscriptions_csv: "Abonnés confirmés",
       subscriptions_list: "Liste des abonnés",
+      player: "Compte joueur",
     },
     filterKeys: { page: "page", lang: "langue", jeu: "jeu" },
   },

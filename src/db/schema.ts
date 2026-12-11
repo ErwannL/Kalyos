@@ -8,7 +8,7 @@ export type Role = (typeof ROLES)[number];
 export const LOCALES = ["fr", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
 
-export const AUDIT_ACTIONS = ["view_clear", "export_csv", "delete_crash_group"] as const;
+export const AUDIT_ACTIONS = ["view_clear", "export_csv", "delete_crash_group", "agent_player_lookup"] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export const users = sqliteTable("users", {

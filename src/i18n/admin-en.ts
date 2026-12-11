@@ -200,11 +200,13 @@ export const adminEn: AdminDictionary = {
       view_clear: "Clear-text display",
       export_csv: "CSV export",
       delete_crash_group: "Crash group deletion",
+      agent_player_lookup: "Player record viewed via the admin agent",
     },
     targets: {
       ascendrya_preregistrations: "Ascendrya pre-registrations",
       subscriptions_csv: "Confirmed subscribers",
       subscriptions_list: "Subscriber list",
+      player: "Player account",
     },
     filterKeys: { page: "page", lang: "language", jeu: "game" },
   },
