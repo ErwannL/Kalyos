@@ -48,13 +48,17 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <li><Link href="/admin/localize">{d.sections.localize}</Link></li>
         </ul>
       </nav>
-      {user.role === "owner" && (
-        <p>
-          <Link href="/admin/utilisateurs">{d.users}</Link>
-          {" · "}
-          <Link href="/admin/journal">{d.journal}</Link>
-        </p>
-      )}
+      <p>
+        {user.role === "owner" && (
+          <>
+            <Link href="/admin/utilisateurs">{d.users}</Link>
+            {" · "}
+            <Link href="/admin/journal">{d.journal}</Link>
+            {" · "}
+          </>
+        )}
+        <Link href="/admin/historique">{d.history}</Link>
+      </p>
       <LocaleForm lang={lang} />
 
       <h2>{d.title}</h2>
