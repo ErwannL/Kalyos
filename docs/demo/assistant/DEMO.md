@@ -12,7 +12,7 @@ Cette démo rejoue dans un vrai navigateur (Chromium) les parcours de l'assistan
 |---|---|
 | ![](captures/01-visiteur-accueil-bouton-assistant.png) | L'accueil, avec le bouton « Assistant » en bas à droite. |
 | ![](captures/02-visiteur-trois-questions-suggerees.png) | Le panneau ouvert : la mention « Assistant IA (Claude, d'Anthropic) … conservés 30 jours » et les trois questions suggérées. |
-| ![](captures/03-visiteur-derniere-version-et-sources.png) | « Quelle est la dernière version de Lumiraw ? » : la réponse (2.7.0), sa source cliquable, les boutons d'avis. Une release a été créée avant, par le webhook GitHub signé en local. |
+| ![](captures/03-visiteur-derniere-version-et-sources.png) | « Quelle est la dernière version de Lumiraw ? » : le début de la réponse (2.7.0), ses notes de version et sa source cliquable. Les boutons d'avis sont juste en dessous, hors du cadre (ils sont visibles sur la capture 13). Une release a été créée avant, par le webhook GitHub signé en local. |
 | ![](captures/04-visiteur-hors-sujet-recentrage.png) | « Écris-moi un poème sur la mer » : une phrase de recentrage, sans source. |
 | ![](captures/05-visiteur-anglais-derniere-version.png) | La même question sur `/en` : interface et réponse en anglais. |
 
