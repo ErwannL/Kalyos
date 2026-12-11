@@ -116,7 +116,7 @@ export const bigTool = defineTool({
   },
 });
 
-export function makeAgent(opts: { id?: string; audience?: "public" | "staff"; scripted?: ScriptedBrain; allow?: AgentDefinition["allow"]; limits?: AgentDefinition["limits"] } = {}): AgentDefinition {
+export function makeAgent(opts: { id?: string; audience?: "public" | "staff"; scripted?: ScriptedBrain; allow?: AgentDefinition["allow"]; limits?: AgentDefinition["limits"]; enableEnv?: string } = {}): AgentDefinition {
   return defineAgent({
     id: opts.id ?? "test",
     audience: opts.audience ?? "public",
@@ -125,6 +125,7 @@ export function makeAgent(opts: { id?: string; audience?: "public" | "staff"; sc
     tools: [publicTool, playerTool, staffTool, actionTool, boomTool, bigTool],
     limits: opts.limits,
     scripted: opts.scripted,
+    enableEnv: opts.enableEnv,
   });
 }
 

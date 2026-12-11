@@ -100,6 +100,11 @@ export interface AgentDefinition {
   limits?: Partial<AgentLimits>;
   /** Comportement du modèle factice pour cet agent (tests, e2e, démo). */
   scripted?: ScriptedBrain;
+  /**
+   * Mise en ligne explicite : nom d'une variable d'environnement qui doit valoir « 1 » pour que l'agent appelle le VRAI modèle.
+   * Une clé d'API seule ne suffit alors pas (elle peut exister pour autre chose, comme Localize). Sans effet sur le modèle factice.
+   */
+  enableEnv?: string;
 }
 
 // ---------------------------------------------------------------------------

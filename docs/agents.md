@@ -202,6 +202,11 @@ le statut de la personne et la page courante sont ajoutés par le socle dans un 
   déterministe qui choisit ses outils par règles et compose sa réponse à partir de leurs résultats. Le factice sert aux tests
   unitaires, à l'e2e et à la démo ; il n'est honoré que hors production ou avec `E2E_TEST_ROUTES=1`.
 - Sans clé d'API ni pilote factice, `agentsEnabled()` est faux : le widget n'est pas rendu et la route répond `not_configured`.
+- **Mise en ligne explicite** (`enableEnv`, facultatif dans `defineAgent`) : un agent peut nommer une variable d'environnement qui doit
+  valoir `1` pour qu'il appelle le vrai modèle. `agentEnabled(agent)` est alors faux tant qu'elle manque, même avec une clé, et
+  `getModelDriver` répond `not_configured`. La clé d'API est en effet partagée avec Localize : sa présence ne doit pas publier un
+  agent. L'assistant du site, ouvert à tous les visiteurs, déclare `AGENT_USER_ENABLED` (`src/lib/agents/user/enable-env.ts`, lue par `enabled.ts` pour le layout). Un agent
+  sans `enableEnv` garde l'ancien comportement (clé présente = agent actif). Le pilote factice ne lit pas cette variable.
 
 ## 7. Protocole de streaming
 
@@ -235,9 +240,9 @@ export type AgentErrorCode = "invalid" | "unauthorized" | "rate_limited" | "quot
   `onClientAction?(action)` (renvoyer `true` quand l'action est prise en charge), `autoFocus?`, `hideTitle?`, `titleId?`.
   Historique, réponse en streaming, sources en liens, « Nouvelle conversation », « Supprimer la conversation », avis utile / pas
   utile, cartes de confirmation. L'agent admin le monte tel quel dans sa page d'admin.
-- Montage : `src/app/layout.tsx` rend `<AgentMount lang>` (`src/components/agent/AgentMount.tsx`) dès que `agentsEnabled()` est vrai
-  (clé d'API présente, ou `AGENT_MODEL_DRIVER=fake` autorisé), lu à chaque requête (le layout est dynamique) : sans clé ni modèle
-  factice, la page ne contient ni bouton ni script de l'assistant. Le layout racine n'est **pas** rendu de nouveau lors d'une
+- Montage : `src/app/layout.tsx` rend `<AgentMount lang>` (`src/components/agent/AgentMount.tsx`) dès que `userAssistantEnabled()`
+  est vrai (`AGENT_USER_ENABLED=1` **et** une clé d'API, ou `AGENT_MODEL_DRIVER=fake` autorisé), lu à chaque requête (le layout est
+  dynamique) : sinon la page ne contient ni bouton ni script de l'assistant, même si une clé existe pour Localize. Le layout racine n'est **pas** rendu de nouveau lors d'une
   navigation côté client : c'est donc `AgentMount` (composant client, `usePathname`) qui ne rend rien sous `/admin` (avec ou sans
   préfixe de langue), dans les deux sens (page publique vers admin, et retour). L'attribut `data-assistant="on"` de `<body>` est posé
   par le serveur au premier rendu d'une page publique, puis tenu à jour par `AgentMount` à chaque changement de chemin (la feuille de
@@ -491,6 +496,7 @@ de refus fait échouer le seuil de refus. Sur une exécution partielle (`--only`
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `AGENT_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY`, puis `CLAUDE_API_KEY` | clé dédiée aux agents, côté serveur uniquement |
+| `AGENT_USER_ENABLED` | absent (assistant fermé) | `1` met en ligne l'assistant du site public, à condition qu'une clé existe ; toute autre valeur le laisse fermé |
 | `AGENT_MODEL_FAST`, `AGENT_MODEL_DEEP` | `claude-haiku-5-5`, `claude-sonnet-5-5` | modèles du routage |
 | `AGENT_MESSAGES_PER_HOUR`, `AGENT_MESSAGES_PER_HOUR_IP` | 20, 60 | limite par personne, et par IP si `TRUST_PROXY_HEADER` est réglé |
 | `AGENT_DAILY_COST_CAP_USD` | 2 | plafond par agent et par jour |

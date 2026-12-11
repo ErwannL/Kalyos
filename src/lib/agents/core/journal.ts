@@ -298,7 +298,8 @@ export interface FeedbackSummary {
   recentDown: Array<{ question: string; answer: string; at: string }>;
 }
 
-export async function feedbackSummary(db: Db, q: { agent: string; from: Date; to: Date }): Promise<FeedbackSummary> {
+/** `excerpts: false` ne lit aucun texte (compteurs seuls, `recentDown` vide) : pour un lecteur qui n'a pas le droit de voir les échanges. */
+export async function feedbackSummary(db: Db, q: { agent: string; from: Date; to: Date; excerpts?: boolean }): Promise<FeedbackSummary> {
   const inRange = and(
     eq(agentConversations.agent, q.agent),
     eq(agentMessages.role, "assistant"),
@@ -315,6 +316,7 @@ export async function feedbackSummary(db: Db, q: { agent: string; from: Date; to
     .where(inRange);
   const up = Number(counts?.up ?? 0);
   const down = Number(counts?.down ?? 0);
+  if (q.excerpts === false) return { up, down, total: up + down, recentDown: [] };
   const downs = await db
     .select({ id: agentMessages.id, conv: agentMessages.conversationId, content: agentMessages.content, at: agentMessages.createdAt })
     .from(agentMessages)
