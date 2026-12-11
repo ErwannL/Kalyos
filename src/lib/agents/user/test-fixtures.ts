@@ -7,7 +7,12 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/db/client";
 import { cloudSaves, games, pages, playerLinks, pressSettings, releases, subscriptions } from "@/db/schema";
 import { SEED_PAGES } from "@/content/seed-pages";
-import { insertPlayer, NOW } from "../core/test-helpers";
+import type { Lang } from "@/i18n/config";
+import { createScriptedDriver } from "../core/drivers/scripted";
+import type { AgentEvent, Source } from "../core/protocol";
+import { chat } from "../core/service";
+import { insertPlayer, NOW, readSse } from "../core/test-helpers";
+import type { AgentDefinition, Principal, ScriptedBrain } from "../core/types";
 
 export const GITHUB_URL = "https://github.com/ErwannL/idleproject/releases/tag/v1.2.0";
 export const GITHUB_REPO = "ErwannL/idleproject";
@@ -114,6 +119,7 @@ export async function seedWorld(db: Db, opts: { seedPages?: boolean } = {}): Pro
   const playerA = await insertPlayer(db, randomUUID());
   const playerB = await insertPlayer(db, randomUUID());
 
+  let subSeq = 0;
   const addSub = async (email: string, gameSlug: string | null, playerId: string | null, confirmed: boolean) => {
     const id = randomUUID();
     await db.insert(subscriptions).values({
@@ -127,7 +133,7 @@ export async function seedWorld(db: Db, opts: { seedPages?: boolean } = {}): Pro
       confirmedAt: confirmed ? at("2026-12-02T09:05:00Z") : null,
       unsubscribeTokenHash: `u-${id}`,
       source: "accueil",
-      createdAt: at("2026-12-02T09:00:00Z"),
+      createdAt: new Date(at("2026-12-02T09:00:00Z").getTime() + 1000 * subSeq++),
     });
   };
   await addSub(emailA, null, playerA, true);
@@ -157,4 +163,43 @@ export async function seedWorld(db: Db, opts: { seedPages?: boolean } = {}): Pro
   await addSave(playerB, "lumiraw", 1, JSON.stringify({ b: "donnee-de-bob" }), 7);
 
   return { gameIds, playerA, playerB, emailA };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Conversation de bout en bout sans réseau : `chat()` du socle + pilote scripté
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface ChatRun {
+  events: AgentEvent[];
+  text: string;
+  sources: Source[];
+  tools: string[];
+  actions: Array<Extract<AgentEvent, { type: "action" }>["action"]>;
+  outcome: string | undefined;
+}
+
+export async function runChat(
+  db: Db,
+  agent: AgentDefinition,
+  principal: Principal,
+  message: string,
+  opts: { lang?: Lang; brain?: ScriptedBrain; conversationId?: string } = {},
+): Promise<ChatRun> {
+  const lang = opts.lang ?? "fr";
+  const brain = opts.brain ?? agent.scripted!;
+  const r = await chat(
+    { db, principal, ip: null, sameOrigin: true, now: NOW, driver: () => createScriptedDriver(brain, { lang, principal }) },
+    agent,
+    { message, lang, ...(opts.conversationId ? { conversationId: opts.conversationId } : {}) },
+  );
+  if (r.kind !== "stream") throw new Error(`pas de flux : ${JSON.stringify(r)}`);
+  const events = await readSse(r.stream);
+  return {
+    events,
+    text: events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join(""),
+    sources: events.flatMap((e) => (e.type === "sources" ? e.sources : [])),
+    tools: events.flatMap((e) => (e.type === "tool" && e.state === "start" ? [e.name] : [])),
+    actions: events.flatMap((e) => (e.type === "action" ? [e.action] : [])),
+    outcome: events.find((e): e is Extract<AgentEvent, { type: "done" }> => e.type === "done")?.outcome,
+  };
 }
