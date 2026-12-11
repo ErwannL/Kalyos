@@ -90,23 +90,6 @@ export const agentFr = {
     modelError: "L'assistant a rencontré un problème. Réessayez dans un instant.",
     network: "La connexion a échoué. Vérifiez votre réseau et réessayez.",
   },
-  adminFeedback: {
-    title: "Assistant : avis sur les réponses",
-    period: "30 derniers jours",
-    useful: "Réponses utiles",
-    notUseful: "Réponses pas utiles",
-    rate: "Taux de réponses utiles",
-    empty: "Aucun avis pour l'instant.",
-    recentTitle: "Dernières réponses jugées pas utiles",
-    recentNone: "Aucune réponse jugée pas utile sur la période.",
-    colQuestion: "Question du visiteur",
-    colAnswer: "Réponse",
-    colDate: "Date de la réponse",
-    topTitle: "Questions les plus fréquentes",
-    topNone: "Aucune question sur la période.",
-    colCount: "Nombre",
-    unavailable: "Avis de l'assistant indisponibles.",
-  },
 };
 
 export type AgentDictionary = Widen<typeof agentFr>;

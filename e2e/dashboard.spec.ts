@@ -99,12 +99,48 @@ test("tableau de bord : blocs, chiffres reflétant joueur et crash créés via l
   await expect(page.getByTestId("chart-players-table").getByRole("row")).toHaveCount(31);
 });
 
-test("tableau de bord : bloc des avis de l'assistant, avec son état vide et ses tableaux", async ({ page }) => {
+test("avis de l'assistant : un visiteur juge une réponse « pas utile », le propriétaire voit le détail, l'éditeur seulement les compteurs", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  // D'autres specs écrivent des avis dans la même base, en parallèle : aucun compte exact, aucun état vide n'est affirmé.
+  const question = `Question avis ${tag} ${Math.random().toString(36).slice(2, 8)} ?`;
+
+  // 1. Le visiteur ouvre l'assistant, pose sa question, clique « Pas utile ».
+  await page.goto("/");
+  await page.locator(".agent-launcher").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const input = page.locator(".agent-input");
+  await expect(input).toBeFocused();
+  await input.fill(question);
+  await input.press("Enter");
+  const answer = page.locator(".agent-msg-assistant").first();
+  await expect(answer.locator("[role='group'] button").first()).toBeVisible(); // réponse terminée et enregistrée
+  const vote = page.waitForResponse((r) => r.url().endsWith("/api/agent/user/feedback") && r.request().method() === "POST");
+  await answer.locator(".agent-feedback button").nth(1).click();
+  expect((await vote).status()).toBeLessThan(300);
+  await expect(answer.locator(".agent-feedback button").nth(1)).toHaveAttribute("aria-pressed", "true");
+
+  // 2. Le propriétaire voit les compteurs et sa question dans le tableau des réponses « pas utiles ».
+  await page.context().clearCookies();
   await adminLogin(page);
   const block = page.getByTestId("block-agent-feedback");
   await expect(block.getByRole("heading", { name: "Assistant : avis sur les réponses" })).toBeVisible();
-  // Aucun pilote de modèle factice sur le serveur e2e : aucun avis ne peut être créé sans bricolage, on vérifie l'état vide.
-  await expect(block.getByTestId("agent-feedback-empty")).toHaveText("Aucun avis pour l'instant.");
-  await expect(block.getByTestId("agent-feedback-rate")).toHaveCount(0);
-  await expect(block.getByRole("columnheader", { name: "Question du visiteur" })).toHaveCount(2);
+  expect(await num(page, "agent-feedback-down")).toBeGreaterThanOrEqual(1);
+  await expect(block.getByTestId("agent-feedback-recent").getByRole("cell", { name: question })).toBeVisible();
+  await expect(block.getByTestId("agent-feedback-top")).toBeVisible();
+  await expect(block.getByTestId("agent-feedback-owner-only")).toHaveCount(0);
+
+  // 3. L'éditeur voit les compteurs, mais ni tableau ni texte de la question.
+  const editorCtx = await browser.newContext();
+  const editor = await editorCtx.newPage();
+  await adminLogin(editor, "editor@e2e.test");
+  const eBlock = editor.getByTestId("block-agent-feedback");
+  await expect(eBlock.getByRole("heading", { name: "Assistant : avis sur les réponses" })).toBeVisible();
+  expect(await num(editor, "agent-feedback-down")).toBeGreaterThanOrEqual(1);
+  await expect(eBlock.getByTestId("agent-feedback-rate")).toBeVisible();
+  await expect(eBlock.getByTestId("agent-feedback-recent")).toHaveCount(0);
+  await expect(eBlock.getByTestId("agent-feedback-top")).toHaveCount(0);
+  await expect(eBlock.getByTestId("agent-feedback-owner-only")).toHaveText("Le détail des questions et des réponses est réservé au propriétaire.");
+  await expect(editor.getByText(question)).toHaveCount(0);
+  expect(await editor.content()).not.toContain(question);
+  await editorCtx.close();
 });

@@ -192,7 +192,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <p><Link href="/admin/abonnements">{d.subs.see}</Link></p>
       </section>
 
-      <AgentFeedbackBlock lang={lang} />
+      <AgentFeedbackBlock lang={lang} role={user.role} />
 
       <form action={logoutAction}>
         <button type="submit">{d.logout}</button>
