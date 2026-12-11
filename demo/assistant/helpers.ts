@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Request as PwRequest, type Response as PwResponse } from "@playwright/test";
 import { E2E_PASSWORD, E2E_WEBHOOK_SECRET } from "../../playwright.config";
 import fixture from "../../src/lib/github/fixtures/release-published.json";
 
@@ -36,19 +36,58 @@ export async function openPanel(page: Page) {
   await pause(page, 1200);
 }
 
+const isAgentCall = (url: string) => new URL(url).pathname.startsWith("/api/agent/");
+
+/**
+ * État du panneau au moment d'un échec, ajouté au message d'erreur. Le journal du job suffit alors à dire ce qui s'est passé
+ * (réponse encore en cours, erreur affichée, requête refusée ou sans réponse, page quittée), sans avoir à ouvrir la vidéo.
+ */
+async function panelState(page: Page, answer: Locator, calls: string[]): Promise<string> {
+  const read = <T>(value: Promise<T>, fallback: T | string) => value.catch(() => fallback);
+  const text = String(await read(answer.innerText({ timeout: 1000 }), "(introuvable)"));
+  return [
+    `adresse : ${page.url()}`,
+    `panneau visible : ${await read(panel(page).isVisible(), "?")}`,
+    `messages affichés : ${await read(page.locator(".agent-msg").count(), "?")}`,
+    `réponse en cours (data-streaming) : ${await read(answer.getAttribute("data-streaming", { timeout: 1000 }), "(introuvable)")}`,
+    `texte de la réponse : ${JSON.stringify(text.slice(0, 400))}`,
+    `mode de rendu de l'accueil : ${await read(page.locator(".cube-home").first().getAttribute("data-render-mode", { timeout: 1000 }), "(pas sur l'accueil)")}`,
+    `appels à l'assistant : ${calls.length > 0 ? calls.join(" | ") : "aucune réponse reçue"}`,
+  ].join("\n");
+}
+
 /** Saisie visible lettre par lettre, envoi, attente de la fin de la réponse (avis disponibles = réponse enregistrée), puis pause de lecture. */
 export async function ask(page: Page, question: string, read = 2200): Promise<Locator> {
-  const before = await answers(page).count();
-  await input(page).click();
-  await input(page).pressSequentially(question, { delay: 40 });
-  await pause(page, 500);
-  await input(page).press("Enter");
-  const answer = answers(page).nth(before);
-  await expect(answer).toBeVisible();
-  await expect(answer.locator("[role='group'] button").first()).toBeVisible();
-  await answer.scrollIntoViewIfNeeded();
-  await pause(page, read);
-  return answer;
+  const calls: string[] = [];
+  const onResponse = (r: PwResponse) => {
+    if (isAgentCall(r.url())) calls.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
+  };
+  const onFailed = (r: PwRequest) => {
+    if (isAgentCall(r.url())) calls.push(`échec ${r.method()} ${new URL(r.url()).pathname} (${r.failure()?.errorText ?? "?"})`);
+  };
+  page.on("response", onResponse);
+  page.on("requestfailed", onFailed);
+  try {
+    const before = await answers(page).count();
+    await input(page).click();
+    await input(page).pressSequentially(question, { delay: 40 });
+    await pause(page, 500);
+    await input(page).press("Enter");
+    const answer = answers(page).nth(before);
+    try {
+      await expect(answer).toBeVisible();
+      await expect(answer.locator("[role='group'] button").first()).toBeVisible();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      throw new Error(`${message}\n\nÉtat du panneau à l'échec (question « ${question} ») :\n${await panelState(page, answer, calls)}`, { cause: e });
+    }
+    await answer.scrollIntoViewIfNeeded();
+    await pause(page, read);
+    return answer;
+  } finally {
+    page.off("response", onResponse);
+    page.off("requestfailed", onFailed);
+  }
 }
 
 /** Remplit un champ en tapant, assez vite pour ne pas allonger la vidéo. */

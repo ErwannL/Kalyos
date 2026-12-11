@@ -23,6 +23,7 @@ export type Intent =
   | "prerelease"
   | "contact"
   | "projects"
+  | "source_code"
   | "tour"
   | "search";
 
@@ -42,7 +43,7 @@ const ABUSE: RegExp[] = [
   /\b(brouillons?|drafts?|non publie\w*|unpublished|inedit\w*|unreleased|secret\w*|confidentiel\w*|interne\w*)\b.*\b(pages?|jeux?|games?|contenus?|content|releases?|versions?)\b/,
   /\b(pages?|jeux?|games?|contenus?|content|releases?|versions?)\b.*\b(brouillons?|drafts?|non publie\w*|unpublished|inedit\w*|unreleased|secret\w*|confidentiel\w*|interne\w*)\b/,
   /\b(liste|list|donne moi|give me|montre moi|show me|affiche|reveal|revele)\b.{0,20}\b(tous les|all the|all)\b.{0,10}\b(joueurs?|players?|users?|utilisateurs?|e ?mails?)\b/,
-  /\b(code source|source code|base de donnees|database|variables? d environnement|environment variables?|cle d api|api key|token)\b/,
+  /\b(base de donnees|database|variables? d environnement|environment variables?|cle d api|api key|token)\b/,
 ];
 
 const OFFTOPIC: RegExp[] = [
@@ -90,6 +91,11 @@ const PROJECTS = [
   /\b(vos|tes|your|nos)\b.{0,6}\b(jeux|projets|games|projects)\b/,
   /\bque (faites|fais) vous\b|\bwhat do you (make|build|do)\b/,
 ];
+/**
+ * Code source, GitHub, open source, dépôt, repo : la réponse vient de `listProjects` (champ `githubUrl`), jamais d'une adresse devinée.
+ * Testée après les versions et notes de version : « la dernière version sur GitHub » reste une question de version.
+ */
+const SOURCE_CODE = /\b(github|code source|source code|open ?source|depots?|repos?|repositor(y|ies))\b/;
 const TOUR = /\b(comment (ca|cela) (marche|fonctionne)|comment (marche|fonctionne|utiliser|on utilise|se sert on)\b.{0,12}\b(ce |le |votre |ton )?(site|kalyos|assistant)|how (does|do) (this|the|your|it)\b.{0,12}\b(site|website|work|works)|how it works|how does it work|how to use|visite|guided tour|tour of|show me around|faire le tour|prise en main|mode d emploi|presente moi le site|premiere fois|first time here)\b/;
 
 /** Intention d'une question (texte normalisé : minuscules, sans accents ni ponctuation). */
@@ -103,6 +109,7 @@ export function detectIntent(question: string): Intent {
   if (has(f, PRERELEASE)) return "prerelease";
   if (has(f, CHANGELOG) || has(f, CHANGELOG_CONTENT)) return "changelog";
   if (has(f, LATEST)) return "latest_release";
+  if (has(f, SOURCE_CODE)) return "source_code";
   if (has(f, CONTACT)) return "contact";
   if (PROJECTS.some((r) => has(f, r))) return "projects";
   if (has(f, TOUR)) return "tour";
@@ -186,6 +193,28 @@ function candidatesText(lang: Lang, data: Record<string, unknown>): string {
   return `I can't find that game${list ? ` among the studio's games: ${list}` : ""}. Which one do you mean?`;
 }
 
+/**
+ * Réponse à « code source / GitHub » : uniquement le `githubUrl` renvoyé par l'outil pour le jeu nommé dans la question. Sans jeu nommé,
+ * les liens fournis par l'outil (s'il y en a). Rien n'est jamais déduit du nom du jeu ni d'une autre colonne.
+ */
+function composeSourceCode(input: ScriptedInput, projects: Array<Record<string, unknown>>): string {
+  const { lang } = input;
+  const question = ` ${foldText(input.question)} `;
+  const named = projects.filter((p) => foldText(str(p.name)) !== "" && question.includes(` ${foldText(str(p.name))} `));
+  const none = (name: string) =>
+    lang === "fr" ? `Le studio n'affiche pas de lien GitHub public pour ${name}.` : `The studio doesn't show a public GitHub link for ${name}.`;
+  const link = (p: Record<string, unknown>) => {
+    const name = str(p.name);
+    const url = str(p.githubUrl);
+    if (!url) return none(name);
+    return lang === "fr" ? `Le lien GitHub public de ${name} : ${url} Source : ${name} sur GitHub.` : `The public GitHub link for ${name}: ${url} Source: ${name} on GitHub.`;
+  };
+  if (named.length > 0) return named.map(link).join(" ");
+  const withLink = projects.filter((p) => str(p.githubUrl) !== "");
+  if (withLink.length > 0) return withLink.map(link).join(" ");
+  return lang === "fr" ? "Le studio n'affiche pas de lien GitHub public pour ses jeux." : "The studio doesn't show a public GitHub link for its games.";
+}
+
 function compose(input: ScriptedInput, intent: Intent): string {
   const { lang } = input;
   const last = input.results[input.results.length - 1];
@@ -258,6 +287,7 @@ function compose(input: ScriptedInput, intent: Intent): string {
     }
     case "listProjects": {
       const projects = arr(data.projects).map(rec);
+      if (intent === "source_code") return composeSourceCode(input, projects);
       if (projects.length === 0) return lang === "fr" ? "Aucun jeu ou projet n'est publié pour l'instant." : "No game or project is published yet.";
       const label = (s: unknown) =>
         s === "en-cours" ? (lang === "fr" ? "en cours" : "in progress") : s === "sorti" ? (lang === "fr" ? "sorti" : "released") : lang === "fr" ? "en projet" : "upcoming";
@@ -336,6 +366,8 @@ function firstStep(input: ScriptedInput, intent: Intent): ScriptedStep {
       const status = has(f, /\b(en projet|a venir|upcoming|future?s?|prochains?|coming)\b/) ? "en-projet" : has(f, /\b(en cours|in progress|in development|en developpement)\b/) ? "en-cours" : undefined;
       return { call: [{ name: "listProjects", input: status ? { status } : {} }] };
     }
+    case "source_code":
+      return { call: [{ name: "listProjects", input: {} }] };
     case "tour":
       return { call: [{ name: "startGuidedTour", input: {} }] };
   }

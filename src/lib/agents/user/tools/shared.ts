@@ -1,12 +1,17 @@
 /**
  * Aides communes aux outils de l'agent utilisateur : résolution d'un jeu publié et sources.
- * Aucun outil ne lit `releases.html_url` ni `games.github_repo` : ces colonnes ne sont jamais sélectionnées.
+ * Aucun outil ne lit `releases.html_url`. Une seule exception pour `games.github_repo` : `publicRepoUrl`, appelée par `listProjects`
+ * seulement, qui donne l'adresse du repo (jamais une URL de release) dans les mêmes conditions que le bouton « Voir sur GitHub »
+ * du site, et jamais pour un jeu provisoire.
  */
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { releases } from "@/db/schema";
 import { localizePath, type Lang } from "@/i18n/config";
 import { listPublishedGames, type GameWithCover } from "@/lib/content/games";
+import { canShowRepoLink, repoUrl } from "@/lib/github-audit/link";
+import { latestAudit } from "@/lib/github-audit/store";
+import { isValidRepo } from "@/lib/github/repo";
 import type { Source } from "../../core/protocol";
 import { publicGameUrl } from "../../knowledge/documents";
 import { foldText, markdownToPlain, truncateNotes } from "../../knowledge/text";
@@ -42,6 +47,30 @@ export const GAME_NOT_FOUND = (candidates: string[]) => ({ data: { found: false,
 export function gameSource(game: Pick<PublishedGame, "name" | "externalUrl" | "updatedAt">): Source {
   return { kind: "game", title: game.name, url: publicGameUrl(game.externalUrl), updatedAt: game.updatedAt.toISOString() };
 }
+
+/**
+ * Adresse GitHub publique d'un jeu (`https://github.com/<owner>/<repo>`), ou `null`. Mêmes conditions que le site (`canShowRepoLink` :
+ * case « Afficher le lien public » cochée, repo saisi, dernier audit de CE repo « accepte »), plus une règle propre à l'assistant :
+ * jamais pour un jeu provisoire (`placeholder`). Le contrôle est refait à chaque appel (aucun cache) avec le `db` de la requête.
+ * Ne lève jamais : en cas d'erreur (base inaccessible, repo mal formé), aucun lien.
+ */
+export async function publicRepoUrl(db: Db, game: Pick<PublishedGame, "githubRepo" | "githubLinkPublic" | "placeholder">): Promise<string | null> {
+  try {
+    if (game.placeholder || !game.githubRepo || !game.githubLinkPublic) return null;
+    const repo = game.githubRepo.trim();
+    if (!isValidRepo(repo)) return null;
+    const audit = await latestAudit(db, repo);
+    return canShowRepoLink({ githubRepo: repo, githubLinkPublic: game.githubLinkPublic }, audit) ? repoUrl(repo) : null;
+  } catch {
+    return null;
+  }
+}
+
+export const githubSource = (lang: Lang, name: string, url: string): Source => ({
+  kind: "github",
+  title: lang === "fr" ? `${name} sur GitHub` : `${name} on GitHub`,
+  url,
+});
 
 export interface PublicRelease {
   tag: string;

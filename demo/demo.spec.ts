@@ -135,7 +135,7 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   await formEn.getByRole("checkbox").check();
   await formEn.getByRole("button", { name: en.newsletter.subscribe }).click();
   await expect(formEn.getByRole("status")).toBeVisible();
-  await shot(page, "site-en-newsletter-confirmation");
+  await shot(page, "site-en-newsletter-confirmation", false);
   // Retour au français pour le reste du parcours.
   await page.goto("/en/presse");
   await page.waitForLoadState("networkidle");
@@ -148,14 +148,17 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   await expect(hero).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 }); // même raison que sur /en : pas de saisie avant la fin de la détection
+  // Captures en fenêtre, jamais en page entière, pendant la saisie : une capture de page entière redimensionne la fenêtre, le
+  // cube 3D rame pendant ce temps sur une machine lente et l'accueil bascule en version légère au milieu du parcours filmé.
+  // Le formulaire garde sa saisie à travers cette bascule (SubscribeForm), mais la démo doit montrer l'accueil tel qu'il s'ouvre.
   const form = page.getByRole("region", { name: fr.home.newsletterTitle });
   await form.scrollIntoViewIfNeeded();
   await form.getByLabel(fr.newsletter.email, { exact: true }).fill(news);
   await form.getByRole("checkbox").check();
-  await shot(page, "newsletter-formulaire-rempli");
+  await shot(page, "newsletter-formulaire-rempli", false);
   await form.getByRole("button", { name: fr.newsletter.subscribe }).click();
   await expect(form.getByRole("status")).toContainText("e-mail de confirmation"); // extrait de fr.newsletter.done
-  await shot(page, "newsletter-confirmation-envoyee");
+  await shot(page, "newsletter-confirmation-envoyee", false);
 
   // Compte joueur.
   const playerEmail = `demo-joueur-${tag}@e2e.test`;
