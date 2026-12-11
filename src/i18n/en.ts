@@ -1,4 +1,5 @@
 import { adminEn } from "./admin-en";
+import { agentEn } from "./agent-en";
 import { onboardingEn } from "./onboarding-en";
 import type { Dictionary } from "./fr";
 
@@ -212,6 +213,7 @@ export const en: Dictionary = {
     passwordMissing: "Password required.",
   },
   admin: adminEn,
+  agent: agentEn,
   onboarding: onboardingEn,
   email: {
     greeting: "Hello,",

@@ -1,4 +1,5 @@
 import { adminFr } from "./admin-fr";
+import { agentFr } from "./agent-fr";
 import { onboardingFr } from "./onboarding-fr";
 import type { Widen } from "./types";
 
@@ -218,6 +219,7 @@ export const fr = {
     passwordMissing: "Mot de passe requis.",
   },
   admin: adminFr,
+  agent: agentFr,
   /** Visite guidée, « Quoi de neuf » et mesure (chapitre 3). */
   onboarding: onboardingFr,
   /** E-mails transactionnels : langue de l'abonnement. Les URL et en-têtes List-Unsubscribe ne sont jamais traduits. */

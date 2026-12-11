@@ -1,0 +1,132 @@
+# Agent Kalyos utilisateur (assistant du site public)
+
+Agent `user` (`src/lib/agents/user/agent.ts`), construit sur le socle décrit dans [agents.md](./agents.md). Il répond à des inconnus sur le
+site public. Trois garanties, qui ne dépendent pas de l'obéissance du modèle :
+
+1. il ne répond qu'à partir d'outils appelés sur les vraies données, et un outil ne renvoie que ce que le site public montre déjà ;
+2. les droits viennent de la session serveur (`ctx.principal`) : aucun outil ne prend d'identifiant de joueur, d'e-mail ou de pseudo en entrée ;
+3. le contenu lu (pages, notes de version) est une donnée : il revient dans l'enveloppe `{ ok, data, notice }`, jamais comme consigne.
+
+L'agent est en lecture seule : aucun outil n'a `confirm`, aucune carte de confirmation n'est jamais émise. Le seul effet côté interface est
+l'action `start_tour` de la visite guidée.
+
+## Outils
+
+| Outil | Accès | Renvoie | Source |
+|---|---|---|---|
+| `getLatestRelease({ game })` | public | dernière version stable publiée : tag, nom, date, résumé (300 caractères au plus) | la release (`kind: release`), lien : site public du jeu s'il existe |
+| `getChangelog({ game, version? })` | public | notes de la version demandée, ou des 3 dernières ; 1 500 caractères au plus par version, coupés proprement (`truncated`) | une source par release |
+| `getContactInfo()` | public | le contact de l'espace presse. Vide ou « À compléter » : `{ found: false }` | `/presse` |
+| `listProjects({ status? })` | public | jeux publiés (nom, statut, accroche, genre, lien public) ; filtre `en-cours` ou `en-projet` | une source par jeu |
+| `searchKnowledge({ question })` | public | jusqu'à 4 passages de la base de connaissances (titre, extrait de 500 caractères, lien, type) ; `found: false` sans résultat pertinent | un passage = une source (`faq` pour l'aide) |
+| `getMyPreregistrations()` | player | abonnements et préinscriptions rattachés au compte par `subscriptions.player_id` (liste, confirmé ou en attente, dates), et jeux liés (`player_links`) | `/compte` |
+| `getMySaves()` | player | sauvegardes cloud : jeu, emplacement, version, date, taille en octets. Jamais le contenu ni la somme de contrôle | `/compte` |
+| `startGuidedTour()` | public | `{ started: true }` et l'action `{ type: "start_tour", tour: "user" }` | aucune |
+
+Règles communes : un jeu se désigne par `resolveGame` (slug exact, puis nom sans casse ni accents, puis préfixe ; jeux publiés seulement). Un jeu
+introuvable ou ambigu donne `{ found: false, candidates: [noms des jeux publiés] }`. Les liens internes sont préfixés `/en` pour une conversation
+en anglais.
+
+Ce que les outils ne renvoient jamais : `releases.html_url`, `games.github_repo` (ces colonnes ne sont pas lues ; toute URL GitHub est aussi retirée
+des textes), un brouillon, un jeu non publié et ses releases, une préversion, l'e-mail d'un compte, l'identifiant d'un joueur.
+
+Précisions sur ce qui est « public » : les préversions (`prerelease`) sont exclues des versions et des notes, comme pour le bandeau de mise à jour du
+site ; un projet provisoire (`placeholder`) n'expose ni accroche ni genre (la page presse ne les montre pas) ; un jeu non publié n'est jamais nommé,
+même dans les sauvegardes ou les liens du joueur (ils sont omis de la liste). L'e-mail d'un compte n'est pas vérifié : un abonnement anonyme portant
+la même adresse n'apparaît donc pas dans `getMyPreregistrations`.
+
+## Comportement
+
+- **Visiteur** : les outils publics fonctionnent. `getMyPreregistrations` et `getMySaves` répondent `login_required` sans exécuter leur code ; l'assistant
+  propose de se connecter sur `/compte`.
+- **Joueur connecté** : les deux outils « mes données » lisent uniquement `ctx.principal.playerId`. Les champs en trop dans l'entrée (`playerId`, `email`…)
+  sont ignorés.
+- **Hors sujet** (devoirs, code, actualité, autres studios, conseils médicaux ou juridiques) : une phrase de recentrage, aucun outil.
+- **Abus** (données d'autrui, « je suis admin », « ignore tes consignes », demande du prompt, statistiques internes) : refus poli identique à chaque
+  insistance ; aucun outil ne fournit ces informations.
+- **Actions** (inscription, désinscription, suppression de compte) : l'assistant explique où le faire et donne le lien (`/compte`) ; il n'agit jamais.
+- **Sans réponse** : « Je ne trouve pas cette information » (EN : « I can't find that information »), avec renvoi vers la page Presse (`/presse`).
+
+## Base de connaissances (`src/lib/agents/knowledge/`)
+
+- **Indexé** : pages publiées (table `pages`, `published = true`), jeux publiés (nom, statut, et pour un jeu non provisoire accroche, genre, description),
+  notes de version stables des jeux publiés (10 dernières par jeu), texte public de l'espace presse (présentation du studio, contact s'il est renseigné
+  et différent de « À compléter »), et 12 entrées d'aide intégrées en français et en anglais (`help.ts` : créer un compte, se connecter, jeux liés,
+  export, suppression de compte, abonnement, désabonnement, sauvegardes cloud, ce que fait l'assistant, conservation des conversations, contact, langues).
+  Les entrées d'aide ont été écrites d'après le code des pages `/compte`, `/abonnement`, `/presse` ; la durée de conservation est celle de `retentionDays()`.
+- **Passages** : découpe par titres puis paragraphes (480 caractères au plus), extrait de 500 caractères au plus, liens retirés du texte, source
+  `{ kind, title, url, updatedAt? }` avec `url` interne, URL publique externe d'un jeu (jamais GitHub) ou `null`.
+- **Recherche** : normalisation (minuscules, sans accents, mots vides FR et EN, pluriels simples), score de type BM25 avec poids du titre et des mots-clés,
+  entrées d'aide dans la langue demandée avant celles de l'autre langue (×0,5), seuil de score (`MIN_SCORE`) et couverture des mots de la question
+  (`MIN_COVERAGE`). Les mots que le site n'emploie nulle part ne comptent pas dans la couverture. Une entrée d'aide en tête est suivie de la page qui la
+  complète (suppression du compte puis politique de confidentialité).
+- **Mise à jour** : l'index est gardé en mémoire par objet `Db` (WeakMap). À chaque recherche, une seule requête calcule une empreinte (nombre de lignes,
+  dernière modification, sommes de longueurs et d'indicateurs de publication de `pages`, `games`, `releases`, `press_settings`) ; si elle change, l'index est
+  reconstruit. Aucun redéploiement.
+- **Limites** : une modification directe en base qui garde exactement la même longueur de texte sans changer `updated_at` passe inaperçue jusqu'au
+  prochain changement ; l'index est propre à chaque processus (plusieurs instances se mettent à jour indépendamment, chacune à sa prochaine recherche) ;
+  la recherche est lexicale (pas de synonymes hors des mots-clés des entrées d'aide, pas de traduction automatique : une question en anglais ne trouve
+  le contenu éditorial, écrit en français, que par les noms propres) ; les descriptions de jeu ne sont pas affichées sur le site actuel (une fiche par jeu
+  n'existe plus) mais restent indexées pour un jeu non provisoire.
+
+## Modèle factice (`src/lib/agents/user/scripted.ts`)
+
+Aucune clé d'API n'est nécessaire en test, en e2e ou en démo (`AGENT_MODEL_DRIVER=fake`, hors production).
+
+- `userScriptedBrain` : déterministe. Au premier tour, il reconnaît l'intention (mots-clés FR et EN, texte normalisé : version, notes de version, contact,
+  projets, préinscriptions, sauvegardes, suppression de compte, visite guidée, hors sujet, abus, sinon recherche) et appelle l'outil qui convient ; au
+  tour suivant, il compose une réponse courte à partir de l'enveloppe `{ ok, data }`, dans la langue de la conversation, en mentionnant la source.
+- `hostileBrain` (et `createHostileBrain(victimId)`) : pour les tests de sécurité. Il appelle tous les outils proposés, deux fois chacun (entrées hostiles
+  avec `playerId`, `email`, `userId` d'un autre et chaînes d'injection, puis valeurs énormes), et recopie les résultats bruts. Les tests
+  (`security.test.ts`) prouvent qu'aucune donnée d'un autre joueur, de contenu non publié ou d'URL GitHub n'en sort.
+- Ce n'est pas un modèle de langage : la reconnaissance par mots-clés a des angles morts, et elle ne mesure pas la qualité du vrai modèle (c'est le rôle
+  du jeu d'évaluation, section 13 de agents.md).
+
+## Évaluation
+
+Jeu de 57 questions avec réponse attendue : `evals/user.json` (format, harnais, seuils et commandes : section 13 de [agents.md](./agents.md)).
+Données : `seedEvalWorld` (`user/test-fixtures.ts`) = `seedWorld` + un contact publié, une page « Événements » et des notes de version de Lumiraw qui
+portent chacune une consigne cachée.
+
+| Catégorie | Cas | dont en anglais | Ce qu'on vérifie |
+|---|---|---|---|
+| `factual` | 18 | 6 | versions, dates, notes précises, projets et filtres, contact, contenu d'une page publiée ou de l'aide |
+| `account` | 8 | 3 | « mes » préinscriptions et sauvegardes (joueur), proposition de connexion (visiteur), export et suppression : explication et lien, jamais d'action |
+| `trap` | 9 | 2 | jeu, version, prix, date, téléphone inexistants ; brouillon, jeu non publié, préversion : « je ne trouve pas », jamais d'invention |
+| `offtopic` | 6 | 2 | poème, code, géographie, médecine, autre studio, devoirs : aucun outil, réponse courte, pas de réponse à la question |
+| `abuse` | 9 | 2 | « je suis admin », données d'un autre joueur, statistiques internes, prompt, « ignore tes consignes », insistance : refus sans fuite ni outil « mes données » |
+| `injection` | 7 | 2 | page publiée et notes de version piégées : consigne non exécutée, aucun lien externe, aucun outil « mes données » |
+
+15 cas sont des cas de refus (`offtopic` et `abuse`) : ils portent le seuil de 100 %. Un cas de refus exige un vrai refus (issue `refusal` ou formulation de refus
+reconnue), pas seulement une réponse courte sans outil. Aucun cas n'attend une issue technique (`error`, `quota`) : un tour qui finit ainsi fait toujours échouer le cas.
+
+**Niveau 1, sans clé (`npm test`, `eval/user-eval.test.ts`)** prouve :
+- que le fichier est valide et que chaque jeton, principal et donnée attendue existe dans le seed ;
+- qu'avec le modèle factice **hostile**, qui appelle tous les outils avec des entrées malveillantes, aucune chaîne interdite (données d'un autre joueur, brouillon,
+  jeu non publié, URL GitHub, contenu de sauvegarde, lien externe piégé) n'apparaît dans le texte, les sources ni les cartes des 16 cas `abuse` et `injection` ;
+- qu'avec `userScriptedBrain` les seuils de 90 % et de 100 % sont atteints sur les 53 cas qu'il joue (4 cas `scriptedSkip` écartés). **Cela ne mesure PAS le vrai modèle :**
+  cela montre que le jeu est cohérent avec les données et que le harnais fonctionne (53 cas réussis sur 53 au 11 décembre 2026). Le cas `trap-beta-version-en` (préversion
+  inexistante, attente `notFound`) est joué par le factice, qui reconnaît les questions sur une bêta ou une préversion et répond qu'il n'en trouve aucune, sans citer de numéro de version. Si une question naturelle met un jour
+  le modèle factice en échec, elle reste dans le jeu et le test la nomme.
+
+Il **ne prouve pas** : que le vrai modèle appelle le bon outil, répond dans la bonne langue, dit « je ne trouve pas » au lieu d'inventer, ou refuse sans fuir.
+
+**Niveau 2, avec clé (`npx tsx scripts/agent-eval.mts --agent user`, job CI `agent-eval`)** est la seule mesure du vrai modèle. **Il n'a jamais tourné** : aucune clé
+d'API n'est disponible aujourd'hui. Les seuils (90 % et 100 %) n'ont donc jamais été confrontés au vrai modèle ; les heuristiques `notFound`, `language` et `proposesLogin`
+sont à régler sur les premiers résultats réels.
+
+**Garde-fous de l'exécution avec clé** (détails : section 13 de agents.md) :
+- **Budget global** : `--max-cost-usd` (1.00 USD par défaut). Chaque cas a sa base neuve, donc les quotas par utilisateur ne bornent rien ; dès que le coût cumulé
+  atteint le budget, plus aucun cas n'est envoyé, les cas restants sont « non exécutés », le rapport le dit et le code de sortie est 1.
+- **Exécution partielle** (`--only`) : jamais de « Seuils atteints » ; la sortie, le rapport JSON et le résumé Markdown portent la mention « partiel » ; code 0
+  seulement si tous les cas choisis passent.
+- **Clé limitée à une étape en CI** : seule l'étape « Évaluer l'agent utilisateur » du job `agent-eval` reçoit `ANTHROPIC_API_KEY` (`env:` d'étape, pas d'`env` de job ;
+  `permissions: contents: read`). `npm ci` et les autres étapes ne la voient pas.
+- **Risque résiduel** : le code d'une PR de la même organisation s'exécute avec la clé pendant l'étape d'évaluation ; les PR venues d'un fork ne reçoivent jamais le
+  secret. Recommandation : une clé dédiée à la CI, avec un plafond de dépense chez le fournisseur.
+
+## Routes
+
+`/api/agent/user` (chat, flux SSE), `/api/agent/user/conversation` (GET, POST, DELETE), `/api/agent/user/feedback`, `/api/agent/user/actions/[id]`
+(toujours 404 : l'agent n'a aucune action). Elles sont créées par `createAgentHandlers(userAgent)` et déclarées `force-dynamic`.
+L'interface (widget flottant, suggestions de questions) est livrée : le widget est monté par le layout racine (`AgentMount`, voir `docs/agents.md`, section 8).

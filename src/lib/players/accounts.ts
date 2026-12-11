@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, like, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
   achievements,
+  agentConversations,
+  agentMessages,
+  agentPendingActions,
   apiTokens,
   cloudSaves,
   games,
@@ -189,6 +192,18 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
     .from(subscriptions)
     .leftJoin(games, eq(games.id, subscriptions.gameId))
     .where(eq(subscriptions.playerId, playerId));
+  const conversations = await db
+    .select()
+    .from(agentConversations)
+    .where(eq(agentConversations.playerId, playerId))
+    .orderBy(asc(agentConversations.createdAt));
+  const chatMessages = conversations.length
+    ? await db
+        .select()
+        .from(agentMessages)
+        .where(inArray(agentMessages.conversationId, conversations.map((c) => c.id)))
+        .orderBy(asc(agentMessages.createdAt))
+    : [];
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
   const onboarding = await exportOnboarding(db, playerId);
   return {
@@ -235,6 +250,16 @@ export async function exportPlayerData(db: Db, playerId: string, now = new Date(
       consent_text_version: s.consentTextVersion,
       confirmed_at: iso(s.confirmedAt),
       source: s.source,
+    })),
+    // Conversations avec les assistants IA du site (messages, avis, dates ; ni jetons ni coûts).
+    agent_conversations: conversations.map((c) => ({
+      agent: c.agent,
+      lang: c.lang,
+      created_at: iso(c.createdAt),
+      updated_at: iso(c.updatedAt),
+      messages: chatMessages
+        .filter((m) => m.conversationId === c.id)
+        .map((m) => ({ role: m.role, content: m.content, feedback: m.feedback, created_at: iso(m.createdAt) })),
     })),
     // Visites guidées (chapitre 3) : progression, et date du dernier « Quoi de neuf » vu.
     onboarding_tours: onboarding.tours,
@@ -293,6 +318,11 @@ export async function deletePlayerAccount(
     for (const login of [player.email, player.username]) {
       if (login) await tx.delete(loginAttempts).where(eq(loginAttempts.key, loginKey(login)));
     }
+    // Conversations avec les agents IA : actions en attente, messages, puis conversations (en plus de la cascade).
+    const convIds = tx.select({ id: agentConversations.id }).from(agentConversations).where(eq(agentConversations.playerId, playerId));
+    await tx.delete(agentPendingActions).where(inArray(agentPendingActions.conversationId, convIds));
+    await tx.delete(agentMessages).where(inArray(agentMessages.conversationId, convIds));
+    await tx.delete(agentConversations).where(eq(agentConversations.playerId, playerId));
     await tx.delete(subscriptions).where(eq(subscriptions.playerId, playerId));
     await tx.delete(playerLinks).where(eq(playerLinks.playerId, playerId));
     await tx.delete(onboardingProgress).where(eq(onboardingProgress.playerId, playerId));

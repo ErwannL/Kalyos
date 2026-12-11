@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { connection } from "next/server";
+import AgentMount from "@/components/agent/AgentMount";
 import CaptureBridge from "@/components/CaptureBridge";
+import { agentsEnabled } from "@/lib/agents/core/drivers";
 import { captureEnabled } from "@/lib/capture";
 import PageTransitions from "@/components/PageTransitions";
 import LanguageSuggestion from "@/components/LanguageSuggestion";
@@ -105,9 +107,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     ? null
     : suggestLanguage({ current: lang, cookie: await getLangCookie(), acceptLanguage: (await headers()).get("accept-language") });
   const tSuggested = suggested ? getDictionary(suggested).language : null;
+  // Assistant : seulement si une clé d'API ou le modèle factice existe (lu à chaque requête). AgentMount (client) ne rend rien
+  // sous /admin et suit les navigations côté client, que ce layout ne voit pas ; l'attribut ne dit « on » qu'au premier rendu public.
+  const assistantEnabled = agentsEnabled();
+  const assistant = assistantEnabled && !path.startsWith("/admin");
   return (
     <html lang={lang} className={`${display.variable} ${text.variable} ${mono.variable}`}>
-      <body className={path.startsWith("/admin") ? "area-admin" : undefined}>
+      <body className={path.startsWith("/admin") ? "area-admin" : undefined} data-assistant={assistant ? "on" : undefined}>
         <a className="skip-link" href="#contenu">
           {t.common.skipLink}
         </a>
@@ -132,6 +138,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <PageTransitions />
         {/* Visite guidée et « Quoi de neuf » (chapitre 3). */}
         <Onboarding />
+        {assistantEnabled ? <AgentMount lang={lang} /> : null}
         <CaptureBridge enabled={captureEnabled(process.env)} />
       </body>
     </html>
