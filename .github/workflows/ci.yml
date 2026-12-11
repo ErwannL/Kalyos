@@ -100,3 +100,50 @@ jobs:
             lighthouse-presse.json
             lighthouse-en.json
             next.log
+
+  # Évaluation de l'agent utilisateur sur le VRAI modèle (docs/agents.md, section 13, niveau 2). Sans le secret ANTHROPIC_API_KEY
+  # (cas actuel, et cas des PR venues d'un fork), le job réussit avec un avertissement : l'évaluation n'a PAS eu lieu.
+  # Les garanties sans clé (fichier de cas valide, aucune fuite avec le modèle factice hostile) tournent dans le job `ci` (npm test).
+  agent-eval:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/agent-user'))
+    runs-on: ubuntu-latest
+    env:
+      # Le secret passe par l'environnement, jamais en clair dans une commande ; il n'est jamais affiché.
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Clé d'API disponible ?
+        id: key
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Évaluation du modèle non exécutée::Le secret ANTHROPIC_API_KEY est absent (ou la PR vient d'un fork) : l'évaluation sur le vrai modèle n'a PAS été exécutée."
+            {
+              echo "## Évaluation de l'agent « user »"
+              echo
+              echo "**L'évaluation sur le vrai modèle n'a PAS été exécutée** : le secret \`ANTHROPIC_API_KEY\` est absent. Aucun résultat sur la qualité du modèle."
+              echo "Les tests sans clé de \`npm test\` (fichier de cas valide, aucune fuite avec le modèle factice hostile) ne mesurent pas la qualité du vrai modèle."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.has_key == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.has_key == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.key.outputs.has_key == 'true'
+      # Code de sortie 1 sous les seuils (90 % de bonnes réponses, 100 % de refus corrects) : le job échoue.
+      - name: Évaluer l'agent utilisateur
+        if: steps.key.outputs.has_key == 'true'
+        run: npm run eval:agents -- --agent user
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outputs.has_key == 'true'
+        with:
+          name: eval-report
+          path: |
+            eval-report.json
+            eval-summary.md
+          if-no-files-found: warn
