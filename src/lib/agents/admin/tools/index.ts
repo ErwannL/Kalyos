@@ -1,6 +1,7 @@
 import { draftNews, unpublishContent, updateGameSheet } from "./actions";
 import { getAuditLog } from "./audit";
 import { getCrashReports } from "./crashes";
+import { getAgentInsights } from "./insights";
 import { lookupPlayer } from "./player";
 import { getStats } from "./stats";
 
@@ -9,6 +10,6 @@ import { getStats } from "./stats";
  * d'action (`confirm: true`) qui ne s'exécutent qu'après validation humaine. Aucun outil ne supprime, ne change de droits,
  * ne touche à l'historique, ne publie ni n'exporte.
  */
-export const ADMIN_TOOL_SPECS = [getAuditLog, getStats, getCrashReports, lookupPlayer, draftNews, unpublishContent, updateGameSheet] as const;
+export const ADMIN_TOOL_SPECS = [getAuditLog, getStats, getCrashReports, getAgentInsights, lookupPlayer, draftNews, unpublishContent, updateGameSheet] as const;
 
-export { draftNews, getAuditLog, getCrashReports, getStats, lookupPlayer, unpublishContent, updateGameSheet };
+export { draftNews, getAgentInsights, getAuditLog, getCrashReports, getStats, lookupPlayer, unpublishContent, updateGameSheet };

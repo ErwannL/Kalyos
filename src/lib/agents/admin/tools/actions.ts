@@ -120,7 +120,7 @@ export const draftNews = adminTool({
     const input2 = pageSchema.parse({ slug, title: d.title, body: d.body, published: false });
     const { page } = await historized(ctx.db, { actor, via: "agent", type: "page", id: (r: Awaited<ReturnType<typeof savePage>>) => r.page.id }, (tx) => savePage(tx, input2));
     return {
-      data: { ok: true, created: "page", slug: page.slug, title: page.title, published: false, editUrl: `/admin/pages/${page.id}` },
+      data: { ok: true, message: ctx.lang === "en" ? `Draft created (not published): /${page.slug}.` : `Brouillon créé (non publié) : /${page.slug}.`, created: "page", slug: page.slug, title: page.title, published: false, editUrl: `/admin/pages/${page.id}` },
       sources: [{ kind: "page", title: `Brouillon : ${page.title}`, url: `/admin/pages/${page.id}`, ref: page.slug }],
     };
   },
@@ -164,7 +164,7 @@ export const unpublishContent = adminTool({
       const id = r.game.id;
       await historized(ctx.db, { actor, via: "agent", type: "game", id, action: "unpublish" }, (tx) => setGamePublished(tx, id, false));
       revalidate(revalidateGames);
-      return { data: { ok: true, unpublished: r.game.name }, sources: [{ kind: "game", title: r.game.name, url: `/admin/jeux/${id}` }] };
+      return { data: { ok: true, message: ctx.lang === "en" ? `${r.game.name} is no longer published.` : `${r.game.name} n'est plus publié.`, unpublished: r.game.name }, sources: [{ kind: "game", title: r.game.name, url: `/admin/jeux/${id}` }] };
     }
     const p = await findPage(ctx.db, input.name);
     if (!p.page) return { data: { ok: false, error: "page_not_found", candidates: p.candidates } };
@@ -174,7 +174,7 @@ export const unpublishContent = adminTool({
       return savePage(tx, pageSchema.parse({ id, slug: cur!.slug, title: cur!.title, body: cur!.body, published: false }));
     });
     revalidate(() => revalidatePages(p.page!.slug));
-    return { data: { ok: true, unpublished: `/${p.page.slug}` }, sources: [{ kind: "page", title: p.page.title, url: `/admin/pages/${id}` }] };
+    return { data: { ok: true, message: ctx.lang === "en" ? `/${p.page.slug} is no longer published.` : `/${p.page.slug} n'est plus publiée.`, unpublished: `/${p.page.slug}` }, sources: [{ kind: "page", title: p.page.title, url: `/admin/pages/${id}` }] };
   },
 });
 
@@ -224,6 +224,6 @@ export const updateGameSheet = adminTool({
     });
     await saveGameWithHistory(ctx.db, actor, next, "agent");
     revalidate(revalidateGames);
-    return { data: { ok: true, updated: g.name, fields: SHEET_FIELDS.filter((f) => input[f] !== undefined) }, sources: [{ kind: "game", title: g.name, url: `/admin/jeux/${g.id}` }] };
+    return { data: { ok: true, message: ctx.lang === "en" ? `${g.name} sheet updated.` : `Fiche de ${g.name} mise à jour.`, updated: g.name, fields: SHEET_FIELDS.filter((f) => input[f] !== undefined) }, sources: [{ kind: "game", title: g.name, url: `/admin/jeux/${g.id}` }] };
   },
 });
