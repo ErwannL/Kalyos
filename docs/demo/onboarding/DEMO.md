@@ -1,7 +1,7 @@
 # Démo : onboarding intelligent (chapitre 3)
 
-Cinq parcours filmés dans un vrai navigateur (Chromium, Playwright), sur la branche `ch3-onboarding`, qui contient aussi
-l'assistant du site (branche `agent-user`, en modèle factice : aucun appel à l'API). Les vidéos sont
+Cinq parcours filmés dans un vrai navigateur (Chromium, Playwright), sur la branche `ch3-onboarding` à jour de `main`
+(qui contient l'assistant du site, ici en modèle factice : aucun appel à l'API). Les vidéos sont
 sans son, avec un sous-titre orange qui dit ce que l'on regarde.
 
 | Vidéo | Durée | Ce qu'elle montre |
@@ -58,5 +58,5 @@ Les MP4 de ce dossier sont ces vidéos réencodées en H.264 (`ffmpeg -c:v libx2
 - **La vidéo n'est pas produite par la CI.** Elle a été enregistrée dans la session de travail, avec le ffmpeg du système
   (celui de Playwright n'était pas téléchargeable ici). La démo n'est pas branchée sur `ci.yml`.
 - **Rien n'est en production.** La PR [#1](https://github.com/ErwannL/Kalyos/pull/1) est en brouillon et ne sera mergée
-  qu'avec l'accord d'Erwann, car un merge sur `main` déploie. Elle contient aussi le travail de `agent-user` (PR #11) :
-  merger #11 d'abord, puis #1.
+  qu'avec l'accord d'Erwann, car un merge sur `main` déploie. Ordre convenu sur `main` : liens GitHub (migration 0018),
+  puis cet onboarding (0019), puis l'agent admin (0020).
