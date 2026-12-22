@@ -1,0 +1,80 @@
+// Essai d'un serveur Ghostline en marche, sans navigateur :
+//   node smoke.mjs <url> <dossier du jeu> [pseudo]
+// Vérifie la page et ses fichiers, crée un pseudo, fait un vrai tour avec un pilote automatique, l'envoie, le relit dans le
+// classement et contrôle qu'un temps truqué ou un mauvais code sont refusés. À lancer sur un serveur d'essai uniquement :
+// il écrit un pseudo et un temps.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import path from "node:path";
+
+const [base, dir, pseudo = "Essai CI"] = process.argv.slice(2);
+if (!base || !dir) {
+  console.error("Usage : node smoke.mjs <url> <dossier du jeu> [pseudo]");
+  process.exit(1);
+}
+const url = new URL(base.endsWith("/") ? base : `${base}/`);
+const require = createRequire(import.meta.url);
+const Sim = require(path.resolve(dir, "public/sim.js"));
+const { RULES } = require(path.resolve(dir, "public/scores.js"));
+
+const get = (p) => fetch(new URL(p, url));
+async function api(p, body) {
+  const res = await fetch(new URL(`api/${p}`, url), body && { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return { status: res.status, data: await res.json() };
+}
+
+// 1. La page (mode serveur) et tous les fichiers qu'elle charge.
+const page = await get("");
+assert.equal(page.status, 200);
+const html = await page.text();
+assert.match(html, /<title>Ghostline<\/title>/);
+assert.match(html, /data-server="1"/);
+const assets = [...html.matchAll(/(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
+assert.ok(assets.length > 10, "la page charge ses scripts");
+for (const a of assets) assert.equal((await get(a)).status, 200, a);
+assert.equal((await get("server.js")).status, 404, "le code du serveur n'est pas servi");
+
+// 2. Un pseudo : créé, puis protégé par son code.
+assert.equal((await api("info")).data.ok, true);
+const { status, data: pilot } = await api("join", { name: pseudo });
+assert.equal(status, 200, JSON.stringify(pilot));
+assert.equal((await api("join", { name: pseudo })).status, 409);
+assert.equal((await api("join", { name: pseudo, code: "AAAA-AAAA" })).status, 403);
+assert.equal((await api("join", { name: pseudo, code: pilot.code })).status, 200);
+
+// 3. Un tour du Stade par un pilote automatique simple (suit l'axe, vitesse limitée), enregistré comme le fait la page :
+// paquets [durée en pas, volant, gaz, frein à main], volant et gaz en seizièmes (race.js, Recorder).
+const track = Sim.makeTrack("stade");
+const car = Sim.newCar(track);
+const keys = [];
+const record = (steer, gas) => {
+  const n = keys.length;
+  if (n && keys[n - 3] === steer && keys[n - 2] === gas) keys[n - 4]++;
+  else keys.push(1, steer, gas, 0);
+};
+while (!car.done && car.t < 190) {
+  const at = (car.idx + Math.round(6 + car.vf * 0.35)) % track.N;
+  let a = Math.atan2(track.Y[at] - car.y, track.X[at] - car.x) - car.h;
+  a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+  const steer = Math.round(Math.max(-1, Math.min(1, a * 2)) * 16) | 0; // | 0 : jamais -0, que JSON ne garde pas
+  const gas = car.vf > 24 ? 0 : 16;
+  record(steer, gas);
+  Sim.step(track, car, steer / 16, gas / 16, true, 0);
+}
+assert.ok(car.done, "le pilote automatique boucle son tour");
+const lap = { track: "stade", who: pilot.id, code: pilot.code, rules: RULES, t: car.time, r: keys };
+assert.equal((await api("time", { ...lap, t: car.time - 5 })).status, 422, "temps truqué refusé");
+assert.equal((await api("time", { ...lap, code: "AAAA-AAAA" })).status, 403, "mauvais code refusé");
+const t0 = performance.now();
+const sent = await api("time", lap);
+const ms = Math.round(performance.now() - t0);
+assert.equal(sent.status, 200, JSON.stringify(sent.data));
+assert.equal(sent.data.rank, 1);
+
+// 4. Le classement et le replay.
+const board = await api("board?track=stade");
+const mine = board.data.times.find((e) => e.id === sent.data.id);
+assert.ok(mine && Math.abs(mine.t - car.time) < 0.05, "temps présent au classement");
+assert.equal(board.data.names[pilot.id], pseudo);
+assert.deepEqual((await api(`replay?track=stade&id=${sent.data.id}`)).data.r, keys);
+console.log(`smoke : ${url} répond, ${assets.length} fichiers, tour de ${car.time.toFixed(2)} s accepté (vérifié en ${ms} ms).`);

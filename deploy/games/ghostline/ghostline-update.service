@@ -1,0 +1,8 @@
+[Unit]
+Description=Ghostline : mise à jour depuis la branche ghostline-games
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ghostline-update

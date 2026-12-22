@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr" data-server="1"><head><meta charset="utf-8">
+<title>Ghostline</title>
+<meta name="claude:search" content="Jeu de course de voitures en 3D dans un stade, un Tokyo de nuit et un col de montagne japonais, façon Trackmania avec du drift. Chaque pilote choisit son pseudo, classement des dix meilleurs temps par pilote, un à quatre pilotes en écran partagé. Soixante IA partent de zéro et apprennent à piloter avec leurs seuls capteurs, génération après génération, puis le joueur les affronte au chrono sur le même circuit. Simulation de neuroévolution, course contre des fantômes, trajectoire idéale, réseau de neurones.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="lib/polices.css">
+<style>
+:root{color-scheme:light;--ink:#14212e;--pa:#fff;--mu:#4d5d6b;--line:#d5dde3;--me:#f0401a;--ai:#ffd200;--sky:#1583d8;--btn:#e8eef2;--inv:#fff}
+body.night{color-scheme:dark;--ink:#f4f1ff;--pa:#14111f;--mu:#b3abc9;--line:#3a3352;--me:#ff3d7f;--sky:#19d3ff;--btn:#2a2440;--inv:#14111f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#8fd0f7;color:var(--ink);font:450 15px/1.35 Saira,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+h1,h2,b,button,select,.clock,.speed,.big{font-family:"Saira Condensed","Arial Narrow",sans-serif}h3,em{font-family:"Saira Condensed","Arial Narrow",sans-serif;font-style:normal}
+[hidden]{display:none!important}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button,select{font-size:17px;font-weight:600;min-height:44px;border:0;border-radius:6px;padding:0 14px;background:var(--btn);color:var(--ink);cursor:pointer}
+button:hover,select:hover{filter:brightness(.93)}body.night button:hover{filter:brightness(1.2)}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--inv)}
+.go,.night .go{background:var(--me);color:#fff}
+header{position:fixed;top:12px;left:12px;right:12px;display:flex;gap:8px;align-items:center;pointer-events:none}
+header>*{pointer-events:auto}
+h1{margin:0;font-size:28px;font-weight:800;line-height:52px;padding:0 16px;border-radius:9px;background:var(--me);color:#fff;white-space:nowrap}
+.seg{display:flex;gap:4px;background:var(--pa);border-radius:9px;padding:4px}
+.seg button{background:none}.seg button[aria-pressed=true]{background:var(--ink)}
+.seg button[aria-pressed=true]#mRace{background:var(--me);color:#fff}
+#track{background:var(--pa);min-height:52px;max-width:230px}
+#mus{margin-left:auto}#snd,#mus{background:var(--pa);min-height:52px}
+#panel{position:fixed;top:76px;right:12px;width:282px;background:var(--pa);border-radius:10px;padding:14px;max-height:calc(100% - 88px);overflow:auto}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.nums b{display:block;font-size:30px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.nums span{font-size:13px;color:var(--mu)}
+#say{margin:10px 0 0;min-height:40px;font-size:14px}
+#panel canvas{width:100%;display:block}
+summary{cursor:pointer;font-weight:600;padding:8px 0 4px}
+h2{font-size:17px;font-weight:600;margin:10px 0 2px}
+#tools{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;max-width:calc(100% - 24px)}
+#map{position:fixed;left:12px;bottom:14px;width:210px;height:160px;pointer-events:none}
+#hud{pointer-events:none}
+.clock{position:absolute;top:78px;left:50%;transform:translateX(-50%);text-align:center;font-size:54px;font-weight:800;line-height:1;background:#14111f;color:#fff;border-radius:10px;padding:8px 20px 10px;min-width:190px;font-variant-numeric:tabular-nums}
+[data-e=gap]{font-size:22px;font-weight:600;display:block;margin-top:4px;min-height:24px}
+[data-e=gap].up{color:#7dea9b}[data-e=gap].dn{color:#ff9b85}
+.speed{position:absolute;right:20px;bottom:18px;font-size:72px;font-weight:800;line-height:.85;color:#fff;background:var(--me);border-radius:10px;padding:14px 18px;text-align:right;min-width:150px;font-variant-numeric:tabular-nums}
+.speed small{display:block;font-size:18px;font-weight:600;margin-top:8px}
+.count{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:800 150px/1 "Saira Condensed",sans-serif;color:#fff;-webkit-text-stroke:10px #14111f;paint-order:stroke fill}
+#board{position:fixed;left:12px;top:78px;background:var(--pa);border-radius:10px;padding:10px 14px;display:grid;gap:4px;font-size:15px;min-width:200px}
+#board:empty{display:none}#board .me{font-weight:600}#board em{color:var(--mu);font-weight:600}#board div{display:grid;grid-template-columns:14px 12px 1fr auto;gap:8px;align-items:center;font-variant-numeric:tabular-nums}
+i.dot{width:12px;height:12px;border-radius:50%;display:block;border:1px solid #0003}
+#end{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,calc(100% - 24px));background:var(--pa);border-radius:14px;padding:22px}
+#end .big{font-size:38px;font-weight:800;line-height:1.05;margin:0 0 4px}
+#end p{margin:0 0 14px}
+#end .row{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:16px}
+#end .row b{font-size:22px;font-variant-numeric:tabular-nums}
+#end .row.me{font-weight:600}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.btns button{flex:1 1 auto}
+.keys{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--pa);border-radius:8px;padding:8px 14px;font-size:14px;white-space:nowrap}
+.pads{position:fixed;bottom:18px;display:flex;gap:10px;touch-action:none}
+.pads .hb{display:none}.glisse .pads .hb{display:block;background:#19d3ff;color:#0b1020}.pads button{color:#14212e;width:min(76px,16.4vw);height:84px;font-size:18px;padding:0;background:#fffffff0;touch-action:none}
+#pl{left:12px}#pr{right:12px}#pr .go{background:var(--me)}
+.bon{display:block;font-size:20px;font-weight:600;color:#19d3ff;margin-top:3px}.bon:empty{display:none}
+.drift{position:absolute;left:50%;top:max(32%,232px);transform:translateX(-50%) rotate(-5deg);text-align:center;color:#fff;opacity:0;pointer-events:none;white-space:nowrap}
+.drift b{display:block;font:400 clamp(30px,5vw,62px)/1 "Dela Gothic One","Saira Condensed",sans-serif;-webkit-text-stroke:8px #14111f;paint-order:stroke fill}
+.drift span{display:inline-block;margin-top:6px;font:800 34px/1 "Saira Condensed",sans-serif;background:var(--me);padding:5px 14px;border-radius:5px;font-variant-numeric:tabular-nums}
+.drift.on{opacity:1}.drift.won{opacity:0;transform:translateX(-50%) rotate(-5deg) scale(1.35);transition:opacity .8s .25s,transform 1s}.drift.miss{opacity:0;transform:translateX(-50%) translateY(50px) rotate(4deg);transition:.45s}
+#end small{display:block;font-size:13px;color:var(--mu);font-weight:450}
+@media(prefers-reduced-motion:reduce){.drift.won,.drift.miss{transition:none}}
+.vh{position:fixed;overflow:hidden;pointer-events:none}.speed em{position:absolute;right:100%;bottom:0;margin-right:10px;font-size:44px;background:#14111f;border-radius:10px;padding:10px 14px}.speed em:empty,.who:empty{display:none}
+.who{position:absolute;left:12px;bottom:12px;font:800 24px/1 "Saira Condensed",sans-serif;color:#fff;background:#14111f;border-left:10px solid var(--c);border-radius:6px;padding:9px 14px}.count.done{font-size:64px}
+body:not([data-split="1"]) .vh{box-shadow:inset 0 0 0 2px #05060c}body:not([data-split="1"]) .clock{font-size:34px;min-width:130px;padding:6px 14px 8px}body:not([data-split="1"]) .vh.low .clock{top:12px}[data-split="3"] .clock,[data-split="4"] .clock{left:12px;transform:none;font-size:26px;min-width:104px}[data-split="3"] .bon,[data-split="4"] .bon,[data-split="3"] [data-e=gap],[data-split="4"] [data-e=gap]{font-size:14px;min-height:0}body:not([data-split="1"]) [data-e=gap]{font-size:17px;min-height:18px}body:not([data-split="1"]) .bon{font-size:16px}body:not([data-split="1"]) .speed{font-size:40px;min-width:92px;padding:9px 12px;right:12px;bottom:12px}body:not([data-split="1"]) .speed em{font-size:28px}body:not([data-split="1"]) .speed small{font-size:14px;margin-top:3px}body:not([data-split="1"]) .count{font-size:90px}body:not([data-split="1"]) .count.done{font-size:44px}body:not([data-split="1"]) .drift b{font-size:28px}body:not([data-split="1"]) .drift span{font-size:24px}body:not([data-split="1"]) .drift{top:max(34%,150px)}body:not([data-split="1"]) .vh.low .drift{top:max(30%,90px)}body:not([data-split="1"]) .keys{bottom:64px;white-space:normal;width:auto;max-width:90%;text-align:center}
+body[data-split="2"] #map{left:50%;transform:translateX(-50%)}body[data-split="3"] #map{left:auto;right:18%;bottom:15%}body[data-split="4"] #map{left:50%;top:50%;transform:translate(-50%,-50%);width:150px;height:110px}
+#grid{position:fixed;inset:76px 12px 12px;margin:auto;max-width:1040px;max-height:680px;background:var(--pa);border-radius:14px;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;overflow:auto}
+#grid h2{font-size:28px;font-weight:800;line-height:1.05;margin:0 0 12px}#grid h3{font-size:19px;font-weight:600;margin:18px 0 4px}.gl,.gr{display:flex;flex-direction:column;min-height:0}#gGo{margin-top:auto;min-height:56px;font-size:22px}
+#gPeople{display:grid;gap:8px}#gPeople div{display:grid;grid-template-columns:14px minmax(0,1fr) minmax(0,1.2fr) auto;gap:8px;align-items:center}#gPeople button{min-height:44px;text-align:left;padding:0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gPeople .more{text-align:center}#gPeople small{grid-column:2/-1;font-size:14px;color:var(--mu)}#gPeople small b{color:var(--ink);user-select:all}#gTabs select{width:auto;max-width:170px;min-height:40px}
+#who{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:#05060caa;z-index:20;overflow:auto}#nForm{background:var(--pa);color:var(--ink);border-radius:14px;padding:26px;width:min(420px,100%);display:grid;gap:14px}#nForm h2{font-size:32px;font-weight:800;line-height:1.05;margin:0}#nForm p{margin:0;font-size:16px;line-height:1.4;color:var(--mu)}#nForm label{display:grid;gap:5px;font-size:15px;font-weight:600}#nForm input{font:600 20px Saira,sans-serif;color:var(--ink);background:var(--btn);border:0;border-radius:6px;min-height:52px;padding:0 14px;width:100%}#nForm input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}#nErr{color:var(--me)!important;font-weight:600}#nErr:empty{display:none}#nForm .go{min-height:52px;font-size:20px}
+#grid select{width:100%;font-size:16px}
+#grid input[type=checkbox]{width:22px;height:22px;accent-color:var(--me);margin:0}#grid input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.rows label{display:grid;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer;min-height:46px}#gBase label{grid-template-columns:22px 14px 1fr}#gRows label{grid-template-columns:24px 14px minmax(0,1fr) auto 22px}.rows small{display:block;font-size:13px;color:var(--mu);line-height:1.2}.rows b{font-size:20px;font-weight:600;line-height:1.1}.rows em{font-size:20px;font-weight:600;color:var(--mu);text-align:right}.rows .top b,.rows .top em{color:var(--me);font-weight:800}.rows .off{opacity:.6}#gRows{overflow:auto;flex:1 1 200px;min-height:180px}#gTabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px}#gTabs button{min-height:40px;padding:0 12px}.hint{font-size:14px;color:var(--mu);margin:10px 0 0}
+@media(max-width:760px){#grid{grid-template-columns:minmax(0,1fr);inset:128px 8px 8px;padding:16px;max-height:none}#gGo{margin-top:14px;position:sticky;bottom:0}#gRows{overflow:visible;flex:none}#grid{display:block}.gl,.gr{min-height:auto}.gr{margin-top:26px}}
+#err{position:fixed;inset:0;display:grid;place-content:center;padding:24px;text-align:center;font-size:18px}
+@media(max-width:900px){h1{display:none}#panel{width:250px}#map{width:150px;height:115px;bottom:76px}.keys{white-space:normal;text-align:center;width:calc(100% - 420px)}}
+@media(max-width:640px){
+ .keys{display:none}header{flex-wrap:wrap;gap:6px}#track{flex:1 1 120px;order:3}#mus{margin:0}#snd,#mus{order:4;padding:0 10px}.seg#modes{flex:1 1 100%}.seg#modes button{flex:1}
+ #panel{top:auto;bottom:0;left:0;right:0;width:auto;border-radius:14px 14px 0 0;padding:12px 14px 76px;max-height:62%}
+ #say{margin-top:6px;min-height:20px}#tools{bottom:10px;gap:5px}#tools button{padding:0 10px}
+ #map{bottom:auto;top:128px;width:110px;height:90px}
+ .clock{top:128px;left:auto;right:12px;transform:none;font-size:36px;min-width:140px;padding:6px 14px 8px}[data-e=gap]{font-size:17px}
+ #board{display:none}.speed{bottom:118px;right:12px;font-size:40px;min-width:90px;padding:8px 12px}.speed small{font-size:14px;margin-top:4px}
+}
+@media(pointer:coarse){.keys{display:none}}
+@media(pointer:fine){.pads{display:none}}
+@media(pointer:coarse) and (min-width:641px){.speed{bottom:118px}#map{bottom:118px}}
+</style></head><body>
+<canvas id="view" aria-label="Vue 3D du circuit"></canvas>
+<header>
+ <h1>Ghostline</h1>
+ <div class="seg" id="modes"><button id="mTrain" aria-pressed="true">Entraînement</button><button id="mRace" aria-pressed="false">Course</button></div>
+ <select id="track" aria-label="Circuit"></select>
+ <button id="mus" aria-pressed="false">Musique</button><button id="snd" aria-pressed="false">Moteur</button>
+</header>
+<canvas id="map" aria-hidden="true"></canvas>
+
+<section id="panel">
+ <div class="nums"><div><b id="nGen">1</b><span>génération</span></div><div><b id="nAlive">60</b><span>en piste</span></div><div><b id="nRec">–</b><span>record IA</span></div></div>
+ <p id="say"></p>
+ <details id="more" open><summary>Apprentissage et capteurs</summary>
+  <h2 id="cTitle">Distance parcourue par génération</h2><canvas id="chart" height="110"></canvas>
+  <h2>Ce que l'IA suivie perçoit</h2><canvas id="radar" height="150"></canvas>
+  <div class="btns"><button id="bLine" aria-pressed="true">Trajectoire</button><button id="bRays" aria-pressed="true">Capteurs</button><button id="bQ">Qualité : auto</button><button id="bReset">Repartir de zéro</button></div>
+ </details>
+</section>
+<div id="tools"><div class="seg" id="speeds"></div><div class="seg"><button id="bCam">Vue : suivre</button></div></div>
+
+<section id="hud" hidden><div id="vhs"></div><div id="board"></div></section>
+<template id="vh"><div class="vh"><div class="clock"><span data-e="tm">0.00</span><span data-e="bon" class="bon"></span><span data-e="gap"></span></div><div class="who" data-e="who"></div><div class="drift" data-e="drift"><b data-e="dName">Drift</b><span data-e="dVal"></span></div><div class="count" data-e="count"></div><div class="speed"><em data-e="pos"></em><span data-e="kmh">0</span><small>km/h</small></div><div class="keys" data-e="keys"></div></div></template>
+<section id="who" hidden><form id="nForm" autocomplete="off"><h2 id="nT">Choisis ton pseudo</h2><p>Tes temps et tes records seront à ce nom.</p>
+ <label>Pseudo<input id="nIn" maxlength="16" required spellcheck="false" autocapitalize="off"></label>
+ <label id="nCodeL" hidden>Code de ce pseudo<input id="nCode" maxlength="12" spellcheck="false" autocapitalize="characters"></label>
+ <p id="nErr" role="alert"></p><button class="go" id="nOk">Valider</button><button type="button" id="nNo">Regarder les IA</button></form></section>
+<section id="grid" hidden><div class="gl">
+ <h2>Grille de départ</h2><div id="gPeople"></div>
+ <h3>Contre qui</h3><div id="gBase" class="rows"></div>
+ <button class="go" id="gGo">Départ</button></div>
+ <div class="gr"><h2>Classement du circuit</h2><div id="gTabs"></div><div id="gRows" class="rows"></div><p class="hint">10 meilleurs temps par pilote et pour les IA. Coche un temps pour l'ajouter à la course. <span id="gNet"></span></p><div class="btns"><button id="gAll">Tout cocher</button><button id="gDef">Adversaires de base</button></div></div>
+</section>
+<div class="pads" id="pl" hidden><button data-k="L" aria-label="Gauche">◀</button><button data-k="R" aria-label="Droite">▶</button></div>
+<div class="pads" id="pr" hidden><button data-k="H" class="hb">Drift</button><button data-k="D">Frein</button><button data-k="U" class="go">Gaz</button></div>
+<section id="end" hidden><p class="big" id="eT"></p><p id="eS"></p><div id="eR"></div><div class="btns"><button class="go" id="eAgain">Recommencer (R)</button><button id="eGrid">Grille et classement</button><button id="eTrain">Voir les IA s'entraîner</button></div></section>
+<div id="err" hidden>La 3D n'a pas pu démarrer dans ce navigateur. Essaie avec Chrome, Edge, Firefox ou Safari à jour, avec l'accélération matérielle activée.</div>
+<script src="lib/three.min.js"></script>
+<script src="lib/CopyShader.js"></script>
+<script src="lib/LuminosityHighPassShader.js"></script>
+<script src="lib/EffectComposer.js"></script>
+<script src="lib/RenderPass.js"></script>
+<script src="lib/ShaderPass.js"></script>
+<script src="lib/UnrealBloomPass.js"></script>
+<script src="lib/Reflector.js"></script>
+<script src="sim.js"></script><script src="scores.js"></script><script src="race.js"></script><script src="input.js"></script><script src="music.js"></script><script src="cars.js"></script><script src="world.js"></script><script src="game.js"></script>
+</body></html>

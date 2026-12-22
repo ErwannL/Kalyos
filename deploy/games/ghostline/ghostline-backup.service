@@ -1,0 +1,6 @@
+[Unit]
+Description=Ghostline : sauvegarde des pseudos, temps et replays
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ghostline-backup

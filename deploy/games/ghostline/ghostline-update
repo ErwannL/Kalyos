@@ -1,0 +1,70 @@
+#!/bin/bash
+# Met à jour Ghostline sur le serveur games depuis la branche `ghostline-games`, publiée par GitHub Actions
+# (.github/workflows/ghostline-games.yml) quand jeux/ghostline change sur main et que les essais passent.
+# Lancé toutes les 5 minutes (ghostline-update.timer). Si la branche a changé : extraction dans releases/<commit>,
+# sauvegarde des données, bascule atomique du lien /srv/ghostline/app, redémarrage, vérification de /api/info ; sinon
+# retour à la version précédente. Le commit refusé est noté dans /srv/ghostline/failed (pas réessayé, sauf --force).
+set -euo pipefail
+REPO=${GHOSTLINE_REPO:-https://github.com/ErwannL/Kalyos}   # surchargé par les essais de la CI seulement
+BRANCH=ghostline-games
+BASE=/srv/ghostline
+SRC=$BASE/deploy.git
+REL=$BASE/releases
+APP=$BASE/app
+FAILED=$BASE/failed
+PORT=8792
+
+cd /   # le dossier courant de sudo peut être illisible pour l'utilisateur ghostline
+exec 9>/run/lock/ghostline-update.lock
+flock -n 9 || exit 0
+
+as_ghostline() { runuser -u ghostline -- env HOME=$BASE "$@"; }
+wait_healthy() {
+  for _ in $(seq 1 30); do
+    sleep 1
+    curl -fs -m 5 "http://127.0.0.1:$PORT/api/info" 2> /dev/null | grep -q '"ok":true' && return 0
+  done
+  return 1
+}
+switch_to() { ln -sfn "$1" "$APP.new" && mv -T "$APP.new" "$APP" && systemctl restart ghostline; }
+
+[ -d "$SRC" ] || as_ghostline git init -q --bare "$SRC"
+as_ghostline git -C "$SRC" fetch -q --depth 1 "$REPO" "+refs/heads/$BRANCH:refs/heads/$BRANCH" \
+  || { echo "ghostline-update : branche $BRANCH introuvable (GitHub Actions l'a-t-il publiée ?)"; exit 1; }
+new=$(as_ghostline git -C "$SRC" rev-parse "refs/heads/$BRANCH")
+previous=$(readlink -f "$APP" 2>/dev/null || true)
+current=none
+[ -L "$APP" ] && current=$(basename "$previous")
+if [ "${1:-}" != "--force" ]; then
+  [ "$new" = "$current" ] && exit 0
+  grep -qx "$new" "$FAILED" 2>/dev/null && exit 0
+fi
+dir=$REL/$new
+echo "ghostline-update : $current -> $new ($(as_ghostline git -C "$SRC" log -1 --format=%s "$new"))"
+fail() { echo "ghostline-update : échec ($1)"; echo "$new" >> "$FAILED"; exit 1; }
+
+if [ "$dir" != "$previous" ]; then
+  rm -rf "$dir"
+  as_ghostline mkdir -p "$dir"
+  as_ghostline git -C "$SRC" archive "$new" | as_ghostline tar -x -C "$dir"
+fi
+[ -f "$dir/server.js" ] && [ -f "$dir/public/index.html" ] || fail "version incomplète"
+/usr/local/sbin/ghostline-backup || fail "sauvegarde des données"
+
+switch_to "$dir"
+if wait_healthy; then
+  echo "ghostline-update : $new en ligne"
+  # Garde la version en ligne et les 2 précédentes.
+  ls -1dt "$REL"/*/ | tail -n +4 | xargs -r rm -rf
+  exit 0
+fi
+echo "$new" >> "$FAILED"
+if [ -n "$previous" ] && [ -d "$previous" ] && [ "$previous" != "$dir" ]; then
+  switch_to "$previous"
+  echo "ghostline-update : échec de la vérification, retour à $(basename "$previous")"
+  wait_healthy && { echo "ghostline-update : version précédente de nouveau en ligne"; exit 1; }
+  echo "ghostline-update : ALERTE, la version précédente ne répond pas non plus"
+else
+  echo "ghostline-update : échec de la vérification (journalctl -u ghostline)"
+fi
+exit 1

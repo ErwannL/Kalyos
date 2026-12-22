@@ -1,8 +1,8 @@
 /**
  * Catalogue des jeux du studio.
  *
- * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. Projets réels : Ascendrya (projet 1) et Lumiraw (projet 2,
- * dépôt ErwannL/Manga). Les entrées « Projet 3 » à « Projet 6 »
+ * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. Projets réels : Ascendrya (projet 1), Lumiraw (projet 2,
+ * dépôt ErwannL/Manga) et Ghostline (projet 3, code dans jeux/ghostline). Les entrées « Projet 4 » à « Projet 6 »
  * (`placeholder: true`) sont provisoires : contenu à remplacer depuis l'admin.
  */
 
@@ -47,13 +47,14 @@ export const GAMES: Game[] = [
     lien: "https://games.unicorn-geological.ts.net:8443",
   },
   {
-    slug: "projet-3",
-    nom: "Projet 3",
-    pitch: "Bientôt dévoilé.",
-    statut: "en-cours",
-    genre: "À définir",
-    couleur: "#7ee0b5",
-    placeholder: true,
+    // En production, la carte a été posée par deploy/games/ghostline/kalyos-card.mjs (le seed n'y est pas relancé) : mêmes textes.
+    slug: "ghostline",
+    nom: "Ghostline",
+    pitch: "Course en 3D contre des IA qui apprennent à piloter sous vos yeux. Seul ou jusqu'à quatre en écran partagé.",
+    statut: "sorti",
+    genre: "Jeu de course",
+    couleur: "#ff6a3d",
+    lien: "https://games.unicorn-geological.ts.net:10000",
   },
   {
     slug: "projet-4",

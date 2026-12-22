@@ -1,0 +1,55 @@
+# Essaie Ghostline (jeux/ghostline) puis le publie pour le serveur « games » sur la branche ghostline-games, que le serveur
+# récupère toutes les 5 minutes (deploy/games/ghostline/ghostline-update). Aucun build : le jeu n'a aucune dépendance.
+# L'essai rejoue la vraie installation (install.sh, systemd, mise à jour, retour arrière, restauration) sur le runner, qui est jetable.
+name: Ghostline (serveur games)
+
+on:
+  push:
+    branches: [main]
+    paths: ["jeux/ghostline/**", "deploy/games/ghostline/**", ".github/workflows/ghostline-games.yml"]
+  pull_request:
+    paths: ["jeux/ghostline/**", "deploy/games/ghostline/**", ".github/workflows/ghostline-games.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ghostline-games-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - name: Base Kalyos d'essai
+        run: npm run db:migrate && npm run db:seed
+        env:
+          DATABASE_URL: file:${{ runner.temp }}/kalyos.db
+      - name: Répétition de l'installation (service, mise à jour, retour arrière, sauvegarde)
+        run: |
+          sudo ln -sf "$(command -v node)" /usr/bin/node
+          sudo THROWAWAY=1 bash deploy/games/ghostline/test-install.sh "$RUNNER_TEMP/kalyos.db"
+      - name: Publier sur la branche ghostline-games
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          REMOTE: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          deploy/games/ghostline/bundle.sh "$RUNNER_TEMP/ghostline"
+          cd "$RUNNER_TEMP/ghostline"
+          # Mêmes fichiers que la version en ligne : rien à publier, le serveur n'est pas redémarré pour rien.
+          if git fetch -q --depth 1 "$REMOTE" ghostline-games 2> /dev/null && [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse 'HEAD^{tree}')" ]; then
+            echo "Jeu inchangé, rien à publier."
+          else
+            git push -q -f "$REMOTE" ghostline-games
+          fi
