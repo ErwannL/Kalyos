@@ -11,7 +11,7 @@ import type { Widen } from "./types";
 export const fr = {
   meta: {
     siteDescription:
-      "Kalyos, studio indépendant d'Erwann, Pierre et Akan : Ascendrya, l'idle RPG en pixel art, et Lumiraw, notre outil de traduction de mangas.",
+      "Kalyos, studio indépendant d'Erwann, Pierre et Akan : Ascendrya, l'idle RPG en pixel art, Ghostline, la course contre des IA, et Lumiraw, notre outil de traduction de mangas.",
     ogTitle: "Kalyos — studio de jeux vidéo indépendant",
     ogImageAlt: "Kalyos, studio de jeux vidéo indépendant : Ascendrya et Lumiraw",
     notFoundTitle: "Page introuvable",

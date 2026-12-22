@@ -8,6 +8,7 @@ renvoie vers les projets :
 | Kalyos (portail) | https://games.unicorn-geological.ts.net | `kalyos.service` (Next.js, 127.0.0.1:3100) |
 | Ascendrya (projet 1) | https://ascendrya.com | `idle-rpg.service` (127.0.0.1:8787) via Caddy, ports 80/443 de la Freebox |
 | Lumiraw (projet 2) | https://games.unicorn-geological.ts.net:8443 | Caddy (site statique, 127.0.0.1:8790), voir le dépôt Manga `deploy/games/` |
+| Ghostline (projet 3) | https://games.unicorn-geological.ts.net:10000 | `ghostline.service` (Node, 127.0.0.1:8792), voir « Ghostline » plus bas |
 
 Chemin d'une requête sur le Funnel (443) :
 
@@ -85,3 +86,62 @@ Compte admin (à faire par Erwann, mot de passe saisi au clavier, jamais en argu
 ```sh
 sudo runuser -u kalyos -- bash -c 'cd /srv/kalyos/app && set -a && . /etc/kalyos.env && set +a && read -rsp "Mot de passe : " ADMIN_PASSWORD && echo && export ADMIN_PASSWORD && node admin-create.mjs --email VOTRE@ADRESSE --name Erwann --role owner'
 ```
+
+## Ghostline
+
+Jeu de course en 3D (`jeux/ghostline`, code livré tel quel depuis l'archive du jeu). Un seul processus Node sans dépendance
+sert la page et garde les pseudos, temps et replays dans des fichiers. Il a sa propre adresse, car il ne fonctionne pas dans
+un sous-dossier et ne doit pas partager l'origine de l'admin Kalyos :
+
+```
+Internet -> Funnel Tailscale (10000) -> ghostline.service (127.0.0.1:8792)
+```
+
+Le Funnel n'accepte que les ports 443, 8443 et 10000 : les trois sont maintenant pris. Un prochain projet devra passer par
+Caddy et un vrai domaine (comme Ascendrya) ou par un sous-dossier.
+
+### Installation (une fois)
+
+Après la fusion sur `main` et le premier passage du workflow « Ghostline (serveur games) » :
+
+```sh
+cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/ghostline/install.sh
+```
+
+Le script crée l'utilisateur et le service, met le jeu en ligne, ouvre le port 10000 du Funnel puis, en dernier, pose la
+carte sur l'accueil de Kalyos (`kalyos-card.mjs` : « Projet 3 » encore provisoire devient Ghostline). Relançable sans risque.
+
+### Mise à jour
+
+Remplacer le contenu de `jeux/ghostline` par la nouvelle archive et fusionner sur `main`. Le workflow
+`.github/workflows/ghostline-games.yml` rejoue l'installation complète sur une machine jetable (`test-install.sh`) puis publie
+la branche **`ghostline-games`** (réécrite à chaque fois : ne pas y travailler) ; `ghostline-update.timer` la récupère en
+5 minutes environ, avec sauvegarde avant et retour à la version précédente si le jeu ne répond pas. Les scripts et unités de
+`deploy/games/ghostline/`, eux, ne changent sur le serveur qu'en relançant `install.sh`.
+
+### Au quotidien
+
+- `/srv/ghostline/app` : lien vers la version en ligne (`releases/<commit>`, 3 gardées) ; `/srv/ghostline/data` : données ;
+  `/srv/ghostline/backups` : sauvegardes (chaque nuit à 4 h et avant chaque mise à jour, 14 gardées).
+
+```sh
+journalctl -u ghostline -u ghostline-update -u ghostline-backup            # journaux
+sudo /usr/local/sbin/ghostline-update --force                               # forcer une mise à jour
+sudo systemctl start ghostline-backup                                       # sauvegarder maintenant
+G="sudo -u ghostline env DATA=/srv/ghostline/data node /srv/ghostline/app/server.js"
+$G pilotes                                                                  # liste des pseudos
+$G nouveau-code PSEUDO && sudo systemctl restart ghostline                  # quelqu'un a perdu son code
+$G supprimer PSEUDO && sudo systemctl restart ghostline                     # efface un pseudo et ses temps, sans retour
+```
+
+Restaurer une sauvegarde (elle remplace les fichiers du même nom, les pseudos créés depuis restent) :
+
+```sh
+sudo systemctl stop ghostline
+sudo -u ghostline tar -xzf /srv/ghostline/backups/ghostline-AAAAMMJJ-HHMMSS.tar.gz -C /srv/ghostline/data
+sudo systemctl start ghostline
+```
+
+Retirer le jeu : masquer la carte dans `/admin/jeux`, puis
+`sudo tailscale funnel --https=10000 off && sudo systemctl disable --now ghostline ghostline-update.timer ghostline-backup.timer`
+(les données restent dans `/srv/ghostline/data`).

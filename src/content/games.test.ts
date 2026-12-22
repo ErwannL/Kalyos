@@ -24,11 +24,21 @@ describe("games", () => {
     expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:8443");
   });
 
-  it("compte 6 jeux : 4 en cours, 2 en projet, 4 provisoires", () => {
+  it("contient Ghostline en projet 3, sorti et lié à son adresse", () => {
+    expect(GAMES[2]?.slug).toBe("ghostline");
+    const g = getGame("ghostline");
+    expect(g?.nom).toBe("Ghostline");
+    expect(g?.statut).toBe("sorti");
+    expect(g?.placeholder).toBeUndefined();
+    expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000");
+  });
+
+  it("compte 6 jeux : 1 sorti, 3 en cours, 2 en projet, 3 provisoires", () => {
     expect(GAMES).toHaveLength(6);
-    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(4);
+    expect(GAMES.filter((g) => g.statut === "sorti")).toHaveLength(1);
+    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(3);
     expect(GAMES.filter((g) => g.statut === "en-projet")).toHaveLength(2);
-    expect(GAMES.filter((g) => g.placeholder)).toHaveLength(4);
+    expect(GAMES.filter((g) => g.placeholder)).toHaveLength(3);
   });
 
   it("renvoie undefined pour un slug inconnu", () => {

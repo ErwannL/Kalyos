@@ -1,0 +1,21 @@
+#!/bin/bash
+# Sauvegarde les données de Ghostline (pseudos, temps, replays) dans /srv/ghostline/backups, 14 dernières gardées.
+# Lancé chaque nuit (ghostline-backup.timer) et avant chaque mise à jour (ghostline-update). Le jeu peut tourner :
+# il écrit chaque fichier à côté puis le renomme, une copie n'attrape donc jamais un fichier à moitié écrit.
+# Restaurer : voir deploy/games/README.md, « Ghostline ».
+set -euo pipefail
+cd /
+BASE=/srv/ghostline
+[ -d "$BASE/data" ] || { echo "ghostline-backup : $BASE/data absent"; exit 1; }
+
+as_ghostline() { runuser -u ghostline -- "$@"; }
+as_ghostline mkdir -p "$BASE/backups"
+out=$BASE/backups/ghostline-$(date +%Y%m%d-%H%M%S).tar.gz
+# Code 1 de tar : un dossier a changé pendant la lecture (nouveau temps), l'archive reste bonne.
+code=0
+as_ghostline tar -cz --exclude='*.tmp' -f "$out.part" -C "$BASE/data" . || code=$?
+[ "$code" -le 1 ] || { rm -f "$out.part"; echo "ghostline-backup : échec (tar $code)"; exit 1; }
+as_ghostline tar -tzf "$out.part" > /dev/null
+mv "$out.part" "$out"
+ls -1t "$BASE"/backups/ghostline-*.tar.gz | tail -n +15 | xargs -r rm -f
+echo "ghostline-backup : $out ($(du -h "$out" | cut -f1))"

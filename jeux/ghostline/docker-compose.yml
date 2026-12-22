@@ -1,0 +1,23 @@
+name: ghostline
+services:
+  jeu:
+    build: .
+    restart: unless-stopped
+    ports: ["${PORT:-8080}:8080"]
+    volumes: ["donnees:/data"]
+    environment:
+      TRUST_PROXY: ${DOMAINE:+1}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  https:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAINE:-localhost} --to jeu:8080
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+    depends_on: [jeu]
+volumes:
+  donnees:
+  caddy:
