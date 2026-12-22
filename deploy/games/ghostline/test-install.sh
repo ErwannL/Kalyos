@@ -71,7 +71,7 @@ bash "$HERE/install.sh" | tail -4
 wait_up; [ "$(times)" = 1 ] || die "temps perdu"
 
 step "Mise à jour"
-sed -i 's/4\.1\.0/4.1.1-essai/' "$W/repo/package.json"
+sed -i 's/"version": "[^"]*"/"version": "9.9.9-essai"/' "$W/repo/package.json"
 git -C "$W/repo" commit -qam "Version 2"
 v2=$(git -C "$W/repo" rev-parse HEAD)
 /usr/local/sbin/ghostline-update

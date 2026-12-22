@@ -89,7 +89,7 @@ sudo runuser -u kalyos -- bash -c 'cd /srv/kalyos/app && set -a && . /etc/kalyos
 
 ## Ghostline
 
-Jeu de course en 3D (`jeux/ghostline`, code livré tel quel depuis l'archive du jeu). Un seul processus Node sans dépendance
+Jeu de course en 3D (`jeux/ghostline`, venu de l'archive du jeu 4.1.0, corrigé ici depuis). Un seul processus Node sans dépendance
 sert la page et garde les pseudos, temps et replays dans des fichiers. Il a sa propre adresse, car il ne fonctionne pas dans
 un sous-dossier et ne doit pas partager l'origine de l'admin Kalyos :
 
@@ -113,7 +113,8 @@ carte sur l'accueil de Kalyos (`kalyos-card.mjs` : « Projet 3 » encore proviso
 
 ### Mise à jour
 
-Remplacer le contenu de `jeux/ghostline` par la nouvelle archive et fusionner sur `main`. Le workflow
+Modifier `jeux/ghostline`, ou remplacer son contenu par une nouvelle archive (après avoir vérifié qu'elle reprend les
+corrections faites ici : `git log jeux/ghostline`), puis fusionner sur `main`. Le workflow
 `.github/workflows/ghostline-games.yml` rejoue l'installation complète sur une machine jetable (`test-install.sh`) puis publie
 la branche **`ghostline-games`** (réécrite à chaque fois : ne pas y travailler) ; `ghostline-update.timer` la récupère en
 5 minutes environ, avec sauvegarde avant et retour à la version précédente si le jeu ne répond pas. Les scripts et unités de
