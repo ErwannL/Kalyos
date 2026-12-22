@@ -46,13 +46,16 @@ h2{font-size:17px;font-weight:600;margin:10px 0 2px}
 #board{position:fixed;left:12px;top:78px;background:var(--pa);border-radius:10px;padding:10px 14px;display:grid;gap:4px;font-size:15px;min-width:200px}
 #board:empty{display:none}#board .me{font-weight:600}#board em{color:var(--mu);font-weight:600}#board div{display:grid;grid-template-columns:14px 12px 1fr auto;gap:8px;align-items:center;font-variant-numeric:tabular-nums}
 i.dot{width:12px;height:12px;border-radius:50%;display:block;border:1px solid #0003}
-#end{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,calc(100% - 24px));background:var(--pa);border-radius:14px;padding:22px}
+#end{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,calc(100% - 24px));background:var(--pa);border-radius:14px;padding:22px;display:flex;flex-direction:column;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto}
+/* Beaucoup d'adversaires : seule la liste défile, le titre et les boutons restent à l'écran */
+#end>*{flex:none}#end #eR{flex:0 1 auto;min-height:96px;overflow:auto;position:relative}#eR:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
 #end .big{font-size:38px;font-weight:800;line-height:1.05;margin:0 0 4px}
 #end p{margin:0 0 14px}
 #end .row{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:16px}
 #end .row b{font-size:22px;font-variant-numeric:tabular-nums}
 #end .row.me{font-weight:600}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.btns button{flex:1 1 auto}
+@media(max-height:480px){#end{padding:12px 16px}#end .big{font-size:26px}#end p{margin:0 0 6px;font-size:14px}#end .row{padding:5px 0}#end .btns{margin-top:8px}}
 .keys{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--pa);border-radius:8px;padding:8px 14px;font-size:14px;white-space:nowrap}
 .pads{position:fixed;bottom:18px;display:flex;gap:10px;touch-action:none}
 .pads .hb{display:none}.glisse .pads .hb{display:block;background:#19d3ff;color:#0b1020}.pads button{color:#14212e;width:min(76px,16.4vw);height:84px;font-size:18px;padding:0;background:#fffffff0;touch-action:none}
@@ -124,7 +127,7 @@ body[data-split="2"] #map{left:50%;transform:translateX(-50%)}body[data-split="3
 </section>
 <div class="pads" id="pl" hidden><button data-k="L" aria-label="Gauche">◀</button><button data-k="R" aria-label="Droite">▶</button></div>
 <div class="pads" id="pr" hidden><button data-k="H" class="hb">Drift</button><button data-k="D">Frein</button><button data-k="U" class="go">Gaz</button></div>
-<section id="end" hidden><p class="big" id="eT"></p><p id="eS"></p><div id="eR"></div><div class="btns"><button class="go" id="eAgain">Recommencer (R)</button><button id="eGrid">Grille et classement</button><button id="eTrain">Voir les IA s'entraîner</button></div></section>
+<section id="end" hidden><p class="big" id="eT"></p><p id="eS"></p><div id="eR" tabindex="0" role="group" aria-label="Résultats de la course"></div><div class="btns"><button class="go" id="eAgain">Recommencer (R)</button><button id="eGrid">Grille et classement</button><button id="eTrain">Voir les IA s'entraîner</button></div></section>
 <div id="err" hidden>La 3D n'a pas pu démarrer dans ce navigateur. Essaie avec Chrome, Edge, Firefox ou Safari à jour, avec l'accélération matérielle activée.</div>
 <script src="lib/three.min.js"></script>
 <script src="lib/CopyShader.js"></script>
