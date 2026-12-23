@@ -28,7 +28,6 @@ ProtectKernelTunables=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 RestrictNamespaces=true
 RestrictRealtime=true
-RestrictSUIDSGID=true
 LockPersonality=true
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
@@ -36,3 +35,5 @@ SystemCallErrorNumber=EPERM
 # Machine partagée (Celeron, 3 Go) : le build passe après Kalyos et Ascendrya si le processeur sature.
 CPUWeight=20
 MemoryMax=400M
+# Build tué faute de mémoire : le script continue et note le commit, sinon il serait relancé toutes les 5 minutes.
+OOMPolicy=continue

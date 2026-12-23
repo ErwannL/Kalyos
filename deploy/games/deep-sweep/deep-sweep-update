@@ -52,7 +52,8 @@ if [ "$dir" != "$previous" ]; then
   rm -rf "$WORK" "$dir"
   mkdir "$WORK"
   git -C "$SRC" archive "$new" | tar -x -C "$WORK"
-  bash "$WORK/site/build.sh" < /dev/null || fail "site/build.sh"
+  # Limité dans le temps (moins que TimeoutStartSec) : un build sans fin est noté comme refusé, pas relancé en boucle.
+  timeout -k 10 480 bash "$WORK/site/build.sh" < /dev/null 9>&- || fail "site/build.sh"
 
   dist=$WORK/site/dist
   play=$dist/jouer/index.html
