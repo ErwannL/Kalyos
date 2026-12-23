@@ -92,7 +92,7 @@ if [ "$dir" != "$previous" ]; then
   # Extraction partielle plutôt que « checkout -- chemins » : git demande alors les fichiers manquants en une fois.
   g sparse-checkout set --no-cone "${paths[@]}"
   g checkout -q --detach FETCH_HEAD || unreachable
-  [ "$(du -sm "$depot/site" | cut -f 1)" -le 50 ] || fail "plus de 50 Mo dans site/"   # disque partagé, 3 versions gardées
+  [ "$(du -sm --apparent-size "$depot/site" | cut -f 1)" -le 50 ] || fail "plus de 50 Mo dans site/"   # disque partagé, 3 versions gardées
   dist=$WORK/dist
   mkdir "$dist"
   if [ -n "$reuse" ]; then ln "$previous/OCTORAIL.exe" "$dist/OCTORAIL.exe"; else mv "$depot/release/OCTORAIL.exe" "$dist/"; fi
