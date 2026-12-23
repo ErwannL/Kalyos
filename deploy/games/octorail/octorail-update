@@ -48,6 +48,8 @@ if [ "${1:-}" != "--force" ]; then
 fi
 # Caddy arrêté : la nouvelle version n'y est pour rien, elle sera essayée au prochain passage.
 curl -s -m 5 -o /dev/null "$LOCAL/" || { echo "octorail-update : Caddy ne répond pas en local, rien n'est changé"; exit 1; }
+# Version en ligne déjà mal servie : une nouvelle le serait aussi, et l'exe serait retéléchargé à chaque passage.
+[ "${1:-}" = "--force" ] || [ -z "$previous" ] || wait_healthy || { echo "octorail-update : la version en ligne est mal servie par Caddy, rien n'est changé (curl -I $LOCAL/)"; exit 1; }
 fail() { echo "octorail-update : échec ($1), version en ligne inchangée"; echo "$new" >> "$FAILED"; exit 1; }
 
 dir=$REL/$new
@@ -90,10 +92,11 @@ if [ "$dir" != "$previous" ]; then
   # Extraction partielle plutôt que « checkout -- chemins » : git demande alors les fichiers manquants en une fois.
   g sparse-checkout set --no-cone "${paths[@]}"
   g checkout -q --detach FETCH_HEAD || unreachable
+  [ "$(du -sm "$depot/site" | cut -f 1)" -le 50 ] || fail "plus de 50 Mo dans site/"   # disque partagé, 3 versions gardées
   dist=$WORK/dist
   mkdir "$dist"
   if [ -n "$reuse" ]; then ln "$previous/OCTORAIL.exe" "$dist/OCTORAIL.exe"; else mv "$depot/release/OCTORAIL.exe" "$dist/"; fi
-  out=$(/usr/bin/node "$RENDER" "$depot" "$dist" 2>&1) || fail "$(tail -n 1 <<< "$out")"
+  out=$(timeout -k 10 300 /usr/bin/node "$RENDER" "$depot" "$dist" 2>&1) || fail "$(tail -n 1 <<< "${out:-page trop longue à fabriquer}")"
   [ -z "$(find "$dist" ! -type f ! -type d)" ] || fail "lien symbolique dans le site"
 
   chmod -R u=rwX,go=rX "$dist"

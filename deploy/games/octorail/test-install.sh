@@ -216,6 +216,7 @@ echo '<p>{{nouveau}}</p>' >> "$JEU/site/page.html"; refused "marqueur non rempla
 echo '<img src="/img/absente.jpg">' >> "$JEU/site/page.html"; refused "img/absente.jpg, appelé par la page, est absent"
 echo '<img src="https://example.invalid/x.jpg">' >> "$JEU/site/page.html"; refused "adresse non relative"
 ln -s /etc/passwd "$JEU/site/img/fuite.jpg"; refused "lien symbolique"
+head -c 60000000 /dev/zero > "$JEU/site/img/enorme.jpg"; refused "plus de 50 Mo dans site/"
 # Une version que Caddy ne sert pas comme prévu : la règle ajoutée ici ne se déclenche que si img/panne.jpg existe.
 sed -i 's|^\tredir /octorail .*|\t@panne file /img/panne.jpg\n\tredir @panne /panne\n&|' $CADDY_SITE; systemctl reload caddy
 echo panne > "$JEU/site/img/panne.jpg"; refused "la page servie par Caddy n'est pas la bonne"
@@ -226,6 +227,10 @@ v3=$(publish "Version 4")
 systemctl stop caddy
 update && die "mise à jour faite sans Caddy"
 systemctl start caddy
+chmod 750 /srv/octorail   # version en ligne mal servie (403) : rien n'est téléchargé
+update && die "mise à jour faite alors que la version en ligne est mal servie"
+journalctl -u octorail-update -n 5 -o cat --no-pager | grep -F "mal servie par Caddy" || die "mauvaise raison"
+chmod 755 /srv/octorail
 grep -qx "$v3" /srv/octorail/failed && die "version refusée à tort"
 echo "$v3" >> /srv/octorail/failed
 /usr/local/sbin/octorail-update
