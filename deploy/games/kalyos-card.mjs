@@ -1,5 +1,5 @@
 // Pose la carte d'un jeu sur l'accueil de Kalyos, directement dans sa base (le seed n'est pas relancé en production) :
-//   node kalyos-card.mjs <kalyos.db> <slug>     slug : ghostline ou deep-sweep
+//   node kalyos-card.mjs <kalyos.db> <slug>     slug : ghostline, deep-sweep ou octorail
 // Lancé par l'install.sh de chaque jeu, en dernier : la carte n'apparaît qu'une fois le jeu en ligne, jamais avec un lien mort.
 //  - jeu déjà présent : rien n'est touché (les modifications faites dans l'admin sont gardées) ;
 //  - sa carte « Projet N » encore provisoire : elle devient ce jeu, à la même place (même id, même ordre) ;
@@ -35,6 +35,18 @@ const CARDS = [
       external_url: "https://games.unicorn-geological.ts.net:10000/deep-sweep/",
     },
   },
+  {
+    replaces: 5,
+    card: {
+      slug: "octorail",
+      name: "Octorail",
+      pitch: "Huit voies, huit mondes, un seul réseau à rallumer. Prenez les commandes de votre train, seul ou jusqu'à huit. Gratuit, pour Windows.",
+      status: "sorti",
+      genre: "Aventure ferroviaire en coop",
+      accent_color: "#e2b45a",
+      external_url: "https://games.unicorn-geological.ts.net:10000/octorail/",
+    },
+  },
 ];
 
 const fail = (message) => {
@@ -45,7 +57,7 @@ const fail = (message) => {
 const [file, slug] = process.argv.slice(2);
 if (!file || !existsSync(file)) fail(`base introuvable (${file ?? "chemin manquant"})`);
 const found = CARDS.find((c) => c.card.slug === slug);
-if (!found) fail(`jeu inconnu (${slug ?? "slug manquant"}), attendu : ${CARDS.map((c) => c.card.slug).join(" ou ")}`);
+if (!found) fail(`jeu inconnu (${slug ?? "slug manquant"}), attendu : ${new Intl.ListFormat("fr", { type: "disjunction" }).format(CARDS.map((c) => c.card.slug))}`);
 const { card, replaces } = found;
 const old = { slug: `projet-${replaces}`, name: `Projet ${replaces}` };
 

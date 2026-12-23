@@ -11,7 +11,7 @@ import type { Widen } from "./types";
 export const fr = {
   meta: {
     siteDescription:
-      "Kalyos, studio indépendant d'Erwann, Pierre et Akan : Ascendrya (idle RPG), Ghostline (course contre des IA), Deep Sweep (coop sous-marine) et Lumiraw (traduction de mangas).",
+      "Kalyos, studio indépendant d'Erwann, Pierre et Akan : Ascendrya (idle RPG), Ghostline (course contre des IA), Deep Sweep (coop sous-marine), Octorail (trains en coop) et Lumiraw (traduction de mangas).",
     ogTitle: "Kalyos — studio de jeux vidéo indépendant",
     ogImageAlt: "Kalyos, studio de jeux vidéo indépendant : Ascendrya et Lumiraw",
     notFoundTitle: "Page introuvable",

@@ -7,13 +7,15 @@ name: Déploiement games
 on:
   push:
     branches: [main, test/deploy-games]
-    # Ghostline et Deep Sweep ont leur propre déploiement (deploy/games/README.md) : y toucher ne redéploie pas Kalyos.
+    # Ghostline, Deep Sweep et OCTORAIL ont leur propre déploiement (deploy/games/README.md) : y toucher ne redéploie pas Kalyos.
     paths-ignore:
       - "jeux/**"
       - "deploy/games/ghostline/**"
       - ".github/workflows/ghostline-games.yml"
       - "deploy/games/deep-sweep/**"
       - ".github/workflows/deep-sweep-games.yml"
+      - "deploy/games/octorail/**"
+      - ".github/workflows/octorail-games.yml"
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,10 @@
+[Unit]
+Description=OCTORAIL : vérifie le dépôt du jeu toutes les 5 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
