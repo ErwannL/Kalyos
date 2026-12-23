@@ -33,6 +33,16 @@ const buckets = new Map(); setInterval(() => buckets.clear(), 60e3).unref();
 function limit(ip, what, max) { const k = what + ip, n = (buckets.get(k) || 0) + 1; buckets.set(k, n); if (n > max) throw new Refus(429, 'Trop de demandes, réessaie dans une minute.'); }
 const same = (p, code) => typeof code === 'string' && crypto.timingSafeEqual(Buffer.from(sha(code.toUpperCase().replace(/[^A-Z0-9]/g, ''))), Buffer.from(p.hash));
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', newCode = () => Array.from(crypto.randomBytes(8), b => ABC[b % 32]).join('').replace(/^(.{4})/, '$1-');
+// Le pilote qui demande quelque chose sur ses données : pseudo et code obligatoires
+function owner(b, ip) { limit(ip, 'compte', 12); const p = pilots.get(Scores.key(b.name)); if (!p || !same(p, b.code)) throw new Refus(403, 'Pseudo ou code incorrect.'); return p; }
+// Efface un pilote et ses temps. Les IA entraînées chez lui restent, mais sans son nom.
+function forget(id) {
+  for (const [t, B] of boards) {
+    fs.rmSync(path.join(DT, t, file(id)), { force: true }); B.delete(id);
+    const f = path.join(DT, t, file('ia')), L = read(f); if (L?.some(e => e.by === id)) { for (const e of L) if (e.by === id) delete e.by; write(f, L); B.set('ia', L.map(strip)); }
+  }
+  fs.rmSync(path.join(DP, file(id)), { force: true }); pilots.delete(id);
+}
 const API = {
   'GET info': () => ({ ok: true, rules: RULES, pilotes: pilots.size }),
   // Crée un pseudo, ou le reprend avec son code
@@ -49,6 +59,12 @@ const API = {
   'GET replay'(q) {
     const t = q.get('track'), id = q.get('id'); if (!TRACK.test(t || '')) throw new Refus(400, 'Circuit inconnu.'); for (const [who, L] of boards.get(t) || []) if (L.some(e => e.id === id)) { const e = (read(path.join(DT, t, file(who))) || []).find(x => x.id === id); if (e) return e.r ? { r: e.r } : { w: e.w }; } throw new Refus(404, 'Ce temps n\'existe plus.');
   },
+  // Données personnelles : copie complète, ou effacement
+  'POST export'(q, b, ip) {
+    const p = owner(b, ip), temps = {}, ia = {}; for (const t of boards.keys()) { const L = read(path.join(DT, t, file(p.id))), A = (read(path.join(DT, t, file('ia'))) || []).filter(e => e.by === p.id); if (L?.length) temps[t] = L; if (A.length) ia[t] = A; }
+    return { jeu: 'Ghostline', pseudo: p.name, creation: new Date(p.date).toISOString(), temps, ia };
+  },
+  'POST supprimer'(q, b, ip) { forget(owner(b, ip).id); return { ok: true }; },
   // Un temps : on le rejoue, et c'est le résultat du serveur qui compte
   'POST time'(q, b, ip) {
     limit(ip, 'time', 60); if (!TRACK.test(b.track || '')) throw new Refus(400, 'Circuit inconnu.'); if (b.rules !== RULES) throw new Refus(409, 'La page est trop vieille : recharge-la.');
@@ -88,6 +104,6 @@ const [cmd, arg] = process.argv.slice(2);
 if (cmd === 'pilotes') { boot(); for (const p of pilots.values()) console.log(p.name, new Date(p.date).toLocaleString('fr-FR')); }
 else if (cmd === 'supprimer' || cmd === 'nouveau-code') {
   boot(); const id = Scores.key(arg), p = pilots.get(id); if (!p) { console.error('Pseudo inconnu :', arg); process.exit(1); }
-  if (cmd === 'supprimer') { for (const t of boards.keys()) fs.rmSync(path.join(DT, t, file(id)), { force: true }); fs.rmSync(path.join(DP, file(id))); console.log(`${p.name} et ses temps sont supprimés. Redémarre le serveur.`); } else { const c = newCode(); write(path.join(DP, file(id)), { ...p, hash: sha(c.replace('-', '')) }); console.log(`Nouveau code de ${p.name} : ${c}. Redémarre le serveur.`); }
+  if (cmd === 'supprimer') { forget(id); console.log(`${p.name} et ses temps sont supprimés. Redémarre le serveur.`); } else { const c = newCode(); write(path.join(DP, file(id)), { ...p, hash: sha(c.replace('-', '')) }); console.log(`Nouveau code de ${p.name} : ${c}. Redémarre le serveur.`); }
 } else if (cmd) { console.error('Commandes : pilotes, supprimer <pseudo>, nouveau-code <pseudo>'); process.exit(1); }
 else { boot(); const s = http.createServer((q, r) => handle(q, r).catch(e => { log(e.stack); r.destroy(); })); s.requestTimeout = 20e3; s.on('error', e => { log('Démarrage impossible :', e.message); process.exit(1); }); s.listen(PORT, HOST, () => log(`Jeu ouvert sur http://${HOST}:${PORT}`)); for (const k of ['SIGTERM', 'SIGINT']) process.on(k, () => { s.close(() => process.exit(0)); s.closeIdleConnections?.(); setTimeout(() => process.exit(0), 3000).unref(); }); }

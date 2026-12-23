@@ -203,6 +203,7 @@ body:not([data-split="1"]) .liste{display:none}body:not([data-split="1"]) .vir{r
 @media(max-height:480px) and (min-width:761px){html{font-size:13px}.pile.grand{top:4.2rem;grid-template-columns:1fr 1fr;width:44rem}.pile.grand .rang{grid-column:1/-1}.col{top:4.2rem;bottom:.8rem}.col.g{max-height:calc(100% - 5rem)}.detail{top:7.8rem;gap:.4rem;padding-top:.6rem;padding-bottom:.6rem}.detail h1{font-size:2rem}.detail .barreme{display:none}.carte{height:8rem}.bande{bottom:0}.buts{display:none}#bPause{top:8rem}#map{width:9rem;height:7rem;bottom:8rem}#ecran.e-salon>.g,#ecran.e-salon>.d{bottom:5.6rem;max-height:none;overflow:auto}.pret{width:34rem;bottom:.8rem;grid-template-columns:1fr auto;align-items:stretch}.pret p{display:none}.enorme{min-height:4rem}.pause{top:.6rem;transform:none;width:36rem;grid-template-columns:1fr;gap:.5rem}#ecran.entre>.pause{animation-name:entre}.pause h1{font-size:3rem;padding-left:9rem}.pause .mot{padding-left:9rem;margin:0}.pause .pile{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.bilan{bottom:.8rem;gap:.55rem}.bilan h1{font-size:2.6rem;padding-left:9rem}.score .med{width:4.6rem;height:4.6rem}.score{padding-top:.4rem;padding-bottom:.4rem}}
 body.calme *,body.calme *::before{animation-duration:.001s!important;transition-duration:.001s!important;animation-iteration-count:1!important}
 @media(prefers-reduced-motion:reduce){*,*::before{animation-duration:.001s!important;transition-duration:.001s!important;animation-iteration-count:1!important}}
+#nForm a{color:inherit}#conf{position:fixed;left:1.6rem;bottom:.9rem;z-index:6;color:var(--mu);font-size:.95rem;display:none}#conf:hover,#conf:focus-visible{color:#fff}body:is([data-ecran=titre],[data-ecran=reglages]) #conf{display:block}
 </style></head><body data-monde="stade" data-dev="clavier">
 <canvas id="view" aria-label="Vue 3D du circuit"></canvas>
 <div id="fondu" aria-hidden="true"></div>
@@ -228,6 +229,7 @@ body.calme *,body.calme *::before{animation-duration:.001s!important;transition-
 <!-- Menus : remplis par menu.js -->
 <header id="haut" hidden><nav id="fil" aria-label="Où tu es"></nav><div id="fiche"></div></header>
 <main id="ecran" hidden></main>
+<a id="conf" href="confidentialite.html" target="_blank" rel="noopener">Données et confidentialité</a>
 <footer id="aide" hidden></footer>
 
 <!-- Laboratoire des IA -->
@@ -246,7 +248,7 @@ body.calme *,body.calme *::before{animation-duration:.001s!important;transition-
 <section id="who" hidden><form id="nForm" autocomplete="off"><h2 id="nT">Choisis ton pseudo</h2><p>Tes temps, tes médailles et ton niveau seront à ce nom.</p>
  <label>Pseudo<input id="nIn" maxlength="16" required spellcheck="false" autocapitalize="off"></label>
  <label id="nCodeL" hidden>Code de ce pseudo<input id="nCode" maxlength="12" spellcheck="false" autocapitalize="characters"></label>
- <p id="nErr" role="alert"></p><div class="rang"><button class="b fort" id="nOk"><span><b>Valider</b></span></button><button type="button" class="b" id="nDe"><span><b>Au hasard</b></span></button><button type="button" class="b" id="nNo"><span><b>Annuler</b></span></button></div></form></section>
+ <p>Ton pseudo et tes temps sont gardés sur le serveur et visibles par les autres joueurs. <a href="confidentialite.html" target="_blank" rel="noopener" tabindex="0">Données et confidentialité</a></p><p id="nErr" role="alert"></p><div class="rang"><button class="b fort" id="nOk"><span><b>Valider</b></span></button><button type="button" class="b" id="nDe"><span><b>Au hasard</b></span></button><button type="button" class="b" id="nNo"><span><b>Annuler</b></span></button></div></form></section>
 <div id="load" role="status"></div>
 <div id="err" hidden>La 3D n'a pas pu démarrer dans ce navigateur. Essaie avec Chrome, Edge, Firefox ou Safari à jour, avec l'accélération matérielle activée.</div>
 <script src="lib/three.min.js"></script>

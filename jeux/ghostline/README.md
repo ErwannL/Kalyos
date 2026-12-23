@@ -39,6 +39,8 @@ Un pseudo appartient au premier qui le prend. Le jeu affiche alors un code à 8 
     node server.js nouveau-code PSEUDO     si quelqu'un a perdu son code
     node server.js supprimer PSEUDO        efface le pseudo et ses temps
 
+Chaque joueur peut aussi récupérer ou effacer ses données lui-même, avec son code, sur la page `confidentialite.html` du jeu. Les IA entraînées chez lui restent au classement, sans son nom.
+
 Redémarre le serveur après les deux dernières commandes. Avec Docker : `docker compose exec jeu node server.js pilotes`. Avec l'installation systemd : `sudo -u ghostline env DATA=/var/lib/ghostline node /opt/ghostline/server.js pilotes`.
 
 ## Sauvegarder
