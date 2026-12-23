@@ -1,0 +1,89 @@
+#!/bin/bash
+# Met à jour Deep Sweep sur le serveur games depuis la branche par défaut du dépôt du jeu, quel que soit son nom.
+# Lancé toutes les 5 minutes (deep-sweep-update.timer). Si elle a changé : extraction dans /srv/deep-sweep/work, build du
+# site (site/build.sh du jeu), contrôle du résultat, bascule atomique du lien /srv/deep-sweep/app, puis vérification à
+# travers Caddy ; sinon retour à la version précédente. Le commit refusé est noté dans /srv/deep-sweep/failed (pas
+# réessayé, sauf --force).
+set -euo pipefail
+# Le build exécute du code du dépôt du jeu : jamais en root, même lancé à la main avec sudo.
+[ "$(id -u)" != 0 ] || exec runuser -u deep-sweep -- "$0" "$@"
+REPO=${DEEP_SWEEP_REPO:-https://github.com/ErwannL/Deep-Sweep}   # surchargé par test-install.sh seulement
+BASE=/srv/deep-sweep
+SRC=$BASE/deploy.git
+REL=$BASE/releases
+WORK=$BASE/work
+APP=$BASE/app
+FAILED=$BASE/failed
+LOCAL=http://127.0.0.1:8793/deep-sweep
+
+cd /   # le dossier courant de sudo peut être illisible pour l'utilisateur deep-sweep
+export HOME=$BASE
+umask 022   # Caddy doit pouvoir lire le site
+exec 9> "$BASE/update.lock"
+flock -n 9 || exit 0
+
+switch_to() { ln -sfn "$1" "$APP.new" && mv -T "$APP.new" "$APP"; }
+served() { curl -fs -m 5 "$LOCAL/$1" 2> /dev/null | cmp -s - "$APP/$2"; }
+wait_healthy() {
+  for _ in $(seq 1 5); do
+    served "" index.html && served jouer/ jouer/index.html && return 0
+    sleep 1
+  done
+  return 1
+}
+
+[ -d "$SRC" ] || git init -q --bare "$SRC"
+git -C "$SRC" fetch -q --depth 1 "$REPO" +HEAD:refs/heads/jeu || { echo "deep-sweep-update : $REPO injoignable"; exit 1; }
+new=$(git -C "$SRC" rev-parse refs/heads/jeu)
+previous=$(readlink -e "$APP" || true)
+current=$(basename "${previous:-aucune}")
+if [ "${1:-}" != "--force" ]; then
+  [ "$new" = "$current" ] && exit 0
+  grep -qx "$new" "$FAILED" 2> /dev/null && exit 0
+fi
+dir=$REL/$new
+echo "deep-sweep-update : $current -> $new ($(git -C "$SRC" log -1 --format=%s "$new"))"
+# Caddy arrêté : la nouvelle version n'y est pour rien, elle sera essayée au prochain passage.
+curl -s -m 5 -o /dev/null "$LOCAL/" || { echo "deep-sweep-update : Caddy ne répond pas en local, rien n'est changé"; exit 1; }
+fail() { echo "deep-sweep-update : échec ($1), version en ligne inchangée"; echo "$new" >> "$FAILED"; exit 1; }
+
+if [ "$dir" != "$previous" ]; then
+  trap 'rm -rf "$WORK"' EXIT
+  rm -rf "$WORK" "$dir"
+  mkdir "$WORK"
+  git -C "$SRC" archive "$new" | tar -x -C "$WORK"
+  bash "$WORK/site/build.sh" < /dev/null || fail "site/build.sh"
+
+  dist=$WORK/site/dist
+  play=$dist/jouer/index.html
+  [ -z "$(find "$dist" ! -type f ! -type d)" ] || fail "lien symbolique dans le site"
+  [ -s "$dist/index.html" ] && [ -s "$play" ] || fail "page d'accueil ou jeu absent"
+  ! grep -roE --include='*.html' '@[A-Z0-9_]+@' "$dist" || fail "marqueur non remplacé"
+  ! grep -ioE '<script[^>]*>' "$play" | grep -viE '\ssrc=' || fail "script écrit dans la page, refusé par la CSP"
+  # Adresses relatives seulement : le site est dans un sous-dossier, et la CSP refuse tout ce qui vient d'ailleurs.
+  refs=$(grep -oiE '<(script|link)[^>]*\s(src|href)="[^"]+"' "$play" | sed -E 's/.*="([^"?]*)[^"]*"$/\1/' | grep -v '^data:') || fail "aucun script dans le jeu"
+  while read -r ref; do
+    [[ $ref != /* && -s $dist/jouer/$ref ]] || fail "$ref, appelé par le jeu, est absent"
+  done <<< "$refs"
+  find "$dist" -name '*.js' -print0 | xargs -0 -r -n 1 /usr/bin/node --check || fail "script illisible"
+  zips=("$dist"/telechargement/*.zip)
+  [ ${#zips[@]} = 1 ] && unzip -tqq "${zips[0]}" && grep -qF "telechargement/$(basename "${zips[0]}")\"" "$dist/index.html" || fail "zip à télécharger absent ou abîmé"
+
+  chmod -R u=rwX,go=rX "$dist"
+  mv "$dist" "$dir"
+fi
+
+switch_to "$dir"
+if wait_healthy; then
+  echo "deep-sweep-update : $new en ligne"
+  # Garde la version en ligne et les 2 précédentes.
+  ls -1dt "$REL"/*/ | tail -n +4 | xargs -r rm -rf
+  exit 0
+fi
+if [ -n "$previous" ] && [ "$previous" != "$dir" ]; then
+  switch_to "$previous"
+  rm -rf "$dir"
+  wait_healthy && fail "la page servie par Caddy n'est pas la bonne, retour à $current"
+fi
+echo "deep-sweep-update : ALERTE, Caddy ne sert plus le site (systemctl status caddy ; curl -I $LOCAL/)"
+exit 1

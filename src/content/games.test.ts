@@ -33,12 +33,22 @@ describe("games", () => {
     expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000");
   });
 
-  it("compte 6 jeux : 1 sorti, 3 en cours, 2 en projet, 3 provisoires", () => {
+  it("contient Deep Sweep en projet 4, sorti et lié à son adresse", () => {
+    expect(GAMES[3]?.slug).toBe("deep-sweep");
+    const g = getGame("deep-sweep");
+    expect(g?.nom).toBe("Deep Sweep");
+    expect(g?.statut).toBe("sorti");
+    expect(g?.placeholder).toBeUndefined();
+    // Barre finale comprise : le jeu est servi dans un sous-dossier, à côté de Ghostline.
+    expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000/deep-sweep/");
+  });
+
+  it("compte 6 jeux : 2 sortis, 2 en cours, 2 en projet, 2 provisoires", () => {
     expect(GAMES).toHaveLength(6);
-    expect(GAMES.filter((g) => g.statut === "sorti")).toHaveLength(1);
-    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(3);
+    expect(GAMES.filter((g) => g.statut === "sorti")).toHaveLength(2);
+    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(2);
     expect(GAMES.filter((g) => g.statut === "en-projet")).toHaveLength(2);
-    expect(GAMES.filter((g) => g.placeholder)).toHaveLength(3);
+    expect(GAMES.filter((g) => g.placeholder)).toHaveLength(2);
   });
 
   it("renvoie undefined pour un slug inconnu", () => {

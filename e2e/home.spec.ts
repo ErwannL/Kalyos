@@ -54,9 +54,10 @@ test("navigation accueil -> studio ; les jeux renvoient à leur propre site", as
   await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toHaveAttribute("href", "https://ascendrya.com/");
   await expect(page.getByRole("link", { name: /Lumiraw/ }).first()).toHaveAttribute("href", "https://games.unicorn-geological.ts.net:8443/");
   await expect(page.getByRole("link", { name: /Ghostline/ }).first()).toHaveAttribute("href", "https://games.unicorn-geological.ts.net:10000/");
+  await expect(page.getByRole("link", { name: /Deep Sweep/ }).first()).toHaveAttribute("href", "https://games.unicorn-geological.ts.net:10000/deep-sweep/");
   // Projet provisoire sans site : affiché, sans lien.
-  await expect(page.getByText("Projet 4").first()).toBeVisible();
-  await expect(page.getByRole("link", { name: /Projet 4/ })).toHaveCount(0);
+  await expect(page.getByText("Projet 5").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Projet 5/ })).toHaveCount(0);
   await nav.getByRole("link", { name: "Studio" }).click();
   await expect(page).toHaveURL(/\/studio$/);
   await expect(page.getByRole("heading", { level: 1, name: "Le studio" })).toBeVisible();
@@ -69,10 +70,11 @@ test.describe("anciennes URL /jeux : redirection 302, jamais de 404", () => {
     ["/en/jeux/ascendrya", "https://ascendrya.com/"],
     ["/jeux", "/"],
     ["/jeux/ghostline", "https://games.unicorn-geological.ts.net:10000/"],
-    ["/jeux/projet-4", "/"],
+    ["/jeux/deep-sweep", "https://games.unicorn-geological.ts.net:10000/deep-sweep/"],
+    ["/jeux/projet-5", "/"],
     ["/jeux/inconnu", "/"],
     ["/en/jeux", "/en"],
-    ["/en/jeux/projet-4", "/en"],
+    ["/en/jeux/projet-5", "/en"],
     ["/en/jeux/inconnu", "/en"],
   ];
   for (const [path, target] of cases) {

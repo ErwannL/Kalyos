@@ -7,7 +7,7 @@ import type { Dictionary } from "./fr";
 export const en: Dictionary = {
   meta: {
     siteDescription:
-      "Kalyos, the independent studio of Erwann, Pierre and Akan: Ascendrya, the pixel-art idle RPG, Ghostline, the racing game against learning AIs, and Lumiraw, our manga translation tool.",
+      "Kalyos, the independent studio of Erwann, Pierre and Akan: Ascendrya (idle RPG), Ghostline (racing against AIs), Deep Sweep (underwater co-op) and Lumiraw (manga translation).",
     ogTitle: "Kalyos — independent video game studio",
     ogImageAlt: "Kalyos, independent video game studio: Ascendrya and Lumiraw",
     notFoundTitle: "Page not found",

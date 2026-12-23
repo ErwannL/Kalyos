@@ -6,9 +6,9 @@ name: Ghostline (serveur games)
 on:
   push:
     branches: [main]
-    paths: ["jeux/ghostline/**", "deploy/games/ghostline/**", ".github/workflows/ghostline-games.yml"]
+    paths: ["jeux/ghostline/**", "deploy/games/ghostline/**", "deploy/games/kalyos-card.mjs", ".github/workflows/ghostline-games.yml"]
   pull_request:
-    paths: ["jeux/ghostline/**", "deploy/games/ghostline/**", ".github/workflows/ghostline-games.yml"]
+    paths: ["jeux/ghostline/**", "deploy/games/ghostline/**", "deploy/games/kalyos-card.mjs", ".github/workflows/ghostline-games.yml"]
   workflow_dispatch:
 
 permissions:

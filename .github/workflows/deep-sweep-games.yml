@@ -1,0 +1,43 @@
+# Rejoue la vraie installation de Deep Sweep sur le serveur « games » (install.sh, systemd, Caddy, mise à jour, versions
+# cassées, retrait) sur le runner, qui est jetable. Rien n'est publié : le serveur suit directement le dépôt du jeu
+# (deploy/games/deep-sweep/deep-sweep-update).
+name: Deep Sweep (serveur games)
+
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/games/deep-sweep/**", "deploy/games/kalyos-card.mjs", ".github/workflows/deep-sweep-games.yml"]
+  pull_request:
+    paths: ["deploy/games/deep-sweep/**", "deploy/games/kalyos-card.mjs", ".github/workflows/deep-sweep-games.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deep-sweep-games-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - name: Base Kalyos d'essai
+        run: npm run db:migrate && npm run db:seed
+        env:
+          DATABASE_URL: file:${{ runner.temp }}/kalyos.db
+      - name: Caddy (paquet Ubuntu, avec son service systemd)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends caddy
+      - name: Répétition de l'installation (Caddy, mise à jour, versions cassées, retrait)
+        run: |
+          sudo ln -sf "$(command -v node)" /usr/bin/node
+          sudo THROWAWAY=1 bash deploy/games/deep-sweep/test-install.sh "$RUNNER_TEMP/kalyos.db"

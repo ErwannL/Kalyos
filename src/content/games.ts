@@ -2,8 +2,10 @@
  * Catalogue des jeux du studio.
  *
  * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. Projets réels : Ascendrya (projet 1), Lumiraw (projet 2,
- * dépôt ErwannL/Manga) et Ghostline (projet 3, code dans jeux/ghostline). Les entrées « Projet 4 » à « Projet 6 »
- * (`placeholder: true`) sont provisoires : contenu à remplacer depuis l'admin.
+ * dépôt ErwannL/Manga), Ghostline (projet 3, code dans jeux/ghostline) et Deep Sweep (projet 4, dépôt
+ * ErwannL/deep-sweep). Les entrées « Projet 5 » et « Projet 6 » (`placeholder: true`) sont provisoires : contenu à remplacer depuis l'admin.
+ * En production, le seed n'est pas relancé : les cartes Ghostline et Deep Sweep y sont posées par deploy/games/kalyos-card.mjs,
+ * avec les mêmes textes (vérifié par kalyos-card.test.ts).
  */
 
 export type GameStatus = "en-cours" | "en-projet" | "sorti";
@@ -47,7 +49,6 @@ export const GAMES: Game[] = [
     lien: "https://games.unicorn-geological.ts.net:8443",
   },
   {
-    // En production, la carte a été posée par deploy/games/ghostline/kalyos-card.mjs (le seed n'y est pas relancé) : mêmes textes.
     slug: "ghostline",
     nom: "Ghostline",
     pitch: "Course en 3D contre des IA qui apprennent à piloter sous vos yeux. Seul ou jusqu'à quatre en écran partagé.",
@@ -57,13 +58,13 @@ export const GAMES: Game[] = [
     lien: "https://games.unicorn-geological.ts.net:10000",
   },
   {
-    slug: "projet-4",
-    nom: "Projet 4",
-    pitch: "Bientôt dévoilé.",
-    statut: "en-cours",
-    genre: "À définir",
-    couleur: "#ffd479",
-    placeholder: true,
+    slug: "deep-sweep",
+    nom: "Deep Sweep",
+    pitch: "Nettoyez le fond de l'océan à l'aspirateur, du lagon à la fosse abyssale. Seul ou jusqu'à quatre sur le même écran.",
+    statut: "sorti",
+    genre: "Jeu de nettoyage en coop",
+    couleur: "#3fd0c9",
+    lien: "https://games.unicorn-geological.ts.net:10000/deep-sweep/",
   },
   {
     slug: "projet-5",

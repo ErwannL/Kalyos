@@ -1,0 +1,38 @@
+[Unit]
+Description=Deep Sweep : mise à jour depuis le dépôt du jeu
+After=network-online.target caddy.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deep-sweep
+Group=deep-sweep
+ExecStart=/usr/local/sbin/deep-sweep-update
+TimeoutStartSec=10min
+# Le build exécute du code du dépôt du jeu : rien d'autre que /srv/deep-sweep n'est modifiable, aucun droit système.
+UMask=0022
+ProtectSystem=strict
+ReadWritePaths=/srv/deep-sweep
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectProc=invisible
+ProtectClock=true
+ProtectHostname=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# Machine partagée (Celeron, 3 Go) : le build passe après Kalyos et Ascendrya si le processeur sature.
+CPUWeight=20
+MemoryMax=400M
