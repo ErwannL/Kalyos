@@ -72,7 +72,7 @@ export const GAMES: Game[] = [
     nom: "Octorail",
     pitch: "Huit voies, huit mondes, un seul réseau à rallumer. Prenez les commandes de votre train, seul ou jusqu'à huit. Gratuit, pour Windows.",
     statut: "sorti",
-    genre: "Aventure ferroviaire en coop",
+    genre: "Aventure ferroviaire",
     couleur: "#e2b45a",
     lien: "https://games.unicorn-geological.ts.net:10000/octorail/",
   },
