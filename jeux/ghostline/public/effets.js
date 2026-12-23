@@ -349,7 +349,7 @@ const Effets = env => {
     return fumee;
   }
   const FETE = ['#ff2d5f', '#ffd21f', '#1fb6ff', '#29d67a', '#ff7a1f', '#a04bff', '#ffffff'].map(teinte);
-  const CARROSSERIE = { stade: ['#f0401a', '#f3f5f7', '#16181c', '#16181c'], tokyo: ['#ff5a1f', '#1c1e22', '#c9ced4', '#ff5a1f'], touge: ['#f5f7f8', '#17181b', '#f5f7f8', '#8d9298'], canyon: ['#ff5a1f', '#1c1e22', '#c9ced4', '#ff5a1f'] };
+  const CARROSSERIE = { stade: ['#f0401a', '#f3f5f7', '#16181c', '#16181c'], tokyo: ['#ff5a1f', '#1c1e22', '#c9ced4', '#ff5a1f'], touge: ['#f5f7f8', '#17181b', '#f5f7f8', '#8d9298'], canyon: ['#ff5a1f', '#1c1e22', '#c9ced4', '#ff5a1f'], boue: ['#e8541c', '#1c1e22', '#5a432c', '#8d9298'] };
   for (const k in CARROSSERIE) CARROSSERIE[k] = CARROSSERIE[k].map(teinte);
 
   /* ---------- naissances ---------- */

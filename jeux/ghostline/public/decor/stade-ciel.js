@@ -198,7 +198,7 @@
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vAux.x;');
     };
     vivante.customProgramCacheKey = () => 'ciel-vivante' + instance;
-    return vivante;
+    return Decor.vecu(vivante, { force: .6 });
   }
 
   // Modèles gardés d'un circuit à l'autre (three renvoie la géométrie à la carte graphique au besoin)

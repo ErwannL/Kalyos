@@ -212,6 +212,13 @@ const Flore = (() => {
       B.push(...boulesDe(r, 4, i => { const a = i / 4 * TOUR + .4; return [cos(a) * 1.5, 4.6 + r() * .5, sin(a) * 1.5, 1.35 + r() * .2, .68]; }));
       return feuillu(r, { ...tronc(r, 3.2, 14, .35, .3, .16, 2), boules: B, grosseur: .13, rameaux: 6, brindilles: 3, ancres: 42, depart: .4, pente: .75 });
     },
+    hetre(r) { // hêtre de futaie : long fût moussu, couronne haute et large (monde de la boue)
+      const B = [[0, 13.6, 0, 2.1, .8]];
+      B.push(...boulesDe(r, 7, i => { const a = i / 7 * TOUR + r() * .5; return [cos(a) * (3.1 + r() * .7), 8.4 + r() * 1.7, sin(a) * (3.1 + r() * .7), 1.9 + r() * .4, .66]; }));
+      B.push(...boulesDe(r, 5, i => { const a = i / 5 * TOUR + .6; return [cos(a) * 2, 11.4 + r() * .8, sin(a) * 2, 1.9 + r() * .3, .75]; }));
+      B.push([2.3, 5.6, .8, 1.05, .5], [-1.7, 6.3, -1.5, 1, .5]);
+      return feuillu(r, { ...tronc(r, 11.8, 20, .4, .44, .15, 1.7), boules: B, grosseur: .15, rameaux: 6, brindilles: 3, ancres: 26, depart: .36, pente: .95 });
+    },
     pin(r) { // pin japonais : tronc tordu, plateaux d'aiguilles
       const T = tronc(r, 7.6, 18, .75, .27, .08, 1.2), haut = T.tronc[18], B = [[haut[0], 8, haut[2], 1.25, .36], [haut[0] + .9, 7.4, haut[2] - .5, 1, .32]];
       B.push(...boulesDe(r, 9, (i, t) => { const a = i * 2.4 + r() * .5, d = mixe(2.7, 1.3, t) + r() * .4, y = mixe(3.3, 6.9, t) + r() * .3; return [cos(a) * d, y, sin(a) * d, mixe(1.35, 1, t) + r() * .15, .33]; }));
@@ -300,6 +307,7 @@ const Flore = (() => {
     sakura: { sq: 'sakura', pal: { ecorce: '#3f302c', haute: '#54413b', sombre: '#b9688a', clair: '#ffc6da', jeune: '#fff0f4', terne: '#f29dbd', pied: 1.1, trans: .9 }, f: [fleur(2050, .148, .3, 1.1), fleur(430, .36, .34, .95), simple(330, .95, .7, .7)] },
     pin: { sq: 'pin', pal: { ecorce: '#5a3f31', haute: '#9a5b3a', sombre: '#10250f', clair: '#3f6a2b', jeune: '#6a8d3a', terne: '#5d6a2c', pied: .8, trans: .5 }, f: [aig(6300, .36, .055, 1), aig(1500, .5, .15, .95), simple(175, 1.25, .88, .72)] },
     cedre: { sq: 'cedre', pal: { ecorce: '#5c3b2a', haute: '#6b4630', sombre: '#0c1f10', clair: '#35602f', jeune: '#5b8440', terne: '#6b5a2a', pied: .7, trans: .45 }, f: [ram(7200, .46, .13, 1), ram(1400, .98, .36, .9), ram(165, 1.9, 1.15, .6), ram(42, 3.2, 2.4, .5)] },
+    hetre: { sq: 'hetre', pal: { ecorce: '#46542a', haute: '#77786a', sombre: '#12260b', clair: '#3d6420', jeune: '#6b8c32', terne: '#5a662c', pied: 1.5, racines: 6 }, f: [simple(7600, .36, .22, 1), simple(1500, .82, .55, .85), simple(280, 1.8, 1.35, .6), simple(64, 3.4, 2.7, .5)] },
     buisson: { sq: 'buisson', pal: { ecorce: '#4a3a2c', sombre: '#142b0d', clair: '#44702a', jeune: '#729a3c', terne: '#5f752c' }, f: [simple(2700, .15, .09, 1), simple(560, .32, .21, .85), { ...simple(64, .8, .62, .6), nu: 1 }] },
     pot: { sq: 'boule', bac: 1, pal: { ecorce: '#54412f', sombre: '#163312', clair: '#4d8a37', jeune: '#86b84e', terne: '#5f8a30' }, f: [simple(4600, .11, .065, .9), simple(700, .26, .17, .8), simple(150, .5, .38, .6)] },
   };
@@ -308,6 +316,7 @@ const Flore = (() => {
   const clairseme = (k, f) => f.map(q => ({ ...q, n: Math.round(q.n * k) }));
   const VETUS = {
     automne: {
+      hetre: { pal: { sombre: '#7a3208', clair: '#d07a1c', jeune: '#f0b838', terne: '#a5501a' } },
       chene: { pal: { sombre: '#7a3a0e', clair: '#d98422', jeune: '#f0bb3c', terne: '#a5531c' } },
       chene2: { pal: { sombre: '#5e1c0c', clair: '#b8421a', jeune: '#dd7a28', terne: '#8a4a22' }, f: clairseme(.42, RECETTES.chene2.f) },
       peuplier: { pal: { sombre: '#8a5c10', clair: '#e0ac2a', jeune: '#f6d65a', terne: '#b8862a' }, f: clairseme(.8, RECETTES.peuplier.f) },
@@ -316,10 +325,12 @@ const Flore = (() => {
       buisson: { pal: { sombre: '#4a2a10', clair: '#a8642a', jeune: '#d8983c', terne: '#7a6a2a' } },
     },
     hiver: {
+      hetre: { f: [...NUS(3400, 1500, 420), { ...simple(90, 3, .22, 1.1), nus: 1, sort: 1.5 }] },
       chene: { f: NUS(3400, 1500, 420) }, chene2: { f: NUS(3000, 1300, 380) }, peuplier: { f: NUS(3000, 1300, 330, .6) }, erable: { f: NUS(1800, 800, 240, .5) }, sakura: { f: NUS(2400, 1000, 300, .55) },
       buisson: { pal: { sombre: '#3a2c1c', clair: '#6e5a38', jeune: '#8a744a', terne: '#5a4a30' }, f: clairseme(.8, RECETTES.buisson.f) },
     },
     printemps: {
+      hetre: { pal: { sombre: '#3b6a1c', clair: '#86b53e', jeune: '#c2e268', terne: '#9cbc4c' } },
       chene: { pal: { sombre: '#33601a', clair: '#7cab3a', jeune: '#b4d860', terne: '#93b548' } },
       chene2: { pal: { sombre: '#c79aa6', clair: '#fff2f2', jeune: '#ffffff', terne: '#ffc2d2', trans: .8 }, f: F3(fleur(3000, .19, .3, 1.02), fleur(620, .44, .34, .9), simple(330, 1.35, 1, .6)) }, // pommiers en fleurs
       peuplier: { pal: { sombre: '#3f6a22', clair: '#8cb548', jeune: '#c0dc70', terne: '#a0bc58' } },
@@ -329,8 +340,10 @@ const Flore = (() => {
   };
   // Sapin de Noël : même port que le cèdre, plus sombre et plus fourni (stade, hiver)
   RECETTES.sapin = { sq: 'cedre', v: 1.3, pal: { ...RECETTES.cedre.pal, sombre: '#0b2418', clair: '#2c6440', jeune: '#4d8a58', terne: '#35603c' }, f: RECETTES.cedre.f };
+  // Épicéa de montagne : sombre, serré (monde de la boue)
+  RECETTES.epicea = { sq: 'cedre', v: 2.6, pal: { ...RECETTES.cedre.pal, ecorce: '#4c3a2c', haute: '#5b4836', sombre: '#07140b', clair: '#22401f', jeune: '#3c5c2c', terne: '#4a4a26' }, f: RECETTES.cedre.f };
   // Teinte propre à chaque arbre : en automne, du jaune au rouge
-  const FEUILLUS = new Set(['chene', 'chene2', 'peuplier', 'erable', 'sakura', 'buisson']);
+  const FEUILLUS = new Set(['hetre', 'chene', 'chene2', 'peuplier', 'erable', 'sakura', 'buisson']);
   function habit(nom, q) {
     if (Saison.actuelle !== 'automne' || !FEUILLUS.has(nom)) return q.c; const t = abs(sin(q.x * 12.9 + q.y * 7.7)) * 3 % 1, c = q.c ? q.c.clone() : new THREE.Color(1, 1, 1);
     const [a, b, d] = t < .3 ? [1.05, 1.28, 1.1] : t < .55 ? [1.08, .62, .7] : t < .7 ? [.95, 1.3, 1.9] : [1, 1, 1]; c.r *= a; c.g *= b; c.b *= d; return c;
@@ -361,9 +374,9 @@ const Flore = (() => {
     let cle = ''; const d = new Float32Array(n), dmax = new Float32Array(n);
     function maj() {
       const lv = ctx.level(), cams = ctx.cameras(), k = lv + cams.map(c => `${c.x * 2 | 0},${c.y * 2 | 0},${c.z * 2 | 0}`).join() + ctx.cap(); if (k === cle) return; cle = k;
-      const garder = Math.ceil(n * [.35, .65, 1, 1][lv]); let A = D1 * [0, .6, .85, 1][lv], B = D2 * [.5, .7, .9, 1][lv]; const pres = [], moy = [];
+      const garder = Math.ceil(n * [.3, .55, 1, 1][lv]); const fi = ctx.finesse(); let A = D1 * [0, .35, .85, 1][lv] * fi, B = D2 * [.28, .45, .9, 1][lv] * fi; const pres = [], moy = [];
       for (let i = 0; i < garder; i++) { let a = 1e9, b = 0; for (const c of cams) { const e = hypot(c.x - mat[i * 16 + 12], c.y - mat[i * 16 + 13], c.z - mat[i * 16 + 14]); a = min(a, e); b = max(b, e); } d[i] = a; dmax[i] = b; if (a < A) pres.push(i); if (a < B) moy.push(i); }
-      const tri = (a, b) => d[a] - d[b]; pres.sort(tri); moy.sort(tri); const c1 = floor(min(n, n1) * [0, .5, .8, 1][lv]); if (pres.length > c1) { A = c1 ? d[pres[c1]] : 0; pres.length = c1; }
+      const tri = (a, b) => d[a] - d[b]; pres.sort(tri); moy.sort(tri); const c1 = floor(min(n, n1) * [0, .2, .8, 1][lv]); if (pres.length > c1) { A = c1 ? d[pres[c1]] : 0; pres.length = c1; }
       const a0 = A * .84; let mi = A ? moy.filter(i => dmax[i] > a0) : moy; const c2 = min(n, n2); if (mi.length > c2) { B = d[mi[c2]]; mi.length = c2; } const b0 = B * .86, lo = []; for (let i = 0; i < garder; i++) if (dmax[i] > b0 && (!G[3] || d[i] < D3)) lo.push(i);
       const F = m.map(q => q.userData.u.uFondu.value); F[0].set(-2, -1, a0, max(A, .01)); F[1].set(A ? a0 : -2, A || -1, b0, B); F[2].set(b0, B, G[3] ? D3 - 25 : 1e6, G[3] ? D3 : 2e6); if (G[3]) { F[3].set(D3 - 25, D3, 1e6, 2e6); const L = []; for (let i = 0; i < garder; i++) if (dmax[i] > D3 - 25) L.push(i); remplir(T[3], L.filter(i => ctx.vu(mat[i * 16 + 12], -mat[i * 16 + 14], 9))); }
       const voit = i => ctx.vu(mat[i * 16 + 12], -mat[i * 16 + 14], 9); remplir(T[0], pres.filter(voit).sort((a, b) => a - b)); remplir(T[1], mi.filter(voit).sort((a, b) => a - b)); remplir(T[2], lo.filter(voit)); T[2].userData.arbres = [nom, liste]; if (O) { const L = moy.filter(i => d[i] < 62); L.length = min(L.length, min(n, ombres)); remplir(O, L.sort((a, b) => a - b)); O.castShadow = lv > 1; }
@@ -384,7 +397,7 @@ const Flore = (() => {
     for (const [, ids] of cases) { const deb = j; let z = 0; for (const i of ids) { const q = i * 6, h = P[q + 3], s = P[q + 4], sy = P[q + 5], c = cos(h) * s, e = sin(h) * s, a = j * 16; mat[a] = c; mat[a + 2] = -e; mat[a + 5] = sy; mat[a + 8] = e; mat[a + 10] = c; mat[a + 12] = P[q]; mat[a + 13] = P[q + 2]; mat[a + 14] = -P[q + 1]; mat[a + 15] = 1; if (o.incline) { mat[a + 1] = (P[q] * 7.3 % 1 - .5) * s * .7; mat[a + 9] = (P[q + 1] * 5.1 % 1 - .5) * s * .7; } col[j * 3] = liste.C[i * 3]; col[j * 3 + 1] = liste.C[i * 3 + 1]; col[j * 3 + 2] = liste.C[i * 3 + 2]; z += P[q + 2]; j++; } const u = ids[0] * 6; L.push({ x: (floor(P[u] / CASE) + .5) * CASE, y: (floor(P[u + 1] / CASE) + .5) * CASE, z: z / ids.length, deb, n: ids.length }); }
     const m = matiere(nom, { trans: .8, tapis: 1, ...o }), cap = min(n, maxi), q = new THREE.InstancedMesh(geo, m, cap); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); q.frustumCulled = false; q.receiveShadow = true; q.count = 0; ctx.grp.add(q);
     let cle = ''; const maj = () => {
-      const lv = ctx.level(), cams = ctx.cameras(), k = lv + cams.map(c => `${c.x / 4 | 0},${c.y / 4 | 0},${c.z / 4 | 0}`).join() + ctx.cap(); if (k === cle) return; cle = k; const R = rayon * [.4, .65, .85, 1][lv], lim = floor(cap * [.3, .6, 1, 1][lv]); m.userData.u.uRayon.value = R;
+      const lv = ctx.level(), cams = ctx.cameras(), k = lv + cams.map(c => `${c.x / 4 | 0},${c.y / 4 | 0},${c.z / 4 | 0}`).join() + ctx.cap(); if (k === cle) return; cle = k; const fi = ctx.finesse(), R = rayon * [.3, .5, .85, 1][lv] * (.4 + .6 * fi), lim = floor(cap * [.1, .24, 1, 1][lv] * fi); m.userData.u.uRayon.value = R;
       const V = []; for (const c of L) { c.d = 1e9; for (const v of cams) c.d = min(c.d, hypot(v.x - c.x, v.y - c.z, -v.z - c.y)); if (c.d < R + CASE * .7 + 4 && ctx.vu(c.x, c.y, CASE + 4)) V.push(c); } V.sort((a, b) => a.d - b.d);
       let t = 0; for (const c of V) { const e = min(c.n, lim - t); if (e <= 0) break; q.instanceMatrix.array.set(mat.subarray(c.deb * 16, (c.deb + e) * 16), t * 16); q.instanceColor.array.set(col.subarray(c.deb * 3, (c.deb + e) * 3), t * 3); t += e; }
       q.count = t; q.instanceMatrix.updateRange.count = t * 16; q.instanceColor.updateRange.count = t * 3; q.instanceMatrix.needsUpdate = q.instanceColor.needsUpdate = true;
@@ -460,7 +473,7 @@ const Flore = (() => {
   }
 
   // Arbres demandés par les autres morceaux du décor
-  const RAYON = { sakura: 4.1, erable: 3.4, pin: 3.9, buisson: 1.1, pot: .8, chene: 4.7, chene2: 4.7, peuplier: 1.9, cedre: 2.7 };
+  const RAYON = { sakura: 4.1, erable: 3.4, pin: 3.9, buisson: 1.1, pot: .8, hetre: 5, epicea: 2.7, sapin: 2.7, chene: 4.7, chene2: 4.7, peuplier: 1.9, cedre: 2.7 };
   function demandes(ctx, deja = {}) {
     const { T, HW, S, r, ground } = ctx, par = {}, loin = voisinage(T);
     for (const q of S.trees) {
@@ -563,7 +576,7 @@ Decor.part('stade', 'flore', 80, ctx => {
   foret(ctx, 'buisson', buisson, { n1: 9, D1: 26, D2: 65, n2: 45, ombres: 30, balance: .4 });
   const g = Flore.garde, z = () => SOL;
   const vert = (e, r, x, y) => { const v = .86 + r() * .3 + .1 * Math.sin(x * .07) * Math.cos(y * .09), j = r() * .22; return new THREE.Color(v * (1 + j), v, v * (.9 - j)); };
-  g.hS ||= Flore.herbe(Sim.rng(4), 11, .3, .36, .042, 3, '#35651f', '#6c9440'); g.hL ||= Flore.herbe(Sim.rng(5), 11, .42, .62, .062, 2, '#35651f', '#6c9440', 0); g.pq ||= Flore.fleurs(Sim.rng(6), 4, .24, 8, .066); g.ro ||= Flore.rocher(Sim.rng(8), 4, 3);
+  g.hS ||= Flore.herbe(Sim.rng(4), 16, .3, .36, .021, 3, '#33591f', '#5f8040'); g.hL ||= Flore.herbe(Sim.rng(5), 14, .4, .62, .036, 2, '#33591f', '#5f8040', 0); g.pq ||= Flore.fleurs(Sim.rng(6), 4, .24, 8, .066); g.ro ||= Flore.rocher(Sim.rng(8), 4, 3);
   tapis(ctx, 'herbeS', g.hS, semer(ctx, loin, 72000, { min: .72, max: 16, conc: 1.7, s: [.75, .6], h: [.6, .8], z, couleur: vert }), 62, 9500);
   tapis(ctx, 'herbeSL', g.hL, semer(ctx, loin, 24000, { min: 2, max: 60, conc: 1.2, s: [.9, .9], h: [.7, .7], z, couleur: vert }), 150, 5000);
   const TP = ['#ffffff', '#ffffff', '#fff4f8', '#ffd21f', '#e8412c', '#8f6be0'].map(c => new THREE.Color(c).convertSRGBToLinear());
@@ -600,7 +613,7 @@ Decor.part('touge', 'flore', 80, ctx => {
   // Le talus de terre borde la route au-dessus du terrain : l'herbe suit le plus haut des deux
   const sol = (x, y, e, i) => Math.max(ground(x, y), T.Z[i] + (e < 1.6 ? -.12 * e / 1.6 : -.12 - (e - 1.6) * .855)) - .03, g = Flore.garde;
   const vert = (e, r, x, y) => { const v = .8 + r() * .4, j = r() ** 2 * .7 + .12 * Math.sin(x * .1 + y * .07); return new THREE.Color(v * (1 + j), v, v * (.95 - j * .3)); };
-  g.hT ||= Flore.herbe(Sim.rng(14), 9, .5, .36, .046, 3, '#1b2e0e', '#64803a', 1); g.hTL ||= Flore.herbe(Sim.rng(15), 11, .62, .62, .07, 2, '#1b2e0e', '#5a7434'); g.fo ||= Flore.fougere(Sim.rng(16)); g.li ||= Flore.litiere(Sim.rng(17), 22, .9); g.roT ||= Flore.rocher(Sim.rng(18), 4, 3); g.flT ||= Flore.fleurs(Sim.rng(19), 4, .42, 6, .085);
+  g.hT ||= Flore.herbe(Sim.rng(14), 13, .5, .36, .023, 3, '#1b2e0e', '#64803a', 1); g.hTL ||= Flore.herbe(Sim.rng(15), 14, .6, .62, .04, 2, '#1b2e0e', '#5a7434'); g.fo ||= Flore.fougere(Sim.rng(16)); g.li ||= Flore.litiere(Sim.rng(17), 22, .9); g.roT ||= Flore.rocher(Sim.rng(18), 4, 3); g.flT ||= Flore.fleurs(Sim.rng(19), 4, .42, 6, .085);
   tapis(ctx, 'herbeT', g.hT, semer(ctx, loin, 70000, { min: .75, max: 13, conc: 1.8, s: [.75, .6], h: [.6, .8], z: sol, couleur: vert }), 50, 6000);
   tapis(ctx, 'herbeTL', g.hTL, semer(ctx, loin, 34000, { min: 1.5, max: 42, conc: 1.2, s: [.9, .8], h: [.7, .7], z: sol, couleur: vert }), 115, 3800);
   tapis(ctx, 'fougeres', g.fo, semer(ctx, loin, 15000, { min: 1.5, max: 18, conc: 1.3, s: [.7, .7], bosquet: 2, seuil: -.1, z: sol, couleur: (e, r) => nuance(r, 1.5) }), 42, 340);

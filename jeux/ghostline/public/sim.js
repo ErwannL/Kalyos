@@ -9,6 +9,9 @@ const Sim = (() => {
   const RANGE = 150;
   const NI = RAYS.length + 3, NH = 12, NO = 2;       // capteurs + vitesse, glisse, rotation
   const NW = (NI + 1) * NH + (NH + 1) * NO, NWD = NW + NH + 1;   // NWD : une sortie de plus, le frein à main (circuits de drift)
+  /* Pilote IA de deuxième génération (circuits de drift, tout-terrain, obstacles, sauts). Ses capteurs regardent là où va la voiture, pas là où pointe le nez.
+     Il choisit une direction, les gaz et un angle de glisse ; un réflexe de contre-braquage tient cet angle. Reconnu à la taille de son cerveau : les anciens continuent de rouler comme avant. */
+  const NI2 = RAYS.length + 9, NH2 = 8, NW2 = (NI2 + 1) * NH2 + (NH2 + NI2 + 1) * 3;
   const DGRIP = 25, SLIDE = 22, BONUS = .6;                      // adhérence, adhérence en glisse, secondes rendues par seconde de drift
 
   /* ---------- circuits ---------- */
@@ -33,6 +36,17 @@ const Sim = (() => {
       pts: [[0,0],[160,0],[330,0],[470,16],[540,76],[532,156],[470,200],[380,204],[320,244],[330,310],[400,344],[500,350],[580,392],[590,470],[530,524],[430,530],[330,520],[240,470],[190,390],[130,340],[50,330],[-40,360],[-130,360],[-190,306],[-190,226],[-130,180],[-60,150],[-60,92],[-130,70],[-170,36],[-120,2]] },
     desert: { name: 'Route du Désert', theme: 'canyon', drift: true, hw: 7, ks: 2.2, fin: 27, z: [[0,40],[.04,40],[.16,34],[.28,14],[.4,8],[.5,30],[.6,34],[.66,34],[.96,40],[1,40]],
       pts: [[0,0],[200,0],[420,0],[640,0],[860,0],[990,30],[1040,110],[1020,200],[1060,290],[1160,320],[1330,316],[1500,316],[1590,280],[1620,190],[1680,110],[1790,90],[1890,140],[1920,240],[1900,340],[1940,430],[2040,470],[2200,470],[2370,470],[2540,470],[2700,470],[2860,470],[3010,470],[3150,470],[3290,470],[3420,510],[3450,620],[3370,710],[3200,740],[2700,740],[2100,740],[1500,740],[900,730],[300,700],[-60,620],[-260,470],[-320,280],[-280,100],[-160,8]] },
+    /* Obstacles, sauts, drift au score et tout-terrain. `obs`, `sauts`, `boue` : nombre à répartir (graine fixe) ; `points` : le plus gros score de drift gagne. */
+    chicanes: { name: 'Slalom Géant', hw: 9, obs: 20, pts: [[0,0],[130,0],[260,0],[390,8],[470,60],[480,140],[420,200],[320,210],[230,200],[150,220],[110,290],[150,360],[240,380],[330,400],[360,470],[310,535],[210,545],[90,540],[-30,530],[-120,480],[-150,390],[-150,280],[-160,170],[-150,70],[-90,8]] },
+    tremplins: { name: 'Les Tremplins', hw: 9, sauts: 6, pts: [[0,0],[160,0],[340,0],[520,0],[620,40],[640,130],[580,200],[470,214],[330,210],[180,210],[60,230],[20,300],[70,370],[180,384],[330,384],[480,384],[590,410],[620,490],[560,560],[440,574],[280,574],[110,574],[-60,574],[-170,530],[-210,430],[-210,300],[-210,160],[-180,50],[-100,4]] },
+    barrages: { name: 'Rues Barrées', theme: 'tokyo', drift: true, hw: 8.5, obs: 18, pts: [[0,0],[110,0],[220,0],[312,6],[346,50],[344,120],[312,168],[240,180],[196,214],[196,280],[232,330],[312,344],[372,384],[380,452],[330,506],[240,514],[140,510],[50,500],[-10,450],[-14,370],[-20,290],[-70,240],[-140,214],[-176,150],[-172,70],[-120,12],[-60,0]] },
+    cascade: { name: 'Le Cascadeur', theme: 'canyon', drift: true, hw: 8.5, ks: 2.2, sauts: 7, obs: 6, fin: 24, z: [[0,30],[.05,30],[.2,12],[.36,34],[.5,20],[.64,20],[.96,30],[1,30]], pts: [[0,0],[180,0],[360,0],[540,0],[680,24],[740,110],[720,210],[780,300],[900,330],[1060,326],[1220,330],[1340,380],[1370,490],[1320,590],[1360,690],[1480,730],[1640,726],[1800,726],[1960,726],[2090,690],[2140,590],[2220,510],[2350,496],[2500,500],[2650,500],[2800,500],[2920,540],[2960,660],[2880,780],[2700,830],[2200,860],[1500,870],[800,840],[200,760],[-160,600],[-260,380],[-220,140],[-120,14]] },
+    derive: { name: 'Nuit de Drift', theme: 'tokyo', drift: true, hw: 9, points: true, laps: 2, pts: [[0,0],[80,0],[160,4],[222,34],[236,96],[196,142],[136,150],[92,184],[98,240],[150,272],[220,280],[272,318],[276,384],[226,428],[150,432],[84,404],[24,380],[-44,396],[-110,420],[-176,396],[-200,330],[-168,274],[-108,246],[-84,190],[-112,136],[-160,96],[-160,36],[-110,2],[-52,-2]] },
+    derivecol: { name: 'Drift du Col', theme: 'touge', drift: true, hw: 7.5, ks: 1.8, points: true, fin: 33, z: [[0,150],[.02,149],[.56,6],[.62,0],[.68,2],[.97,150],[1,150]], pts: [[0,0],[100,0],[200,6],[284,36],[310,104],[266,160],[186,170],[112,190],[84,250],[122,306],[204,318],[290,320],[362,352],[380,424],[330,480],[246,488],[166,504],[130,566],[168,624],[250,636],[340,634],[420,656],[452,724],[410,786],[326,800],[244,814],[204,874],[238,934],[320,950],[420,950],[520,950],[620,950],[720,950],[800,946],[880,900],[910,780],[900,560],[880,320],[840,100],[760,-60],[600,-150],[380,-170],[120,-150],[-60,-100],[-130,-50],[-90,-6]] },
+    derivemesa: { name: 'Drift de la Mesa', theme: 'canyon', drift: true, hw: 9, ks: 2.2, points: true, z: [[0,12],[.12,12],[.38,32],[.56,30],[.8,10],[.94,12],[1,12]], pts: [[0,0],[120,0],[240,4],[340,44],[366,140],[310,220],[210,240],[140,290],[146,376],[224,426],[330,430],[426,470],[456,564],[400,646],[296,664],[190,650],[90,610],[0,560],[-100,556],[-196,600],[-296,590],[-350,510],[-326,416],[-240,366],[-170,300],[-180,214],[-250,150],[-256,60],[-186,4],[-90,-4]] },
+    fondrieres: { name: 'Les Fondrières', theme: 'boue', drift: true, hw: 8, ks: 1.7, boue: 9, bosses: 3, sauts: 2, z: [[0,8],[.1,8],[.3,22],[.42,20],[.6,4],[.8,3],[.94,8],[1,8]], pts: [[0,0],[120,0],[240,-4],[340,20],[386,90],[350,160],[270,186],[210,236],[230,310],[310,344],[400,360],[440,430],[400,500],[310,520],[210,510],[120,480],[40,500],[-50,520],[-130,480],[-150,400],[-110,330],[-60,270],[-80,200],[-150,150],[-160,70],[-100,10]] },
+    foret: { name: 'Rallye de la Forêt', theme: 'boue', drift: true, hw: 7.5, ks: 1.7, boue: 12, bosses: 4, sauts: 4, fin: 34, z: [[0,20],[.04,20],[.14,48],[.24,40],[.36,8],[.48,4],[.56,24],[.64,26],[.96,20],[1,20]], pts: [[0,0],[130,0],[260,10],[360,60],[400,150],[480,210],[590,206],[680,150],[780,130],[870,180],[890,280],[850,380],[880,480],[980,520],[1100,500],[1210,516],[1270,600],[1250,710],[1300,800],[1410,826],[1530,800],[1630,740],[1740,740],[1820,810],[1830,920],[1780,1020],[1810,1120],[1910,1160],[2040,1160],[2170,1156],[2280,1110],[2330,1010],[2400,930],[2510,910],[2640,910],[2770,910],[2900,910],[3020,960],[3040,1090],[2940,1220],[2700,1300],[2200,1340],[1500,1300],[900,1160],[400,960],[0,720],[-240,480],[-300,240],[-220,60],[-110,2]] },
+    carriere: { name: 'La Carrière', theme: 'boue', drift: true, hw: 9, ks: 1.7, laps: 2, boue: 5, bosses: 2, sauts: 4, obs: 5, z: [[0,10],[.14,10],[.34,26],[.5,24],[.7,6],[.9,10],[1,10]], pts: [[0,0],[110,0],[220,0],[310,20],[344,90],[306,154],[220,168],[130,170],[60,196],[50,262],[106,310],[200,316],[290,330],[320,396],[270,452],[170,460],[60,456],[-50,450],[-130,410],[-160,330],[-150,230],[-160,130],[-150,50],[-90,4]] },
     mesa: { name: 'Anneau de la Mesa', theme: 'canyon', drift: true, hw: 7, ks: 2.2, laps: 3, z: [[0,20],[.12,20],[.34,38],[.5,36],[.72,14],[.92,20],[1,20]],
       pts: [[0,0],[90,0],[189,0],[262,15],[289,62],[261,105],[197,115],[164,148],[180,194],[236,218],[251,267],[210,305],[139,305],[82,279],[49,230],[0,205],[-57,210],[-107,180],[-112,123],[-74,87],[-74,49],[-115,30],[-107,2],[-57,0]] },
   };
@@ -67,6 +81,38 @@ const Sim = (() => {
   }
 
   const APRES = 190, AVANT = 70;
+  /* Objets posés sur la piste : longueur, largeur et hauteur en mètres. En collision, chacun est une rangée de cercles. */
+  const OBJETS = { baril: [.9, .9, 1.1], rocher: [3, 3, 2.2], voiture: [4.4, 1.9, 1.4], bus: [10.5, 2.6, 3], conteneur: [6.1, 2.5, 2.6], tronc: [6.5, 1, .9], caisse: [1.8, 1.8, 1.7], beton: [4, .9, 1], pneus: [2.2, 2.2, 1.3], arbre: [1.1, 1.1, 9] };
+  const GARNI = { stade: ['pneus', 'beton', 'caisse', 'beton'], tokyo: ['voiture', 'beton', 'conteneur', 'caisse', 'voiture'], touge: ['rocher', 'baril', 'beton'], canyon: ['rocher', 'baril', 'voiture', 'rocher'], boue: ['tronc', 'rocher', 'arbre', 'tronc'] };
+  function poser(t, type, i, off, tour = 0, saut = false) { // ajoute un objet, orienté comme la route plus `tour`
+    const [L, l, h] = OBJETS[type], x = t.X[i] - t.TY[i] * off, y = t.Y[i] + t.TX[i] * off, a = Math.atan2(t.TY[i], t.TX[i]) + tour, r = l / 2, n = Math.max(1, Math.ceil((L - l) / (l * .8)) + 1);
+    t.objets.push({ type, x, y, h: a, s: t.S[i], i, off, saut, L, l, haut: h }); for (let k = 0; k < n; k++) { const d = n > 1 ? (k / (n - 1) - .5) * (L - l) : 0; t.obs.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, r, h, i, saut, o: t.objets.length - 1 }); }
+    return L * Math.abs(Math.sin(tour)) + l * Math.abs(Math.cos(tour));
+  }
+  function garnir(t, o) { // répartit tremplins, bosses, boue et obstacles, toujours de la même façon pour un circuit donné
+    const r = rng([...t.id].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7)), fin = t.open ? t.fin - 60 : t.N - 40, HW = t.hw, pris = [[0, 70], [t.open ? t.fin - 60 : t.N - 40, t.N]], libre = (a, b) => !pris.some(p => a < p[1] && b > p[0]), boue = t.theme === 'boue';
+    const droites = []; let run = 0; for (let i = 60; i <= fin; i++) { if (i < fin && Math.abs(t.K[i]) < .0045) run++; else { if (run > 60) droites.push([i - run, run]); run = 0; } } droites.sort((a, b) => b[1] - a[1]);
+    // Tremplins : au début des lignes droites, avec la place de retomber. Un sur deux tient toute la largeur ; les autres laissent un passage à côté.
+    const vol = boue ? 62 : t.drift ? 88 : 100; let n = 0; for (let tour = 0; tour < 3 && n < (o.sauts || 0); tour++) for (const [a, l] of droites) {
+      if (n >= o.sauts) break; const s = a + 8 + tour * (vol + 30); if (s + vol > a + l + 20 || !libre(s - 6, s + vol)) continue; const plein = n % 2 === 0, h = boue ? 1.5 : 2.1, w = plein ? HW + 1 : HW * .42, off = plein ? 0 : (n % 4 === 1 ? 1 : -1) * HW * .5, len = boue ? 10 : 15;
+      t.sauts.push({ s: t.S[s], len, h, w, off, plein }); pris.push([s - 14, s + vol]);
+      if (o.obs || !boue) { const i = s + len + (boue ? 6 : 12); poser(t, boue ? 'tronc' : t.theme === 'canyon' || t.theme === 'tokyo' ? 'voiture' : 'pneus', i, off + (plein ? -2.6 : 0), Math.PI / 2, true); if (plein) poser(t, boue ? 'tronc' : t.theme === 'stade' ? 'pneus' : 'voiture', i, 2.6, Math.PI / 2, true); } n++;
+    }
+    const place = (len, kmax) => { for (let k = 0; k < 200; k++) { const i = 70 + Math.floor(r() * (fin - 80)); let q = 0; for (let j = 0; j < len; j += 4) q = Math.max(q, Math.abs(t.K[(i + j) % t.N])); if (q < kmax && libre(i, i + len)) return i; } return -1; };
+    for (let k = 0; k < (o.bosses || 0); k++) { const i = place(44, .012); if (i < 0) break; pris.push([i - 6, i + 48]); for (let j = 0; j < 5; j++) t.sauts.push({ s: t.S[i + j * 8], len: 7, h: .3 + r() * .12, w: HW + 1, off: 0, bosse: true, plein: true }); }
+    for (let k = 0; k < (o.boue || 0); k++) { const len = 22 + r() * 34, i = place(len + 6, .03); if (i < 0) break; pris.push([i - 14, i + len + 14]); const gue = k % 4 === 3, large = gue || r() < .4; t.zones.push({ s: t.S[i], len, off: large ? 0 : (r() < .5 ? 1 : -1) * HW * .45, w: large ? HW + 1 : HW * .6, g: gue ? .8 : .55, d: gue ? .55 : .38, type: gue ? 'eau' : 'boue' }); }
+    // Obstacles : un passage d'au moins 5,5 m reste toujours ouvert, et il change de côté
+    let cote = r() < .5 ? 1 : -1; for (let k = 0; k < (o.obs || 0); k++) { const i = place(26, .02); if (i < 0) break; pris.push([i - 30, i + 34]); const L = GARNI[t.theme], type = L[Math.floor(r() * L.length)], [lo, la] = OBJETS[type], travers = lo > 3 && r() < .6, l = travers ? lo : la, mi = r() < .3 && HW * 2 - l > 13; const off = mi ? (r() - .5) * 1.5 : cote * Math.max(0, HW - 5.6 - l / 2) * (.75 + r() * .25); cote = -cote;
+      poser(t, type, i, off, travers ? Math.PI / 2 : (r() - .5) * .5); const reste = Math.sign(off || 1); if (!mi && l < 4) poser(t, type, i + 1, off + reste * (l + .5) > HW - 1 ? off : off + reste * (l + .4), travers ? Math.PI / 2 : (r() - .5) * .4); }
+    t.obs.sort((a, b) => a.i - b.i); t.zones.sort((a, b) => a.s - b.s); t.sauts.sort((a, b) => a.s - b.s);
+    // Pour chaque mètre : les obstacles assez proches pour toucher (A, B) et ceux que les capteurs voient (C, D)
+    const N = t.N; for (const [A, B, av, ar] of [['obsA', 'obsB', 9, 9], ['obsC', 'obsD', 120, 6]]) { t[A] = new Int32Array(N); t[B] = new Int32Array(N); for (let i = 0; i < N; i++) { let a = 0; while (a < t.obs.length && t.obs[a].i < i - ar) a++; let b = a; while (b < t.obs.length && t.obs[b].i <= i + av) b++; t[A][i] = a; t[B][i] = b; } }
+    // Voie libre : décalage conseillé pour passer entre les obstacles, adouci (pilote de référence, guide à l'écran)
+    const V = t.voie = new Float32Array(N), but = new Float32Array(N).fill(NaN); for (const q of t.objets) if (!q.saut) { const demi = (Math.abs(q.off) < .8 ? 0 : 0) + (q.L * Math.abs(Math.sin(q.h - Math.atan2(t.TY[q.i], t.TX[q.i]))) + q.l) / 2, g = q.off + demi, d = q.off - demi, v = HW - g > d + HW ? (HW + g) / 2 : (d - HW) / 2; for (let j = -4; j <= 5; j++) { const i = (q.i + j + N) % N; but[i] = isNaN(but[i]) || Math.abs(v) > Math.abs(but[i]) ? v : but[i]; } }
+    for (const j of t.sauts) if (!j.plein) { const v = j.off > 0 ? (j.off - j.w - HW) / 2 : (j.off + j.w + HW) / 2, a = Math.round(j.s); for (let k = -4; k < j.len + 24; k++) but[(a + k + N) % N] = v; }
+    for (let it = 0; it < 260; it++) for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N; V[i] = isNaN(but[i]) ? (V[a] + V[b]) / 2 * .9995 : but[i]; }
+  }
+  const REGLAGES = { base: { grip: GRIP, glisse: GRIP, eng: ENGINE, frein: BRAKE, vmax: VMAX }, drift: { grip: DGRIP, glisse: SLIDE, eng: ENGINE, frein: BRAKE, vmax: VMAX }, boue: { grip: 20, glisse: 16.5, eng: 15, frein: 25, vmax: 52 } };
   function buildTrack(id, name, pts, o = {}) {
     const HW = o.hw || Sim_HW;
     const P = resample(pts), NB = P.length, F64 = n => new Float64Array(n); let fin = 0;
@@ -102,10 +148,14 @@ const Sim = (() => {
         if (d < D[g]) { D[g] = d; I[g] = i; }
       }
     }
-    const t = { id, name, hw: HW, theme: o.theme || 'stade', drift: !!o.drift, ks: o.ks || 2.2, nw: o.drift ? NWD : NW, X, Y, TX, TY, K, S, N, L: S[N], laps: o.laps || 1, open: false, fin: 0, coupe, LR: S[N] * (o.laps || 1), D, I, W, H, x0, y0, box: [x0, y0, x1, y1] };
+    const t = { id, name, hw: HW, theme: o.theme || 'stade', drift: !!o.drift, ks: o.ks || 2.2, nw: o.drift || o.obs || o.sauts || o.boue ? NW2 : NW, X, Y, TX, TY, K, S, N, L: S[N], laps: o.laps || 1, open: false, fin: 0, coupe, LR: S[N] * (o.laps || 1), D, I, W, H, x0, y0, box: [x0, y0, x1, y1] };
     if (o.fin) { t.open = true; t.fin = fin; t.LR = S[fin]; }
     t.max = Math.max(200, t.LR / 7); // durée maximale d'une course (s)
     if (Z) { t.Z = Z; t.G = G; }
+    if (o.points || o.obs || o.sauts || o.boue || o.bosses || o.theme === 'boue') { // conduite étendue (voir pas2)
+      t.plus = true; t.points = !!o.points; t.bonus = o.points || o.theme === 'boue' ? 0 : BONUS; t.limite = t.LR / 13; t.phy = { ...REGLAGES[o.theme === 'boue' ? 'boue' : o.drift ? 'drift' : 'base'], ks: o.drift ? 25 * t.ks : GRIP * 1.22 };
+      t.obs = []; t.objets = []; t.sauts = []; t.zones = []; garnir(t, o);
+    }
     // Accélérateurs : milieu des deux plus longues lignes droites (hors départ)
     const flat = []; let run = 0;
     const NP = t.open ? t.fin - 60 : N; for (let i = 30; i < NP; i++) { if (Math.abs(K[i]) < 0.006) run++; else { if (run > 25) flat.push([run, i - run]); run = 0; } }
@@ -122,7 +172,7 @@ const Sim = (() => {
     return true;
   }
   function randomTrack(seed, genre) {
-    const drift = genre !== 'r', canyon = genre === 'c';
+    const drift = genre !== 'r', canyon = genre === 'c', boue = genre === 'b';
     for (let k = 0; k < 400; k++) {
       const r = rng(seed * 1000 + k), n = 10 + Math.floor(r() * 5), pts = [];
       for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i + (r() - .5) * .5) / n * 2 * Math.PI, d = .5 + r() * .65; pts.push([Math.cos(a) * 190 * d, Math.sin(a) * 135 * d]); }
@@ -131,17 +181,25 @@ const Sim = (() => {
       let best = 0, bv = 1e9; const N = t0.length;
       for (let i = 0; i < N; i += 5) { let v = 0; for (let j = -10; j < 60; j += 5) { const a = t0[(i + j + N) % N], b = t0[(i + j + 5 + N) % N], c = t0[(i + j + 10 + N) % N]; v += Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])); } if (v < bv) { bv = v; best = i; } }
       const q = []; const m = Math.floor(N / 12); for (let i = 0; i < m; i++) q.push(t0[(best + Math.round(i * N / m)) % N]);
-      const t = buildTrack(genre + seed, (canyon ? 'Canyon surprise ' : drift ? 'Tokyo surprise ' : 'Circuit surprise ') + seed, canyon ? q.map(p => [p[0] * 1.7, p[1] * 1.7]) : q, canyon ? { theme: 'canyon', drift: true, hw: 7, z: [[0, 16], [.12, 16], [.4, 40], [.55, 38], [.8, 12], [.95, 16], [1, 16]] } : drift ? { theme: 'tokyo', drift: true } : {}); if (valid(t)) return t;
+      const t = buildTrack(genre + seed, (boue ? 'Forêt surprise ' : canyon ? 'Canyon surprise ' : drift ? 'Tokyo surprise ' : 'Circuit surprise ') + seed, canyon || boue ? q.map(p => [p[0] * 1.7, p[1] * 1.7]) : q, boue ? { theme: 'boue', drift: true, hw: 8, ks: 1.7, boue: 7, bosses: 2, sauts: 2, z: [[0, 10], [.12, 10], [.4, 30], [.55, 28], [.8, 5], [.95, 10], [1, 10]] } : canyon ? { theme: 'canyon', drift: true, hw: 7, z: [[0, 16], [.12, 16], [.4, 40], [.55, 38], [.8, 12], [.95, 16], [1, 16]] } : drift ? { theme: 'tokyo', drift: true } : {}); if (valid(t)) return t;
     }
     return makeTrack('stade');
   }
   // Temps de référence d'un circuit : un pilote simple, toujours le même, qui suit l'axe de la route. Les médailles en découlent.
   function repere(t) {
-    if (t.rep) return t.rep; const c = newCar(t), adh = t.drift ? 17 : 19;
-    while (!c.done && c.t < t.max) { const v = c.vf, i = (c.idx + Math.round(8 + v * .38)) % t.N; let e = Math.atan2(t.Y[i] - c.y, t.X[i] - c.x) - c.h, g = 1; e -= Math.round(e / 2 / Math.PI) * 2 * Math.PI; for (let d = 0; d < 130; d += 2) { const k = Math.abs(t.K[(c.idx + d) % t.N]); if (v * v > adh / Math.max(k, .002) + 38 * d) { g = -1; break; } } step(t, c, Math.max(-1, Math.min(1, e * 4)), g, true, 0); }
+    if (t.rep) return t.rep; if (t.points) return t.rep = scoreRef(t); const c = newCar(t), adh = t.plus ? t.phy.grip * .66 : t.drift ? 17 : 19, V = t.voie;
+    while (!c.done && c.t < t.max) { const v = c.vf, i = (c.idx + Math.round(8 + v * .38)) % t.N, o = V ? V[i] : 0; let e = Math.atan2(t.Y[i] + t.TX[i] * o - c.y, t.X[i] - t.TY[i] * o - c.x) - c.h, g = 1; e -= Math.round(e / 2 / Math.PI) * 2 * Math.PI; for (let d = 0; d < 130; d += 2) { const q = (c.idx + d) % t.N, k = Math.abs(t.K[q]) + (V ? Math.abs(V[(q + 6) % t.N] - 2 * V[q] + V[(q + t.N - 6) % t.N]) / 36 : 0); if (v * v > adh / Math.max(k, .002) + 38 * d) { g = -1; break; } } step(t, c, Math.max(-1, Math.min(1, e * 4)), g, true, 0); }
     return t.rep = c.done ? c.time : t.LR / 28;
   }
-  const medailles = t => { const r = repere(t); return { bronze: r * 1.3, argent: r * 1.12, or: r * 1.02, platine: r * .93 }; };
+  // Mode drift : score d'un pilote simple qui tient une glisse régulière, vers l'intérieur de chaque virage
+  function scoreRef(t) {
+    let best = 0; for (const [al, w, v0] of [[14, .42, 40], [16, .5, 34], [12, .34, 48]]) { const c = newCar(t); let sg = 1;
+      while (!c.done && c.t < t.max) { const v = c.vf, i = (c.idx + Math.round(al + v * .4)) % t.N; let e = Math.atan2(t.Y[i] - c.y, t.X[i] - c.x) - Math.atan2(c.vy, c.vx), k = 0, g = 1; e -= Math.round(e / 2 / Math.PI) * 2 * Math.PI; for (let d = 5; d < 30; d += 5) k += t.K[(c.idx + d) % t.N]; if (Math.abs(k) > .03) sg = Math.sign(k); for (let d = 0; d < 130; d += 2) if (v * v > v0 / Math.max(Math.abs(t.K[(c.idx + d) % t.N]), .002) + 33 * d) { g = -1; break; }
+        const f = sg * w + (v > 5 ? Math.atan2(c.vl, v) : 0); step(t, c, Math.max(-1, Math.min(1, e * 4.8 + f * 1.8)), g, true, v > 12 && f * sg > .5 ? 1 : 0); }
+      best = Math.max(best, c.pts); }
+    return cleDe(best || 5000);
+  }
+  const medailles = t => { const r = repere(t); if (t.points) { const p = ptsDe(r); return { bronze: cleDe(p * .5), argent: cleDe(p * 1.2), or: cleDe(p * 2.5), platine: cleDe(p * 4.5) }; } return { bronze: r * 1.3, argent: r * 1.12, or: r * 1.02, platine: r * .93 }; };
   const cache = {};
   function makeTrack(id) { return cache[id] ||= TRACKS[id] ? buildTrack(id, TRACKS[id].name, TRACKS[id].pts, TRACKS[id]) : randomTrack(+id.slice(1) || 1, id[0]); }
 
@@ -167,11 +225,11 @@ const Sim = (() => {
   /* ---------- voiture ---------- */
   function newCar(t, at) {
     const i = at ?? t.N - 6, h = Math.atan2(t.TY[i], t.TX[i]);
-    return { x: t.X[i], y: t.Y[i], h, vx: 0, vy: 0, vf: 0, vl: 0, r: 0, st: 0, gas: 0, tst: 0, idx: i, i0: i, off: 0, s: at == null ? t.S[i] - t.L : 0, t: 0, tick: 0, dead: false, done: false, time: 0, best: -9, s0: t.S[i], hb: 0, slip: 0, bonus: 0, combo: 0, bestT: 0, hits: 0, pad: false, inp: new Float32Array(NI), hid: new Float32Array(NH) };
+    return { x: t.X[i], y: t.Y[i], h, vx: 0, vy: 0, vf: 0, vl: 0, r: 0, st: 0, gas: 0, tst: 0, idx: i, i0: i, off: 0, s: at == null ? t.S[i] - t.L : 0, t: 0, tick: 0, dead: false, done: false, time: 0, best: -9, s0: t.S[i], hb: 0, slip: 0, bonus: 0, combo: 0, bestT: 0, hits: 0, pad: false, inp: new Float32Array(NI2), hid: new Float32Array(Math.max(NH, NH2)), alt: 0, vz: 0, air: false, vol: 0, sol: null, pts: 0, mult: 1, chaine: 0, perdu: 0 };
   }
   // solid : true = le mur freine et repousse (course) ; false = le mur élimine (entraînement)
   function step(t, c, steer, gas, solid, hb = 0) {
-    if (c.dead) return; const HW = t.hw;
+    if (c.dead) return; if (t.plus) return pas2(t, c, steer, gas, solid, hb); const HW = t.hw;
     c.st += Math.max(-7 * DT, Math.min(7 * DT, steer - c.st)); c.gas = gas;
     const v = c.vf, k = c.st / (8.5 + v * v / (t.drift ? 25 * t.ks : GRIP * 1.22));
     // Drift : le frein à main décroche l'arrière ; en glisse, la voiture pivote plus et accroche moins
@@ -210,6 +268,101 @@ const Sim = (() => {
     if (!c.done && c.s >= t.LR) { c.done = true; c.time = c.t - DT * (c.s - t.LR) / Math.max(1e-6, c.s - prev) - c.bonus; }
     if (c.s > c.best + 5) { c.best = c.s; c.bestT = c.t; }
   }
+  /* ---------- conduite étendue : boue, sauts, obstacles, score de drift ----------
+     Même modèle que `step`, avec des réglages par circuit (t.phy), des sols (t.zones), des tremplins (t.sauts) et des obstacles (t.obs). */
+  const zoneAt = (t, s, off) => { for (const z of t.zones) if (s >= z.s && s < z.s + z.len && Math.abs(off - z.off) < z.w) return z; return null; };
+  // Hauteur d'un tremplin ou d'une bosse au point (s, off), au-dessus de la route
+  function rampe(t, s, off) {
+    let h = 0; for (const j of t.sauts) { const u = s - j.s; if (u < 0 || u >= j.len + (j.dos || 0) || Math.abs(off - j.off) > j.w) continue;
+      h = Math.max(h, j.bosse ? j.h * Math.sin(Math.PI * u / j.len) ** 2 : u < j.len ? j.h * (u / j.len) ** 1.25 : j.h * (1 - (u - j.len) / j.dos)); }
+    return h;
+  }
+  // Assiette de la voiture pour l'affichage : elle suit le tremplin, puis pique du nez en vol
+  function tangage(t, c) {
+    if (!t.sauts || !t.sauts.length) return 0; if (c.air) return Math.atan2(c.vz, Math.max(8, Math.abs(c.vf))) * .7;
+    const u = Math.cos(c.h) * t.TX[c.idx] + Math.sin(c.h) * t.TY[c.idx]; return Math.atan2(rampe(t, c.s0 + 1.3, c.off) - rampe(t, c.s0 - 1.3, c.off), 2.6) * u;
+  }
+  function choc(c, nx, ny, prof, co, si) { // rebond sur un mur ou un obstacle ; n : vers l'obstacle
+    c.x -= nx * prof; c.y -= ny * prof; const vn = c.vx * nx + c.vy * ny;
+    if (vn > 0) { const f = (1 - Math.min(.35, vn * .02)) * .994; c.vx = (c.vx - nx * vn * 1.25) * f; c.vy = (c.vy - ny * vn * 1.25) * f; c.vf = c.vx * co + c.vy * si; c.vl = -c.vx * si + c.vy * co; }
+    c.bump = Math.max(c.bump, vn, 0); if (vn > 1.5) { c.combo = 0; c.mult = 1; c.chaine = 0; }
+  }
+  function pas2(t, c, steer, gas, solid, hb) {
+    const HW = t.hw, F = t.phy, z = c.air ? null : t.zones.length ? zoneAt(t, c.s0, c.off) : null, adh = z ? z.g : 1; c.sol = z; c.bump = 0; c.choc = 0;
+    c.st += Math.max(-7 * DT, Math.min(7 * DT, steer - c.st)); c.gas = gas; hb = t.drift && hb ? 1 : 0; c.hb = hb;
+    const v = c.vf, sl = t.drift && v > 5 ? Math.atan2(c.vl, v) : 0, sliding = Math.abs(sl) > .13;
+    if (!c.air) { let rt = v * c.st / (8.5 + v * v / F.ks); if (t.drift) { rt *= hb ? 1.6 : sliding ? 1.15 : 1; if (rt * sl < 0 && Math.abs(sl) > .75) rt *= Math.max(0, 1 - (Math.abs(sl) - .75) * 4); } c.r += (rt - c.r) * Math.min(1, DT * 11); } else c.r *= 1 - DT * .5;
+    c.h += c.r * DT; const co = Math.cos(c.h), si = Math.sin(c.h); let vf = c.vx * co + c.vy * si, vl = -c.vx * si + c.vy * co, a = 0; c.pad = false;
+    if (!c.air) {
+      a = gas > 0 ? gas * F.eng * (1 - vf / F.vmax) : vf > .5 ? gas * F.frein * (.5 + .5 * adh) : vf > -9 ? gas * 9 : 0;
+      for (const p of t.pads) if (c.s0 >= p.s && c.s0 < p.s + p.len && Math.abs(c.off - p.off) < p.w) { c.pad = true; a += PAD; }
+      if (hb) a = vf > 1 ? -7 : 0; if (t.G) a -= 9.81 * t.G[c.idx] * (co * t.TX[c.idx] + si * t.TY[c.idx]); if (z) a -= z.d * vf;
+    }
+    vf += (a - vf * (c.air ? .01 : .03)) * DT; if (gas === 0 && Math.abs(vf) < .05) vf = 0;
+    if (!c.air) { const e = Math.min(.9, Math.abs(c.pad ? 0 : a) / 36), g = (t.drift ? (hb ? F.grip * .44 : sliding ? F.glisse : F.grip * Math.sqrt(1 - e * e)) : F.grip * Math.sqrt(1 - e * e)) * adh * DT; vl -= Math.max(-g, Math.min(g, vl)); }
+    c.vf = vf; c.vl = vl; c.vx = vf * co - vl * si; c.vy = vf * si + vl * co; const px = c.x, py = c.y;
+    c.x += c.vx * DT; c.y += c.vy * DT; c.t += DT; c.tick++; c.slip = t.drift && vf > 7 ? Math.atan2(vl, vf) : 0;
+    // murs
+    const d = dist(t, c.x, c.y), mou = solid ? 0 : .3;
+    if (d > HW - CAR - mou) { c.hits++; if (!solid) { c.dead = true; return; } const nx = dist(t, c.x + .5, c.y) - dist(t, c.x - .5, c.y), ny = dist(t, c.x, c.y + .5) - dist(t, c.x, c.y - .5), l = Math.hypot(nx, ny) || 1; choc(c, nx / l, ny / l, d - HW + CAR + .02, co, si); }
+    // obstacles : cercles, franchissables par-dessus
+    if (t.obs.length) for (let k = t.obsA[c.idx]; k < t.obsB[c.idx]; k++) { const o = t.obs[k], dx = o.x - c.x, dy = o.y - c.y, l = Math.hypot(dx, dy), m = o.r + CAR - (solid ? 0 : -.2); if (l < m && c.alt < o.h) { c.hits++; if (!solid) { c.dead = true; return; } choc(c, dx / (l || 1), dy / (l || 1), o.r + CAR - l + .02, co, si); } }
+    // place sur le circuit
+    let bd = 1e9, bi = c.idx; for (let j = -3; j <= 4; j++) { const q = (c.idx + j + t.N) % t.N, dx = c.x - t.X[q], dy = c.y - t.Y[q], m = dx * dx + dy * dy; if (m < bd) { bd = m; bi = q; } }
+    c.idx = bi; let dx = c.x - t.X[bi], dy = c.y - t.Y[bi], off = -dx * t.TY[bi] + dy * t.TX[bi], s = t.S[bi] + dx * t.TX[bi] + dy * t.TY[bi], s0 = s < 0 ? s + t.L : s >= t.L ? s - t.L : s;
+    // hauteur : la voiture suit le tremplin, puis vole jusqu'à retomber
+    if (t.sauts.length) {
+      let h = rampe(t, s0, off);
+      if (h - c.alt > .5 && !c.air || c.air && h - c.alt > .9) { if (!solid) { c.dead = true; return; } c.x = px; c.y = py; c.vx *= -.25; c.vy *= -.25; c.vf *= -.25; c.vl *= -.25; c.bump = Math.max(c.bump, Math.abs(v)); c.hits++; h = c.alt; s = c.sr ?? s; s0 = c.s0; off = c.off; } // flanc ou dos d'un tremplin
+      const vz = c.vz - 9.81 * DT, alt = c.alt + vz * DT;
+      if (alt > h + .03) { if (!c.air) { c.air = true; c.vol = 0; } c.vol += DT; c.alt = alt; c.vz = vz; }
+      else { if (c.air) { c.air = false; c.choc = Math.max(0, -vz); const f = 1 - Math.min(.22, Math.max(0, c.choc - 3) * .02); c.vx *= f; c.vy *= f; c.vf *= f; c.vl *= f; } c.vz = Math.min(12, (h - c.alt) / DT); c.alt = h; }
+    }
+    c.off = off; c.s0 = s0; let ds = s - (c.sr ?? t.S[c.i0 ?? bi]); ds -= Math.round(ds / t.L) * t.L; const prev = c.s; c.s += ds; c.sr = s;
+    if (t.drift && !c.done && !c.air) {
+      const q = Math.abs(c.slip);
+      if (t.points) { // le score monte avec l'angle, la vitesse et la distance parcourue ; la chaîne multiplie jusqu'à 5
+        if (q > .14 && vf > 9 && !c.bump) { const p = Math.max(0, ds) * Math.min(1, (q - .1) / .45) * (.35 + vf / 28) * 10; c.chaine += p; c.mult = Math.min(5, 1 + Math.floor(c.chaine / 700) * .5); c.pts += p * c.mult; c.combo = c.chaine; c.hold = .55; }
+        else if ((c.hold -= DT) <= 0) { c.chaine = 0; c.mult = 1; c.combo = 0; }
+      } else if (t.bonus) { if (q > .12 && vf > 9) { const b = t.bonus * Math.min(1, (q - .08) / .4) * DT; c.bonus += b; c.combo += b; c.hold = .45; } else if ((c.hold -= DT) <= 0) c.combo = 0; }
+    }
+    if (!c.done && (c.s >= t.LR || t.points && c.t >= t.limite)) { c.done = true; c.time = t.points ? cleDe(c.pts) : c.t - DT * (c.s - t.LR) / Math.max(1e-6, c.s - prev) - c.bonus; }
+    if (c.s > c.best + 5) { c.best = c.s; c.bestT = c.t; }
+  }
+  // Mode drift : le classement garde des nombres où le plus petit gagne. Un score devient donc 1000 - points / 1000.
+  const cleDe = p => 1000 - Math.min(999000, Math.round(p)) / 1000, ptsDe = k => Math.round((1000 - k) * 1000);
+
+  // Distance du premier obstacle sur un rayon
+  function rayObs(t, i, x, y, co, si, d) {
+    for (let k = t.obsC[i]; k < t.obsD[i]; k++) { const o = t.obs[k]; if (o.saut) continue; const dx = o.x - x, dy = o.y - y, u = dx * co + dy * si; if (u < 0 || u - o.r > d) continue; const e = dx * dx + dy * dy - u * u, R = o.r + .35 + Math.min(1.2, u * .05), w = R * R - e; if (w > 0) { const q = u - Math.sqrt(w); if (q < d) d = Math.max(.05, q); } }
+    return d;
+  }
+  function sense2(t, c) {
+    const I = c.inp, n = RAYS.length, sl = c.vf > 5 ? Math.atan2(c.vl, c.vf) : 0, a = c.h + sl;
+    for (let i = 0; i < n; i++) { let d = ray(t, c.x, c.y, a + RAYS[i]); if (t.obs && t.obs.length) d = rayObs(t, c.idx, c.x, c.y, Math.cos(a + RAYS[i]), Math.sin(a + RAYS[i]), d); I[i] = Math.sqrt(d / RANGE); }
+    let g = 1, s = c.s0 + 6 + c.vf * .5; if (t.zones && t.zones.length) { if (s >= t.L) s -= t.L; const z = zoneAt(t, s, c.off); if (z) g = z.g; }
+    // sens de l'espace libre : où la route s'ouvre, de près et de loin
+    let a1 = 0, b1 = 0, a2 = 0, b2 = 0; for (let k = 0; k < n; k++) { const d = I[k] * I[k], w = d * d; a1 += d * RAYS[k]; b1 += d; a2 += w * w * RAYS[k]; b2 += w * w; }
+    // d'abord les capteurs qui ont un sens gauche-droite (impairs), puis les autres
+    I[n] = sl * 2; I[n + 1] = c.r / 2; I[n + 2] = (c.off - (t.voie ? t.voie[(c.idx + 10 + (c.vf * .5 | 0) + t.N) % t.N] : 0)) / t.hw; /* écart avec la voie fléchée devant les obstacles */ I[n + 3] = a1 / (b1 + 1e-6) * 3; I[n + 4] = a2 / (b2 + 1e-9) * 3;
+    I[n + 5] = c.vf / 40; I[n + 6] = c.sol ? 1 - c.sol.g : 0; I[n + 7] = 1 - g; I[n + 8] = c.air ? 1 : 0;
+  }
+  // Le cerveau est symétrique : il voit la scène et son reflet, et fait pareil à gauche et à droite. Il apprend deux fois plus vite.
+  const MIR = new Float32Array(NI2), OUT = new Float32Array(6);
+  function couche(w, I, H, o) {
+    let p = 0; for (let h = 0; h < NH2; h++) { let a = w[p++]; for (let i = 0; i < NI2; i++) a += w[p++] * I[i]; H[h] = Math.tanh(a); }
+    for (let k = 0; k < 3; k++) { let a = w[p++]; for (let h = 0; h < NH2; h++) a += w[p++] * H[h]; for (let i = 0; i < NI2; i++) a += w[p++] * I[i]; OUT[o + k] = a; }
+  }
+  function think2(w, c) {
+    const I = c.inp, n = RAYS.length; for (let i = 0; i < n; i++) MIR[i] = I[n - 1 - i]; for (let i = n; i < n + 5; i++) MIR[i] = -I[i]; for (let i = n + 5; i < NI2; i++) MIR[i] = I[i];
+    couche(w, MIR, c.hid, 3); couche(w, I, c.hid, 0);
+    c.cap = Math.tanh((OUT[0] - OUT[3]) / 2); c.allure = 1 + Math.tanh((OUT[1] + OUT[4]) / 2); c.angle = Math.tanh((OUT[2] - OUT[5]) / 2) * .7;
+  }
+  function reflexe(t, c) { // la direction voulue, plus le contre-braquage qui tient l'angle choisi ; le frein à main lance la glisse
+    c.tgas = Math.max(-1, Math.min(1, (c.allure * (t.drift ? 33 : 44) - c.vf) * .4)); // le cerveau choisit une vitesse, le pied suit
+    if (!t.drift) { c.tst = c.cap; c.thb = false; return; } const sl = c.vf > 5 ? Math.atan2(c.vl, c.vf) : 0, w = c.vf > 8 ? c.angle : 0, e = w + sl;
+    c.tst = Math.max(-1, Math.min(1, c.cap * 1.3 + e * 1.8)); c.thb = c.vf > 11 && Math.abs(w) > .15 && e * Math.sign(w) > .3;
+  }
   function sense(t, c) {
     const I = c.inp; for (let i = 0; i < RAYS.length; i++) I[i] = Math.sqrt(ray(t, c.x, c.y, c.h + RAYS[i]) / RANGE);
     I[RAYS.length] = c.vf / 60; I[RAYS.length + 1] = c.vl / 10; I[RAYS.length + 2] = c.r / 2;
@@ -222,15 +375,16 @@ const Sim = (() => {
     if (w.length > NW) { a = w[p++]; for (let h = 0; h < NH; h++) a += w[p++] * H[h]; c.thb = a > .5; }
   }
   // Un pas de pilotage IA : capteurs -> réseau -> commandes, 20 décisions par seconde
-  function drive(t, c, w, solid) { if (c.dead) return; if (c.tick % 3 === 0) { sense(t, c); think(w, c); } step(t, c, c.tst, c.tgas, solid, c.thb); }
+  function drive(t, c, w, solid) { if (c.dead) return; if (w.length === NW2) { if (c.tick % 3 === 0) { sense2(t, c); think2(w, c); } reflexe(t, c); return step(t, c, c.tst, c.tgas, solid, c.thb); } if (c.tick % 3 === 0) { sense(t, c); think(w, c); } step(t, c, c.tst, c.tgas, solid, c.thb); }
 
   /* ---------- évolution ---------- */
+  const PP = { s0: .3, nes: 40, lr: 1, away: 9, ini: .5, hz: 1.05, h0: 4 }; // réglages de l'apprentissage
   const gauss = r => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
   class Trainer {
     constructor(track, o = {}) {
-      const NW = this.nw = track.nw;
+      const NW = this.nw = track.nw; this.v2 = NW === NW2; this.hor = o.hor || PP.h0; this.rap = o.rap || track.max;
       this.track = track; this.n = o.n || 60; this.r = o.seed ? rng(o.seed) : Math.random; this.gen = o.gen || 1;
-      const neuf = () => { const w = new Float32Array(NW); for (let i = 0; i < NW; i++) w[i] = gauss(this.r) * .7; return w; };
+      const neuf = () => { const w = new Float32Array(NW); for (let i = 0; i < NW; i++) w[i] = gauss(this.r) * (NW === NW2 ? PP.ini : .7); return w; };
       // `bases` : champions d'autres circuits. Les IA gardent leur expérience : deux tiers partent d'eux, un tiers de zéro.
       const bases = (o.bases || []).filter(w => w.length === NW), cousin = i => { const b = bases[i % bases.length], w = b.slice(); if (i >= bases.length) { const sig = .02 * 12 ** this.r(); for (let k = 0; k < NW; k++) if (this.r() < .4) w[k] += gauss(this.r) * sig; } return w; };
       this.pop = o.pop || Array.from({ length: this.n }, (_, i) => bases.length && i < this.n * .67 ? cousin(i) : neuf());
@@ -240,22 +394,42 @@ const Sim = (() => {
     spawn() {
     // Tant que personne n'a bouclé un tour, une génération sur deux part d'un endroit au hasard :
     // les IA apprennent à piloter en général au lieu de rester bloquées sur un seul virage.
-    this.away = !this.record && this.gen % 2 === 0; const at = this.away ? Math.floor(this.r() * (this.track.open ? this.track.fin - 80 : this.track.N)) : undefined;
-    this.cars = this.pop.map(() => newCar(this.track, at)); this.alive = this.n; this.t = 0; this.max = this.record ? this.record.time * 1.35 + 2 : this.track.LR / 7; }
+    this.away = this.v2 ? this.gen % (this.record ? PP.away : 2) === 0 : !this.record && this.gen % 2 === 0; const at = this.away ? Math.floor(this.r() * (this.track.open ? this.track.fin - 80 : this.track.N)) : undefined;
+    this.cars = this.pop.map(() => newCar(this.track, at)); this.alive = this.n; this.t = 0; this.max = this.record && !this.track.points ? this.record.time * 1.35 + 2 : this.track.LR / 7;
+      // Deuxième génération : au début, les essais sont courts. Il faut aller loin en peu de temps, donc rouler vite avant de savoir finir. La durée s'allonge avec les progrès.
+      if (this.v2) this.max = Math.min(this.hor, this.track.points ? this.track.limite : this.record ? (this.record.w ? this.rap : 1e9) * 1.03 + 1 : this.track.max); }
     step() {
       let alive = 0;
       for (let i = 0; i < this.n; i++) { const c = this.cars[i]; if (c.dead || c.done) continue; drive(this.track, c, this.pop[i], false); if (c.t - c.bestT > 2.5 || this.away && this.track.open && c.idx > this.track.fin) c.dead = true; if (!c.dead && !c.done) alive++; }
       this.alive = alive; this.t += DT; if (!alive || this.t > this.max) { this.next(); return true; } return false;
     }
-    fit(c) { return c.done ? this.track.LR + 2000 - c.time * 10 : c.s + c.bonus * 8; }
+    // Réglage fin (stratégie d'évolution, variance propre à chaque connexion) : une partie des essais entoure un pilote moyen qui se déplace vers les meilleurs
+    affiner(ord, out) {
+      const D = this.nw, L = PP.nes, r = this.r; let E = this.es;
+      if (!E) E = this.es = { m: this.champ.slice(), s: PP.s0, C: new Float32Array(D).fill(1), pc: new Float32Array(D), ps: new Float32Array(D), z: null, base: 0, mieux: this.champFit, stag: 0 };
+      if (E.z && !this.away) {
+        const rang = ord.filter(i => i >= E.i0 && i < E.i0 + L).slice(0, L >> 1), mu = rang.length;
+        if (mu > 3) {
+          let sw = 0, s2 = 0; const w = rang.map((_, k) => { const x = Math.log(L / 2 + .5) - Math.log(k + 1); sw += x; return x; }).map(x => x / sw); for (const x of w) s2 += x * x;
+          const me = 1 / s2, cs = (me + 2) / (D + me + 5), ds = 1 + cs, cc = 4 / (D + 4), c1 = Math.min(.3, 2 / ((D + 1.3) ** 2 + me) * (D + 2) / 3 * PP.lr), cm = Math.min(.5, 2 * (me - 2 + 1 / me) / ((D + 2) ** 2 + me) * (D + 2) / 3 * PP.lr), chi = Math.sqrt(D) * (1 - 1 / (4 * D)); let n2 = 0;
+          for (let j = 0; j < D; j++) { let y = 0; for (let k = 0; k < mu; k++) y += w[k] * E.z[rang[k] - E.i0][j]; const sd = Math.sqrt(E.C[j]); E.ps[j] = (1 - cs) * E.ps[j] + Math.sqrt(cs * (2 - cs) * me) * y; E.pc[j] = (1 - cc) * E.pc[j] + Math.sqrt(cc * (2 - cc) * me) * y * sd; let c = 0; for (let k = 0; k < mu; k++) c += w[k] * E.z[rang[k] - E.i0][j] ** 2; E.m[j] += E.s * sd * y; E.C[j] = E.C[j] * (1 - c1 - cm + cm * c) + c1 * E.pc[j] ** 2; n2 += E.ps[j] ** 2; }
+          E.s *= Math.exp(Math.max(-.3, Math.min(.3, cs / ds * (Math.sqrt(n2) / chi - 1)))); E.s = Math.max(.003, Math.min(1, E.s));
+        }
+        if (this.champFit > E.mieux + .5) { E.mieux = this.champFit; E.stag = 0; } else if (++E.stag > 60) { this.es = null; }
+      }
+      if (!this.es) return this.affiner(ord, out);
+      E.i0 = out.length; E.z = []; for (let k = 0; k < L; k++) { const z = new Float32Array(D), x = new Float32Array(D); for (let j = 0; j < D; j++) { z[j] = gauss(r); x[j] = E.m[j] + E.s * Math.sqrt(E.C[j]) * z[j]; } E.z.push(z); out.push(x); }
+    }
+    fit(c) { if (this.track.points) return c.s + c.pts * .5 + (c.done ? 500 : 0); return c.done ? this.track.LR + 2000 - c.time * 10 : c.s + c.bonus * (this.v2 ? 30 : 8); }
     next() {
-      const NW = this.nw;
+      const NW = this.nw; if (this.v2 && this.alive && this.hor < this.track.max) this.hor *= PP.hz;
       const F = this.cars.map(c => this.fit(c)), ord = F.map((_, i) => i).sort((a, b) => F[b] - F[a]).filter((x, i, o) => !i || F[x] !== F[o[i - 1]]) /* sans clones */, b = ord[0], bc = this.cars[b];
-      if (!this.away && F[b] > this.champFit) { this.champFit = F[b]; this.champ = this.pop[b].slice(); if (bc.done) this.records.push({ gen: this.gen, time: bc.time, w: this.champ }); if (this.records.length > 40) this.records.splice(1 + Math.floor(this.records.length / 2), 1); }
+      if (!this.away && F[b] > this.champFit) { this.champFit = F[b]; this.champ = this.pop[b].slice(); if (bc.done) this.records.push({ gen: this.gen, time: bc.time, w: this.champ }), this.rap = bc.t; if (this.records.length > 40) this.records.splice(1 + Math.floor(this.records.length / 2), 1); }
       if (!this.away) this.hist.push([this.gen, Math.min(1, Math.max(0, bc.s / this.track.LR)), bc.done ? bc.time : 0, this.cars.filter(c => c.done).length]);
       if (this.hist.length > 400) this.hist = this.hist.filter((_, i) => i % 2 || i > 390);
       const elite = 4, top = Math.min(ord.length, Math.floor(this.n * .22)), r = this.r, pick = () => this.pop[ord[Math.floor(r() * r() * top)]], out = [this.champ.slice()];
       for (let i = 0; i < Math.min(ord.length, elite - 1); i++) out.push(this.pop[ord[i]].slice());
+      if (this.v2 && this.record) this.affiner(ord, out);
       while (out.length < this.n) {
         if (!this.record && out.length > this.n - 5) { const w = new Float32Array(NW); for (let i = 0; i < NW; i++) w[i] = gauss(r) * .7; out.push(w); continue; }
         const a = pick(), c = a.slice(); if (r() < .4) { const m = pick(), f = r() * 1.2; for (let i = 0; i < NW; i++) c[i] += (m[i] - a[i]) * f; }
@@ -269,9 +443,9 @@ const Sim = (() => {
   // Rejoue un tour : ligne suivie + temps de passage tous les mètres
   function lap(t, w, max = t.max) {
     const c = newCar(t), path = [], split = []; let m = 0;
-    while (!c.done && !c.dead && c.t < max) { drive(t, c, w, true); if (c.t - c.bestT > 4) break; while (m <= c.s) split[m++] = c.t - c.bonus; if (c.tick % 4 === 0) path.push([c.x, c.y, c.vf, c.gas, c.slip]); }
+    while (!c.done && !c.dead && c.t < max) { drive(t, c, w, true); if (c.t - c.bestT > 4) break; while (m <= c.s) split[m++] = c.t - c.bonus; if (c.tick % 4 === 0) path.push(t.sauts ? [c.x, c.y, c.vf, c.gas, c.slip, c.alt] : [c.x, c.y, c.vf, c.gas, c.slip]); }
     return { path, split, time: c.done ? c.time : 0, s: c.s, hits: c.hits, bonus: c.bonus, raw: c.done ? c.time + c.bonus : 0 };
   }
-  return { repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, step, sense, drive, ray, dist, lap, Trainer, rng };
+  return { tangage, rampe, zoneAt, OBJETS, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, step, sense, drive, ray, dist, lap, Trainer, rng };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

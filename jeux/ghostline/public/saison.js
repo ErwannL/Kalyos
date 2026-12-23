@@ -116,6 +116,11 @@ const Saison = (() => {
       automne: { fog: [0xf2b070, 200, 2300], sun: [0xffb866, 2.2], hemi: [0xffd8a8, 0xa8552e, .7], gout: [1.08, 1, .84, 1.05] },
       hiver: { fog: [0xc9c2d6, 200, 2300], sky: ['#2b4a8c', '#a9b4d6', '#ffe6cf'], hemi: [0xd4dcff, 0x9a88a0, .74], sun: [0xffdcc0, 1.8], bloom: [.2, .5, 1.05], expo: .95, smoke: [.9, .86, .9, .6], lueur: [.02, .025, .05], gout: [.74, .98, 1.42, .5] },
     },
+    boue: {
+      printemps: { fog: [0xb6c8c4, 45, 800], sky: ['#4f7ea6', '#a4c0cc', '#e4eadb'], hemi: [0xcfe2ea, 0x4a5a2c, .64], sun: [0xffedc2, 2], gout: [1.02, 1.05, 1.04, 1] },
+      automne: { fog: [0xc0b49a, 40, 760], sky: ['#4f6a86', '#b4b4a8', '#f0dcb4'], hemi: [0xe0d6c4, 0x55401f, .56], sun: [0xffc878, 2.3], dir: [84, 52, -78], gout: [1.12, 1.01, .86, 1] },
+      hiver: { fog: [0xb4c2d2, 40, 740], sky: ['#43699a', '#9db6d2', '#e2e6ea'], hemi: [0xc8d8f2, 0x8e949c, .5], sun: [0xffe2c0, 1.45], dir: [84, 52, -78], expo: .9, smoke: [.8, .82, .86, .55], lueur: [.03, .04, .065], gout: [.94, 1.02, 1.16, .75] },
+    },
   };
   function themes(th, TH) {
     const l = (LUMIERES[th] || {})[actuelle()] || {}; preparer(); u.gout.value.set(...(l.gout || [1, 1, 1, 1])); u.lueur.value.set(...(l.lueur || [0, 0, 0])); return actuelle() === 'ete' ? TH : { ...TH, ...l };
@@ -176,11 +181,11 @@ const Saison = (() => {
     abris(ctx);
     if (s === 'hiver') {
       if (ctx.rain) ctx.grp.children.filter(q => q.material && q.material.uniforms && q.material.uniforms.o === ctx.rain.material.uniforms.o).forEach(q => { ctx.grp.remove(q); q.geometry.dispose(); }); // la neige remplace la pluie
-      const k = { stade: [2600, 1, .9], tokyo: [5200, .8, .85], touge: [4400, .62, .9], canyon: [1500, .95, .7] }[th]; voler(ctx, 'neige', k[0], ['#ffffff', '#eaf2ff', '#dfe9ff'], { clair: k[1], op: k[2] });
-    } else if (s === 'automne') voler(ctx, 'feuille', { stade: 420, tokyo: 260, touge: 480, canyon: 60 }[th], ['#d9731c', '#c43a18', '#e8a52a', '#a8561e', '#d8c040'], { clair: { stade: 1.25, tokyo: .5, touge: .42, canyon: 1.1 }[th] });
+      const k = { stade: [2600, 1, .9], tokyo: [5200, .8, .85], touge: [4400, .62, .9], canyon: [1500, .95, .7], boue: [3400, .95, .85] }[th]; voler(ctx, 'neige', k[0], ['#ffffff', '#eaf2ff', '#dfe9ff'], { clair: k[1], op: k[2] });
+    } else if (s === 'automne') voler(ctx, 'feuille', { stade: 420, tokyo: 260, touge: 480, canyon: 60, boue: 520 }[th], ['#d9731c', '#c43a18', '#e8a52a', '#a8561e', '#d8c040'], { clair: { stade: 1.25, tokyo: .5, touge: .42, canyon: 1.1, boue: 1 }[th] });
     else {
-      voler(ctx, 'petale', { stade: 620, tokyo: 900, touge: 900, canyon: 160 }[th], th === 'canyon' ? ['#ffd23a', '#ff8ab0', '#ffffff'] : ['#ffc4da', '#ffe6ef', '#ffffff', '#ffb0cc'], { clair: { stade: 1.15, tokyo: .62, touge: .5, canyon: 1 }[th] });
-      if (th === 'stade' || th === 'touge') voler(ctx, 'pluie', 2600, th === 'stade' ? ['#ffffff', '#dcecf8'] : ['#9db8e8', '#c8d8f8'], { clair: th === 'stade' ? 1 : .6, op: th === 'stade' ? .42 : .5 });
+      voler(ctx, 'petale', { stade: 620, tokyo: 900, touge: 900, canyon: 160, boue: 420 }[th], th === 'canyon' ? ['#ffd23a', '#ff8ab0', '#ffffff'] : ['#ffc4da', '#ffe6ef', '#ffffff', '#ffb0cc'], { clair: { stade: 1.15, tokyo: .62, touge: .5, canyon: 1, boue: 1.05 }[th] });
+      if (th === 'stade' || th === 'touge' || th === 'boue') voler(ctx, 'pluie', 2600, th !== 'touge' ? ['#ffffff', '#dcecf8'] : ['#9db8e8', '#c8d8f8'], { clair: th !== 'touge' ? 1 : .6, op: th !== 'touge' ? .42 : .5 });
     }
     if (typeof Flore !== 'undefined' && Flore.saison) Flore.saison(ctx, s);
   }

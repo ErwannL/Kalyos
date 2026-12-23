@@ -497,7 +497,8 @@
       vec4 GL = L, GD = D; float force = 1.; // geste demandé, dosé par force
       if (bras == 1.) { GL = GD = vec4(.3, .1, .75, .22); }
       if (bras == 2.) { float b = .5 + .5 * sin(t * (9. + viv * 2.)); GL = GD = vec4(.5, .05, 1.42, .5 + .24 * b); GL.x += .05; force = smoothstep(-.35, .1, sin(t * .31)); }
-      if (bras == 3.) { float b = sin(t * 5.3); GL = vec4(2.75, -.32 - .16 * b, .35, .1); GD = vec4(2.75, -.32 + .16 * b, .35, .1); tangage -= .15; }
+      if (bras == 3.) { float b = sin(t * 5.3); float v1 = fract(ph * 5.7), v2 = fract(ph * 9.1), pousse = max(0., sin(t * 5.3 + 1.)); // chacun lève les bras à sa façon
+        GL = vec4(2.2 + .6 * v1 + .22 * pousse, -.34 - .14 * b - .2 * v2, .95 - .75 * v1 - .35 * pousse, .1 + .25 * v2); GD = vec4(2.35 + .5 * v2 + .22 * pousse, -.30 + .12 * b - .2 * v1, .85 - .6 * v2 - .35 * pousse, .1 + .2 * v1); tangage -= .15; }
       if (bras == 4.) { GD = vec4(2.55, -.12 - .38 * sin(t * 6.), .35, 0.); force = smoothstep(-.3, .1, sin(t * .45)); }
       if (bras == 5.) { GD = vec4(2.05 + .2 * sin(t * 3.4 + 1.), .05 - .25 * sin(t * 3.4), .6, -.55); }
       if (bras == 6.) { GD = vec4(.16, .02, 2.05, .42); }
@@ -519,6 +520,9 @@
         monte = mix(-.92 + .098, -.5, o); avance = .16 * o; penche = mix(.1 + .1 * sin(ph * 4.) + .03 * sin(t * .7) + .06 * jeu, -.03, o); lacet = mix(.55 * sin(t * .33) + .2 * sin(t * .13 + ph), 0., o); tangage = mix(.06 + .05 * sin(t * .6), -.2, o);
       } else { L = mix(L, GL, force); D = mix(D, GD, force); monte -= .92 - max(max(portee(hg.x, hg.y, ch.x), portee(hd.x, hd.y, ch.y)), genouSol * (.42 * cos(hd.x) + .065)); }
       L.y += corp * .55; D.y += corp * .55;
+      // appui sur une jambe : le bassin glisse de côté, le buste compense ; petits réajustements irréguliers
+      float hanche = jambes == 2. ? 0. : jambes == 1. ? .022 * sin(iAct.w) * viv : .034 * appui, flanc = jambes == 2. ? .05 * sin(t * .29 + ph) : -hanche * 1.5; vrille += .05 * sin(t * .31 + ph * 3.) + .02 * sin(t * 1.17);
+      L.z += .16 * fract(ph * 4.7); D.z += .16 * fract(ph * 8.3); L.x += .05 * sin(t * .83 + ph); D.x += .05 * sin(t * .71);
       float m = os.x, w = 1., y0 = p.y;
       if (m == 0.) { w = smoothstep(.93, 1.24, p.y); float g = smoothstep(.8, .95, p.y) * smoothstep(1.42, 1.2, p.y); p.x *= 1. + corp * g * (p.x > 0. ? 1.5 : .8); p.z *= 1. + corp * g; }
       else if (m == 1.) { vec3 c = vec3(-.012, 1.47, 0.); p = c + (p - c) * mix(1., iExt.z, os.y); tr(p.xy, n.xy, vec2(-.008, 1.5), -tangage * os.y); tr(p.zx, n.zx, vec2(0., -.01), lacet * os.y); }
@@ -538,6 +542,7 @@
         if (!d && bras != 8.) tr(p.xy, n.xy, vec2(0.), (jambes == 1. ? .16 * cos(iAct.w) * viv : .02 * sin(t)));
         p += h;
       }
+      tr(p.yz, n.yz, vec2(.97, 0.), flanc * w); p.z += hanche * smoothstep(.05, .9, m == 3. ? p.y : 1.);
       tr(p.zx, n.zx, vec2(0.), vrille * w); tr(p.xy, n.xy, vec2(0., .97), -penche * w); p.y += monte; p.x += avance;
     }`;
 
@@ -549,7 +554,9 @@
       s.uniforms.uT = temps; s.uniforms.uNuit = nuit;
       s.vertexShader = 'varying vec4 vAux; varying vec3 vPos; varying float vMotif;\n' + SQUELETTE + '\n' + s.vertexShader
         .replace('#include <color_vertex>', `vAux = aux; vPos = position; vMotif = iExt.y; float te = aux.x;
-          vColor = color * (te < .5 ? vec3(1.) : couleur(te < 1.5 ? iCol.x : te < 2.5 ? iCol.y : te < 3.5 ? iCol.z : te < 4.5 ? iCol.w : iExt.x));`)
+          vColor = color * (te < .5 ? vec3(1.) : couleur(te < 1.5 ? iCol.x : te < 2.5 ? iCol.y : te < 3.5 ? iCol.z : te < 4.5 ? iCol.w : iExt.x));
+          if (te > 1.5) vColor = mix(vColor, vec3(dot(vColor, vec3(.3, .6, .1))), .22) * (.84 + .3 * fract(iAct.y * 13.7)); // tissus lavés, moins criards
+          vColor *= mix(.62, 1., smoothstep(.0, .55, position.y)) * mix(.8, 1., smoothstep(.02, .10, abs(position.z) + max(0., position.y - .95)));`)
         .replace('#include <beginnormal_vertex>', 'vec3 posA = position, objectNormal = normal; anime(posA, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = posA;');
       const relief = pres ? `#include <normal_fragment_maps>
         if (vAux.w > .5) { // froissé du tissu, en relief
@@ -599,13 +606,16 @@
     touge: { assis: ['bomber', 'chignon', 'hiver', 'cuir'], debout: ['bomber', 'cuir', 'hiver', 'chignon'], passant: ['bomber', 'cuir', 'hiver', 'chignon', 'lyceen'], serveur: ['cuisine'] },
   };
   ROLES.canyon = { assis: ['gradin1', 'cowboy', 'desert', 'ranch', 'gradin5', 'cowgirl'], debout: ['cowboy', 'fan', 'desert', 'ranch', 'filme', 'cowgirl', 'routard', 'gradin1'], passant: ['ranch', 'cowgirl', 'routard', 'cowboy', 'gradin5', 'desert'] };
+  // boue : public de rallye sous la pluie, cirés, bottes et parapluies
+  VETEMENTS.boue = { haut: ['#e0b21e', '#d8642a', '#2f6a4a', '#3a6f96', '#b5382c', '#5a6b3a', '#26323e', '#e8dcc0', '#7a4a2c', '#4a3f5e'], bas: ['#2f3a48', '#3f4a38', '#23262c', '#5a4a36', '#4a5666'], acc: ['#d8321f', '#f1c21b', '#1f7a48', '#e8e2d2', '#1c62b5', '#23272e'] };
+  ROLES.boue = { assis: ['cire', 'hiver', 'bomber', 'gradin1', 'chignon'], debout: ['cire', 'fan', 'hiver', 'pardessus', 'bomber', 'trench', 'filme', 'chignon', 'cire'], passant: ['pardessus', 'trench', 'cire', 'hiver', 'bureau', 'bomber', 'plissee'], serveur: ['serveur'] };
   // Foule de l'arrivée : ceux qui filment, dansent, sautent et agitent des drapeaux
-  const FETE = { stade: ['fan', 'filme', 'gradin1', 'gradin3', 'gradin7', 'gradin2', 'fan'], tokyo: ['fan', 'lyceen', 'bomber', 'chignon', 'filme', 'hiver', 'fan', 'cuir'], touge: ['fan', 'bomber', 'chignon', 'filme', 'cuir', 'hiver'], canyon: ['cowboy', 'fan', 'filme', 'desert', 'cowgirl', 'ranch', 'fan', 'routard'] }, VIFS = [3, 14, 13, 15, 3, 2, 14, 4];
+  const FETE = { stade: ['fan', 'filme', 'gradin1', 'gradin3', 'gradin7', 'gradin2', 'fan'], tokyo: ['fan', 'lyceen', 'bomber', 'chignon', 'filme', 'hiver', 'fan', 'cuir'], touge: ['fan', 'bomber', 'chignon', 'filme', 'cuir', 'hiver'], canyon: ['cowboy', 'fan', 'filme', 'desert', 'cowgirl', 'ranch', 'fan', 'routard'], boue: ['cire', 'fan', 'filme', 'hiver', 'fan', 'cire', 'bomber', 'chignon'] }, VIFS = [3, 14, 13, 15, 3, 2, 14, 4];
   const SEULS = { mecano: ['mecano'], commissaire: ['commissaire'], serveur: ['serveur'] };
   const GESTES = { assis: [1, 2, 2, 3, 1, 10, 13, 4], debout: [3, 3, 13, 4, 2, 5], passant: [0, 11, 9, 10, 7], mecano: [12, 9, 10, 0, 11], commissaire: [5], serveur: [8] };
 
   // En ville on attend, au col on encourage un peu
-  const CALMES = { tokyo: [0, 11, 10, 7, 9, 7], touge: [0, 11, 10, 9, 4, 13, 3, 7], canyon: [3, 13, 4, 2, 15, 9, 14] };
+  const CALMES = { tokyo: [0, 11, 10, 7, 9, 7], touge: [0, 11, 10, 9, 4, 13, 3, 7], canyon: [3, 13, 4, 2, 15, 9, 14], boue: [3, 13, 4, 2, 11, 15, 14, 9] };
 
   function foule(ctx) {
     const { T, HW, S, r, grp, clear, libre, level, cameras, tick, th } = ctx, choix = L => L[Math.floor(r() * L.length)], V = VETEMENTS[th];
@@ -623,7 +633,7 @@
       let bras = choix(q.fete ? VIFS : k === 'debout' ? CALMES[th] || GESTES.debout : GESTES[k]); if (k === 'debout' && acc.includes('drapeau')) bras = r() < .75 ? 5 : 3; else if (bras === 5 && !acc.includes('drapeau')) bras = 3; if (q.fete && acc.includes('telephone') && r() < .6) bras = 15; if ((bras === 7 || bras === 15) && !acc.includes('telephone')) bras = q.fete ? 14 : 11;
       if (k === 'passant' && acc.includes('parapluie')) bras = 6; if (acc.includes('mallette') && bras !== 6 && !assis || acc.includes('cabas') && /^(3|9|10|11|13|14)$/.test(bras)) bras = 0;
       q.jambes = assis ? ASSIS : k === 'debout' && (bras === 3 || bras === 13 || bras === 14) && r() < .6 ? SAUTE : k === 'mecano' && bras === 12 && r() < .5 ? ACCROUPI : AU_REPOS; q.bras = bras;
-      const asie = th !== 'stade' && th !== 'canyon', peau = PEAUX[Math.floor(Math.pow(r(), asie ? 2.6 : 1.35) * PEAUX.length)], sombre = PEAUX.indexOf(peau) > 3; let hautC = q.c ? q.c.clone().convertLinearToSRGB().getHex() : teinte(choix(V.haut)), bas = teinte(choix(V.bas)), ac = teinte(choix(V.acc), .04), motif = 0;
+      const asie = th !== 'stade' && th !== 'canyon' && th !== 'boue', peau = PEAUX[Math.floor(Math.pow(r(), asie ? 2.6 : 1.35) * PEAUX.length)], sombre = PEAUX.indexOf(peau) > 3; let hautC = q.c ? q.c.clone().convertLinearToSRGB().getHex() : teinte(choix(V.haut)), bas = teinte(choix(V.bas)), ac = teinte(choix(V.acc), .04), motif = 0;
       if (/tshirt|polo|sweat|debardeur/.test(t.haut) && r() < .36) motif = 1 + Math.floor(r() * 4); if (t.f && motif === 4) motif = 1;
       if (q.nom === 'bureau') { hautC = teinte(choix(['#1d222c', '#2a2f3a', '#33353b', '#27303f'])); bas = hautC; } if (q.nom === 'trench') hautC = teinte(choix(['#b79a6e', '#8d7a63', '#7d2f35', '#c9c0b2', '#2f3b46'])); if (q.nom === 'cire') hautC = teinte(choix(['#e0b21e', '#d06a24', '#2c6b8a', '#4d7a4a'])); if (q.nom === 'pardessus') hautC = teinte(choix(['#2a2c31', '#4a3f36', '#3a4350'])); if (q.nom === 'cuir') hautC = teinte(choix(['#17171a', '#3a1c18', '#5a2a22'])); if (q.nom === 'cowgirl') hautC = teinte(choix(['#8a5a34', '#5a3420', '#b98a5c'])); if (q.nom === 'cowboy') hautC = teinte(choix(['#4a2f1e', '#6b4a2e', '#2a2320', '#7a3a26'])); if (th === 'canyon' && t.tete === 'stetson') ac = teinte(choix(['#8a6238', '#d9c39a', '#3a2a1e', '#e8dcc2', '#b98b52']));
       if (k === 'commissaire') { hautC = code('#f0641a'); ac = choix([code('#f4c81a'), code('#f0641a'), code('#2f9a4a')]); } if (k === 'mecano') { if (!q.c) hautC = choix(['#c8321f', '#1f5fae', '#e8e8e4', '#23272e', '#e0a81c'].map(code)); ac = choix(['#f2f2ee', '#d8321f', '#20242b', '#f0c21c'].map(code)); if (ac === hautC) ac = code('#8d949c'); } if (q.nom === 'serveur') { hautC = code('#1b1d23'); bas = code('#17181c'); } if (q.nom === 'cuisine') { hautC = choix(['#24467e', '#a32a24', '#2a2c34'].map(code)); ac = code('#ece8df'); bas = code('#1c1d22'); }
@@ -661,17 +671,17 @@
       const G = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color', 'os', 'aux']) G.setAttribute(k, g[k]); G.setIndex(g.index); const a = {}; for (const k of ['iCol', 'iAct', 'iExt']) { a[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); G.setAttribute(k, a[k]); }
       const q = new THREE.InstancedMesh(G, m, n); q.count = 0; q.visible = false; q.frustumCulled = false; q.receiveShadow = true; a.iAct.setUsage(THREE.DynamicDrawUsage); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); grp.add(q); return { q, ...a, ids: [], sale: false };
     };
-    const pres = {}, loin = {}; for (const n of noms) { pres[n] = maillage(modele(n, 1), matiere(1), Math.min(MAX_PRES, nombre[n])); } for (const n of types) loin[n] = maillage(modele(n, 0), matiere(0), nLoin[n]);
+    const pres = {}, loin = {}; for (const n of noms) { pres[n] = maillage(modele(n, 1), matiere(1), Math.min(MAX_PRES, nombre[n])); } for (const n of types) { loin[n] = maillage(modele(n, 0), matiere(0), nLoin[n]); loin[n].q.userData.loin = 20; }
     const om = matiereOmbre(), ombre = maillage(modele('gradin1', 0), om.vu, Math.min(MAX_PRES, P.length)); ombre.q.customDepthMaterial = om.prof; ombre.q.castShadow = true; ombre.q.receiveShadow = false;
 
     const matrice = (B, i, q) => { const c = Math.cos(q.h || 0) * q.taille, s = Math.sin(q.h || 0) * q.taille; B.q.instanceMatrix.array.set([c, 0, -s, 0, 0, q.taille, 0, 0, s, 0, c, 0, q.x, q.z || 0, -q.y, 1], i * 16); B.iAct.array.set([geste(q.jambes, q.bras), q.phase, q.jambes === MARCHE ? q.allure : q.vif, q.jambes === MARCHE ? q.pas : q.ola], i * 4); };
     const remplit = (B, ids) => { B.ids = ids; ids.forEach((id, i) => { const q = P[id]; matrice(B, i, q); B.iCol.array.set(q.col, i * 4); B.iExt.array.set(q.ext, i * 4); }); B.q.count = ids.length; B.q.visible = ids.length > 0; for (const a of [B.q.instanceMatrix, B.iAct, B.iCol, B.iExt]) a.needsUpdate = true; };
     let prochain = 0, signature = '';
     function trie() {
-      const lv = level(), cap = Math.floor(MAX_PRES * [0, .3, .7, 1][lv]), D = [0, 26, 48, 70][lv], garde = Math.floor(P.length * [.35, .65, 1, 1][lv]), cams = cameras(), L = [];
+      const lv = level(), cap = Math.floor(MAX_PRES * [0, .15, .7, 1][lv]), D = [0, 16, 48, 70][lv], fin = [24, 40, 1e9, 1e9][lv], garde = Math.floor(P.length * [.35, .6, 1, 1][lv]), cams = cameras(), L = [];
       if (cap) for (let i = 0; i < garde; i++) { const q = P[i]; let d = 1e9; for (const c of cams) d = Math.min(d, Math.hypot(c.x - q.x, -c.z - q.y)); if (d < D) L.push([d - (q.pres ? 1.5 : 0), i]); }
       L.sort((a, b) => a[0] - b[0]); L.length = Math.min(L.length, cap); const gros = new Set(L.map(q => q[1])), sig = lv + ':' + ctx.cap() + cams.map(c => `${c.x / 5 | 0},${c.z / 5 | 0}`).join() + ':' + [...gros].sort((a, b) => a - b).join(); if (sig === signature) return; signature = sig;
-      const A = {}, B = {}; for (const n of noms) { A[n] = []; B[n] = []; } for (let i = 0; i < garde; i++) { P[i].pres = gros.has(i); if (ctx.vu(P[i].x, P[i].y, 4)) gros.has(i) ? A[P[i].nom].push(i) : B[deLoin[P[i].nom]].push(i); } for (const n of noms) remplit(pres[n], A[n]); for (const n of types) remplit(loin[n], B[n]); remplit(ombre, [...gros]);
+      const A = {}, B = {}; for (const n of noms) { A[n] = []; B[n] = []; } for (let i = 0; i < garde; i++) { P[i].pres = gros.has(i); if (ctx.vu(P[i].x, P[i].y, 4) && (lv > 1 || cams.some(c => Math.hypot(c.x - P[i].x, -c.z - P[i].y) < fin * Math.max(.6, ctx.finesse()) / (.25 + .75 * (i * .618034 % 1))))) gros.has(i) ? A[P[i].nom].push(i) : B[deLoin[P[i].nom]].push(i); } for (const n of noms) remplit(pres[n], A[n]); for (const n of types) remplit(loin[n], B[n]); remplit(ombre, [...gros]);
     }
     const mobiles = [...Object.values(pres), ...Object.values(loin), ombre];
     // Personne ne rattrape celui qui marche devant lui dans le même couloir
@@ -688,5 +698,5 @@
     tick((t, dt) => { if (promeneurs.length) avance(Math.min(dt, .1)); if (t > prochain || t < prochain - 1) { prochain = t + .15; espace(); trie(); } });
     trie(); if (World.log) window.gensEssai = P; if (World.log) console.warn('gens :', P.length, 'personnes,', promeneurs.length, 'promeneurs sur', partent.length, promeneurs.length ? 'tronçon moyen ' + (promeneurs.reduce((s, q) => s + q.b - q.a, 0) / promeneurs.length | 0) + ' m,' : '', noms.map(n => n + ' ' + modele(n, 1).triangles + '/' + modele(n, 0).triangles).join(', '));
   }
-  for (const th of ['stade', 'tokyo', 'touge', 'canyon']) Decor.part(th, 'gens', 90, foule);
+  for (const th of ['stade', 'tokyo', 'touge', 'canyon', 'boue']) Decor.part(th, 'gens', 90, foule);
 })();

@@ -45,7 +45,7 @@
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metalness*vAux.w;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vAux.x;');
     };
-    m.customProgramCacheKey = () => 'canyon' + cle; return matieres[cle] = m;
+    m.customProgramCacheKey = () => 'canyon' + cle; return matieres[cle] = o.transparent ? m : Decor.vecu(m);
   }
 
   /* ================= atelier : assemble des pièces en une seule géométrie ================= */
@@ -827,7 +827,7 @@
     const cases = new Map(), vide = (x, y) => { const k = floor(x / 2.5) * 65536 + floor(y / 2.5); let v = cases.get(k); if (v === undefined) cases.set(k, v = libre((floor(x / 2.5) + .5) * 2.5, (floor(y / 2.5) + .5) * 2.5, .4)); return v; };
     const semis = (n, o) => { const P = [], K2 = []; for (let i = 0; i < n; i++) { const s = floor(r() * T.N), c = r() < .5 ? 1 : -1, e = o.min + (o.max - o.min) * r() ** (o.conc || 1), a = ctx.at(s, c * (HW + e)); let x = a.x, y = a.y; if (o.bosquet && sin(x * .09 + o.bosquet) + sin(y * .11 + x * .04) < (o.seuil ?? 0) && r() > .12) continue; if (!loin(x, y, HW + min(e, o.min) - .1)) continue; const z = ground(x, y); if (abs(ground(x + .7, y + .7) - z) > .65 || C.gorge(x, y) && r() < .8 || !vide(x, y)) continue; const g = o.s[0] + r() * o.s[1], k = o.c ? o.c() : coul(); P.push(x, y, z - .02, r() * TAU, g, g * (.85 + r() * .35)); K2.push(...k); } return { P, C: K2 }; };
     const L = T.N / 2800, or = () => { const v = .8 + r() * .45, w = r() * .3; return [v * (1 + w * .3), v * (1 - w * .1), v * (.95 - w * .5)]; };
-    const h1 = plante('herbe1', r => herbe(r, 13, .42, .24, .03, 3, '#8a6a34', '#e8c67a', 2)), h2 = plante('herbe2', r => herbe(r, 10, .5, .5, .05, 2, '#8f6d3a', '#e0bc74', 0));
+    const h1 = plante('herbe1', r => herbe(r, 18, .46, .27, .015, 3, '#8a6a34', '#e8c67a', 2)), h2 = plante('herbe2', r => herbe(r, 13, .5, .52, .026, 2, '#8f6d3a', '#e0bc74', 0));
     tapis(ctx, 'herbeC', h1, semis(23000 * L, { min: .75, max: 16, conc: 1.7, s: [.7, .8], bosquet: 1, seuil: -.5, c: or }), 60, 4200); tapis(ctx, 'herbeCL', h2, semis(15000 * L, { min: 2, max: 60, conc: 1.3, s: [.9, .9], bosquet: 1, seuil: -.35, c: or }), 150, 2800);
     // buissons : feuillage détaillé près des caméras, masse simple au loin
     const loinP = [], gros = (nom, geo, n, o, R, cap, ton) => { const Q = semis(n * L, o); tapis(ctx, nom, geo, Q, R, cap); if (ton) for (let i = 0; i < Q.P.length / 6; i++) { const [x, y, z, h, s, sy] = Q.P.slice(i * 6, i * 6 + 6), c = lin(ton); c.r *= Q.C[i * 3]; c.g *= Q.C[i * 3 + 1]; c.b *= Q.C[i * 3 + 2]; loinP.push({ x, y, z: z - .06, h, s: s * o.m, sy: sy * o.m, c }); } };

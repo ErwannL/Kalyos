@@ -70,12 +70,16 @@ for (const [, url] of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
 }
 if (/<[^>]+\son[a-z]+=/i.test(html.replace(/<style[\s\S]*?<\/style>/g, ""))) fail("gestionnaire onclick=… dans la page, refusé par la CSP");
 if (/<script(?![^>]*\ssrc=)[^>]*>/i.test(html)) fail("script écrit dans la page, refusé par la CSP");
+// Relu à la main (23 déc. 2026) : equipe.js entraîne les IA dans un worker ouvert sur son propre fichier, qui charge sim.js.
+// La CSP accepte les deux, puisqu'ils viennent du même serveur ; tout autre script qui ouvre un worker reste à regarder.
+const REVIEWED = { "equipe.js": ["new Worker(", "importScripts("] };
 for (const f of files.filter((n) => n.endsWith(".js"))) {
   const full = path.join(src, f);
   const check = spawnSync(process.execPath, ["--check", full], { encoding: "utf8" });
   if (check.status !== 0) fail(`${f} ne se lit pas : ${check.stderr.trim().split("\n").at(-1)}`);
-  const bad = fs.readFileSync(full, "utf8").match(/\bnew (?:Shared)?Worker\(|\bnew Function\(|\beval\(|\bimportScripts\(|\bnew WebSocket\(|\bWebAssembly\.|\bfetch\(\s*[`'"]https?:/);
-  if (bad) fail(`${f} : « ${bad[0]} » serait refusé par la CSP du serveur, à regarder à la main`);
+  const found = fs.readFileSync(full, "utf8").match(/\bnew (?:Shared)?Worker\(|\bnew Function\(|\beval\(|\bimportScripts\(|\bnew WebSocket\(|\bWebAssembly\.|\bfetch\(\s*[`'"]https?:/g) ?? [];
+  const bad = found.find((code) => !REVIEWED[f]?.includes(code));
+  if (bad) fail(`${f} : « ${bad} » serait refusé par la CSP du serveur, à regarder à la main`);
 }
 
 // 4. Écriture : la version du jeu monte d'un cran si elle n'est pas donnée.

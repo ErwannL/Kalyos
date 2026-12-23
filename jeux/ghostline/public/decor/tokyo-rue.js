@@ -411,7 +411,7 @@
           .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vCol*vMat.x;');
     };
     m.customProgramCacheKey = () => 'rue' + (teintee < 2 ? '' : 'L');
-    return m;
+    return Decor.vecu(m, { ancre: 'diffuseColor.rgb*=vCol;', rug: 'vMat.y', met: 'vMat.z', lum: 'vMat.x', rugo: 'float roughnessFactor=vMat.y;' });
   }
 
   /* ================= 2. LETTRES EN RELIEF ================= */
@@ -4224,8 +4224,11 @@
       };
     });
     // mobilier : montré jusqu'à 95 m
+    // téléphones : tout reste posé, l'allègement (decor/tri.js) en fait un seul lot et cache lui-même ce qui est loin
+    const pose1 = level() < 2,
+      poser1 = pose1 ? (m) => m : sansMiroir;
     const obj = Object.keys(M).map((n) => {
-      const m = sansMiroir(
+      const m = poser1(
         pose(
           meuble(n),
           mat,
@@ -4289,6 +4292,7 @@
       }
       const P = [38, 50, 65, 78][lv];
       for (const { m, L, de = 0, a = P } of obj) {
+        if (pose1) break;
         let n = 0;
         for (const q of L) {
           const d = dist(q);
@@ -4300,10 +4304,12 @@
     }
     // poteaux : détaillés à moins de 70 m, simples ensuite
     const lp = poteaux.map((m) => ({ x: m.elements[12], y: -m.elements[14], m })),
-      pPres = sansMiroir(pose(meuble('poteau'), mat, poteaux)),
-      pLoin = sansMiroir(pose(modele('poteauLoin', poteauLoin), mat, poteaux));
-    pPres.userData.mobile = pLoin.userData.mobile = true;
-    obj.push({ m: pPres, L: lp, de: 0, a: 70 }, { m: pLoin, L: lp, de: 70, a: 330 });
+      pPres = poser1(pose(meuble('poteau'), mat, poteaux));
+    if (!pose1) {
+      const pLoin = sansMiroir(pose(modele('poteauLoin', poteauLoin), mat, poteaux));
+      pPres.userData.mobile = pLoin.userData.mobile = true;
+      obj.push({ m: pPres, L: lp, de: 0, a: 70 }, { m: pLoin, L: lp, de: 70, a: 330 });
+    }
     pose(meuble('lampadaire'), mat, lampes, { cast: true }).userData.reflet = false;
     pose(meuble('feu'), mat, feux).userData.reflet = false;
     pose(

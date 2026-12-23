@@ -77,4 +77,11 @@ describe("import.mjs", () => {
     write("decor/kit.js", 'const w = new Worker("w.js");\n');
     expect(run().stderr).toContain("new Worker(");
   });
+
+  it("accepte le worker déjà relu d'equipe.js, mais rien d'autre dans ce fichier", () => {
+    write("equipe.js", 'if (typeof document === "undefined") importScripts("sim.js"); else new Worker("equipe.js");\n');
+    expect(run().stderr).toBe("");
+    write("equipe.js", 'new Worker("equipe.js"); eval("1");\n');
+    expect(run().stderr).toContain("eval(");
+  });
 });
