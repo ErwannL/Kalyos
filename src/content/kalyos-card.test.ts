@@ -17,6 +17,7 @@ const SCRIPT = path.resolve("deploy/games/kalyos-card.mjs");
 const CARDS = [
   { slug: "ghostline", nom: "Ghostline", index: 2, old: { slug: "projet-3", name: "Projet 3" } },
   { slug: "deep-sweep", nom: "Deep Sweep", index: 3, old: { slug: "projet-4", name: "Projet 4" } },
+  { slug: "octorail", nom: "Octorail", index: 4, old: { slug: "projet-5", name: "Projet 5" } },
 ];
 let dir: string;
 let file: string;
@@ -39,7 +40,7 @@ beforeEach(async () => {
   db = createDb(`file:${file}`);
   await migrate(db, { migrationsFolder: "drizzle" });
   await seedContent(db);
-  // Base de production d'avant ces jeux : « Projet 3 » et « Projet 4 » provisoires, en troisième et quatrième places.
+  // Base de production d'avant ces jeux : « Projet 3 » à « Projet 5 » provisoires, de la troisième à la cinquième place.
   for (const { slug, old } of CARDS) {
     await db
       .update(games)
@@ -95,19 +96,19 @@ describe.each(CARDS)("carte $nom en production", ({ slug, nom, index, old }) => 
   });
 });
 
-describe("carte en production : les deux jeux", () => {
-  it.each([[["ghostline", "deep-sweep"]], [["deep-sweep", "ghostline"]]])("posés dans l'ordre %j, ils donnent l'accueil du catalogue", async (order) => {
+describe("carte en production : les trois jeux", () => {
+  it.each([[["ghostline", "deep-sweep", "octorail"]], [["octorail", "deep-sweep", "ghostline"]], [["deep-sweep", "octorail", "ghostline"]]])("posés dans l'ordre %j, ils donnent l'accueil du catalogue", async (order) => {
     for (const slug of order) run(slug);
     expect((await list()).map((g) => g.slug)).toEqual(GAMES.map((g) => g.slug));
   });
 
   it("slug inconnu ou manquant : erreur claire, code 1, base intacte", async () => {
     const before = await list();
-    for (const args of [[file, "projet-5"], [file, ""], [file]]) {
+    for (const args of [[file, "projet-6"], [file, ""], [file]]) {
       const r = start(...args);
       expect(r.status).toBe(1);
       expect(r.stderr).toContain("jeu inconnu");
-      expect(r.stderr).toContain("ghostline ou deep-sweep");
+      expect(r.stderr).toContain("ghostline, deep-sweep ou octorail");
       expect(r.stdout).toBe("");
     }
     expect(await list()).toEqual(before);

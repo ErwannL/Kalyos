@@ -10,6 +10,7 @@ renvoie vers les projets :
 | Lumiraw (projet 2) | https://games.unicorn-geological.ts.net:8443 | Caddy (site statique, 127.0.0.1:8790), voir le dépôt Manga `deploy/games/` |
 | Ghostline (projet 3) | https://games.unicorn-geological.ts.net:10000 | `ghostline.service` (Node, 127.0.0.1:8792), voir « Ghostline » plus bas |
 | Deep Sweep (projet 4) | https://games.unicorn-geological.ts.net:10000/deep-sweep/ | Caddy (site statique, 127.0.0.1:8793), voir « Deep Sweep » plus bas |
+| OCTORAIL (projet 5) | https://games.unicorn-geological.ts.net:10000/octorail/ | Caddy (site statique, 127.0.0.1:8794), voir « OCTORAIL » plus bas |
 
 Chemin d'une requête sur le Funnel (443) :
 
@@ -98,9 +99,9 @@ un sous-dossier et ne doit pas partager l'origine de l'admin Kalyos :
 Internet -> Funnel Tailscale (10000), / -> ghostline.service (127.0.0.1:8792)
 ```
 
-Le Funnel n'accepte que les ports 443, 8443 et 10000 : les trois sont pris, et `/deep-sweep` du port 10000 sert à Deep Sweep.
-Un prochain projet devra passer par un autre sous-dossier du 10000 (même origine que Ghostline pour le navigateur) ou par
-Caddy et un vrai domaine (comme Ascendrya).
+Le Funnel n'accepte que les ports 443, 8443 et 10000 : les trois sont pris. Sur le port 10000, `/deep-sweep` sert à Deep
+Sweep et `/octorail` à OCTORAIL. Un prochain projet devra passer par un autre sous-dossier du 10000 (même origine que
+Ghostline pour le navigateur) ou par Caddy et un vrai domaine (comme Ascendrya).
 
 ### Installation (une fois)
 
@@ -161,7 +162,7 @@ sudo systemctl start ghostline
 Retirer le jeu : masquer la carte dans `/admin/jeux`, puis
 `sudo tailscale funnel --https=10000 --set-path / off && sudo systemctl disable --now ghostline ghostline-update.timer ghostline-backup.timer`
 (les données restent dans `/srv/ghostline/data`). Ne pas oublier `--set-path /` : sans lui, Tailscale ferme tout le port 10000,
-Deep Sweep compris.
+Deep Sweep et OCTORAIL compris.
 
 ## Deep Sweep
 
@@ -208,10 +209,71 @@ sudo systemctl start deep-sweep-update                                      # v�
 sudo /usr/local/sbin/deep-sweep-update --force                              # réessayer une version refusée
 ```
 
-Retirer le jeu : masquer la carte dans `/admin/jeux`, puis (Ghostline garde son adresse) :
+Retirer le jeu : masquer la carte dans `/admin/jeux`, puis (Ghostline et OCTORAIL gardent leur adresse) :
 
 ```sh
 sudo tailscale funnel --https=10000 --set-path /deep-sweep off
 sudo systemctl disable --now deep-sweep-update.timer
 sudo rm /etc/caddy/sites/deep-sweep.caddy && sudo systemctl reload caddy
+```
+
+## OCTORAIL
+
+Aventure ferroviaire pour Windows, seul ou jusqu'à 8. Son code est dans un autre dépôt
+([ErwannL/OCTORAIL](https://github.com/ErwannL/OCTORAIL)), rien n'en est copié ici. Le serveur n'héberge que son site de
+téléchargement, statique : la page, les images, `LISEZ-MOI.txt`, `version.json` et `OCTORAIL.exe` (80 Mo).
+
+```
+Internet -> Funnel Tailscale (10000), /octorail -> Caddy 127.0.0.1:8794 (octorail.caddy) -> /srv/octorail/app
+```
+
+Une fois installé, le jeu ne se met pas à jour depuis ce site : l'exe lit lui-même la version publiée sur GitHub et
+télécharge la suivante depuis GitHub (`desktop/main.cjs` du dépôt du jeu).
+
+### Installation (une fois)
+
+Il faut 1 Go libre sur `/srv`.
+
+```sh
+cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/octorail/install.sh
+```
+
+Le script crée l'utilisateur `octorail`, ajoute le site à Caddy (configuration validée avant d'être rechargée, état précédent
+remis sinon), met le site en ligne, ouvre `/octorail` sur le port 10000 puis, en dernier, pose la carte sur l'accueil de
+Kalyos. Relançable sans risque. Ne pas utiliser le `site/installer.sh` du dépôt du jeu ici : il vise le port 80, déjà pris par
+Caddy.
+
+### Mise à jour
+
+Pousser sur la branche par défaut d'OCTORAIL suffit. `octorail-update.timer` la vérifie toutes les 5 minutes et ne télécharge
+rien tant qu'elle n'a pas changé. Sinon il récupère `site/` et `release/` du dernier commit (sans l'historique, et sans l'exe
+s'il est identique à celui en ligne, qui est alors partagé par lien dur) puis `octorail-render.mjs` fabrique le site comme
+`site/serveur.mjs` du jeu, avec des adresses relatives. Aucun code du dépôt du jeu n'est exécuté sur le serveur. Sont
+contrôlés : version `x.y.z`, exe Windows de plus de 20 Mo, page sans script ni marqueur `{{…}}`, fichiers appelés par la page
+présents, aucun lien symbolique ; puis la page, `version.json` et la taille de l'exe à travers Caddy. En cas d'échec, la
+version en ligne reste ou revient, et le commit est noté dans `/srv/octorail/failed` (pas réessayé, sauf `--force` ; un
+nouveau commit repart de zéro). Un téléchargement interrompu n'est pas noté : il reprend au passage suivant.
+
+La page servie est `site/page.html` : un changement de `site/serveur.mjs` (nouveau marqueur, nouveau fichier servi) peut
+demander d'adapter `octorail-render.mjs`. Les fichiers de `deploy/games/octorail/` ne changent sur le serveur qu'en relançant
+`install.sh`. `.github/workflows/octorail-games.yml` rejoue toute l'installation sur une machine jetable (`test-install.sh`)
+quand ils changent.
+
+### Au quotidien
+
+`/srv/octorail/app` : lien vers la version en ligne (`releases/<commit>`, 3 gardées).
+
+```sh
+journalctl -u octorail-update                                               # journal
+sudo systemctl start octorail-update                                        # vérifier tout de suite
+sudo /usr/local/sbin/octorail-update --force                                # réessayer une version refusée
+curl http://127.0.0.1:8794/octorail/version.json                            # version, taille et empreinte en ligne
+```
+
+Retirer le site : masquer la carte dans `/admin/jeux`, puis (Ghostline et Deep Sweep gardent leur adresse) :
+
+```sh
+sudo tailscale funnel --https=10000 --set-path /octorail off
+sudo systemctl disable --now octorail-update.timer
+sudo rm /etc/caddy/sites/octorail.caddy && sudo systemctl reload caddy
 ```

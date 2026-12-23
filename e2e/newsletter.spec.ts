@@ -107,13 +107,13 @@ test("préinscription à un jeu en-projet depuis le compte joueur ; absente pour
   await expect(page).toHaveURL(/\/compte$/);
   await page.waitForLoadState("networkidle");
   await expect(page.getByRole("button", { name: "S'abonner : Ascendrya" })).toHaveCount(0);
-  const section = page.locator("form").filter({ has: page.getByRole("button", { name: "S'abonner : Projet 5" }) });
+  const section = page.locator("form").filter({ has: page.getByRole("button", { name: "S'abonner : Projet 6" }) });
   await expect(section.getByRole("checkbox")).not.toBeChecked();
   await section.getByRole("checkbox").check();
-  await section.getByRole("button", { name: "S'abonner : Projet 5" }).click();
+  await section.getByRole("button", { name: "S'abonner : Projet 6" }).click();
   // Une fois abonné, le formulaire de ce jeu quitte la page : l'abonnement apparaît dans « Mes abonnements », en attente.
-  await expect(page.getByRole("list", { name: "Mes abonnements" })).toContainText("Projet 5 : en attente de confirmation par e-mail");
-  await expect(page.getByRole("button", { name: "S'abonner : Projet 5" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Mes abonnements" })).toContainText("Projet 6 : en attente de confirmation par e-mail");
+  await expect(page.getByRole("button", { name: "S'abonner : Projet 6" })).toHaveCount(0);
 
   const links = await mailLinks(request, email);
   await confirm(page, links.confirm);
@@ -122,7 +122,7 @@ test("préinscription à un jeu en-projet depuis le compte joueur ; absente pour
   const ctx = await browser.newContext();
   const ed = await ctx.newPage();
   await adminLogin(ed, "editor@e2e.test");
-  await ed.goto("/admin/abonnements?jeu=projet-5");
+  await ed.goto("/admin/abonnements?jeu=projet-6");
   await expect(ed.getByTestId("sub-list")).not.toContainText(email);
   await expect(ed.getByTestId("sub-list")).toContainText("p***@e2e.test");
   await expect(ed.getByRole("link", { name: /Exporter/ })).toHaveCount(0);
@@ -137,7 +137,7 @@ test("préinscription à un jeu en-projet depuis le compte joueur ; absente pour
   const csv = await ow.request.get("/admin/abonnements/export");
   expect(csv.status()).toBe(200);
   expect(await csv.text()).toContain(email);
-  await ow.goto("/admin/abonnements?jeu=projet-5");
+  await ow.goto("/admin/abonnements?jeu=projet-6");
   await ow.getByRole("button", { name: /Supprimer/ }).first().click();
   await ow.getByRole("button", { name: "Confirmer la suppression" }).click();
   await expect(ow.getByTestId("sub-list")).not.toContainText(email);

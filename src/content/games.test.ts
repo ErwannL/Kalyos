@@ -43,12 +43,22 @@ describe("games", () => {
     expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000/deep-sweep/");
   });
 
-  it("compte 6 jeux : 2 sortis, 2 en cours, 2 en projet, 2 provisoires", () => {
+  it("contient Octorail en projet 5, sorti et lié à sa page de téléchargement", () => {
+    expect(GAMES[4]?.slug).toBe("octorail");
+    const g = getGame("octorail");
+    expect(g?.nom).toBe("Octorail");
+    expect(g?.statut).toBe("sorti");
+    expect(g?.placeholder).toBeUndefined();
+    // Barre finale comprise : la page est servie dans un sous-dossier, à côté de Ghostline.
+    expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000/octorail/");
+  });
+
+  it("compte 6 jeux : 3 sortis, 2 en cours, 1 en projet, 1 provisoire", () => {
     expect(GAMES).toHaveLength(6);
-    expect(GAMES.filter((g) => g.statut === "sorti")).toHaveLength(2);
+    expect(GAMES.filter((g) => g.statut === "sorti")).toHaveLength(3);
     expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(2);
-    expect(GAMES.filter((g) => g.statut === "en-projet")).toHaveLength(2);
-    expect(GAMES.filter((g) => g.placeholder)).toHaveLength(2);
+    expect(GAMES.filter((g) => g.statut === "en-projet")).toHaveLength(1);
+    expect(GAMES.filter((g) => g.placeholder)).toHaveLength(1);
   });
 
   it("renvoie undefined pour un slug inconnu", () => {

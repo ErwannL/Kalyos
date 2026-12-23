@@ -18,7 +18,7 @@ La page **Jeux** liste les jeux du studio « dans l'ordre d'affichage ». Pour c
 | Lien externe (https, facultatif) | |
 | Repo GitHub (owner/nom, facultatif) | Voir [Releases GitHub](releases-github.md) |
 | Image de couverture | Choisie parmi les [médias](medias-et-presse.md) déjà téléversés |
-| Jeu provisoire (affiche « Bientôt dévoilé ») | Les jeux 2 à 6 du seed sont des provisoires à remplacer |
+| Jeu provisoire (affiche « Bientôt dévoilé ») | Seul « Projet 6 » du seed est encore provisoire, à remplacer |
 | Publié | Un jeu non publié n'existe pas pour le public (404) |
 
 Cliquez sur **Créer le jeu**. Un jeu publié apparaît dans le cube de l'accueil (`/`) et sur `/presse`. Kalyos n'a plus de page par jeu : le jeu renvoie à son **Lien externe** (son propre site) ; sans lien externe, il est affiché sans être cliquable. Les anciennes adresses `/jeux` et `/jeux/<slug>` redirigent vers ce site, ou vers l'accueil.

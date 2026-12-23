@@ -1,0 +1,37 @@
+# Site de téléchargement d'OCTORAIL (fichiers statiques), servi en local pour le Funnel Tailscale :
+#   https://games.unicorn-geological.ts.net:10000/octorail/ -> 127.0.0.1:8794/octorail/
+# Même port public que Ghostline et Deep Sweep, dans un sous-dossier.
+http://:8794 {
+	bind 127.0.0.1
+	root * /srv/octorail/app
+	# Pas de compression de l'exe : déjà compact, et la reprise d'un téléchargement (Range) doit porter sur ses octets.
+	@compressible not path /octorail/OCTORAIL.exe
+	encode @compressible gzip
+
+	# Celle de site/serveur.mjs du jeu : aucun script, et donc aucun accès aux autres jeux de la même origine.
+	header {
+		Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Cache-Control no-cache
+	}
+	# À part : un « -Server » dans le bloc ci-dessus en différerait tout, et « no-cache » écraserait le cache des images.
+	header -Server
+
+	redir /octorail /octorail/ 308
+	handle_path /octorail/* {
+		@images path *.jpg *.png
+		header @images Cache-Control "public, max-age=3600"
+		@exe path /OCTORAIL.exe
+		header @exe {
+			Content-Type application/vnd.microsoft.portable-executable
+			Content-Disposition "attachment; filename=\"OCTORAIL.exe\""
+		}
+		@texte path /LISEZ-MOI.txt
+		header @texte Content-Type "text/plain; charset=utf-8"
+		file_server
+	}
+	handle {
+		respond 404
+	}
+}

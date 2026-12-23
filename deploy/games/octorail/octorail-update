@@ -1,0 +1,120 @@
+#!/bin/bash
+# Met à jour le site de téléchargement d'OCTORAIL sur le serveur games depuis la branche par défaut du dépôt du jeu, quel
+# que soit son nom. Lancé toutes les 5 minutes (octorail-update.timer). Sans nouveau commit, rien n'est téléchargé. Sinon :
+# dépôt neuf et partiel dans /srv/octorail/work (le commit seul, et de lui site/ et release/ seulement ; l'exe déjà en ligne
+# n'est pas retéléchargé), fabrication du site (octorail-render.mjs), bascule atomique du lien /srv/octorail/app, puis
+# vérification à travers Caddy ; sinon retour à la version précédente. Le commit refusé est noté dans /srv/octorail/failed
+# (pas réessayé, sauf --force). Aucun code du dépôt du jeu n'est exécuté.
+set -euo pipefail
+[ "$(id -u)" != 0 ] || exec runuser -u octorail -- "$0" "$@"
+REPO=${OCTORAIL_REPO:-https://github.com/ErwannL/OCTORAIL}   # surchargé par test-install.sh seulement
+RENDER=$(dirname "$(readlink -f "$0")")/octorail-render.mjs
+BASE=/srv/octorail
+REL=$BASE/releases
+WORK=$BASE/work
+APP=$BASE/app
+FAILED=$BASE/failed
+LOCAL=http://127.0.0.1:8794/octorail
+
+cd /   # le dossier courant de sudo peut être illisible pour l'utilisateur octorail
+export HOME=$BASE GIT_TERMINAL_PROMPT=0
+umask 022   # Caddy doit pouvoir lire le site
+exec 9> "$BASE/update.lock"
+flock -n 9 || exit 0
+
+switch_to() { ln -sfn "$1" "$APP.new" && mv -T "$APP.new" "$APP"; }
+served() { curl -fs -m 5 "$LOCAL/$1" 2> /dev/null | cmp -s - "$APP/$2"; }
+exe_served() {   # taille annoncée par Caddy, sans télécharger l'exe
+  [ "$(curl -fsI -m 5 "$LOCAL/OCTORAIL.exe" 2> /dev/null | tr -d '\r' | awk 'tolower($1) == "content-length:" { print $2 }')" = "$(stat -c %s "$APP/OCTORAIL.exe")" ]
+}
+wait_healthy() {
+  for _ in $(seq 1 5); do
+    served "" index.html && served version.json version.json && exe_served && return 0
+    sleep 1
+  done
+  return 1
+}
+unreachable() { echo "octorail-update : $REPO injoignable ou téléchargement interrompu, nouvel essai au prochain passage"; exit 1; }
+# Lent ou coupé : git abandonne après 2 minutes sous 1 ko/s, au lieu d'attendre la fin de TimeoutStartSec.
+net=(-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=120)
+
+new=$(git "${net[@]}" ls-remote "$REPO" HEAD | awk '$2 == "HEAD" { print $1 }') || unreachable
+[[ $new =~ ^[0-9a-f]{40,64}$ ]] || unreachable
+previous=$(readlink -e "$APP" || true)
+current=$(basename "${previous:-aucune}")
+if [ "${1:-}" != "--force" ]; then
+  [ "$new" = "$current" ] && exit 0
+  grep -qx "$new" "$FAILED" 2> /dev/null && exit 0
+fi
+# Caddy arrêté : la nouvelle version n'y est pour rien, elle sera essayée au prochain passage.
+curl -s -m 5 -o /dev/null "$LOCAL/" || { echo "octorail-update : Caddy ne répond pas en local, rien n'est changé"; exit 1; }
+# Version en ligne déjà mal servie : une nouvelle le serait aussi, et l'exe serait retéléchargé à chaque passage.
+[ "${1:-}" = "--force" ] || [ -z "$previous" ] || wait_healthy || { echo "octorail-update : la version en ligne est mal servie par Caddy, rien n'est changé (curl -I $LOCAL/)"; exit 1; }
+fail() { echo "octorail-update : échec ($1), version en ligne inchangée"; echo "$new" >> "$FAILED"; exit 1; }
+
+dir=$REL/$new
+if [ "$dir" != "$previous" ]; then
+  trap 'rm -rf "$WORK"' EXIT
+  rm -rf "$WORK"   # reste d'un passage interrompu
+  # Disque petit : il faut la place de l'exe deux fois (objet git et fichier), et une marge.
+  [ "$(df -Pk "$BASE" | awk 'NR == 2 { print $4 }')" -ge 409600 ] || { echo "octorail-update : moins de 400 Mo libres sur $BASE, rien n'est changé"; exit 1; }
+  # Dépôt neuf à chaque fois : un dépôt gardé grossirait de 80 Mo par version.
+  depot=$WORK/depot
+  git init -q "$depot"
+  g() { git -C "$depot" "${net[@]}" "$@"; }
+  # Exe traité en flux (mémoire) ; toujours un paquet, jamais d'objets dépliés.
+  g config core.bigFileThreshold 8m
+  g config core.autocrlf false
+  g config pack.threads 1
+  g config transfer.unpackLimit 1
+  g config gc.auto 0
+  g remote add origin "$REPO"
+  g fetch -q --depth 1 --no-tags --filter=blob:none origin HEAD || unreachable
+  new=$(g rev-parse FETCH_HEAD)   # la branche a pu avancer depuis ls-remote
+  dir=$REL/$new
+  echo "octorail-update : $current -> $new ($(g log -1 --format=%s FETCH_HEAD))"
+
+  tree=$(g ls-tree -r FETCH_HEAD -- site release)
+  ! grep -q '^120000 ' <<< "$tree" || fail "lien symbolique dans site/ ou release/"
+  for f in site/page.html site/icone.png release/version.json release/LISEZ-MOI.txt release/OCTORAIL.exe; do
+    g rev-parse -q --verify "FETCH_HEAD:$f" > /dev/null || fail "$f absent"
+  done
+  paths=(/site/ /release/version.json /release/LISEZ-MOI.txt)
+  # Exe identique à celui en ligne : pas retéléchargé, partagé par lien dur (même date et même ETag, un téléchargement
+  # interrompu reprend donc après la mise à jour).
+  reuse=
+  if [ -f "$previous/OCTORAIL.exe" ] && [ "$(g hash-object --no-filters "$previous/OCTORAIL.exe")" = "$(g rev-parse FETCH_HEAD:release/OCTORAIL.exe)" ]; then
+    reuse=1
+    echo "octorail-update : OCTORAIL.exe inchangé, pas retéléchargé"
+  else
+    paths+=(/release/OCTORAIL.exe)
+  fi
+  # Extraction partielle plutôt que « checkout -- chemins » : git demande alors les fichiers manquants en une fois.
+  g sparse-checkout set --no-cone "${paths[@]}"
+  g checkout -q --detach FETCH_HEAD || unreachable
+  [ "$(du -sm --apparent-size "$depot/site" | cut -f 1)" -le 50 ] || fail "plus de 50 Mo dans site/"   # disque partagé, 3 versions gardées
+  dist=$WORK/dist
+  mkdir "$dist"
+  if [ -n "$reuse" ]; then ln "$previous/OCTORAIL.exe" "$dist/OCTORAIL.exe"; else mv "$depot/release/OCTORAIL.exe" "$dist/"; fi
+  out=$(timeout -k 10 300 /usr/bin/node "$RENDER" "$depot" "$dist" 2>&1) || fail "$(tail -n 1 <<< "${out:-page trop longue à fabriquer}")"
+  [ -z "$(find "$dist" ! -type f ! -type d)" ] || fail "lien symbolique dans le site"
+
+  chmod -R u=rwX,go=rX "$dist"
+  rm -rf "$dir"
+  mv "$dist" "$dir"
+fi
+
+switch_to "$dir"
+if wait_healthy; then
+  echo "octorail-update : $new en ligne"
+  # Garde la version en ligne et les 2 précédentes.
+  ls -1dt "$REL"/*/ | tail -n +4 | xargs -r rm -rf
+  exit 0
+fi
+if [ -n "$previous" ] && [ "$previous" != "$dir" ]; then
+  switch_to "$previous"
+  rm -rf "$dir"
+  wait_healthy && fail "la page servie par Caddy n'est pas la bonne, retour à $current"
+fi
+echo "octorail-update : ALERTE, Caddy ne sert plus le site (systemctl status caddy ; curl -I $LOCAL/)"
+exit 1

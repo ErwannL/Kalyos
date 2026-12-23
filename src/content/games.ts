@@ -2,10 +2,11 @@
  * Catalogue des jeux du studio.
  *
  * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. Projets réels : Ascendrya (projet 1), Lumiraw (projet 2,
- * dépôt ErwannL/Manga), Ghostline (projet 3, code dans jeux/ghostline) et Deep Sweep (projet 4, dépôt
- * ErwannL/deep-sweep). Les entrées « Projet 5 » et « Projet 6 » (`placeholder: true`) sont provisoires : contenu à remplacer depuis l'admin.
- * En production, le seed n'est pas relancé : les cartes Ghostline et Deep Sweep y sont posées par deploy/games/kalyos-card.mjs,
- * avec les mêmes textes (vérifié par kalyos-card.test.ts).
+ * dépôt ErwannL/Manga), Ghostline (projet 3, code dans jeux/ghostline), Deep Sweep (projet 4, dépôt ErwannL/deep-sweep)
+ * et Octorail (projet 5, à télécharger pour Windows). L'entrée « Projet 6 » (`placeholder: true`) est provisoire : contenu à
+ * remplacer depuis l'admin.
+ * En production, le seed n'est pas relancé : les cartes Ghostline, Deep Sweep et Octorail y sont posées par
+ * deploy/games/kalyos-card.mjs, avec les mêmes textes (vérifié par kalyos-card.test.ts).
  */
 
 export type GameStatus = "en-cours" | "en-projet" | "sorti";
@@ -67,13 +68,13 @@ export const GAMES: Game[] = [
     lien: "https://games.unicorn-geological.ts.net:10000/deep-sweep/",
   },
   {
-    slug: "projet-5",
-    nom: "Projet 5",
-    pitch: "Bientôt dévoilé.",
-    statut: "en-projet",
-    genre: "À définir",
-    couleur: "#c2a3ff",
-    placeholder: true,
+    slug: "octorail",
+    nom: "Octorail",
+    pitch: "Huit voies, huit mondes, un seul réseau à rallumer. Prenez les commandes de votre train, seul ou jusqu'à huit. Gratuit, pour Windows.",
+    statut: "sorti",
+    genre: "Aventure ferroviaire",
+    couleur: "#e2b45a",
+    lien: "https://games.unicorn-geological.ts.net:10000/octorail/",
   },
   {
     slug: "projet-6",
