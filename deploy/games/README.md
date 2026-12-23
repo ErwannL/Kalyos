@@ -124,6 +124,10 @@ l'artifact est ici. Une tâche planifiée de Claude compare les deux et, quand l
 4. `ghostline-update.timer` la récupère en 5 minutes environ, avec sauvegarde avant et retour à la version précédente si le
    jeu ne répond pas.
 
+`confidentialite.html` et `confidentialite.js` n'existent qu'ici : `import.mjs` les garde et ajoute les liens vers cette page (choix
+du pseudo, accueil, réglages). Un joueur y récupère ou efface ses données avec son code (`POST /api/export` et
+`/api/supprimer`). Si le jeu enregistre autre chose sur le serveur, mettre cette page à jour.
+
 Une fusion qui ne touche que le jeu ne redéploie pas Kalyos (`paths-ignore` dans `deploy-games.yml`). Une correction du jeu
 doit aussi être faite dans l'artifact, sinon la version suivante l'efface. `server.js` n'existe qu'ici : il lit ses circuits
 et ses durées dans `public/sim.js`. Les scripts et unités de `deploy/games/ghostline/`, eux, ne changent sur le serveur qu'en

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Données et confidentialité – Ghostline</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="lib/polices.css">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:#0a0c12;color:#f5f3ee;font:400 1.0625rem/1.6 Saira,system-ui,sans-serif}
+main{max-width:44rem;margin:0 auto;padding:2.5rem 1.25rem 5rem}
+h1,h2,button{font-family:"Saira Condensed","Arial Narrow",sans-serif}h1{font:italic 800 2.8rem/1.05 "Saira Condensed","Arial Narrow",sans-serif;margin:1.2rem 0 1rem}h2{font-weight:800;font-size:1.6rem;line-height:1.2;margin:2.4rem 0 .6rem}
+p,ul{margin:0 0 1rem}ul{padding-left:1.2rem}li{margin:.35rem 0}a{color:#ff9a76}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #ffd84a;outline-offset:3px}
+form{background:#1b1f2a;padding:1.25rem;border-left:.4rem solid #ff5a26;display:grid;gap:1rem}.champs{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem}
+label{display:grid;gap:.3rem;font-weight:600}input{font:inherit;color:inherit;background:#0a0c12;border:1px solid #7b8397;padding:.6rem .75rem;width:100%}
+.actions{display:flex;flex-wrap:wrap;gap:.75rem}button{font-size:1.15rem;font-weight:600;color:#fff;background:#363d50;border:0;padding:.65rem 1.1rem;cursor:pointer}button:hover{background:#465069}button.danger{background:#b3261e}button.danger:hover{background:#c93a31}button:disabled{opacity:.6;cursor:default}
+[role=status]{margin:0;min-height:1.6em}[role=status].mal{color:#ff9c92}
+</style></head>
+<body><main>
+<a href="./">Retour au jeu</a>
+<h1>Données et confidentialité</h1>
+<p>Ghostline est un jeu du studio Kalyos. Il n'utilise ni publicité, ni mesure d'audience, ni cookie, et ne demande pas d'adresse e-mail.</p>
+
+<h2>Ce que le serveur garde</h2>
+<ul>
+<li><b>Ton pseudo</b>, sa date de création et une empreinte de ton code. Le code lui-même n'est pas gardé.</li>
+<li><b>Tes temps</b> : les 10 meilleurs par circuit, avec leur date et les touches de la course, qui servent à vérifier le temps et à afficher ton fantôme.</li>
+<li><b>Les IA entraînées dans ton navigateur</b> qui entrent au classement, avec ton pseudo.</li>
+</ul>
+<p>Ces données servent à faire fonctionner le classement et les fantômes. Le pseudo et les temps sont visibles par tous les joueurs : ne choisis pas ton vrai nom si tu ne veux pas qu'il apparaisse.</p>
+<p>Ton adresse IP sert à limiter le nombre de demandes. Le jeu la garde en mémoire une minute au plus et ne l'écrit pas.</p>
+
+<h2>Ce que ton navigateur garde</h2>
+<p>Ton pseudo et son code, tes réglages, ta progression (niveau, médailles, coupes) et l'entraînement de tes IA. La progression et les réglages ne sont pas envoyés au serveur.</p>
+
+<h2>Combien de temps</h2>
+<p>Tes données restent jusqu'à ce que tu les effaces. Les 14 dernières sauvegardes du serveur sont conservées : une donnée effacée disparaît aussi des sauvegardes à mesure qu'elles sont remplacées, en deux semaines environ.</p>
+
+<h2>Récupérer ou effacer tes données</h2>
+<form id="f" autocomplete="off">
+<div class="champs"><label>Pseudo<input id="nom" maxlength="16" required spellcheck="false"></label>
+<label>Code du pseudo<input id="code" maxlength="12" required spellcheck="false" autocapitalize="characters"></label></div>
+<p style="margin:0">Le code est affiché dans le jeu, sur la page Profil.</p>
+<div class="actions"><button type="submit">Télécharger mes données</button><button type="button" id="sup" class="danger">Effacer mon pseudo et mes temps</button></div>
+<p id="etat" role="status"></p>
+</form>
+<p style="margin-top:1rem">Effacer un pseudo est définitif. Les IA déjà au classement y restent, sans ton nom.</p>
+<div class="actions"><button type="button" id="nav">Effacer aussi ce que garde ce navigateur</button></div>
+<p id="etatNav" role="status" style="margin-top:.6rem"></p>
+
+<h2>Le studio et tes droits</h2>
+<p>Le responsable de ces données et tes autres droits sont décrits dans la <a href="https://games.unicorn-geological.ts.net/confidentialite">politique de confidentialité de Kalyos</a>.</p>
+</main><script src="confidentialite.js"></script></body></html>

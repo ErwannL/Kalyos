@@ -90,4 +90,20 @@ const mine = board.data.times.find((e) => e.id === sent.data.id);
 assert.ok(mine && Math.abs(mine.t - time) < 0.05, "temps présent au classement");
 assert.equal(board.data.names[pilot.id], pseudo);
 assert.deepEqual((await api(`replay?track=stade&id=${sent.data.id}`)).data.r, keys);
+
+// 6. Données personnelles : page lisible, copie et effacement réservés à qui a le code, rien ne reste au classement.
+for (const p of ["confidentialite.html", "confidentialite.js"]) assert.equal((await get(p)).status, 200, p);
+const other = (await api("join", { name: `${pseudo} 2` })).data;
+const theirs = { name: other.name, code: other.code };
+assert.equal((await api("time", { ...drive("stade", 22).lap, who: other.id, code: other.code })).status, 200);
+assert.equal((await api("export", { ...theirs, code: "AAAA-AAAA" })).status, 403);
+assert.equal((await api("supprimer", { ...theirs, code: "AAAA-AAAA" })).status, 403);
+const copy = (await api("export", theirs)).data;
+assert.deepEqual([copy.pseudo, copy.temps.stade.length, Array.isArray(copy.temps.stade[0].r)], [other.name, 1, true]);
+assert.doesNotMatch(JSON.stringify(copy), /hash/);
+assert.equal((await api("supprimer", theirs)).status, 200);
+const after = (await api("board?track=stade")).data;
+assert.ok(!after.times.some((e) => e.who === other.id) && !(other.id in after.names), "pseudo effacé du classement");
+assert.ok(after.times.some((e) => e.who === pilot.id), "les autres pilotes restent");
+assert.equal((await api("export", theirs)).status, 403);
 console.log(`smoke : ${url} répond, ${assets.length} fichiers, ${ids.length} circuits, tour de ${time.toFixed(2)} s accepté (vérifié en ${ms} ms), ${longest} en ${slow.time.toFixed(0)} s accepté.`);

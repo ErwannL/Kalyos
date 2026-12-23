@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const THREE = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>';
 const page = (scripts: string) =>
-  `<!DOCTYPE html>\n<html lang="fr"><head><title>Ghostline</title>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Saira:wght@450;600&display=swap">\n</head><body>${scripts}</body></html>`;
+  `<!DOCTYPE html>\n<html lang="fr"><head><title>Ghostline</title>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Saira:wght@450;600&display=swap">\n<style>body{margin:0}</style></head><body><form id="nForm"><p id="nErr" role="alert"></p></form><footer id="aide" hidden></footer>${scripts}</body></html>`;
 
 let root: string;
 let artifact: string;
@@ -28,6 +28,7 @@ beforeEach(() => {
   cpSync("jeux/ghostline/public/lib", game("public/lib"), { recursive: true });
   writeFileSync(game("package.json"), '{ "name": "ghostline", "version": "4.1.1" }\n');
   writeFileSync(game("public/ancien.js"), "0;\n");
+  writeFileSync(game("public/confidentialite.html"), "page du serveur");
   write("index.html", page(`${THREE}<script src="decor/kit.js"></script>`));
   write("decor/kit.js", "const Kit = 1;\n");
 });
@@ -45,6 +46,8 @@ describe("import.mjs", () => {
     expect(existsSync(game("public/decor/kit.js"))).toBe(true);
     expect(existsSync(game("public/lib/three.min.js"))).toBe(true);
     expect(existsSync(game("public/ancien.js"))).toBe(false);
+    expect(readFileSync(game("public/confidentialite.html"), "utf8")).toBe("page du serveur");
+    expect(html.match(/href="confidentialite\.html"/g)).toHaveLength(2); // formulaire du pseudo, accueil et réglages
     expect(JSON.parse(readFileSync(game("package.json"), "utf8")).version).toBe("4.2.0");
     expect(JSON.parse(readFileSync(game("SOURCE.json"), "utf8"))).toEqual({ artifact: "1798027915-7216", version: "4.2.0" });
   });
@@ -62,6 +65,12 @@ describe("import.mjs", () => {
     expect(existsSync(game("public/ancien.js"))).toBe(true);
     expect(existsSync(game("public/index.html"))).toBe(false);
     expect(JSON.parse(readFileSync(game("package.json"), "utf8")).version).toBe("4.1.1");
+  });
+
+  it("refuse un artifact qui remplacerait la page de confidentialité", () => {
+    write("confidentialite.html", "autre");
+    expect(run().stderr).toContain("nom réservé");
+    expect(readFileSync(game("public/confidentialite.html"), "utf8")).toBe("page du serveur");
   });
 
   it("refuse un script que la CSP du serveur bloquerait", () => {

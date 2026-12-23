@@ -1,6 +1,6 @@
 // Reprend une version du jeu faite sur claude.ai (l'artifact « Ghostline ») et l'adapte au serveur :
 //   node deploy/games/ghostline/import.mjs <dossier des fichiers de l'artifact> <version de l'artifact> [version du jeu]
-// Remplace tout jeux/ghostline/public sauf lib/. L'artifact charge three.js et ses polices sur des CDN : ici tout vient de
+// Remplace tout jeux/ghostline/public sauf lib/ et la page de confidentialité, qui n'existent que sur le serveur. L'artifact charge three.js et ses polices sur des CDN : ici tout vient de
 // lib/, et <html data-server="1"> branche le classement commun. S'arrête avant de rien écrire si le jeu demande quelque
 // chose que le serveur ne fournit pas (nouvelle bibliothèque, fichier manquant, code refusé par la CSP).
 import { spawnSync } from "node:child_process";
@@ -20,6 +20,8 @@ const fail = (message) => {
   process.exit(1);
 };
 
+const OURS = ["lib", "confidentialite.html", "confidentialite.js"];
+
 // 1. Les fichiers du jeu : une page, des scripts, rien d'autre que ce que server.js sait servir.
 const files = fs
   .readdirSync(src, { recursive: true, withFileTypes: true })
@@ -29,7 +31,7 @@ const files = fs
 if (!files.includes("index.html")) fail("index.html manque");
 for (const f of files) {
   if (!/^[\w/-]+\.(html|js|css|woff2|txt)$/.test(f)) fail(`type de fichier que server.js ne sert pas : ${f}`);
-  if (f.startsWith("lib/")) fail(`lib/ est réservé aux bibliothèques du serveur : ${f}`);
+  if (OURS.includes(f.split("/")[0])) fail(`nom réservé aux fichiers du serveur : ${f}`);
 }
 
 // 2. La page : CDN remplacés par lib/, mode serveur.
@@ -55,6 +57,12 @@ html = html.replace(/<script src="(https:\/\/[^"]+)">/g, (_, url) => {
   return `<script src="lib/${name}">`;
 });
 
+// Le serveur garde des pseudos et des temps : la page le dit là où on choisit son pseudo, à l'accueil et dans les réglages.
+const LINK = 'href="confidentialite.html" target="_blank" rel="noopener"';
+html = once(html, "</style>", `#nForm a{color:inherit}#conf{position:fixed;left:1.6rem;bottom:.9rem;z-index:6;color:var(--mu);font-size:.95rem;display:none}#conf:hover,#conf:focus-visible{color:#fff}body:is([data-ecran=titre],[data-ecran=reglages]) #conf{display:block}\n</style>`, "fin des styles");
+html = once(html, '<p id="nErr" role="alert"></p>', `<p>Ton pseudo et tes temps sont gardés sur le serveur et visibles par les autres joueurs. <a ${LINK} tabindex="0">Données et confidentialité</a></p><p id="nErr" role="alert"></p>`, "formulaire du pseudo");
+html = once(html, '<footer id="aide"', `<a id="conf" ${LINK}>Données et confidentialité</a>\n<footer id="aide"`, "pied de page");
+
 // 3. Rien ne doit partir ailleurs, ni demander plus que la CSP du serveur (script-src et connect-src 'self').
 for (const [, url] of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
   if (/^(https?:)?\/\//.test(url)) fail(`adresse extérieure dans la page : ${url}`);
@@ -76,7 +84,7 @@ const pkgText = fs.readFileSync(pkgPath, "utf8");
 const current = JSON.parse(pkgText).version;
 const next = wanted ?? current.replace(/(\d+)\.\d+$/, (_, minor) => `${+minor + 1}.0`);
 if (!/^\d+\.\d+\.\d+$/.test(next)) fail(`version du jeu illisible : ${next}`);
-for (const f of fs.readdirSync(PUBLIC)) if (f !== "lib") fs.rmSync(path.join(PUBLIC, f), { recursive: true });
+for (const f of fs.readdirSync(PUBLIC)) if (!OURS.includes(f)) fs.rmSync(path.join(PUBLIC, f), { recursive: true });
 for (const f of files) {
   const to = path.join(PUBLIC, f);
   fs.mkdirSync(path.dirname(to), { recursive: true });
