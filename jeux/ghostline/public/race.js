@@ -11,9 +11,9 @@ const Race = (() => {
   function driver(track, e) {
     if (e.brain || e.w) { const w = e.brain || f32(e.w); return c => Sim.drive(track, c, w, true); }
     if (e.r) { let i = 0, k = 0; const a = e.r; return c => { if (i >= a.length) return Sim.step(track, c, 0, c.vf > 1 ? -.5 : 0, true); Sim.step(track, c, a[i + 1] / Q, a[i + 2] / Q, true, a[i + 3]); if (++k >= a[i]) { i += 4; k = 0; } }; }
-    const p = e.p; return c => { c.tick++; c.t += Sim.DT; const f = c.tick / 3, i = Math.floor(f) * 3; if (i + 5 >= p.length) { if (!c.done) { c.done = true; c.time = e.t; c.s = track.L; } c.vf *= .96; return; } const u = f % 1, x = p[i] + (p[i + 3] - p[i]) * u, y = p[i + 1] + (p[i + 4] - p[i + 1]) * u; c.vf = Math.hypot(x - c.x, y - c.y) / Sim.DT; c.x = x; c.y = y; c.h = p[i + 2] + (p[i + 5] - p[i + 2]) * u; const g = Math.round(y - track.y0) * track.W + Math.round(x - track.x0), n = track.I[g]; if (n >= 0) { let s = track.S[n]; if (c.t < 5 && s > track.L / 2) s -= track.L; c.s = s; } };
+    const p = e.p; return c => { c.tick++; c.t += Sim.DT; const f = c.tick / 3, i = Math.floor(f) * 3; if (i + 5 >= p.length) { if (!c.done) { c.done = true; c.time = e.t; c.s = track.LR; } c.vf *= .96; return; } const u = f % 1, x = p[i] + (p[i + 3] - p[i]) * u, y = p[i + 1] + (p[i + 4] - p[i + 1]) * u; c.vf = Math.hypot(x - c.x, y - c.y) / Sim.DT; c.x = x; c.y = y; c.h = p[i + 2] + (p[i + 5] - p[i + 2]) * u; const g = Math.round(y - track.y0) * track.W + Math.round(x - track.x0), n = track.I[g]; if (n >= 0) { let s = track.S[n]; if (c.t < 5 && s > track.L / 2) s -= track.L; c.s = s; } };
   }
-  function run(track, e, max = 200) {
+  function run(track, e, max = track.max) {
     const c = Sim.newCar(track), d = driver(track, e), split = []; let m = 0, still = 0;
     while (!c.done && !c.dead && c.t < max) { d(c); while (m <= c.s) split[m++] = c.t - c.bonus; still = Math.abs(c.vf) < .5 && c.t > 5 ? still + 1 : 0; if (still > 240) break; }
     return { time: c.done ? c.time : 0, bonus: c.bonus, split };
@@ -32,7 +32,7 @@ const Race = (() => {
       for (const r of this.all) {
         const c = r.c; c.px = c.x; c.py = c.y; c.ph = c.h;
         if (r.human && !c.done) { if (r.auto) r.auto(c); else { const [a, b, h] = r.read(), s = q(a), g = q(b), k = h ? 1 : 0; r.rec.push(s, g, k); Sim.step(T, c, s, g, true, k); } }
-        else if (r.human || c.done && r.entry.r === undefined && c.vf < 30 && !r.entry.p) Sim.step(T, c, Math.max(-1, Math.min(1, -c.off * .08)), c.vf > 1 ? -.6 : 0, true); else r.go(c);
+        else if (r.human || c.done && T.open || c.done && r.entry.r === undefined && c.vf < 30 && !r.entry.p) Sim.step(T, c, Math.max(-1, Math.min(1, -c.off * .08)), c.vf > 1 ? -.6 : 0, true); else r.go(c);
         if (c.done && !r.res) { r.res = c.time; r.bonus = c.bonus; this.events.push(r); }
       }
       if (!this.over && this.humans.every(h => h.c.done)) this.over = true;

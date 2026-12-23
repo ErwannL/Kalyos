@@ -1,1 +1,1 @@
-{ "name": "ghostline", "version": "4.1.1", "private": true, "description": "Jeu de course contre des IA : serveur web et classement", "main": "server.js", "scripts": { "start": "node server.js" }, "engines": { "node": ">=18" } }
+{ "name": "ghostline", "version": "5.0.0", "private": true, "description": "Jeu de course contre des IA : serveur web et classement", "main": "server.js", "scripts": { "start": "node server.js" }, "engines": { "node": ">=18" } }

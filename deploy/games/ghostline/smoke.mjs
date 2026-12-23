@@ -42,39 +42,52 @@ assert.equal((await api("join", { name: pseudo })).status, 409);
 assert.equal((await api("join", { name: pseudo, code: "AAAA-AAAA" })).status, 403);
 assert.equal((await api("join", { name: pseudo, code: pilot.code })).status, 200);
 
-// 3. Un tour du Stade par un pilote automatique simple (suit l'axe, vitesse limitée), enregistré comme le fait la page :
+// 3. Tous les circuits du jeu, et les tracés au hasard, ont leur classement ; un circuit inconnu est refusé.
+const ids = [...Object.keys(Sim.TRACKS), "r1", "n1", "c1"];
+for (const id of ids) assert.equal((await api(`board?track=${id}`)).status, 200, `circuit ${id}`);
+assert.equal((await api("board?track=inconnu")).status, 400);
+
+// 4. Un tour par un pilote automatique simple (suit l'axe, vitesse limitée), enregistré comme le fait la page :
 // paquets [durée en pas, volant, gaz, frein à main], volant et gaz en seizièmes (race.js, Recorder).
-const track = Sim.makeTrack("stade");
-const car = Sim.newCar(track);
-const keys = [];
-const record = (steer, gas) => {
-  const n = keys.length;
-  if (n && keys[n - 3] === steer && keys[n - 2] === gas) keys[n - 4]++;
-  else keys.push(1, steer, gas, 0);
-};
-while (!car.done && car.t < 190) {
-  const at = (car.idx + Math.round(6 + car.vf * 0.35)) % track.N;
-  let a = Math.atan2(track.Y[at] - car.y, track.X[at] - car.x) - car.h;
-  a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
-  const steer = Math.round(Math.max(-1, Math.min(1, a * 2)) * 16) | 0; // | 0 : jamais -0, que JSON ne garde pas
-  const gas = car.vf > 24 ? 0 : 16;
-  record(steer, gas);
-  Sim.step(track, car, steer / 16, gas / 16, true, 0);
+function drive(id, vmax) {
+  const track = Sim.makeTrack(id);
+  const car = Sim.newCar(track);
+  const keys = [];
+  const record = (steer, gas) => {
+    const n = keys.length;
+    if (n && keys[n - 3] === steer && keys[n - 2] === gas) keys[n - 4]++;
+    else keys.push(1, steer, gas, 0);
+  };
+  while (!car.done && car.t < track.max) {
+    const at = (car.idx + Math.round(6 + car.vf * 0.35)) % track.N;
+    let a = Math.atan2(track.Y[at] - car.y, track.X[at] - car.x) - car.h;
+    a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+    const steer = Math.round(Math.max(-1, Math.min(1, a * 2)) * 16) | 0; // | 0 : jamais -0, que JSON ne garde pas
+    const gas = car.vf > vmax ? 0 : 16;
+    record(steer, gas);
+    Sim.step(track, car, steer / 16, gas / 16, true, 0);
+  }
+  assert.ok(car.done, `le pilote automatique finit ${id}`);
+  return { lap: { track: id, who: pilot.id, code: pilot.code, rules: RULES, t: car.time, r: keys }, time: car.time, keys };
 }
-assert.ok(car.done, "le pilote automatique boucle son tour");
-const lap = { track: "stade", who: pilot.id, code: pilot.code, rules: RULES, t: car.time, r: keys };
-assert.equal((await api("time", { ...lap, t: car.time - 5 })).status, 422, "temps truqué refusé");
+const { lap, time, keys } = drive("stade", 24);
+assert.equal((await api("time", { ...lap, t: time - 5 })).status, 422, "temps truqué refusé");
 assert.equal((await api("time", { ...lap, code: "AAAA-AAAA" })).status, 403, "mauvais code refusé");
 const t0 = performance.now();
 const sent = await api("time", lap);
 const ms = Math.round(performance.now() - t0);
 assert.equal(sent.status, 200, JSON.stringify(sent.data));
 assert.equal(sent.data.rank, 1);
+// Le circuit le plus long, roulé lentement : le serveur doit accepter la durée que le jeu laisse au joueur.
+const longest = Object.keys(Sim.TRACKS).sort((x, y) => Sim.makeTrack(y).LR - Sim.makeTrack(x).LR)[0];
+const slow = drive(longest, 20);
+const slowSent = await api("time", slow.lap);
+assert.equal(slowSent.status, 200, `${longest} en ${slow.time.toFixed(1)} s : ${JSON.stringify(slowSent.data)}`);
 
-// 4. Le classement et le replay.
+// 5. Le classement et le replay.
 const board = await api("board?track=stade");
 const mine = board.data.times.find((e) => e.id === sent.data.id);
-assert.ok(mine && Math.abs(mine.t - car.time) < 0.05, "temps présent au classement");
+assert.ok(mine && Math.abs(mine.t - time) < 0.05, "temps présent au classement");
 assert.equal(board.data.names[pilot.id], pseudo);
 assert.deepEqual((await api(`replay?track=stade&id=${sent.data.id}`)).data.r, keys);
-console.log(`smoke : ${url} répond, ${assets.length} fichiers, tour de ${car.time.toFixed(2)} s accepté (vérifié en ${ms} ms).`);
+console.log(`smoke : ${url} répond, ${assets.length} fichiers, ${ids.length} circuits, tour de ${time.toFixed(2)} s accepté (vérifié en ${ms} ms), ${longest} en ${slow.time.toFixed(0)} s accepté.`);

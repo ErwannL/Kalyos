@@ -89,7 +89,7 @@ sudo runuser -u kalyos -- bash -c 'cd /srv/kalyos/app && set -a && . /etc/kalyos
 
 ## Ghostline
 
-Jeu de course en 3D (`jeux/ghostline`, venu de l'archive du jeu 4.1.0, corrigé ici depuis). Un seul processus Node sans dépendance
+Jeu de course en 3D (`jeux/ghostline`). Un seul processus Node sans dépendance
 sert la page et garde les pseudos, temps et replays dans des fichiers. Il a sa propre adresse, car il ne fonctionne pas dans
 un sous-dossier et ne doit pas partager l'origine de l'admin Kalyos :
 
@@ -113,12 +113,21 @@ carte sur l'accueil de Kalyos (`kalyos-card.mjs` : « Projet 3 » encore proviso
 
 ### Mise à jour
 
-Modifier `jeux/ghostline`, ou remplacer son contenu par une nouvelle archive (après avoir vérifié qu'elle reprend les
-corrections faites ici : `git log jeux/ghostline`), puis fusionner sur `main`. Le workflow
-`.github/workflows/ghostline-games.yml` rejoue l'installation complète sur une machine jetable (`test-install.sh`) puis publie
-la branche **`ghostline-games`** (réécrite à chaque fois : ne pas y travailler) ; `ghostline-update.timer` la récupère en
-5 minutes environ, avec sauvegarde avant et retour à la version précédente si le jeu ne répond pas. Les scripts et unités de
-`deploy/games/ghostline/`, eux, ne changent sur le serveur qu'en relançant `install.sh`.
+Le jeu se développe dans son artifact claude.ai (« Ghostline », privé) ; `jeux/ghostline/SOURCE.json` dit quelle version de
+l'artifact est ici. Une tâche planifiée de Claude compare les deux et, quand l'artifact a changé, fait tout le chemin :
+
+1. `node deploy/games/ghostline/import.mjs <fichiers de l'artifact> <version de l'artifact> [version du jeu]` remplace
+   `jeux/ghostline/public` (sauf `lib/`), branche le mode serveur et refuse ce que le serveur ne saurait pas servir ;
+2. essais, PR, CI, puis fusion sur `main` ;
+3. `.github/workflows/ghostline-games.yml` rejoue l'installation complète sur une machine jetable (`test-install.sh`) puis
+   publie la branche **`ghostline-games`** (réécrite à chaque fois : ne pas y travailler) ;
+4. `ghostline-update.timer` la récupère en 5 minutes environ, avec sauvegarde avant et retour à la version précédente si le
+   jeu ne répond pas.
+
+Une fusion qui ne touche que le jeu ne redéploie pas Kalyos (`paths-ignore` dans `deploy-games.yml`). Une correction du jeu
+doit aussi être faite dans l'artifact, sinon la version suivante l'efface. `server.js` n'existe qu'ici : il lit ses circuits
+et ses durées dans `public/sim.js`. Les scripts et unités de `deploy/games/ghostline/`, eux, ne changent sur le serveur qu'en
+relançant `install.sh`.
 
 ### Au quotidien
 

@@ -1,0 +1,200 @@
+/* Progression des pilotes : circuits, médailles, XP, niveaux, succès, déblocages, coupes, défi du jour.
+   Aucun affichage ici. Tout est gardé avec Scores.backend, sous la clé 'profil:<id du pilote>'. */
+
+/* ---------- fiches des circuits (longueur, tracé, médailles) ---------- */
+const Circuits = (() => {
+  const MONDES = [
+    { id: 'stade', nom: 'Stade', genre: 'r', ids: ['stade', 'vitesse', 'epingles', 'ligne', 'prix', 'traversee'] },
+    { id: 'tokyo', nom: 'Tokyo', genre: 'n', ids: ['tokyo', 'neons', 'port'] },
+    { id: 'touge', nom: 'Col', genre: '', ids: ['touge', 'montee', 'descente'] },
+    { id: 'canyon', nom: 'Canyon', genre: 'c', ids: ['canyon', 'mesa', 'desert'] },
+  ];
+  const NIVEAU = { stade: 1, vitesse: 2, epingles: 3, ligne: 2, prix: 3, traversee: 4, tokyo: 3, neons: 4, port: 4, touge: 4, montee: 4, descente: 5, canyon: 4, mesa: 3, desert: 3 };
+  const TOUS = MONDES.flatMap(m => m.ids), fiches = {};
+  const valable = id => TOUS.includes(id) || /^[rnc][1-9]\d{0,3}$/.test(id);
+  // Construit le circuit une seule fois, en garde l'essentiel et libère le reste
+  function fiche(id, garder) {
+    if (fiches[id]) return fiches[id];
+    const t = Sim.makeTrack(id), fin = t.open ? t.fin : t.N, pas = Math.max(1, Math.round(fin / 160)), pts = [];
+    for (let i = 0; i < fin; i += pas) pts.push([t.X[i], -t.Y[i]]);
+    let virages = 0, dedans = false;
+    for (let i = 0; i < fin; i++) { const v = Math.abs(t.K[i]) > .012; if (v && !dedans) virages++; dedans = v; }
+    const f = { id, nom: t.name, monde: t.theme, drift: t.drift, tours: t.laps, ouvert: t.open, long: t.LR, virages: virages * t.laps, pts, medailles: Sim.medailles(t), repere: Sim.repere(t) };
+    f.niveau = NIVEAU[id] || Math.max(1, Math.min(5, Math.round(virages / f.long * 1000 / 2.6)));
+    f.type = t.open ? 'Départ et arrivée séparés' : t.laps > 1 ? t.laps + ' tours' : 'Boucle';
+    if (!garder) Sim.forget(id);
+    return fiches[id] = f;
+  }
+  const rang = (f, t) => { const m = f.medailles; return !t ? -1 : t <= m.platine ? 3 : t <= m.or ? 2 : t <= m.argent ? 1 : t <= m.bronze ? 0 : -1; };
+  return { MONDES, TOUS, valable, fiche, connue: id => fiches[id] || null, rang, monde: id => MONDES.find(m => m.id === id) };
+})();
+
+const Profil = (() => {
+  const store = Scores.backend, cache = {}, MAXI = 50;
+  const neuf = () => ({ v: 1, xp: 0, courses: 0, km: 0, temps: 0, drift: 0, combo: 0, victoires: 0, boss: 0, propres: 0, vmax: 0, med: {}, succes: {}, secteurs: {}, mondes: {}, bossMondes: {}, coupes: {}, coupe: null, defi: { serie: 0, max: 0, total: 0, dernier: '' }, style: {}, vus: {} });
+  function lire(id) { return cache[id] ||= Object.assign(neuf(), store.get('profil:' + id) || {}); }
+  const garder = id => store.set('profil:' + id, lire(id));
+
+  /* ---------- niveaux ---------- */
+  const besoin = n => 500 + 90 * (n - 1);
+  function niveau(xp) { let n = 1; while (n < MAXI && xp >= besoin(n)) xp -= besoin(n++); return { n, dans: n === MAXI ? besoin(n) : xp, besoin: besoin(n) }; }
+
+  /* ---------- médailles ---------- */
+  const NOMS = ['bronze', 'argent', 'or', 'platine'], XPMED = [150, 200, 300, 400];
+  // Les temps déjà présents au classement comptent : médaille et XP sont donnés après coup
+  function rattraper(id, f) {
+    const d = lire(id), e = Scores.list(f.id, id)[0], r = e ? Circuits.rang(f, e.t) : -1, avant = d.med[f.id] ?? -1;
+    if (r <= avant) return 0;
+    let xp = 0; for (let k = avant + 1; k <= r; k++) xp += XPMED[k];
+    d.med[f.id] = r; d.xp += xp; garder(id); return xp;
+  }
+  const medaille = (id, circuit) => lire(id).med[circuit] ?? -1;
+  function bilan(id) {
+    const d = lire(id), R = Object.values(d.med), n = k => R.filter(r => r >= k).length;
+    return { niveau: niveau(d.xp).n, bronze: n(0), argent: n(1), or: n(2), platine: n(3), detail: [0, 1, 2, 3].map(k => R.filter(r => r === k).length), coupes: Object.values(d.coupes).filter(c => c.rang === 1).length, podiums: Object.values(d.coupes).filter(c => c.rang <= 3).length, succes: Object.keys(d.succes).length };
+  }
+
+  /* ---------- succès ---------- */
+  // f(d, b, c) : d = profil, b = bilan, c = course qui vient de finir (ou {})
+  const fixes = d => Circuits.TOUS.map(t => d.med[t] ?? -1);
+  const SUCCES = [
+    ['depart', 'Premier départ', 'Termine une course', d => d.courses >= 1],
+    ['c10', 'Habitué', 'Termine 10 courses', d => d.courses >= 10],
+    ['c50', 'Accro', 'Termine 50 courses', d => d.courses >= 50],
+    ['c200', 'Sans freins', 'Termine 200 courses', d => d.courses >= 200],
+    ['m1', 'Métal', 'Gagne une médaille', (d, b) => b.bronze >= 1],
+    ['o1', 'Doré', 'Gagne une médaille d\'or', (d, b) => b.or >= 1],
+    ['o5', 'Chercheur d\'or', 'Gagne 5 médailles d\'or', (d, b) => b.or >= 5],
+    ['o10', 'Coffre plein', 'Gagne 10 médailles d\'or', (d, b) => b.or >= 10],
+    ['p1', 'Au-delà de l\'or', 'Gagne une médaille de platine', (d, b) => b.platine >= 1],
+    ['p5', 'Pilote de platine', 'Gagne 5 médailles de platine', (d, b) => b.platine >= 5],
+    ['tout', 'Grand voyage', 'Une médaille sur chaque circuit du jeu', d => fixes(d).every(r => r >= 0)],
+    ['toutor', 'Tout ce qui brille', 'L\'or sur chaque circuit du jeu', d => fixes(d).every(r => r >= 2)],
+    ['boss1', 'Coup d\'état', 'Bats le boss d\'un circuit', d => d.boss >= 1],
+    ['boss10', 'Tyran', 'Bats 10 fois un boss', d => d.boss >= 10],
+    ['boss4', 'Quatre couronnes', 'Bats un boss dans chaque monde', d => Object.keys(d.bossMondes).length >= 4],
+    ['v1', 'Devant tout le monde', 'Gagne contre au moins un adversaire', d => d.victoires >= 1],
+    ['v25', 'Machine à gagner', 'Gagne 25 courses', d => d.victoires >= 25],
+    ['dr1', 'Ça glisse', 'Gagne 1 s dans un seul drift', d => d.combo >= 1],
+    ['dr2', 'Roi du drift', 'Gagne 2 s dans un seul drift', d => d.combo >= 2],
+    ['dr60', 'Fumeur de pneus', 'Passe 1 minute en drift', d => d.drift >= 60],
+    ['dr600', 'De travers', 'Passe 10 minutes en drift', d => d.drift >= 600],
+    ['propre', 'Sans une rayure', 'Termine une course sans toucher un mur', d => d.propres >= 1],
+    ['propreor', 'Chirurgien', 'L\'or sans toucher un mur', (d, b, c) => c.propre && c.rang >= 2],
+    ['v240', 'Plus de 240', 'Dépasse 240 km/h', d => d.vmax >= 240],
+    ['v265', 'Mur du son', 'Dépasse 265 km/h', d => d.vmax >= 265],
+    ['km10', 'Rodage', 'Parcours 10 km', d => d.km >= 10],
+    ['km100', 'Longue route', 'Parcours 100 km', d => d.km >= 100],
+    ['km500', 'Tour de France', 'Parcours 500 km', d => d.km >= 500],
+    ['mondes', 'Globe-trotteur', 'Cours dans les quatre mondes', d => Object.keys(d.mondes).length >= 4],
+    ['long', 'Endurance', 'Termine une course de plus de 100 s', (d, b, c) => c.t > 100],
+    ['s3', 'Sans faute', 'Bats tes trois secteurs dans la même course', (d, b, c) => c.secteursBattus === 3],
+    ['photo', 'Photo-finish', 'Gagne avec moins de 0,1 s d\'avance', (d, b, c) => c.avance > 0 && c.avance < .1],
+    ['amis', 'Tous sur le canapé', 'Termine une course en écran partagé', (d, b, c) => c.pilotes > 1],
+    ['coupe1', 'En lice', 'Termine une coupe', d => Object.keys(d.coupes).length >= 1],
+    ['coupeor', 'Champion', 'Gagne une coupe', (d, b) => b.coupes >= 1],
+    ['coupetout', 'Vitrine pleine', 'Gagne les cinq coupes', (d, b) => b.coupes >= 5],
+    ['defi1', 'Rendez-vous', 'Réussis un défi du jour', d => d.defi.total >= 1],
+    ['defi3', 'Régulier', 'Réussis le défi 3 jours de suite', d => d.defi.max >= 3],
+    ['defi7', 'Une semaine parfaite', 'Réussis le défi 7 jours de suite', d => d.defi.max >= 7],
+    ['n10', 'Niveau 10', 'Atteins le niveau 10', (d, b) => b.niveau >= 10],
+    ['n25', 'Niveau 25', 'Atteins le niveau 25', (d, b) => b.niveau >= 25],
+  ].map(([id, nom, texte, f]) => ({ id, nom, texte, f }));
+  function verifier(id, c = {}) {
+    const d = lire(id), b = bilan(id), neufs = SUCCES.filter(s => !d.succes[s.id] && s.f(d, b, c));
+    for (const s of neufs) d.succes[s.id] = Date.now();
+    return neufs;
+  }
+
+  /* ---------- garage : ce qui se débloque, et quand ---------- */
+  const PALETTE = [['rouge', 'Rouge signal', '#f0401a'], ['orange', 'Orange vif', '#ff8a1f'], ['jaune', 'Jaune piste', '#ffd21f'], ['vert', 'Vert citron', '#8ddc2f'], ['bleu', 'Bleu course', '#1573f0'], ['blanc', 'Blanc nacré', '#f3f5f7'], ['noir', 'Noir profond', '#111318'], ['gris', 'Gris acier', '#8b949e'], ['rose', 'Rose néon', '#ff4f9a'], ['cyan', 'Cyan glacé', '#19d3ff'], ['violet', 'Prune', '#7a3bd1'], ['bronze', 'Bronze', '#a8672e']].map(([id, nom, hex]) => ({ id, nom, hex }));
+  const G = typeof Garage !== 'undefined' ? Garage : null, CATS = ['palette', 'finition', 'motif', 'jantes', 'neon', 'aileron'];
+  const OPTIONS = Object.fromEntries(CATS.map(c => [c, G?.options?.[c] || (c === 'palette' ? PALETTE : [])]));
+  const LIBRES = { palette: 8, finition: 1, motif: 1, jantes: 1, neon: 1, aileron: 1 };
+  // Conditions dans l'ordre des options payantes de chaque catégorie. n : niveau, o : médailles d'or, p : platine, c : coupes gagnées, s : succès, m : médailles
+  const PALIERS = {
+    palette: ['n2', 'n4', 'n6', 'n9', 'n11', 'n14', 'n17', 'o4', 'n21', 'n26', 's20', 'p3', 'n34', 'n42', 'p8', 'n50'],
+    finition: ['n5', 'n12', 'o3', 'n22', 'p2', 'n36', 'c5'],
+    motif: ['n3', 'm4', 'n8', 's10', 'n16', 'c1', 'n24', 'o8', 'n32', 'p6'],
+    jantes: ['m2', 'n7', 'o2', 'n15', 's15', 'n23', 'n30', 'p4', 'n40'],
+    neon: ['n4', 'm6', 'n10', 's8', 'n18', 'c2', 'n28', 'p5', 'n38'],
+    aileron: ['m3', 'n6', 'o1', 'n13', 'c3', 'n20', 'n33', 'p10'],
+  };
+  const defauts = G ? ['stade', 'tokyo', 'touge', 'canyon'].map(t => { try { return G.defaut(t) || {}; } catch { return {}; } }) : [];
+  const deBase = (cat, o) => defauts.some(s => cat === 'palette' ? [s.peinture, s.accent].includes(o.hex) : s[cat] === o.id);
+  const CONDS = Object.fromEntries(CATS.map(cat => { let k = 0, libres = LIBRES[cat]; const L = {}; for (const o of OPTIONS[cat]) { if (deBase(cat, o)) L[o.id] = ''; else if (libres > 0) { libres--; L[o.id] = ''; } else L[o.id] = PALIERS[cat][k++] || 'n' + Math.min(50, 40 + k); } return [cat, L]; }));
+  const TEXTE = { n: v => 'Niveau ' + v, m: v => v + ' médailles', o: v => v > 1 ? v + ' médailles d\'or' : 'Une médaille d\'or', p: v => v + ' médailles de platine', c: v => v > 1 ? v + ' coupes gagnées' : 'Gagne une coupe', s: v => v + ' succès' };
+  const COURT = { n: v => 'Niv. ' + v, m: v => v + ' méd.', o: v => v + ' or', p: v => v + ' plat.', c: v => v + (v > 1 ? ' coupes' : ' coupe'), s: v => v + ' succ.' };
+  const CHAMP = { n: 'niveau', m: 'bronze', o: 'or', p: 'platine', c: 'coupes', s: 'succes' };
+  function acces(id, cat, opt, b = bilan(id)) { const c = CONDS[cat]?.[opt]; if (!c) return { ok: true, texte: '' }; const v = +c.slice(1), a = b[CHAMP[c[0]]]; return { ok: a >= v, texte: TEXTE[c[0]](v), court: COURT[c[0]](v), reste: v - a, part: Math.min(1, a / v), type: c[0] }; }
+  const ouverts = id => { const b = bilan(id), S = new Set(); for (const c of CATS) for (const o of OPTIONS[c]) if (acces(id, c, o.id, b).ok) S.add(c + ':' + o.id); return S; };
+  const NOMCAT = { palette: 'Peinture', finition: 'Finition', motif: 'Motif', jantes: 'Jantes', neon: 'Néon', aileron: 'Aileron' };
+  const nouveaux = (id, avant) => CATS.flatMap(c => OPTIONS[c].filter(o => !avant.has(c + ':' + o.id) && acces(id, c, o.id).ok).map(o => ({ cat: c, id: o.id, nom: o.nom, hex: o.hex, texte: NOMCAT[c] + ' : ' + o.nom })));
+  // Prochain déblocage de niveau, pour donner envie
+  function prochain(id) { const b = bilan(id); let m = null; for (const c of CATS) for (const o of OPTIONS[c]) { const a = acces(id, c, o.id, b); if (!a.ok && a.type === 'n' && (!m || a.reste < m.reste)) m = { ...a, nom: NOMCAT[c] + ' ' + o.nom, hex: o.hex }; } return m; }
+  function style(id, theme) { const s = lire(id).style[theme], base = G ? { ...G.defaut(theme) } : { peinture: { stade: '#f0401a', tokyo: '#ff5a1f', touge: '#f3f5f7', canyon: '#1573f0' }[theme] || '#f0401a', accent: '#111318' }; return s ? { ...base, ...s } : base; }
+  function changerStyle(id, theme, champ, v) { const d = lire(id), T = theme ? [theme] : ['stade', 'tokyo', 'touge', 'canyon']; for (const t of T) d.style[t] = { ...style(id, t), [champ]: v }; garder(id); }
+
+  /* ---------- fin de course ---------- */
+  // c : { circuit (fiche), t, propre, drift (s), combo, vmax, rivaux, place, avance, bossBattu, record, secteurs, pilotes, temps }
+  function course(id, c) {
+    const d = lire(id), f = c.circuit, avant = { xp: d.xp, niveau: niveau(d.xp) }, libres = ouverts(id), gains = [], dit = (nom, xp) => { xp = Math.round(xp); if (xp > 0) { gains.push([nom, xp]); d.xp += xp; } };
+    const m0 = medaille(id, f.id), rang = Circuits.rang(f, c.t);
+    d.courses++; d.km += f.long / 1000; d.temps += c.temps || c.t; d.drift += c.drift || 0; d.combo = Math.max(d.combo, c.combo || 0); d.vmax = Math.max(d.vmax, Math.round(c.vmax || 0)); d.mondes[f.monde] = (d.mondes[f.monde] || 0) + 1;
+    dit('Course terminée', 60 + f.long / 1000 * 70);
+    if (c.propre) { d.propres++; dit('Sans toucher un mur', 60 + f.long / 1000 * 15); }
+    if (f.drift && c.drift > 1) dit('Drift', Math.min(200, c.drift * 7));
+    if (c.record) dit('Record personnel', 120);
+    let battus = 0; const S = d.secteurs[f.id] ||= []; (c.secteurs || []).forEach((s, i) => { if (s && (!S[i] || s < S[i])) { if (S[i]) battus++; S[i] = s; } }); if (battus) dit(battus > 1 ? battus + ' secteurs records' : 'Secteur record', battus * 30);
+    if (c.rivaux) dit('Adversaires battus', (c.rivaux + 1 - c.place) * 25); if (c.rivaux && c.place === 1) d.victoires++;
+    if (c.bossBattu) { d.boss++; d.bossMondes[f.monde] = 1; dit('Boss battu', 250); }
+    if (rang > m0) { let xp = 0; for (let k = m0 + 1; k <= rang; k++) xp += XPMED[k]; d.med[f.id] = rang; dit('Médaille ' + ["de bronze", "d'argent", "d'or", 'de platine'][rang], xp); }
+    if (c.plus) dit(...c.plus);
+    const ctx = { ...c, rang, secteursBattus: battus }; let succes = verifier(id, ctx); if (succes.length) { dit(succes.length > 1 ? succes.length + ' succès' : 'Succès', succes.length * 100); succes = succes.concat(verifier(id, ctx)); }
+    const fin = { rang, nouvelle: rang > m0, avant, apres: { xp: d.xp, niveau: niveau(d.xp) }, gains, succes, deblocages: nouveaux(id, libres), battus, stocke: garder(id) }; return fin;
+  }
+
+  /* ---------- coupes ---------- */
+  const COUPES = [
+    { id: 'stade', monde: 'stade', nom: 'Coupe du Stade', force: 1.07, circuits: ['stade', 'epingles', 'vitesse', 'prix'], mot: 'Pour débuter. Quatre courses rapides au soleil.' },
+    { id: 'tokyo', monde: 'tokyo', nom: 'Coupe des Néons', force: 1.04, circuits: ['tokyo', 'n7', 'port', 'neons'], mot: 'De nuit sous la pluie. Le drift fait la différence.' },
+    { id: 'touge', monde: 'touge', nom: 'Coupe du Col', force: 1.02, circuits: ['touge', 'montee', 'touge', 'descente'], mot: 'Des épingles et du vide. Le col se court deux fois : à toi de progresser.' },
+    { id: 'canyon', monde: 'canyon', nom: 'Coupe du Désert', force: 1.01, circuits: ['canyon', 'c5', 'mesa', 'desert'], mot: 'Longues lignes droites et grands virages rouges.' },
+    { id: 'monde', monde: 'canyon', nom: 'Grand Tour Ghostline', force: .98, circuits: ['ligne', 'port', 'descente', 'desert', 'prix', 'mesa'], mot: 'Six longues courses dans les quatre mondes. La plus dure.' },
+  ];
+  const POINTS = [15, 12, 10, 8, 6, 4];
+  const RIVAUX = [{ nom: 'Nova', f: 1, c: '#ff5fa8' }, { nom: 'Kaze', f: 1.045, c: '#19d3ff' }, { nom: 'Volt', f: 1.09, c: '#c8f03a' }, { nom: 'Brume', f: 1.15, c: '#b9c4ff' }, { nom: 'Sable', f: 1.22, c: '#ffb45c' }];
+  const graine = s => { let h = 7; for (const x of String(s)) h = (h * 31 + x.charCodeAt(0)) >>> 0; return h; };
+  // Les cinq rivaux d'une manche : un vrai temps du classement s'il y en a un proche de leur niveau, sinon un temps de référence
+  function rivauxManche(coupe, k, f, moi) {
+    const r = Sim.rng(graine(coupe.id + k + f.id)), dispo = Scores.all(f.id).filter(e => e.who !== moi), pris = new Set();
+    return RIVAUX.map(v => { const but = f.repere * v.f * coupe.force * (.965 + r() * .07), e = dispo.filter(x => !pris.has(x) && Math.abs(x.t / but - 1) < .05).sort((a, b) => Math.abs(a.t - but) - Math.abs(b.t - but))[0]; if (e) pris.add(e); return { nom: v.nom, c: v.c, t: e ? e.t : Math.round(but * 100) / 100, entree: e || null }; });
+  }
+  function ouvrirCoupe(id, coupe) { const d = lire(id); if (!d.coupe || d.coupe.id !== coupe.id) d.coupe = { id: coupe.id, res: [] }; garder(id); return d.coupe; }
+  // Classement cumulé : [{ nom, c, moi, pts, dernier }]
+  function classement(id, coupe, res = lire(id).coupe?.res || []) {
+    const L = [{ nom: Scores.name(id), moi: true, c: '#fff' }, ...RIVAUX.map(v => ({ nom: v.nom, c: v.c }))].map(p => ({ ...p, pts: 0, dernier: 0, temps: 0 }));
+    for (const m of res) { const O = m.map((t, i) => [t, i]).sort((a, b) => a[0] - b[0]); O.forEach(([t, i], k) => { L[i].pts += POINTS[k]; L[i].dernier = POINTS[k]; L[i].temps += t; }); }
+    return L.sort((a, b) => b.pts - a.pts || a.temps - b.temps);
+  }
+  function mancheCoupe(id, coupe, k, temps) {
+    const d = lire(id), c = d.coupe; c.res[k] = temps; const C = classement(id, coupe, c.res), rang = C.findIndex(p => p.moi) + 1, finie = c.res.length >= coupe.circuits.length;
+    let gain = 0; if (finie) { const a = d.coupes[coupe.id]; gain = [900, 600, 400, 200, 150, 100][rang - 1]; if (!a || rang < a.rang) d.coupes[coupe.id] = { rang, pts: C[rang - 1].pts, date: Date.now() }; }
+    garder(id); return { classement: C, rang, finie, gain };
+  }
+  const finirCoupe = id => { lire(id).coupe = null; garder(id); };
+
+  /* ---------- défi du jour ---------- */
+  const jour = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const veille = j => { const [a, m, d] = j.split('-').map(Number); return jour(new Date(a, m - 1, d - 1)); };
+  function defi(j = jour()) {
+    const r = Sim.rng(graine('defi' + j)), hasard = r() < .3, id = hasard ? 'rnc'[Math.floor(r() * 3)] + (1 + Math.floor(r() * 999)) : Circuits.TOUS[Math.floor(r() * Circuits.TOUS.length)], f = Circuits.fiche(id), m = f.medailles, k = r();
+    const o = f.drift && k < .34 ? { type: 'drift', but: Math.round(f.long / 1000 * 10) / 10 } : k < .6 ? { type: 'propre', but: m.bronze } : { type: 'temps', but: k < .8 ? m.argent : (m.or + m.argent) / 2 };
+    return { jour: j, circuit: id, fiche: f, ...o };
+  }
+  const reussi = (d, c) => d.type === 'drift' ? c.bonus >= d.but : d.type === 'propre' ? c.propre && c.t <= d.but : c.t <= d.but;
+  function serie(id) { const d = lire(id).defi, j = jour(); return { n: d.dernier === j || d.dernier === veille(j) ? d.serie : 0, fait: d.dernier === j, max: d.max, total: d.total }; }
+  function validerDefi(id) { const d = lire(id).defi, j = jour(); if (d.dernier === j) return 0; d.serie = d.dernier === veille(j) ? d.serie + 1 : 1; d.dernier = j; d.total++; d.max = Math.max(d.max, d.serie); garder(id); return 200 + Math.min(7, d.serie) * 50; }
+
+  return { lire, garder, niveau, besoin, NOMS, rattraper, medaille, bilan, SUCCES, verifier, OPTIONS, CATS, NOMCAT, acces, prochain, style, changerStyle, course, COUPES, POINTS, RIVAUX, rivauxManche, ouvrirCoupe, classement, mancheCoupe, finirCoupe, defi, reussi, serie, validerDefi, jour, MAXI };
+})();

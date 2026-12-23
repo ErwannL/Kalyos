@@ -1,0 +1,88 @@
+// Reprend une version du jeu faite sur claude.ai (l'artifact « Ghostline ») et l'adapte au serveur :
+//   node deploy/games/ghostline/import.mjs <dossier des fichiers de l'artifact> <version de l'artifact> [version du jeu]
+// Remplace tout jeux/ghostline/public sauf lib/. L'artifact charge three.js et ses polices sur des CDN : ici tout vient de
+// lib/, et <html data-server="1"> branche le classement commun. S'arrête avant de rien écrire si le jeu demande quelque
+// chose que le serveur ne fournit pas (nouvelle bibliothèque, fichier manquant, code refusé par la CSP).
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const [src, artifactVersion, wanted] = process.argv.slice(2);
+if (!src || !artifactVersion) {
+  console.error("Usage : node import.mjs <dossier de l'artifact> <version de l'artifact> [version du jeu]");
+  process.exit(1);
+}
+const GAME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../jeux/ghostline");
+const PUBLIC = path.join(GAME, "public");
+const fail = (message) => {
+  console.error(`import : ${message}`);
+  process.exit(1);
+};
+
+// 1. Les fichiers du jeu : une page, des scripts, rien d'autre que ce que server.js sait servir.
+const files = fs
+  .readdirSync(src, { recursive: true, withFileTypes: true })
+  .filter((f) => !f.isDirectory())
+  .map((f) => path.relative(src, path.join(f.parentPath, f.name)).split(path.sep).join("/"))
+  .sort();
+if (!files.includes("index.html")) fail("index.html manque");
+for (const f of files) {
+  if (!/^[\w/-]+\.(html|js|css|woff2|txt)$/.test(f)) fail(`type de fichier que server.js ne sert pas : ${f}`);
+  if (f.startsWith("lib/")) fail(`lib/ est réservé aux bibliothèques du serveur : ${f}`);
+}
+
+// 2. La page : CDN remplacés par lib/, mode serveur.
+const once = (text, from, to, what) => {
+  const parts = text.split(from);
+  if (parts.length !== 2) fail(`${what} : ${parts.length - 1} occurrence(s) dans index.html au lieu d'une`);
+  return parts.join(to);
+};
+let html = fs.readFileSync(path.join(src, "index.html"), "utf8");
+html = once(html, '<html lang="fr">', '<html lang="fr" data-server="1">', "balise html");
+const FONTS = /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?([^"]+)">/;
+const fonts = html.match(FONTS)?.[1] ?? fail("lien des polices introuvable");
+const css = fs.readFileSync(path.join(PUBLIC, "lib/polices.css"), "utf8");
+for (const [, family] of fonts.matchAll(/family=([^:&]+)/g)) {
+  if (!css.includes(`'${family.replaceAll("+", " ")}'`)) fail(`police absente de lib/polices.css : ${family}`);
+}
+html = html.replace(FONTS, '<link rel="stylesheet" href="lib/polices.css">');
+const THREE = "r128"; // version de lib/three.min.js et des modules qui vont avec (three@0.128.0)
+html = html.replace(/<script src="(https:\/\/[^"]+)">/g, (_, url) => {
+  const name = path.basename(new URL(url).pathname);
+  if (!/three(\.js\/r128|@0\.128\.0)\//.test(url)) fail(`bibliothèque inconnue ou autre que three ${THREE} : ${url}`);
+  if (!fs.existsSync(path.join(PUBLIC, "lib", name))) fail(`bibliothèque absente de lib/ : ${name}`);
+  return `<script src="lib/${name}">`;
+});
+
+// 3. Rien ne doit partir ailleurs, ni demander plus que la CSP du serveur (script-src et connect-src 'self').
+for (const [, url] of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
+  if (/^(https?:)?\/\//.test(url)) fail(`adresse extérieure dans la page : ${url}`);
+  if (!files.includes(url) && !fs.existsSync(path.join(PUBLIC, url))) fail(`fichier appelé par la page mais absent : ${url}`);
+}
+if (/<[^>]+\son[a-z]+=/i.test(html.replace(/<style[\s\S]*?<\/style>/g, ""))) fail("gestionnaire onclick=… dans la page, refusé par la CSP");
+if (/<script(?![^>]*\ssrc=)[^>]*>/i.test(html)) fail("script écrit dans la page, refusé par la CSP");
+for (const f of files.filter((n) => n.endsWith(".js"))) {
+  const full = path.join(src, f);
+  const check = spawnSync(process.execPath, ["--check", full], { encoding: "utf8" });
+  if (check.status !== 0) fail(`${f} ne se lit pas : ${check.stderr.trim().split("\n").at(-1)}`);
+  const bad = fs.readFileSync(full, "utf8").match(/\bnew (?:Shared)?Worker\(|\bnew Function\(|\beval\(|\bimportScripts\(|\bnew WebSocket\(|\bWebAssembly\.|\bfetch\(\s*[`'"]https?:/);
+  if (bad) fail(`${f} : « ${bad[0]} » serait refusé par la CSP du serveur, à regarder à la main`);
+}
+
+// 4. Écriture : la version du jeu monte d'un cran si elle n'est pas donnée.
+const pkgPath = path.join(GAME, "package.json");
+const pkgText = fs.readFileSync(pkgPath, "utf8");
+const current = JSON.parse(pkgText).version;
+const next = wanted ?? current.replace(/(\d+)\.\d+$/, (_, minor) => `${+minor + 1}.0`);
+if (!/^\d+\.\d+\.\d+$/.test(next)) fail(`version du jeu illisible : ${next}`);
+for (const f of fs.readdirSync(PUBLIC)) if (f !== "lib") fs.rmSync(path.join(PUBLIC, f), { recursive: true });
+for (const f of files) {
+  const to = path.join(PUBLIC, f);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  if (f === "index.html") fs.writeFileSync(to, html);
+  else fs.copyFileSync(path.join(src, f), to);
+}
+fs.writeFileSync(pkgPath, pkgText.replace(`"version": "${current}"`, `"version": "${next}"`));
+fs.writeFileSync(path.join(GAME, "SOURCE.json"), `${JSON.stringify({ artifact: artifactVersion, version: next }, null, 2)}\n`);
+console.log(`import : Ghostline ${current} -> ${next}, ${files.length} fichiers, artifact ${artifactVersion}`);
