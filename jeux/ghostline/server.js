@@ -8,7 +8,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
 const PUBLIC = path.join(__dirname, 'public'), DATA = path.resolve(process.env.DATA || path.join(__dirname, 'data')), PORT = +(process.env.PORT || 8080), HOST = process.env.HOST || '0.0.0.0', PROXY = process.env.TRUST_PROXY === '1';
 globalThis.Sim = require(path.join(PUBLIC, 'sim.js')); const Race = require(path.join(PUBLIC, 'race.js')), { Scores, RULES } = require(path.join(PUBLIC, 'scores.js'));
-const TOP_BOARD = 200, MAX_BODY = 200e3, log = (...a) => console.log(new Date().toISOString(), ...a);
+const TOP_BOARD = 200, MAX_BODY = 500e3, log = (...a) => console.log(new Date().toISOString(), ...a);
 
 /* ---------- données ---------- */
 // L'identifiant (lettres de tout alphabet) devient un nom de fichier sûr
@@ -23,7 +23,8 @@ function boot() {
   for (const t of fs.readdirSync(DT)) if (TRACK.test(t)) { const B = new Map(); for (const f of fs.readdirSync(path.join(DT, t))) if (f.endsWith('.json')) { const L = read(path.join(DT, t, f)); if (Array.isArray(L) && L.length) { B.set(L[0].who, L.map(strip)); n += L.length; } } boards.set(t, B); }
   log(`${pilots.size} pilotes, ${n} temps dans ${DATA}`);
 }
-const TRACK = /^(stade|epingles|vitesse|tokyo|touge|[rn][1-9]\d{0,3})$/, tracks = new Map();
+// Circuits du jeu (Sim.TRACKS), plus les tracés au hasard : r stade, n Tokyo, c canyon
+const TRACK = new RegExp(`^(${Object.keys(Sim.TRACKS).join('|')}|[rnc][1-9]\\d{0,3})$`), tracks = new Map();
 function track(id) { let t = tracks.get(id); if (!t) { t = Sim.makeTrack(id); tracks.set(id, t); if (tracks.size > 24) { const o = tracks.keys().next().value; tracks.delete(o); Sim.forget(o); } } return t; }
 
 /* ---------- API ---------- */
@@ -52,9 +53,9 @@ const API = {
   'POST time'(q, b, ip) {
     limit(ip, 'time', 60); if (!TRACK.test(b.track || '')) throw new Refus(400, 'Circuit inconnu.'); if (b.rules !== RULES) throw new Refus(409, 'La page est trop vieille : recharge-la.');
     const ia = b.who === 'ia', p = pilots.get(ia ? b.by : b.who); if (!p || !same(p, b.code)) throw new Refus(403, 'Pseudo ou code incorrect.');
-    const T = track(b.track), e = { t: +b.t }; if (!(e.t > 5 && e.t < 200)) throw new Refus(400, 'Temps impossible.');
+    const T = track(b.track), e = { t: +b.t }; if (!(e.t > 5 && e.t < T.max)) throw new Refus(400, 'Temps impossible.');
     if (ia) { let w; try { w = Race.f32(b.w); } catch { w = []; } if (w.length !== T.nw || !w.every(Number.isFinite)) throw new Refus(400, 'IA illisible.'); e.w = b.w; }
-    else { const r = b.r; if (!Array.isArray(r) || !r.length || r.length % 4 || r.length > 48000 || !r.every((v, i) => Number.isInteger(v) && (i % 4 === 0 ? v > 0 && v < 13000 : i % 4 === 3 ? v === 0 || v === 1 : Math.abs(v) <= 16))) throw new Refus(400, 'Replay illisible.'); e.r = r; }
+    else { const r = b.r, steps = Math.ceil(T.max / Sim.DT); if (!Array.isArray(r) || !r.length || r.length % 4 || r.length > 4 * steps || !r.every((v, i) => Number.isInteger(v) && (i % 4 === 0 ? v > 0 && v <= steps : i % 4 === 3 ? v === 0 || v === 1 : Math.abs(v) <= 16))) throw new Refus(400, 'Replay illisible.'); e.r = r; }
     // tolérance : deux navigateurs peuvent arrondir un calcul autrement, sans que ce soit de la triche
     const R = Race.run(T, e); if (!R.time || Math.abs(R.time - e.t) > .05) throw new Refus(422, 'Ce tour rejoué ne donne pas ce temps.');
     const f = path.join(DT, b.track, file(ia ? 'ia' : p.id)), L = read(f) || [], n = { id: crypto.randomBytes(9).toString('base64url'), who: ia ? 'ia' : p.id, t: R.time, b: R.bonus, date: Date.now(), rules: RULES, ...(ia ? { gen: Math.max(1, Math.min(1e7, b.gen | 0)), by: p.id, w: e.w } : { r: e.r }) };
