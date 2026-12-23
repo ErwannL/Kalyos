@@ -1,3 +1,33 @@
+/* Vécu des objets : la matière commune des décors (Decor.matter) reçoit une usure fine, fixée à l'objet et différente pour chaque
+   exemplaire : teinte irrégulière, coulures sur les faces verticales, poussière sur le dessus, pied sali. Deux lectures de texture. */
+(() => {
+  const d = Decor.matter, vues = new WeakSet();
+  Decor.matter = (o = {}) => o.transparent || o.envMapIntensity === .9 /* pièces de voiture */ ? d(o) : Decor.vecu(d(o));
+  /* Pour une autre matière standard : ancre = ligne après laquelle la couleur est connue ; rug, met, lum = expressions du shader ;
+     rugo = ligne qui fixe la rugosité ; force 0 à 1. */
+  Decor.vecu = (m, { ancre = '#include <color_fragment>', rug = 'vAux.z', met = 'vAux.w', lum = 'vAux.x', rugo = 'float roughnessFactor=roughness*vAux.z;', force = 1 } = {}) => {
+    if (vues.has(m)) return m; vues.add(m); const avant = m.onBeforeCompile, cle = m.customProgramCacheKey;
+    m.onBeforeCompile = s => {
+      avant(s); s.uniforms.tVecu = { value: RouteKit.texMacro() };
+      s.vertexShader = 'varying vec4 vObj;varying vec3 vObN;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vObj=vec4(position,0.);vObN=normal;
+        #ifdef USE_INSTANCING
+          vObj.xyz*=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vObj.w=fract(instanceMatrix[3].x*.137+instanceMatrix[3].z*.211);
+        #endif`);
+      s.fragmentShader = 'varying vec4 vObj;varying vec3 vObN;uniform sampler2D tVecu;\n' + s.fragmentShader.replace(ancre, `${ancre}
+        float vR=0.;
+        #if GAMMA_FACTOR != 3
+        { vec3 p=vObj.xyz,n=abs(vObN); float mat=smoothstep(.3,.8,${rug})*(1.-.7*${met})*(1.-smoothstep(.6,1.4,${lum}))*${force.toFixed(2)}*(1.-.85*smoothstep(.01,.08,diffuseColor.g-max(diffuseColor.r,diffuseColor.b))), cote=1.-smoothstep(.5,.8,n.y);
+          vec4 a=texture2D(tVecu,vec2(p.x+p.z*.9,p.y*.7+p.z-p.x*.3)*.083+vObj.w*7.),b=texture2D(tVecu,vec2((p.x*.9+p.z*1.1)*.9,p.y*mix(.9,.11,cote)+(p.x-p.z)*(1.-cote)*.7)+vObj.w*3.);
+          float f=1.+mat*((a.r-.5)*.5+(b.g-.5)*.26); f*=1.-mat*cote*.33*smoothstep(.56,.82,b.b*.65+a.g*.4); f*=1.-mat*.22*smoothstep(.5,.0,p.y)*(.4+b.r);
+          diffuseColor.rgb*=f; float po=mat*smoothstep(.6,.95,vObN.y)*smoothstep(.35,.7,a.b)*.22; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1)))*vec3(1.1,1.04,.94)+.012,po); vR=(b.a-.5)*.3*smoothstep(.15,.4,${rug}); }
+        #endif
+        `).replace(rugo, `float roughnessFactor=clamp(roughness*${rug}+vR,.04,1.);`);
+    };
+    m.customProgramCacheKey = () => cle.call(m) + '|vecu'; m.needsUpdate = true; return m;
+  };
+})();
+
 /* La route des trois ambiances : bitume, marquages, vibreurs, caniveaux, murets, glissières, chevrons, reflets mouillés.
    - Tout ce qui est peint (lignes, passages piétons, gomme, fissures) est calculé dans le shader du bitume :
      aucune surface superposée, donc aucun scintillement, même de loin.
@@ -107,8 +137,15 @@ const RouteKit = (() => {
       vec3 lueur=vColor*vAux.x; float recul=smoothstep(50.,190.,length(vViewPosition)); rugo=mix(rugo,.85,recul); metal*=1.-.6*recul; mat*=1.-.5*recul; // de loin, plus de reflets fins qui scintillent
       diffuseColor.rgb*=1.+mat*((hg-.5)*.34+(tg-.5)*.2+(ma.r-.5)*.4+(mb.g-.5)*.3);
       #ifndef TOUGE
-        float pied=smoothstep(.55,.0,vW.y)*(1.-an.y); // éclaboussures au pied, traînées de pneus
-        diffuseColor.rgb*=1.-mat*(pied*(.15+.4*mb.r)+(1.-an.y)*.3*smoothstep(.62,1.,mb.b));
+        #ifdef STADE
+          diffuseColor.rgb*=vec3(1.06,.97,1.); // tempère le vert renvoyé par la pelouse
+        #endif
+        float fil0=vW.x*.8+vW.z*.6,pied=smoothstep(.55,.0,vW.y)*(1.-an.y); // éclaboussures au pied, traînées de pneus
+        diffuseColor.rgb*=1.-mat*(pied*(.25+.5*mb.r)+(1.-an.y)*.30*smoothstep(.45,.95,mb.b*.6+texture2D(tMacro,vec2(fil0*1.3,vW.y*.12)).r*.4));
+        // frottements de pneus en longues traînées, peinture écaillée jusqu'au béton
+        float flanc=(1.-an.y)*smoothstep(1.3,1.05,vW.y)*mat, fil=fil0; vec4 mt=texture2D(tMacro,vec2(fil*.021,vW.y*1.1+ma.b*.3)), me=texture2D(tMacro,vec2(fil,vW.y*1.3)*.47);
+        float fr=smoothstep(.60,.76,mt.r*.8+me.g*.25)*smoothstep(.1,.35,vW.y); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.025),flanc*fr*.55); rugo=mix(rugo,.6,flanc*fr*.5);
+        float ecl=smoothstep(.745,.77,me.b*.75+hg*.12+mb.a*.2)*flanc; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.33,.31)*(.7+.5*hg),ecl*.7);
       #endif
       #ifdef TOKYO
         float mouille=an.y*mat*smoothstep(.3,.7,ma.g*.6+mb.a*.4); diffuseColor.rgb*=1.-.45*mouille; rugo=mix(rugo*.85,.3,mouille); pente*=1.-.8*mouille;
@@ -208,6 +245,15 @@ const RouteKit = (() => {
             col*=mix(1.,mix(.52,.36,eau),film); pente*=mix(1.-.35*film,.04,eau); pente.xz+=rond*.2*eau; rugo=mix(mix(rugo,rugo*.42,film),.04,eau);
             { vec3 vu=normalize(vW-cameraPosition),nn=normalize(vNW+pente*.55),re=reflect(vu,nn); float f0=1.-clamp(dot(-vu,nn),0.,1.),fr=.02+.98*f0*f0*f0*f0*f0, h=max(re.y,0.);
               vec3 ci=mix(uCielB,uCielH,smoothstep(.0,.55,h)); ci*=mix(.30,1.,smoothstep(.04,.16,h+(mc3.r-.5)*.05)); // arbres et tribunes assombrissent l'horizon
+              // décor vu dans l'eau : on suit le rayon dans l'image précédente
+              if(eNF.z>.5&&loin<90.&&eau+film*.4>.08){float av=0.; // pas fixes, puis resserrement : contour net, sans pointillés
+                for(int i=0;i<16;i++){float t=.3*pow(1.42,float(i));vec4 h=eVP*vec4(vW+re*t,1.);if(h.w<.3)break;vec2 u=h.xy/h.w*.5+.5;if(u.x<0.||u.x>1.||u.y<0.||u.y>1.)break;
+                  #define PROF(U) (eNF.x*eNF.y/(eNF.y-(eNF.y-eNF.x)*texture2D(eZ,U).r))
+                  if(h.w>PROF(u)+.05){float d0=av,d1=t;
+                    for(int k=0;k<5;k++){float dm=(d0+d1)*.5;vec4 hm=eVP*vec4(vW+re*dm,1.);if(hm.w>PROF(hm.xy/hm.w*.5+.5)+.05)d1=dm;else d0=dm;}
+                    h=eVP*vec4(vW+re*d1,1.);u=h.xy/h.w*.5+.5;float pr=(h.w-PROF(u))/(.5+d1*.12);
+                    if(pr<1.){vec3 v=texture2D(eC,u).rgb;if(v.r+v.g+v.b>=0.){vec2 m=smoothstep(vec2(0.),vec2(.08),min(u,1.-u));ci=mix(ci,min(v,vec3(3.)),m.x*m.y*smoothstep(90.,60.,loin)*(1.-smoothstep(.4,1.,pr)));}break;}}
+                  av=t;}}
               lueur+=ci*fr*(eau*.95+(1.-eau)*film*.16); }
           #endif
           #ifdef TOKYO
@@ -228,11 +274,11 @@ const RouteKit = (() => {
   /* Bitume. Attributs : va = (écart à l'axe, mètre, écart de la trajectoire, quantité de gomme),
      vb = (distance au passage piéton, distance à la bande rugueuse, courbure, distance avant le départ). */
   const bitume = (th, sais = temps(th)) => garde('bitume' + th + sais, () => {
-    const uni = { ...Traces.u, uCielH: { value: new THREE.Color() }, uCielB: { value: new THREE.Color() }, tFiss: { value: texFissures() }, tMir: { value: null }, uMir: { value: new THREE.Matrix4() }, uMirOn: { value: 0 }, uHW: { value: 7.5 } };
+    const uni = { ...Traces.u, ...Rendu.ecran, uCielH: { value: new THREE.Color() }, uCielB: { value: new THREE.Color() }, tFiss: { value: texFissures() }, tMir: { value: null }, uMir: { value: new THREE.Matrix4() }, uMirOn: { value: 0 }, uHW: { value: 7.5 } };
     const m = monde(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: .3, }), th, 'bitume', uni,
       { tete: 'attribute vec4 va,vb;varying vec4 vA,vB;\n', corps: 'vA=va;vB=vb;\n' }, {
       tete: `#define ECLAT vec3(${th === 'stade' ? '2.6' : '.7'})\n#define SILLAGE 1.7\n` + (sais ? Traces.LIRE : '') + (sais === 'N' ? NEIGE_TETE : '') + `uniform vec3 uCielH,uCielB;
-        varying vec4 vA,vB;uniform sampler2D tFiss,tMir;uniform mat4 uMir;uniform float uMirOn,uHW;
+        varying vec4 vA,vB;uniform sampler2D tFiss,tMir;uniform mat4 uMir;uniform sampler2D eC,eZ;uniform mat4 eVP;uniform vec3 eNF;uniform float uMirOn,uHW;
         float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
         // bande de demi-largeur l, lissée sur la largeur w d'un pixel
         float bande(float d,float l,float w){return clamp((l-abs(d))/w+.5,0.,1.)*min(1.,2.*l/w);}
@@ -245,7 +291,7 @@ const RouteKit = (() => {
         vec4 g1=texture2D(tGrain,P*.7),g2=texture2D(tGrain,mat2(.8,.6,-.6,.8)*P*.17+.21),fi=texture2D(tFiss,vec2(off,s)/16.);
         vec2 r2=g2.rg-.5; vec3 pente=vec3(g1.r-.5,0.,g1.g-.5)*1.15+vec3(.8*r2.x+.6*r2.y,0.,-.6*r2.x+.8*r2.y)*.3;
         #ifdef STADE
-          vec3 col=vec3(.092,.093,.098);
+          vec3 col=vec3(.074,.075,.079);
         #elif defined(TOKYO)
           vec3 col=vec3(.052,.053,.062);
         #else
@@ -253,7 +299,10 @@ const RouteKit = (() => {
           col=mix(col,vec3(.15,.052,.035),.6*smoothstep(.034,.05,abs(vB.z))*smoothstep(.15,.5,mc3.r+g1.b*.4)*bande(off,uHW-.95,wo)); // enrobé rouge antidérapant
         #endif
         float rugo=.9,metal=0.; vec3 lueur=vec3(0.);
-        col*=mix(.68,1.27,g1.b*.5+g1.a*.5)*mix(.9,1.1,g2.a*.6+g2.b*.4);
+        col*=mix(.72,1.24,g1.b*.5+g1.a*.5)*mix(.9,1.1,g2.a*.6+g2.b*.4);
+        // granulat clair mis à nu par plaques, liant plus sombre ailleurs ; bandes de roulement polies, nuance à l'échelle de la file
+        float nu=smoothstep(.45,.75,mc2.a*.6+mc1.g*.5); col*=mix(.92,1.12,nu)*(1.+.5*nu*(step(.72,g1.a)-.25)*smoothstep(30.,8.,loin));
+        float voieU=exp(-pow((abs(abs(off)-uHW*.42)-.8)/.34,2.)); col*=1.-.10*voieU*(.5+mc2.b); rugo-=.13*voieU+.08*(1.-nu);
         col*=(.74+.52*mc1.r)*(.86+.28*mc2.g)*(.95+.1*step(0.,off)*step(.4,mc1.a));
         // rapiéçages : rectangles d'enrobé plus récent, bordés de goudron
         float ca=floor(s/19.),h1=hs(vec2(ca,1.)),d1=max(abs(off-(hs(vec2(ca,2.))-.5)*(uHW*1.3))-.8-h1,abs(s-(ca+.5)*19.)-1.5-5.*hs(vec2(ca,3.)));
@@ -326,7 +375,7 @@ const RouteKit = (() => {
       float a=(P.x*.8+P.y*.6)/7.,sens=smoothstep(-.5,.5,(.25-abs(fract(a*.5)-.5))*14./max(w,.12)); // une bande sur deux, tondue dans l'autre sens
       sens=mix(sens,.5,smoothstep(.8,3.5,w)); vec2 q=mat2(.8,.6,-.6,.8)*P*.55; if(sens>.5)q=-q;
       vec4 h=texture2D(tHerbe,q),h2=texture2D(tHerbe,q.yx*.23+.3);
-      vec3 col=mix(vec3(.05,.105,.02),vec3(.082,.155,.032),sens);
+      vec3 col=mix(vec3(.048,.092,.022),vec3(.076,.134,.034),sens);
       col*=mix(.45,1.5,h.b*.5+h.a*.5)*mix(.8,1.2,h2.a)*(.75+.5*mc1.r)*(.82+.36*mc2.g);
       col=mix(col,vec3(.16,.155,.05)*(.6+.8*h.a),.32*smoothstep(.58,.95,mc2.b*.6+mc3.r*.4)); col=mix(col,vec3(.05,.1,.02),.4*smoothstep(.55,.8,mc1.b));
       vec3 pente=vec3(h.r-.5,0.,h.g-.5)*.9; float rugo=.95,metal=0.; vec3 lueur=vec3(0.);

@@ -1,9 +1,10 @@
 /* Musiques originales de Ghostline, entièrement synthétisées (Web Audio, aucun fichier).
    Trois étages : 1. outils de calcul du son  2. instruments (petits AudioBuffers calculés une fois)
-   3. sept morceaux et un séquenceur. Son (audio.js) branche le contexte et la sortie, puis appelle jouer(). */
+   3. huit morceaux et un séquenceur. Son (audio.js) branche le contexte et la sortie, puis appelle jouer(). */
 const Music = (() => {
   let x = null, sortie = null, reverb = null, vibrato = null, tension = 0, minuterie = 0;
   let lecteurs = [];                 // le dernier est le morceau courant, les autres s'éteignent
+  let SR = 44100, leger = false;     // SR : cadence des calculs (divisée par deux pour les longs sons en version téléphone)
   const AVANCE = .9;                 // secondes programmées d'avance : survit aux blocages de la page
 
   /* ---------- 1. outils ---------- */
@@ -16,7 +17,7 @@ const Music = (() => {
 
   // Filtre biquadratique (formules RBJ). Rend une fonction échantillon -> échantillon.
   function filtre(type, f, q = .7, gainDb = 0) {
-    const w = TAU * Math.min(f, x.sampleRate * .47) / x.sampleRate, c = Math.cos(w), al = Math.sin(w) / 2 / q, A = 10 ** (gainDb / 40);
+    const w = TAU * Math.min(f, SR * .47) / SR, c = Math.cos(w), al = Math.sin(w) / 2 / q, A = 10 ** (gainDb / 40);
     let b0, b1, b2, a0 = 1 + al, a1 = -2 * c, a2 = 1 - al;
     if (type === 'bas') { b1 = 1 - c; b0 = b2 = b1 / 2; }
     else if (type === 'haut') { b1 = -1 - c; b0 = b2 = -b1 / 2; }
@@ -35,16 +36,16 @@ const Music = (() => {
   function tampon(voies, crete = .9) {
     if (!Array.isArray(voies)) voies = [voies];
     let m = 1e-9; if (!crete) m = crete = 1; else for (const v of voies) for (let i = 0; i < v.length; i++) m = Math.max(m, Math.abs(v[i]));
-    const b = x.createBuffer(voies.length, voies[0].length, x.sampleRate);
+    const b = x.createBuffer(voies.length, voies[0].length, SR);
     voies.forEach((v, k) => { const d = b.getChannelData(k), g = crete / m; for (let i = 0; i < d.length; i++) d[i] = v[i] * g; });
     return b;
   }
-  const calcul = (duree, f) => { const n = Math.round(duree * x.sampleRate), a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = f(i / x.sampleRate, i); return a; };
+  const calcul = (duree, f) => { const n = Math.round(duree * SR), a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = f(i / SR, i); return a; };
   const finir = a => { const n = Math.min(400, a.length >> 2); for (let i = 0; i < n; i++) a[a.length - 1 - i] *= i / n; return a; };
 
   // Réverbération : bruit qui s'éteint, plus sombre avec le temps, avec des échos francs facultatifs [[secondes, force], ...]
   function impulsion(duree, sombre = .5, echos = [], pre = .012, graine = 7) {
-    const r = hasard(graine), sr = x.sampleRate;
+    const r = hasard(graine), sr = SR;
     return tampon([0, 1].map(c => {
       let lp = 0; const n = Math.round((duree + .1) * sr), a = new Float32Array(n), p = Math.round(pre * sr);
       for (let i = p; i < n; i++) { const t = (i - p) / sr, k = 1 - Math.min(.97, sombre * (.45 + .6 * t / duree)); lp += ((r() * 2 - 1) - lp) * k; a[i] = lp * Math.exp(-6.2 * t / duree) * Math.min(1, t / .008); }
@@ -57,10 +58,14 @@ const Music = (() => {
   const saturer = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 3.2));
   const memo = {};
   const cher = (cle, f) => memo[cle] ||= f();
+  // Version téléphone : le calcul se fait à demi-cadence et le résultat tient sur une voie (quatre fois moins de travail et de mémoire)
+  function alleger(f) {
+    if (!leger) return f(); const s = SR; SR = s / 2; try { const b = f(); if (b.numberOfChannels < 2) return b; const m = x.createBuffer(1, b.length, SR), d = m.getChannelData(0), l = b.getChannelData(0), r = b.getChannelData(1); for (let i = 0; i < d.length; i++) d[i] = (l[i] + r[i]) * .62; return m; } finally { SR = s; }
+  }
 
   // Accord de scies désaccordées, en boucle parfaite de 2 s (fréquences arrondies au demi-hertz)
   function superScie(m, voix = [-17, -10, -4, 1, 6, 11, 18], choeur = false) {
-    const r = hasard(m * 31 + voix.length), n = 2 * x.sampleRate, L = new Float32Array(n), R = new Float32Array(n);
+    const r = hasard(m * 31 + voix.length), n = 2 * SR, L = new Float32Array(n), R = new Float32Array(n);
     voix.forEach((ct, k) => {
       const d = Math.max(1, Math.round(hz(m + ct / 100) * 2)) / n, g = 1 - Math.abs(ct) / 45, pan = voix.length > 1 ? (k * 3 % voix.length) / (voix.length - 1) : .5, gl = Math.cos(pan * Math.PI / 2) * g, gr = Math.sin(pan * Math.PI / 2) * g;
       let p = r(); const lent = 1 + Math.floor(r() * 3) + 8, ph = r() * TAU, amp = choeur ? .0035 : 0;
@@ -74,24 +79,24 @@ const Music = (() => {
     return tampon([L, R], .8);
   }
   // Recoud le début et la fin d'une boucle sur 30 ms
-  function fondreBoucle(a) { const n = a.length, k = Math.round(.03 * x.sampleRate), saut = a[0] - a[n - 1]; for (let i = 0; i < k; i++) a[n - 1 - i] += saut * .5 * (1 - i / k) ** 2, a[i] -= saut * .5 * (1 - i / k) ** 2; return a; }
+  function fondreBoucle(a) { const n = a.length, k = Math.round(.03 * SR), saut = a[0] - a[n - 1]; for (let i = 0; i < k; i++) a[n - 1 - i] += saut * .5 * (1 - i / k) ** 2, a[i] -= saut * .5 * (1 - i / k) ** 2; return a; }
 
   // Son pincé ou frappé : somme de partiels qui s'éteignent chacun à leur vitesse
   function partiels(m, duree, liste, attaque = .002) {
-    const n = Math.round(duree * x.sampleRate), a = new Float32Array(n), f0 = hz(m);
+    const n = Math.round(duree * SR), a = new Float32Array(n), f0 = hz(m);
     for (const [rap, amp, vite, ph = 0] of liste) {
-      const w = TAU * f0 * rap / x.sampleRate; if (w > 2.7) continue;
-      const c = 2 * Math.cos(w), k = Math.exp(-vite / x.sampleRate); let s1 = Math.sin(ph - w), s2 = Math.sin(ph - 2 * w), e = amp;
+      const w = TAU * f0 * rap / SR; if (w > 2.7) continue;
+      const c = 2 * Math.cos(w), k = Math.exp(-vite / SR); let s1 = Math.sin(ph - w), s2 = Math.sin(ph - 2 * w), e = amp;
       for (let i = 0; i < n; i++) { const s = c * s1 - s2; s2 = s1; s1 = s; a[i] += s * e; e *= k; }
     }
-    const na = attaque * x.sampleRate; for (let i = 0; i < na; i++) a[i] *= i / na;
+    const na = attaque * SR; for (let i = 0; i < na; i++) a[i] *= i / na;
     return finir(a);
   }
   const suite = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1));
 
   // Corde de guitare (Karplus-Strong avec retard fractionnaire)
   function corde(m, duree, brillant, tenue, graine) {
-    const r = hasard(graine), n = Math.round(duree * x.sampleRate), a = new Float32Array(n), P = x.sampleRate / hz(m) - .5, D = Math.floor(P), fr = P - D, B = new Float32Array(D + 2);
+    const r = hasard(graine), n = Math.round(duree * SR), a = new Float32Array(n), P = SR / hz(m) - .5, D = Math.floor(P), fr = P - D, B = new Float32Array(D + 2);
     let lp = 0; for (let i = 0; i < B.length; i++) { lp += ((r() * 2 - 1) - lp) * brillant; B[i] = lp; }
     const pos = Math.round(D * .17), C = B.slice(); for (let i = 0; i < B.length; i++) B[i] = C[i] - .8 * C[(i + pos) % B.length]; // point d'attaque du médiator
     let w = 0; const N = B.length, g = Math.exp(-6.9 / tenue / hz(m));
@@ -113,32 +118,32 @@ const Music = (() => {
     rhodes: [[44, 56, 68, 80], 0, m => { const f = hz(m); return tampon(finir(calcul(2.8, t => (Math.sin(TAU * f * t + 1.5 * Math.exp(-t * 3.2) * Math.sin(TAU * f * t) + .5 * Math.exp(-t * 22) * Math.sin(TAU * f * 13.98 * t)) * Math.exp(-t * 1.5) + .18 * Math.sin(TAU * f * 2 * t) * Math.exp(-t * 3)) * Math.min(1, t / .003)))); }],
     vibra: [[58, 70, 82], 0, m => tampon(partiels(m, 1.8, [[1, 1, 2], [2.01, .12, 4], [3.98, .32, 9], [9.2, .12, 30]]))],
     cloche: [[62, 72, 82], 0, m => { // la « cowbell » du phonk : deux carrés au rapport 1,48, filtrés et saturés
-      const sr = x.sampleRate, d1 = hz(m) / sr, d2 = d1 * 1.483, h = filtre('bande', hz(m) * 1.9, .8), l = filtre('bas', 7500), n = Math.round(.55 * sr), a = new Float32Array(n);
+      const sr = SR, d1 = hz(m) / sr, d2 = d1 * 1.483, h = filtre('bande', hz(m) * 1.9, .8), l = filtre('bas', 7500), n = Math.round(.55 * sr), a = new Float32Array(n);
       for (let i = 0; i < n; i++) { const t = i / sr; a[i] = l(Math.tanh(2.4 * h(carre(i * d1 % 1, d1) + .75 * carre(i * d2 % 1, d2) * Math.exp(-t * 3)))) * (.62 * Math.exp(-t * 26) + .38 * Math.exp(-t * 6)); } return tampon(finir(a)); }],
     pince: [[48, 60, 72, 84], 0, m => tampon(partiels(m, 1.1, suite(26, k => [k * (k % 2 ? 1.0008 : 1), 1 / k, 3 + k * 1.5, k])))],
     piano: [[45, 57, 69, 81], 0, m => tampon(partiels(m, 1.8, suite(20, k => [k * Math.sqrt(1 + .0004 * k * k), Math.exp(-k * .22) * (k % 7 ? 1 : .2), 1.4 + k * .7, k * 2]).concat([[1.003, .5, 1.1, 1], [2.004, .4, 2, 2]])))],
-    etouffe: [[40, 46, 52], 0, m => quinte(m, .26, .5, .16, 7)],
-    quinte: [[40, 46, 52], 0, m => quinte(m, 2.6, .75, 3.4, 9)],
+    etouffe: [[34, 38, 42, 46, 52], 0, m => quinte(m, .26, .5, .16, 7)],
+    quinte: [[34, 38, 42, 46, 52], 0, m => quinte(m, 2.6, .75, 3.4, 9)],
     twang: [[52, 60, 68, 76], 0, m => { const a = corde(m, 2.2, .95, 2.2, m), h = filtre('cloche', 2900, 1.4, 9), g = filtre('haut', 170), l = filtre('bas', 6500); for (let i = 0; i < a.length; i++) a[i] = l(h(g(Math.tanh(a[i] * 1.4)))); return tampon(finir(a)); }],
     solo: [[60, 68, 76, 84], 0, m => { const a = corde(m, 2.6, .9, 9, m * 3), b = corde(m - .07, 2.6, .8, 9, m * 5); for (let i = 0; i < a.length; i++) a[i] += b[i]; return tampon(ampli(a, 12, 260, 4200)); }],
     sifflet: [[69, 77, 85], 1, m => { // sifflement humain : sinus, souffle et vibrato, boucle de 2 s
-      const r = hasard(m), f = Math.round(hz(m) * 2) / 2, h = filtre('bande', f, 14), sr = x.sampleRate; const a = calcul(2, t => 0), n = a.length;
+      const r = hasard(m), f = Math.round(hz(m) * 2) / 2, h = filtre('bande', f, 14), sr = SR; const a = calcul(2, t => 0), n = a.length;
       for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const t = i / sr, vb = Math.sin(TAU * 5.5 * t); a[i] = Math.sin(TAU * f * t + vb * f * .0011) * (.9 + .1 * vb) + h(r() * 2 - 1) * .5; } return tampon(fondreBoucle(a), .7); }],
   };
   function instrument(nom, m) {
     const [rac, boucle, f] = INST[nom]; let r = rac[0]; for (const q of rac) if (Math.abs(q - m) < Math.abs(r - m)) r = q;
-    return { b: cher(nom + r, () => f(r)), taux: 2 ** ((m - r) / 12), boucle };
+    return { b: cher(nom + r, () => alleger(() => f(r))), taux: 2 ** ((m - r) / 12), boucle };
   }
 
   /* Batterie : chaque frappe est un petit calcul */
   function grosseCaisse(haut, bas, chute, tenue, clic, sat) {
-    const r = hasard(3); let ph = 0; return finir(calcul(tenue * 2.6, t => { ph += (bas + (haut - bas) * Math.exp(-t / chute)) / x.sampleRate; return Math.tanh(sat * (Math.sin(TAU * ph) * Math.exp(-t / tenue) + clic * (r() * 2 - 1) * Math.exp(-t * 420))) / Math.tanh(sat); }));
+    const r = hasard(3); let ph = 0; return finir(calcul(tenue * 2.6, t => { ph += (bas + (haut - bas) * Math.exp(-t / chute)) / SR; return Math.tanh(sat * (Math.sin(TAU * ph) * Math.exp(-t / tenue) + clic * (r() * 2 - 1) * Math.exp(-t * 420))) / Math.tanh(sat); }));
   }
   function caisseClaire(f, corps, bruit, duree, porte = 9) {
     const r = hasard(5), h = filtre('haut', 1100), c = filtre('cloche', 4200, .8, 5); return finir(calcul(Math.min(duree * 3, porte + .03), t => { const e = t < porte ? 1 : Math.exp(-(t - porte) * 220); return Math.tanh(1.5 * (corps * (Math.sin(TAU * f * t + 2 * Math.exp(-t * 60)) + .5 * Math.sin(TAU * f * 1.62 * t)) * Math.exp(-t * 20) + bruit * c(h(r() * 2 - 1)) * Math.exp(-t / duree))) * e; }));
   }
   function metal(duree, passe, vite) { // cymbales : six carrés inharmoniques et du bruit
-    const r = hasard(11), h = filtre('haut', passe, .8), h2 = filtre('haut', passe, .7), F = [263, 400, 421, 474, 587, 845].map(f => f * 1.7 / x.sampleRate);
+    const r = hasard(11), h = filtre('haut', passe, .8), h2 = filtre('haut', passe, .7), F = [263, 400, 421, 474, 587, 845].map(f => f * 1.7 / SR);
     return finir(calcul(duree, (t, i) => { let s = 0; for (const f of F) s += (i * f) % 1 < .5 ? .16 : -.16; return h2(h(s + (r() * 2 - 1) * .55)) * Math.exp(-t * vite); }));
   }
   const FRAPPES = {
@@ -153,8 +158,8 @@ const Music = (() => {
     tom: () => grosseCaisse(190, 92, .06, .2, .3, 1.5),
     souffle: () => { const r = hasard(21); return calcul(2, () => r() * 2 - 1); },
     craquement: () => { const r = hasard(33), l = filtre('bande', 2600, .6); return calcul(4, () => l(r() < .0004 ? (r() - .5) * 30 : 0) + (r() - .5) * .025); },
-    montee: () => { const r = hasard(2), n = 4 * x.sampleRate, a = new Float32Array(n); let b1 = 0, b2 = 0; for (let i = 0; i < n; i++) { const u = i / n, f = 2 * Math.sin(Math.PI * Math.min(.16, 300 * 22 ** u / x.sampleRate)); b1 += f * b2; const h = (r() * 2 - 1) - b1 - .5 * b2; b2 += f * h; a[i] = b2 * u * u; } return finir(a); },
-    chute: () => { const r = hasard(4), l = filtre('bas', 3000); let k = 0, ph = 0; return finir(calcul(2.6, t => { k += ((r() * 2 - 1) - k) * (.5 * Math.exp(-t * 2.6) + .01); ph += (40 + 50 * Math.exp(-t * 3)) / x.sampleRate; return l(k) * Math.exp(-t * 1.6) + .8 * Math.sin(TAU * ph) * Math.exp(-t * 2.2); })); },
+    montee: () => { const r = hasard(2), n = 4 * SR, a = new Float32Array(n); let b1 = 0, b2 = 0; for (let i = 0; i < n; i++) { const u = i / n, f = 2 * Math.sin(Math.PI * Math.min(.16, 300 * 22 ** u / SR)); b1 += f * b2; const h = (r() * 2 - 1) - b1 - .5 * b2; b2 += f * h; a[i] = b2 * u * u; } return finir(a); },
+    chute: () => { const r = hasard(4), l = filtre('bas', 3000); let k = 0, ph = 0; return finir(calcul(2.6, t => { k += ((r() * 2 - 1) - k) * (.5 * Math.exp(-t * 2.6) + .01); ph += (40 + 50 * Math.exp(-t * 3)) / SR; return l(k) * Math.exp(-t * 1.6) + .8 * Math.sin(TAU * ph) * Math.exp(-t * 2.2); })); },
   };
   const frappe = nom => cher('f:' + nom, () => tampon(FRAPPES[nom]()));
 
@@ -183,7 +188,7 @@ const Music = (() => {
       // écho ping-pong calé sur la croche pointée
       this.ech = x.createGain(); const d1 = x.createDelay(2), d2 = x.createDelay(2), fb = x.createGain(), f = x.createBiquadFilter(), p1 = x.createStereoPanner(), p2 = x.createStereoPanner();
       d1.delayTime.value = d2.delayTime.value = this.sd * (S.echo || 3); fb.gain.value = .42; f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = .35; p1.pan.value = -.7; p2.pan.value = .7;
-      this.ech.connect(f); f.connect(d1); d1.connect(d2); d2.connect(fb); fb.connect(d1); d1.connect(p1); d2.connect(p2); p1.connect(this.pompeG); p2.connect(this.pompeG);
+      if (!leger) this.ech.connect(f); f.connect(d1); d1.connect(d2); d2.connect(fb); fb.connect(d1); d1.connect(p1); d2.connect(p2); p1.connect(this.pompeG); p2.connect(this.pompeG);
       this.rev = x.createGain(); this.rev.connect(this.g.rev = x.createGain()); this.g.rev.connect(reverb); this.g.rev.gain.value = 0;
       this.voies = {}; for (const k in S.voies) this.voie(k, S.voies[k]);
       if (S.bruit) { const s = x.createBufferSource(), g = x.createGain(); s.buffer = frappe('craquement'); s.loop = true; g.gain.value = S.bruit; s.connect(g); g.connect(this.g); s.start(t0); this.fondSonore = s; }
@@ -199,16 +204,17 @@ const Music = (() => {
       if (o.fh) { const f = x.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = o.fh; suite(f); }
       if (o.pan) { const p = x.createStereoPanner(); p.pan.value = o.pan; suite(p); }
       suite(g); g.connect(o.sec || o.c === 'batt' ? this.g : this.pompeG);
-      for (const [cle, dst] of [['rev', this.rev], ['ech', this.ech]]) if (o[cle]) { const s = x.createGain(); s.gain.value = o[cle]; g.connect(s); s.connect(dst); }
+      for (const [cle, dst] of [['rev', this.rev], ['ech', this.ech]]) if (o[cle] && !(leger && cle === 'ech')) { const s = x.createGain(); s.gain.value = o[cle]; g.connect(s); s.connect(dst); }
       this.voies[nom] = { e, g, o };
     }
     // Entrée progressive des couches selon l'intensité de la course (menus : tout est ouvert)
     couches(net) {
-      const T = this.S.course ? tension : 1, N = { fond: 1, batt: .55 + .45 * monter(.02, .15, T), lead: .3 + .7 * monter(.03, .2, T), extra: monter(.35, .7, T) };
-      for (const k in this.voies) { const { g, o } = this.voies[k], v = o.v * N[o.c]; if (net) g.gain.value = v; else if (Math.abs((g.vise ?? -1) - v) > .004) g.gain.setTargetAtTime(v, x.currentTime, .5); g.vise = v; }
+      const T = this.S.course ? tension : 1, N = { fond: 1, batt: .55 + .45 * monter(.02, .15, T), lead: .3 + .7 * monter(.03, .2, T), extra: leger ? 0 : monter(.35, .7, T) };
+      for (const k in this.voies) { const { g, o } = this.voies[k], v = o.v * N[o.c]; if (net) g.gain.value = v; else if (Math.abs((g.vise ?? -1) - v) > .004) g.gain.setTargetAtTime(v, x.currentTime, .5); g.vise = v; this.voies[k].muet = v < .001; } // une couche muette ne coûte rien
     }
     // Une note d'instrument. o : a attaque, r relâchement, pic (enveloppe percussive), vib, pan
     note(voie, inst, m, t, d, v = 1, o = {}) {
+      if (this.voies[voie].muet) return;
       const I = instrument(inst, m), s = x.createBufferSource(), g = x.createGain(), a = o.a ?? .004, r = o.r ?? .06; s.buffer = I.b; s.loop = !!I.boucle;
       if (o.glisse) { s.playbackRate.setValueAtTime(I.taux * 2 ** (o.glisse / 12), t); s.playbackRate.exponentialRampToValueAtTime(I.taux, t + .07); } else s.playbackRate.value = I.taux;
       if (o.vib) { const k = x.createGain(); k.gain.setValueAtTime(0, t); k.gain.linearRampToValueAtTime(0, t + .18); k.gain.linearRampToValueAtTime(o.vib, t + .45); vibrato.connect(k); k.connect(s.detune); s.onended = () => { vibrato.disconnect(k); g.disconnect(); }; } else s.onended = () => g.disconnect();
@@ -216,7 +222,7 @@ const Music = (() => {
       g.gain.setTargetAtTime(0, Math.max(t + a, t + d), r); s.connect(g); g.connect(this.voies[voie].e);
       s.start(t, I.boucle ? (m * .137 + t * .31) % 1.9 : 0); s.stop(t + d + r * 7);
     }
-    accordJoue(voie, inst, notes, t, d, v, o) { for (const m of notes) this.note(voie, inst, m, t, d, v, o); }
+    accordJoue(voie, inst, notes, t, d, v, o) { if (leger && notes.length > 3) notes = notes.slice(0, 3); for (const m of notes) this.note(voie, inst, m, t, d, v, o); }
     // Basse analogique : scie + carré une octave dessous, filtre à enveloppe
     basse(m, t, d, v = 1, o = {}) {
       const f = x.createBiquadFilter(), g = x.createGain(), dst = this.voies[o.voie || 'basse'].e, F = o.f ?? 900; f.type = 'lowpass'; f.Q.value = o.q ?? 5;
@@ -230,7 +236,7 @@ const Music = (() => {
       const s = x.createOscillator(), g = x.createGain(), f = hz(m); s.frequency.setValueAtTime(f * 1.9, t); s.frequency.exponentialRampToValueAtTime(f, t + .05); if (vers) { s.frequency.setValueAtTime(f, t + d * .55); s.frequency.exponentialRampToValueAtTime(hz(vers), t + d * .85); }
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.setTargetAtTime(v * .55, t + .03, .22); g.gain.setTargetAtTime(0, t + d, .03); s.connect(g); g.connect(this.voies.basse.e); s.start(t); s.stop(t + d + .25); s.onended = () => g.disconnect();
     }
-    coup(nom, t, v = 1, voie = 'batt', taux = 1) { const s = x.createBufferSource(), g = x.createGain(); s.buffer = frappe(nom); s.playbackRate.value = taux; g.gain.value = v; s.connect(g); g.connect(this.voies[voie].e); s.start(t); s.onended = () => g.disconnect(); }
+    coup(nom, t, v = 1, voie = 'batt', taux = 1) { if (this.voies[voie].muet) return; const s = x.createBufferSource(), g = x.createGain(); s.buffer = frappe(nom); s.playbackRate.value = taux; g.gain.value = v; s.connect(g); g.connect(this.voies[voie].e); s.start(t); s.onended = () => g.disconnect(); }
     motif(nom, m, c, v = 1, voie = 'batt', taux = 1) { const f = FORCE[m[c.i % m.length]]; if (f) this.coup(nom, c.t, f * v, voie, taux); }
     // Side-chain : la musique s'efface sous la grosse caisse
     pompe(t, creux = .35, duree = .2) { const g = this.pompeG.gain; g.cancelScheduledValues(t); g.setValueAtTime(1, t); g.linearRampToValueAtTime(creux, t + .012); g.linearRampToValueAtTime(1, t + duree); }
@@ -444,6 +450,46 @@ const Music = (() => {
       },
     },
 
+    /* Boue : rock lourd et têtu en ré mineur. Guitare saturée en ré grave, caisse claire large, solo qui grimpe. */
+    boue: {
+      bpm: 126, ton: 'D', course: true, ordre: 'R A C R2 A C2 P S C2', echo: 3,
+      voies: { basse: { v: .115, c: 'fond', sat: 1, fc: 1300 }, gtr: { v: .34, c: 'fond', rev: .1 }, haute: { v: .17, c: 'fond', rev: .14, fh: 300 }, lead: { v: .27, c: 'lead', rev: .3, ech: .25 }, double: { v: .13, c: 'extra', rev: .3, pan: -.4 }, twang: { v: .46, c: 'lead', rev: .45, ech: .35 }, nappe: { v: .06, c: 'fond', rev: .5, fc: 1500 }, batt: { v: .38, c: 'batt', rev: .05 }, claire: { v: .56, c: 'batt', rev: .3 }, cym: { v: .24, c: 'batt', rev: .08 }, perc: { v: .2, c: 'extra', rev: .15, pan: .35 }, effet: { v: .2, c: 'fond', rev: .5 } },
+      // lead2 : la guitare rythmique. Durée 1 = corde étouffée, au-delà = quinte ouverte.
+      sections: {
+        R: { ac: 'Dm|Dm|Dm|Bb C|Dm|Dm|Dm|Bb C', lead2: ['D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'Bb1:4 Bb1:1 Bb1:1 C2:2 C2:4 C2:1 C2:1 C#2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'Bb1:3 Bb1:3 C2:2 C2:3 C2:3 A1:2'] },
+        R2: { ac: 'Dm|Dm|Dm|Bb C|Dm|Dm|Dm|Bb C', lead2: ['D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'Bb1:4 Bb1:1 Bb1:1 C2:2 C2:4 C2:1 C2:1 C#2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'Bb1:3 Bb1:3 C2:2 C2:3 C2:3 A1:2'], lead: ['-:16', '-:8 A4:2 C5:2 D5:4', '-:16', 'D5:4 F5:2 D5:2 E5:4 G5:4', 'A5:8 -:8', '-:8 C5:1 D5:1 F5:2 G5:4', 'A5:6 G5:2 F5:4 D5:4', 'F5:6 G5:6 E5:4'] },
+        A: { ac: 'Dm|Dm|Bb|C|Dm|Dm|Gm|A', lead: ['D4:3 F4:3 G4:2 A4:6 -:2', '-:4 C5:2 A4:2 G4:4 F4:4', 'D4:3 F4:3 G4:2 F4:8', 'E4:4 G4:4 C5:6 -:2', 'D5:3 C5:3 A4:2 D5:6 -:2', '-:4 F5:2 D5:2 C5:4 A4:4', 'Bb4:3 D5:3 G5:2 F5:4 D5:4', 'E5:6 C#5:6 A4:4'] },
+        C: { ac: 'F|C|Dm|Bb|F|C|Bb C|Dm', lead: ['A5:6 G5:2 F5:4 C5:4', 'G5:6 E5:2 C5:4 E5:4', 'F5:3 F5:3 E5:2 D5:4 A4:4', 'D5:4 F5:4 Bb5:6 A5:2', 'A5:3 A5:3 C6:2 A5:4 F5:4', 'G5:3 G5:3 A5:2 G5:4 E5:4', 'F5:4 D5:4 G5:4 E5:4', 'D5:12 -:4'] },
+        C2: { ac: 'F|C|Dm|Bb|F|C|Bb C|Dm', lead: ['C6:6 A5:2 F5:4 A5:4', 'G5:6 A5:2 C6:8', 'D6:3 C6:3 A5:2 F5:4 A5:4', 'Bb5:4 F5:4 D6:6 C6:2', 'C6:3 C6:3 A5:2 F5:4 C6:4', 'Bb5:3 A5:3 G5:2 E5:8', 'D5:4 F5:4 E5:4 G5:4', 'D5:16'] },
+        P: { ac: 'Gm|Gm|Dm|Dm|Bb|C|A|A', lead: ['G4:6 Bb4:2 D5:8', '-:8 C5:4 Bb4:4', 'A4:6 F4:2 D4:8', '-:16', 'Bb4:6 D5:2 F5:8', 'G5:6 E5:2 C5:8', 'C#5:4 E5:4 A5:8', 'A5:4 C#6:4 E6:8'] },
+        S: { ac: 'Dm|Dm|Dm|Bb C|Dm|Dm|Dm|A', lead2: ['D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'Bb1:4 Bb1:1 Bb1:1 C2:2 C2:4 C2:1 C2:1 C#2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'A1:4 A1:1 A1:1 A1:2 C#2:4 E2:4'], lead: ['D6:2 C6:1 A5:1 G5:2 A5:2 D6:2 C6:1 A5:1 F5:2 G5:2', 'A5:4 -:2 D5:1 F5:1 G5:2 A5:2 C6:4', 'D6:1 C6:1 A5:1 C6:1 D6:1 C6:1 A5:1 C6:1 F6:3 D6:3 C6:2', 'D6:6 Bb5:2 C6:4 E6:4', 'F6:2 D6:1 C6:1 A5:2 D6:2 F6:2 D6:1 C6:1 A5:2 C6:2', 'D6:4 -:2 A5:1 C6:1 D6:2 C6:2 A5:4', 'G5:1 Ab5:1 A5:2 C6:1 A5:1 G5:2 F5:1 G5:1 A5:2 D5:4', 'E5:4 A5:4 C#6:8'] },
+      },
+      jouer(L, c) {
+        const { i, b, t, sd, nom } = c, riff = !!c.sec.lead2, ref = nom[0] === 'C', pont = nom === 'P', solo = nom === 'S', cou = nom === 'A', r = fond(c.ac, 34), n = poser(c.ac, 57);
+        if (i === 0 && b % 4 === 0 && !(pont && b)) L.coup('crash', t, b ? .6 : 1, 'cym'); if (i === 0 && b === 0 && (ref || pont)) L.coup('chute', t, pont ? .7 : .45, 'effet');
+        if (pont && b === 6 && i === 0) L.coup('montee', t, .8, 'effet', 4 / (sd * 30));
+        // guitares et basse, soudées
+        const corde = (m, d, f) => { L.note('gtr', d === 1 ? 'etouffe' : 'quinte', m, t, sd * d * (d === 1 ? 1.4 : .9), f, { r: d === 1 ? .02 : .035 }); if (d > 1) L.note('haute', 'quinte', m + 12, t + .008, sd * d * .85, f, { r: .04 }); L.basse(m, t, sd * d * .88, f, { f: 620, q: 1.5, sub: 'sine' }); };
+        if (c.lead2) corde(c.lead2[0], c.lead2[1], i % 4 ? .88 : 1);
+        if (cou) { const f = FORCE['X.xxX.x.X.xx..X.'[i]]; if (f && !(c.fin && i > 7)) corde(r, i === 14 || i === 0 ? 2 : 1, f); else if (c.fin && i === 8) corde(r, 6, 1); }
+        if (ref) { const d = { 0: 3, 3: 3, 6: 2, 8: 3, 11: 3, 14: 2 }[i]; if (d) corde(r, d, i % 8 ? .85 : 1); if (c.nouveau) L.accordJoue('nappe', 'scies', n, t, sd * c.long, 1, { a: .06, r: .2 }); }
+        if (pont) { if (i === 0) { L.note('gtr', 'quinte', r, t, sd * 15, .7, { r: .2 }); L.basse(r, t, sd * 14, .8, { f: 420, q: 1, sub: 'sine' }); } if (b > 3 && i % 2 === 0) L.note('gtr', 'etouffe', r, t, sd * 1.5, .35 + (b - 4) * .12, { r: .02 }); if (c.nouveau) L.accordJoue('nappe', 'choeur', n, t, sd * 16, 1.4, { a: .3, r: .3 }); }
+        // batterie
+        const roule = c.fin && i > 7 && !pont;
+        if (roule) { L.coup(i < 12 ? 'cRock' : 'tom', t, .75 + (i - 8) * .035, 'claire', i < 12 ? 1 : 1.5 - (i - 12) * .22); if (i % 4 === 0) L.coup('kRock', t, 1); }
+        else if (pont) { L.motif('kRock', b < 4 ? 'X.....x...x.....' : 'X...X...X...X...', c, 1); L.motif('cRock', '........X.......', c, 1, 'claire'); L.motif('tom', '...x..x....x..x.', c, .7, 'claire', .7); L.motif('ride', 'X...x...X...x...', c, .8, 'cym'); if (b > 5) L.coup('cRock', t, .12 + ((b - 6) * 16 + i) * .024, 'claire'); }
+        else {
+          const k = solo ? 'X.xxX.x.X.xxX.x.' : ref ? 'X..X..X.X..X..X.' : cou ? 'X.....X.X.X.....' : 'X.X...X.X.X...X.'; L.motif('kRock', k, c, 1); if (FORCE[k[i]] === 1) L.pompe(t, .74, .11); L.motif('cRock', '....X.......X...', c, 1.05, 'claire'); L.motif('cSynth', '....o.......o...', c, .6, 'claire');
+          if (cou) { L.motif('fermee', 'X.x.X.x.X.x.X.x.', c, 1, 'cym'); L.motif('ouverte', '..............x.', c, .7, 'cym'); } else L.motif(ref ? 'ride' : 'ouverte', ref ? 'X.x.X.x.X.x.X.x.' : 'X...X...X...X...', c, ref ? .85 : .75, 'cym');
+        }
+        if (!pont) { L.motif('tambourin', '..x...X...x...X.', c, 1, 'perc'); if (ref || solo) { const f = FORCE['X...X...X...X.x.'[i]]; if (f) L.note('perc', 'cloche', 74, t, .1, f * .55, { r: .04 }); } }
+        if (c.lead) {
+          const [m, d] = c.lead, o = { r: .06, vib: d > 5 ? 26 : 0, glisse: d > 3 ? -1 : 0 };
+          if (pont || cou) L.note('twang', 'twang', m, t, sd * d, 1, { ...o, r: .14 }); if (!pont) L.note('lead', 'solo', m, t, sd * d * .95, cou ? .45 : 1, o); if (ref || solo) L.note('double', 'solo', m - 12, t + .01, sd * d * .92, 1, o);
+        }
+      },
+    },
+
     /* Résultats : lumineux, en ré majeur, victoire tranquille */
     resultats: {
       bpm: 108, ton: 'D', ordre: 'I A B A B C', echo: 3,
@@ -476,13 +522,15 @@ const Music = (() => {
   // Calcule les instruments petit à petit pour que le premier changement de musique ne saccade pas
   function prechauffer() {
     const L = Object.keys(FRAPPES).map(n => () => frappe(n)); for (const n in INST) for (const m of INST[n][0]) L.push(() => instrument(n, m));
-    const un = () => { const f = L.shift(); if (!f) return; f(); setTimeout(un, 30); }; setTimeout(un, 400);
+    const ctx = x, un = () => { const f = L.shift(); if (!f || x !== ctx) return; if (!x || x.state === 'suspended' && document.hidden) { L.unshift(f); setTimeout(un, 500); return; } f(); setTimeout(un, leger ? 60 : 30); }; setTimeout(un, 400);
   }
+  // Réverbération prête à brancher ; courte et sur une seule voie en version téléphone
+  function reverbDe(duree, ...o) { const b = impulsion(leger ? Math.min(.8, duree * .5) : duree, ...o); if (!leger) return b; const m = x.createBuffer(1, b.length, b.sampleRate); m.copyToChannel(b.getChannelData(0), 0); return m; }
   const M = {
     // Branche la musique : contexte audio, noeud de sortie. auto = false pour les rendus hors ligne.
-    brancher(ctx, dst, auto = true) {
-      x = ctx; sortie = dst; lecteurs = []; for (const k in memo) delete memo[k];
-      reverb = x.createConvolver(); reverb.normalize = false; reverb.buffer = impulsion(1.9, .55, [], .018); const g = x.createGain(); g.gain.value = .9; reverb.connect(g); g.connect(dst);
+    brancher(ctx, dst, auto = true, allege = false) {
+      x = ctx; SR = ctx.sampleRate; leger = allege; sortie = dst; lecteurs = []; for (const k in memo) delete memo[k];
+      reverb = x.createConvolver(); reverb.normalize = false; reverb.buffer = reverbDe(1.9, .55, [], .018); const g = x.createGain(); g.gain.value = .9; reverb.connect(g); g.connect(dst);
       const o = x.createOscillator(); vibrato = x.createGain(); o.frequency.value = 5.6; o.connect(vibrato); o.start();
       clearInterval(minuterie); minuterie = 0; if (auto) { minuterie = setInterval(battre, 90); prechauffer(); }
     },
@@ -495,6 +543,8 @@ const Music = (() => {
       for (const l of lecteurs) if (l.fin === Infinity) l.debut > x.currentTime ? l.eteindre(x.currentTime, .05) : l.eteindre(nom ? d : t, nom ? 1.1 : 1.6);
       if (nom) { const l = new Lecteur(nom, d); l.allumer(d); lecteurs.push(l); if (minuterie) battre(); }
     },
+    // Prochaine double croche du morceau après t : les sons de drift tombent en mesure
+    grille(t) { const l = lecteurs[lecteurs.length - 1]; if (!l || l.fin !== Infinity) return t; return l.t - Math.floor((l.t - t) / l.sd + 1e-6) * l.sd; },
     programmer: battre,
     sauter(sec) { const l = lecteurs[lecteurs.length - 1]; if (l) l.pas = Math.round(sec / l.sd / 16) * 16; }, // pour les essais
     get tension() { return tension; }, set tension(v) { tension = borne(+v || 0); },
@@ -503,7 +553,7 @@ const Music = (() => {
     get tonique() { const l = M.nom && MORCEAUX[M.nom]; return l ? DEGRE[l.ton] : 9; }, get majeur() { return ['resultats', 'garage'].includes(M.nom); },
     noms: Object.keys(MORCEAUX), infos: n => { const S = MORCEAUX[n]; if (!S.pret) preparer(S); return { mesures: S.total, duree: S.total * 240 / S.bpm, bpm: S.bpm, ordre: S.ordre }; },
     voies: n => MORCEAUX[n].voies, partition: n => { M.infos(n); return MORCEAUX[n].plan; },
-    outils: { hz, borne, monter, hasard, filtre, scie, carre, tampon, calcul, finir, partiels, impulsion, fondreBoucle, instrument, frappe, cher, saturer },
+    outils: { get sr() { return SR; }, alleger, reverbDe, hz, borne, monter, hasard, filtre, scie, carre, tampon, calcul, finir, partiels, impulsion, fondreBoucle, instrument, frappe, cher, saturer },
   };
   return M;
 })();

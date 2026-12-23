@@ -5,10 +5,15 @@
    - NEIGE : R = creux, V = bourrelet repoussé, A = usure (nombre de passages, la neige finit par disparaître).
      EAU : R = bande chassée par le pneu, B = âge du sillage, V = distance au pneu ; tout se referme en quelques secondes.
    - Un journal garde les trajets : quand on revient (tour suivant, adversaires passés devant), les traces sont redessinées.
-   Mode : Traces.mode = 'neige' (hiver), 'eau' (Tokyo, averses de printemps au stade et au col) ou '' (rien n'est fait). */
+   - BOUE (forêt) : R = profondeur de l'ornière, V = bourrelet de boue, A = usure, B = fraîcheur (1 au passage, 0 après une
+     demi-minute). Les ornières restent toute la course ; en vieillissant elles se remplissent d'eau.
+     Une matière de sol inclut Traces.LIRE + Traces.BOUE, reçoit les uniforms Traces.u, appelle Traces.brancher(mesh), puis dans son
+     shader : ornieres(P, loin, mou, grain, col, rugo, pente) avec P = position (x, z) du monde, mou = 0 (dur) à 1 (boue profonde).
+   Mode : Traces.mode = 'neige' (hiver), 'boue' (forêt, hors hiver), 'eau' (Tokyo, averses de printemps au stade et au col) ou '' (rien n'est fait). */
 const Traces = (() => {
   'use strict';
   const BLOC = 8, SEUL = 160, PARTAGE = 128, LOT = 2400, SILLAGE = 1.7; // mètres, quads par image, demi-largeur du sillage
+  const VIE_BOUE = 28; // secondes avant que l'eau remplisse une ornière
   const VIE_EAU = 4.6; // secondes avant la disparition complète d'une trace dans l'eau
   const borne = (v, a, b) => Math.max(a, Math.min(b, v)), doux = (a, b, v) => { v = borne((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 
@@ -19,7 +24,22 @@ const Traces = (() => {
     uniform sampler2D tTr;uniform vec4 uTrF,uTrT;uniform float uPluie;
     float trBord(vec2 p){vec2 d=abs(p-uTrF.xy);return 1.-smoothstep(uTrF.w-14.,uTrF.w-3.,max(d.x,d.y));}
     vec4 trLire(vec2 p){vec2 f=fract(p/uTrF.z);float t=.5*uTrT.w/uTrF.z;if(uTrT.z<.9)f=clamp(f,t,1.-t);return texture2D(tTr,uTrT.xy+f*uTrT.z);}\n`;
-  const modeDe = (th, s = Saison.actuelle) => s === 'hiver' ? 'neige' : th === 'tokyo' || (s === 'printemps' && th !== 'canyon') ? 'eau' : '';
+  /* Ornières : creux sombre et brillant, bourrelets, empreinte des crampons, puis eau qui remplit le fond et reflète le ciel. */
+  const BOUE = `
+    float orH(vec4 t){return t.g*(1.-t.r*.75)*.095-t.r*(.05+.07*t.a);}
+    void ornieres(vec2 P,float loin,float mou,float grain,inout vec3 col,inout float rugo,inout vec3 pente){
+      float bo=trBord(P);if(bo<=0.)return;vec2 P1=P+(vec2(grain,fract(grain*7.3))-.5)*.07;vec4 t=trLire(P1)*bo;if(t.r+t.g<.012)return;
+      vec2 gr=vec2(0.);if(loin<95.){float e=max(uTrT.w,.025);vec4 a=trLire(P1+vec2(e,0.)),b=trLire(P1-vec2(e,0.)),c=trLire(P1+vec2(0.,e)),d=trLire(P1-vec2(0.,e));gr=vec2(orH(b)-orH(a),orH(d)-orH(c))*bo/(2.*e)*smoothstep(95.,50.,loin);}
+      float creux=t.r*(.5+.5*t.a)*mix(.62,1.,mou),bosse=t.g*(1.-t.r),frais=t.b*t.r;
+      float eau=smoothstep(.40,.62,creux+(grain-.5)*.34)*(1.-smoothstep(.0,.75,t.b))*mix(.75,1.,mou);
+      col*=1.-.50*creux;col=mix(col,col*1.28,min(1.,bosse*1.3));
+      rugo=mix(rugo,.30,max(creux*.75,frais*.8));rugo=mix(rugo,.5,bosse*.5*mou);
+      pente.xz=mix(pente.xz,pente.xz*.45,creux)+gr*2.1;
+      // crampons des pneus, nets tant que la trace est fraîche
+      float pres=smoothstep(20.,8.,loin)*frais;if(pres>.01){vec2 q=P*7.;float l=smoothstep(.12,.3,abs(fract(q.x+q.y*.5)-.5))*smoothstep(.1,.3,abs(fract(q.y-q.x*.5)-.5));col*=1.+pres*(l*.3-.18);pente+=vec3(dFdx(l),0.,dFdy(l))*pres*.2;}
+      col=mix(col,vec3(.030,.021,.014),eau*.8);rugo=mix(rugo,.045,eau);pente*=1.-.93*eau;
+    }\n`;
+  const modeDe = (th, s = Saison.actuelle) => s === 'hiver' ? 'neige' : th === 'boue' ? 'boue' : th === 'tokyo' || (s === 'printemps' && th !== 'canyon') ? 'eau' : '';
 
   /* ---------- image et pinceaux ---------- */
   let cible = null, scene = null, camera = null, pinceau = null, gomme = null, tampon = null, donnees = null;
@@ -33,13 +53,13 @@ const Traces = (() => {
     const brut = o => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, ...o });
     // iA : début et fin (mètres dans le carré) ; iB : travers au début et à la fin ; iC : demi-largeurs, forces ; iD : usures, côté poussé
     pinceau = new THREE.Mesh(g, brut({ blendEquation: THREE.MaxEquation, uniforms: { boites: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, SEUL)) }, eau: { value: 0 }, px: { value: .1 } },
-      vertexShader: `attribute vec4 iA,iB,iC,iD;uniform vec4 boites[4];uniform float eau;varying vec4 v;varying vec3 b;
+      vertexShader: `attribute vec4 iA,iB,iC,iD;uniform vec4 boites[4];uniform float eau;varying float f;varying vec4 v;varying vec3 b;
         void main(){float t=position.x,w=mix(iC.x,iC.y,t),H=eau>.5?${SILLAGE.toFixed(2)}:w+.34;
-          vec2 p=mix(iA.xy,iA.zw,t)+mix(iB.xy,iB.zw,t)*position.y*H;v=vec4(position.y*H,w,mix(iC.z,iC.w,t),mix(iD.x,iD.y,t));vec4 k=boites[int(iD.w+.5)];p/=k.w;b=vec3(iD.z,p);gl_Position=vec4((k.xy+p*k.z)*2.-1.,0.,1.);}`,
-      fragmentShader: `uniform float eau,px;varying vec4 v;varying vec3 b;
+          vec2 p=mix(iA.xy,iA.zw,t)+mix(iB.xy,iB.zw,t)*position.y*H;v=vec4(position.y*H,w,mix(iC.z,iC.w,t),mix(iD.x,iD.y,t));f=step(7.5,iD.w);vec4 k=boites[int(mod(iD.w,8.)+.5)];p/=k.w;b=vec3(iD.z,p);gl_Position=vec4((k.xy+p*k.z)*2.-1.,0.,1.);}`,
+      fragmentShader: `uniform float eau,px;varying float f;varying vec4 v;varying vec3 b;
         void main(){if(min(b.y,b.z)<0.||max(b.y,b.z)>1.)discard;float d=abs(v.x),e=max(px*.75,.035),r=1.-smoothstep(v.y-e*.6,v.y+e,d);
           if(eau>.5){gl_FragColor=vec4(r*v.z,1.-d/${SILLAGE.toFixed(2)},step(d,${(SILLAGE * .98).toFixed(2)}),0.);return;}
-          float q=(d-v.y-.10)/.10;gl_FragColor=vec4(r*v.z,exp(-q*q)*(.45+.4*v.z)*clamp(1.+b.x*sign(v.x),0.,1.7)*.62,0.,r*v.w);}` }));
+          float q=(d-v.y-.10)/.10;gl_FragColor=vec4(r*v.z,exp(-q*q)*(.45+.4*v.z)*clamp(1.+b.x*sign(v.x),0.,1.7)*.62,r*f,r*v.w);}` }));
     gomme = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), brut({ blendEquation: THREE.ReverseSubtractEquation, uniforms: { k: { value: new THREE.Vector4() } }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform vec4 k;void main(){gl_FragColor=k;}' }));
     pinceau.frustumCulled = gomme.frustumCulled = false; gomme.renderOrder = -1; scene.add(gomme, pinceau); return true;
   }
@@ -55,7 +75,7 @@ const Traces = (() => {
   }
 
   /* ---------- état ---------- */
-  let mode = '', ctx = null, voitures = new WeakMap(), rangs = [], fenetres = [], roues = null, large = .13, passages = null, nLot = 0, tour = 0, dtAvant = .016, reste = 0;
+  let mode = '', ctx = null, voitures = new WeakMap(), rangs = [], fenetres = [], roues = null, large = .13, passages = null, nLot = 0, frais = 0, tour = 0, dtAvant = .016, reste = 0;
   const neuve = (_, n) => ({ n, bx: NaN, by: NaN, L: SEUL, ox: 0, oy: 0, k: 1, file: [], F: new THREE.Vector4(), T: new THREE.Vector4() });
   function vider() { voitures = new WeakMap(); rangs = []; cases = new Map(); tete = 0; if (passages) passages.fill(0); for (const f of fenetres) { f.bx = NaN; f.file.length = 0; } }
 
@@ -66,7 +86,7 @@ const Traces = (() => {
     for (const sx of X < m ? [0, L] : X > L - m ? [0, -L] : [0]) for (const sz of Z < m ? [0, L] : Z > L - m ? [0, -L] : [0]) {
       if (nLot >= LOT) return; const o = nLot++ * 16, d = donnees;
       d[o] = x0 - dx + sx; d[o + 1] = -y0 - dz + sz; d[o + 2] = x1 - dx + sx; d[o + 3] = -y1 - dz + sz; d[o + 4] = ax; d[o + 5] = -ay; d[o + 6] = bx; d[o + 7] = -by;
-      d[o + 8] = w0; d[o + 9] = w1; d[o + 10] = f0; d[o + 11] = f1; d[o + 12] = u0; d[o + 13] = u1; d[o + 14] = cote; d[o + 15] = f.n;
+      d[o + 8] = w0; d[o + 9] = w1; d[o + 10] = f0; d[o + 11] = f1; d[o + 12] = u0; d[o + 13] = u1; d[o + 14] = cote; d[o + 15] = f.n + frais; // + 8 : trace toute fraîche (boue)
     }
   }
   const ROUES = [[-1.3, .8, 0], [-1.3, -.8, 0], [1.35, .8, 1], [1.35, -.8, 1]];
@@ -98,13 +118,14 @@ const Traces = (() => {
     if (!e) { e = { x: c.x, y: c.y, h: c.h, tour: -9, ok: false, p: new Float32Array(CH), j: new Float32Array(CH), noeud: -1, i: -1, us: [.2, .2], ax: 0, ay: 1 }; if (c.ref) voitures.set(c.ref, e); else rangs[i] = e; }
     const dx = c.x - e.x, dy = c.y - e.y, dh = Math.atan2(Math.sin(c.h - e.h), Math.cos(c.h - e.h)); e.x = c.x; e.y = c.y; e.h = c.h;
     if (e.tour !== tour - 1 || Math.hypot(dx, dy) > 9) { e.ok = false; e.noeud = -1; } e.tour = tour;
+    if (c.air) { e.ok = false; e.noeud = -1; return; } // en vol, les roues ne touchent plus rien
     // la liste date de l'image précédente : on avance la voiture d'une image pour que la trace naisse bien sous la roue
     const k = borne(dt / dtAvant, 0, 2), x = c.x + dx * k, y = c.y + dy * k, h = c.h + dh * k, p = e.p, l = Math.hypot(x - p[0], y - p[1]); if (e.ok && l < .14) return;
     const co = Math.cos(h), si = Math.sin(h), mx = e.ok ? (x - p[0]) / l : co, my = e.ok ? (y - p[1]) / l : si, travers = Math.abs(mx * si - my * co), glisse = doux(.07, .42, travers), frein = c.hb || c.brake && !c.gaz ? .5 : 0;
     const eau = mode === 'eau'; if (!eau) usure(e, x, y, true);
     pose[0] = x; pose[1] = y; pose[2] = co; pose[3] = si; pose[4] = -my; pose[5] = mx; pose[6] = eau ? 1 : Math.min(1, .6 + .4 * Math.max(glisse, frein)); pose[7] = large * (1 + 1.1 * travers);
     pose[8] = Math.min(1, e.us[0] + glisse * .3); pose[9] = Math.min(1, e.us[1] + glisse * .3); pose[10] = (mx * si - my * co) * (1 + glisse) * -1.1;
-    if (e.ok) for (const f of fenetres) bandes(f, p, 0, pose, 0);
+    frais = mode === 'boue' ? 8 : 0; if (e.ok) for (const f of fenetres) bandes(f, p, 0, pose, 0); frais = 0;
     if (!eau && (!e.ok || Math.hypot(x - e.j[0], y - e.j[1]) > 1.7)) { if (!e.ok) e.noeud = -1; noter(e, pose); e.j.set(pose); }
     p.set(pose); e.ok = true;
   }
@@ -117,7 +138,7 @@ const Traces = (() => {
   function effacer(R, f, i0, j0, ni, nj) { // blocs, dans la case de la fenêtre
     const S = cible.width * f.k, p = S * BLOC / f.L; cible.scissorTest = true; cible.scissor.set(cible.width * f.ox + i0 * p, cible.width * f.oy + j0 * p, ni * p, nj * p); R.setRenderTarget(cible); R.clear(true, false, false);
   }
-  function relire(f, i0, j0, ni, nj) { if (mode !== 'neige') return; for (let i = i0 - 1; i <= i0 + ni; i++) for (let j = j0 - 1; j <= j0 + nj; j++) { const l = cases.get(cle(i, j)); if (l) for (const n of l) f.file.push(n); } }
+  function relire(f, i0, j0, ni, nj) { if (mode === 'eau') return; for (let i = i0 - 1; i <= i0 + ni; i++) for (let j = j0 - 1; j <= j0 + nj; j++) { const l = cases.get(cle(i, j)); if (l) for (const n of l) f.file.push(n); } }
   function suivre(R, f, cam, liste) {
     let v = null, d = 1e9; for (const c of liste) { const q = Math.hypot(c.x - cam.x, c.y + cam.z); if (q < d) { d = q; v = c; } }
     let x = cam.x, z = cam.z; if (v) { x = v.x; z = -v.y; const a = f.L * .2; if (d < 60) { let ax = Math.cos(v.h), az = -Math.sin(v.h); if (d > 3) { ax = (x - cam.x) / d; az = (z - cam.z) / d; } x += ax * a; z += az * a; } } // la caméra regarde devant
@@ -142,7 +163,7 @@ const Traces = (() => {
     const avant = R.getRenderTarget(), auto = R.autoClear, alpha = R.getClearAlpha(); R.getClearColor(fond); R.autoClear = false; R.setClearColor(0x000000, 0);
     const liste = ctx.voitures().filter(c => !c.garee); fenetres.forEach((f, i) => suivre(R, f, cams[i], liste));
     // usure du temps : l'eau se referme, la neige se comble en une dizaine de minutes
-    reste += Math.min(dt, .1) * (mode === 'eau' ? 255 / VIE_EAU : .45); const pas = mode === 'eau' ? 3 : 1; gomme.visible = reste >= pas; if (gomme.visible) { const n = Math.floor(reste); reste -= n; const k = n / 255; if (mode === 'eau') gomme.material.uniforms.k.value.set(k, k, k, 0); else gomme.material.uniforms.k.value.set(k, k, 0, k); }
+    reste += Math.min(dt, .1) * (mode === 'eau' ? 255 / VIE_EAU : mode === 'boue' ? 255 / VIE_BOUE : .45); const pas = mode === 'eau' ? 3 : 1; gomme.visible = reste >= pas; if (gomme.visible) { const n = Math.floor(reste); reste -= n; const k = n / 255; if (mode === 'eau') gomme.material.uniforms.k.value.set(k, k, k, 0); else if (mode === 'boue') gomme.material.uniforms.k.value.set(0, 0, k, 0); else gomme.material.uniforms.k.value.set(k, k, 0, k); }
     let L = liste; if (L.length > 14) L = L.slice().sort((a, b) => a.d - b.d).slice(0, 14);
     nLot = 0; for (const c of L) rouler(c, liste.indexOf(c), dt); dtAvant = Math.max(.004, dt || .016); for (const f of fenetres) depiler(f, LOT - 8);
     pinceau.visible = nLot > 0;
@@ -167,6 +188,6 @@ const Traces = (() => {
   }
   // roues du modèle courant : [avance, écart à gauche, directrice], et largeur de pneu
   function modele(r, demi) { roues = r; large = demi; }
-  for (const th of ['stade', 'tokyo', 'touge', 'canyon']) Decor.part(th, 'traces', 1, demarrer);
-  return { u, LIRE, brancher, modele, get demi() { return ctx ? ctx.HW : 7.5; }, get mode() { return mode; }, get carte() { return cible; }, SILLAGE, modeDe, image, vider };
+  for (const th of ['stade', 'tokyo', 'touge', 'canyon', 'boue']) Decor.part(th, 'traces', 1, demarrer);
+  return { u, LIRE, BOUE, brancher, modele, get demi() { return ctx ? ctx.HW : 7.5; }, get mode() { return mode; }, get carte() { return cible; }, SILLAGE, modeDe, image, vider };
 })();

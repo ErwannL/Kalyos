@@ -1,6 +1,6 @@
 # Ghostline : serveur
 
-Le serveur envoie le jeu aux navigateurs et garde les données : pseudos, 10 meilleurs temps par pilote et par circuit, replays. Les courses et l'entraînement des IA tournent chez les joueurs. Chaque temps reçu est rejoué sur le serveur avant d'entrer au classement.
+Le serveur envoie le jeu aux navigateurs et garde les données : pseudos, 10 meilleurs temps par pilote et par circuit, replays. Les courses et l'entraînement des IA tournent chez les joueurs. Chaque temps reçu est rejoué sur le serveur avant d'entrer au classement. Sur les circuits de drift au score, le « temps » gardé est une clé, 1000 − points / 1000 (`Sim.cleDe`) : le plus petit gagne partout.
 
 ## Installer
 

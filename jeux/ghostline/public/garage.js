@@ -12,7 +12,11 @@
      2 jante, 3 accent, 4 disque de frein, 5 feu de recul, 6 pneu, 7 carbone (ailerons), 8 feu stop.
    Cadrans réels : attribut `lim` = (u, v, valeur, code) sur le disque ou le rectangle, u et v de -1 à 1 (v vers le haut), code :
      10 compte-tours, 11 vitesse, 12 petit cadran (valeur 0 à 1), 13 diode de régime (valeur = rang 0 à 1),
-     14 écran de monoplace, 15 grand écran central, 16 petit afficheur de vitesse. Code -7 : pièce mobile de l'aileron (pivot u, v ; angle).
+     14 écran de monoplace, 15 grand écran central, 16 petit afficheur de vitesse, 17 GPS de rallye, 18 boussole, 19 inclinomètre.
+     Code -7 : pièce mobile de l'aileron (pivot u, v ; angle). Code -8 : balai d'essuie-glace du 4x4 (lim.xyz = pivot).
+   Salissure : attribut d'instance iSale = (quantité 0 à 1, +2 pour les roues et les ponts ; roulis ; tangage ; cap). Lumière émise des pièces 'prop' (aux.x) :
+     +100 = exposé à la boue, +200 = intérieur (reste propre), sinon d'après la position. Code tint 9 (ailerons) : phare blanc allumé.
+   Facultatif : ponts, liens, suspension (voir car-4x4.js et flush dans world.js).
    Facultatif : ailerons: { sport | cygne | enorme: géométrie } (sinon ils sont fabriqués ici d'après `ancrage`),
      ancrage: { x, y, z, demi } (milieu du pied, hauteur du coffre, écart des pieds, demi-envergure), sansAileron: 1.
 
@@ -21,7 +25,7 @@
 const Garage = (() => {
   const options = {
     finition: [['brillant', 'Brillant'], ['mat', 'Mat'], ['metal', 'Métallisé à paillettes'], ['nacre', 'Nacré'], ['cameleon', 'Caméléon'], ['chrome', 'Chrome'], ['carbone', 'Carbone satiné']],
-    motif: [['origine', "Livrée d'usine"], ['uni', 'Uni'], ['bandes', 'Bandes'], ['damier', 'Damier'], ['flammes', 'Flammes'], ['eclats', 'Éclats'], ['degrade', 'Dégradé'], ['camouflage', 'Camouflage'], ['circuit', 'Circuit imprimé'], ['numero', 'Numéro']],
+    motif: [['origine', "Livrée d'usine"], ['uni', 'Uni'], ['bandes', 'Bandes'], ['damier', 'Damier'], ['flammes', 'Flammes'], ['eclats', 'Éclats'], ['degrade', 'Dégradé'], ['camouflage', 'Camouflage'], ['circuit', 'Circuit imprimé'], ['numero', 'Numéro'], ['raid', 'Rallye-raid'], ['relief', 'Courbes de niveau']],
     jantes: [['origine', "D'origine"], ['argent', 'Argent'], ['noir', 'Noir'], ['blanc', 'Blanc'], ['or', 'Or'], ['bronze', 'Bronze'], ['chrome', 'Chrome'], ['rouge', 'Rouge'], ['bleu', 'Bleu'], ['rose', 'Rose'], ['vert', 'Vert'], ['peinture', 'Couleur peinture'], ['accent', "Couleur d'accent"]],
     neon: [['aucun', 'Aucun'], ['peinture', 'Couleur peinture'], ['accent', "Couleur d'accent"], ['cyan', 'Cyan'], ['bleu', 'Bleu'], ['violet', 'Violet'], ['rose', 'Rose'], ['rouge', 'Rouge'], ['orange', 'Orange'], ['vert', 'Vert'], ['blanc', 'Blanc'], ['arc', 'Arc-en-ciel']],
     aileron: [['aucun', 'Aucun'], ['sport', 'Sport'], ['cygne', 'Col de cygne'], ['enorme', 'Énorme']],
@@ -33,13 +37,18 @@ const Garage = (() => {
     ['ciel', 'Bleu ciel', '#6db8f2'], ['bleu', 'Bleu mistral', '#1573c9'], ['royal', 'Bleu royal', '#1838c8'], ['marine', 'Bleu marine', '#0e1f4d'], ['violet', 'Violet minuit', '#5a22c8'], ['lilas', 'Lilas', '#b49cf0'],
     ['magenta', 'Magenta', '#d81e9b'], ['rose', 'Rose bonbon', '#ff5fa8'], ['sable', 'Sable', '#d8bf94'], ['cuivre', 'Cuivre', '#b8622e'], ['or', 'Or', '#d9a62e']].map(([id, nom, hex]) => ({ id, nom, hex }));
 
-  const THEMES = ['stade', 'tokyo', 'touge', 'canyon'];
+  const THEMES = ['stade', 'tokyo', 'touge', 'canyon', 'boue'];
   const DEFAUTS = {
     stade: { peinture: '#ff5a1f', accent: '#eef1f4', neon: 'aucun', aileron: 'sport' },
     tokyo: { peinture: '#1573c9', accent: '#12c4f2', neon: 'peinture', aileron: 'sport' },
     touge: { peinture: '#f5f7f8', accent: '#111318', neon: 'aucun', aileron: 'aucun' },
     canyon: { peinture: '#c8321e', accent: '#f3e6cf', neon: 'aucun', aileron: 'aucun' },
+    boue: { peinture: '#f0a800', accent: '#f1ede2', neon: 'aucun', aileron: 'enorme' },
   };
+  // Noms propres au 4x4 : mêmes identifiants, autres pièces
+  const NOMS_BOUE = { aileron: { aucun: 'Toit nu', sport: 'Rampe de phares', cygne: 'Galerie légère', enorme: "Galerie d'expédition" } };
+  // Options à montrer pour un monde : [{ id, nom }]
+  const choix = (liste, th) => { const N = th === 'boue' && NOMS_BOUE[liste]; return N ? options[liste].map(o => ({ ...o, nom: N[o.id] || o.nom })) : options[liste]; };
   const defaut = th => ({ finition: 'brillant', motif: 'origine', jantes: 'origine', ...(DEFAUTS[th] || DEFAUTS.stade) });
 
   /* ---------- styles prêts pour la carte graphique ---------- */
@@ -69,6 +78,7 @@ const Garage = (() => {
   const uni = {
     gChif: { value: null }, gCiel: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] }, gSolC: { value: new THREE.Color('#33363a') }, gGen: { value: new THREE.Vector4(0, 0, 0, 6) },
     gRoute: { value: new THREE.Vector4() }, gDer: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, gDerC: { value: [0, 1, 2, 3].map(() => new THREE.Color()) },
+    gBoue: { value: new THREE.Vector4(.09, .055, .03, 0) }, gCarte: { value: new THREE.Vector4() }, gPiste: { value: Array.from({ length: 16 }, (_, i) => new THREE.Vector2((i - 3) * 12, 0)) }, // salissure (couleur, genre : 0 boue, 1 poussière, 2 neige) ; route devant le cockpit
   };
   function chiffres() {
     if (uni.gChif.value) return;
@@ -83,10 +93,10 @@ const Garage = (() => {
   /* ================= Programmes ================= */
   /* Attributs d'instance, 4 vec4 : iAcc (accent ; pour les roues : couleur et matière de jante), iSty (finition, motif, gabarit, numéro),
      iEtat (km/h, régime, rapport, chaleur des freins), iFeu (stop, recul, aileron mobile, néon compacté) */
-  const VS_TETE = `attribute vec4 iAcc,iSty,iFeu;varying vec3 gPos,gNor,gTeinte,gNeon;varying vec4 gAcc,gSty;
+  const VS_TETE = `attribute vec4 iAcc,iSty,iFeu,iSale;varying vec3 gPos,gNor,gTeinte,gNeon;varying vec4 gAcc,gSty,gSal;
     vec3 gDepaq(float f){if(f<0.)return vec3(0.);vec3 c=vec3(floor(f/65536.),mod(floor(f/256.),256.),mod(f,256.))/255.;return c*c;}
     `;
-  const VS_CORPS = `gPos=position;gNor=normal;gAcc=iAcc;gSty=iSty;gNeon=gDepaq(iFeu.w);gTeinte=vec3(1.);
+  const VS_CORPS = `gPos=position;gNor=normal;gAcc=iAcc;gSty=iSty;gSal=iSale;gNeon=gDepaq(iFeu.w);gTeinte=vec3(1.);
     #ifdef USE_INSTANCING_COLOR
     gTeinte=instanceColor;
     #endif
@@ -104,22 +114,22 @@ const Garage = (() => {
       vec3 haze=gCiel[2]*(nuit>.5?.6:.9);
       if(d.y<0.){float t=h/max(-d.y,.002);vec3 s=gSolC*(ty>.5&&ty<1.5?1.:.85+.3*net*gBruit((o.xz+d.xz*t)*3.));return mix(haze,s,exp(-t*.03));}
       vec3 c=mix(mix(gCiel[2],gCiel[1],smoothstep(0.,.3,d.y)),gCiel[0],smoothstep(.2,.85,d.y));
-      float R=ty<.5?70.:ty<1.5?13.:ty<2.5?22.:120.;vec2 p=o.xz+d.xz/l*R;float e=d.y/l*R+h;
+      float R=ty<.5?70.:ty<1.5?13.:ty<2.5?22.:ty<3.5?120.:26.;vec2 p=o.xz+d.xz/l*R;float e=d.y/l*R+h;
       vec2 q=p/(ty>.5&&ty<1.5?4.:9.);float flou=clamp(length(fwidth(q))*1.6-.2,0.,1.);
       if(ty>.5&&ty<1.5){ // rue de Tokyo : façades, fenêtres et enseignes
         vec2 i=floor(q);float a=gH(i),H=mix(12.+16.*a,18.,flou);vec3 f=vec3(.018,.016,.034);
         vec2 w=vec2((q.x+q.y)*3.,e*.62);float on=step(.62,gH(floor(w)+i*7.))*step(.2,fract(w.x))*step(.3,fract(w.y));f+=mix(on,.18,flou)*mix(vec3(1.,.72,.4),vec3(.5,.75,1.),step(.6,gH(i+3.)))*.55;
         float en=smoothstep(2.4,2.8,e)*smoothstep(6.8,6.4,e)*step(.35,gH(i+9.));vec3 k=.5+.5*cos(6.283*(gH(i+5.)+vec3(0.,.33,.67)));f+=mix(en*k*k*2.6,vec3(.5,.22,.55)*smoothstep(9.,3.,e),flou);
         return mix(f,c,smoothstep(H-.4,H+.4,e));}
-      float H=ty<.5?6.+9.*gBruit(p*.07):ty<2.5?7.+7.*gBruit(p*.16):10.+34.*gBruit(p*.018);
-      vec3 f=ty<.5?vec3(.05,.1,.035)*(.6+.8*gBruit(p*.4)):ty<2.5?vec3(.006,.011,.012):vec3(.3,.11,.05)*(.7+.5*fract(e*.11));
+      float H=ty<.5?6.+9.*gBruit(p*.07):ty<2.5?7.+7.*gBruit(p*.16):ty<3.5?10.+34.*gBruit(p*.018):8.+11.*gBruit(p*.13);
+      vec3 f=ty<.5?vec3(.05,.1,.035)*(.6+.8*gBruit(p*.4)):ty<2.5?vec3(.006,.011,.012):ty<3.5?vec3(.3,.11,.05)*(.7+.5*fract(e*.11)):vec3(.035,.05,.026)*(.5+.9*gBruit(vec2(p.x+p.y,e*.35)*.9));
       return mix(f,c,smoothstep(-1.2,1.2,(e-H)));
     }`;
   /* Motifs. Repère déplié continu : x le long de la voiture, v = |z| - y + ceinture (vaut |z| sur le dessus, puis descend le long des flancs).
      g : (demi-longueur, demi-largeur, échelle, hauteur de ceinture). Renvoie (accent, version sombre, version claire, lumière). */
+  const GAB = '\nvec4 gGab(float t){return t<.5?vec4(2.35,.8,.55,.72):t<1.5?vec4(2.21,.9,1.,.87):t<2.5?vec4(2.1,.83,.92,.87):t<3.5?vec4(2.3,.95,1.05,.95):vec4(2.02,.83,1.12,1.14);}\n';
   const MOTIFS = `
     uniform sampler2D gChif;
-    vec4 gGab(float t){return t<.5?vec4(2.35,.8,.55,.72):t<1.5?vec4(2.21,.9,1.,.87):t<2.5?vec4(2.1,.83,.92,.87):vec4(2.3,.95,1.05,.95);}
     float gB(float x,float px){return clamp(.5+x/px,0.,1.);}
     float gLettre(vec2 q,float i){if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return 0.;return texture2D(gChif,vec2((i+clamp(q.x,.02,.98))/16.,q.y)).r;}
     float gNombre(vec2 q,float n){ // q : -1 à 1, deux chiffres au plus
@@ -150,13 +160,19 @@ const Garage = (() => {
         else if(h<.86)d=min(abs(f.x),abs(f.y));else{d=abs(length(f)-.2);d=min(d,max(.2-length(f)+.04,min(abs(f.x),abs(f.y))));e=.075;}
         float m=gB((e-d)*c,px)*(1.-.75*smoothstep(.12,.5,px/c));m=mix(m,.16,smoothstep(.2,.6,px/c));
         float z=smoothstep(-.12,.3,gBruit(vec2(p.x*1.5+3.,v*2.2))-.42+.32*smoothstep(.6,-.9,X));r.x=m*z;r.y=.35*z*(1.-m);r.w=r.x;}
+      else if(id==10){ // rallye-raid : grands biseaux qui se dispersent en éclats de terre vers l'arrière
+        float t=p.x*.86+v*.52,bord=.12*sin(v*7.)+.10*(gBruit(vec2(v*9.,3.))-.5);r.y=gB(-.35+bord-t,px)*.9;r.x=gB(min(t+.29-bord,.02-t+bord*.4),px);r.z=gB(min(t-.07-bord*.4,.12+bord*.4-t),px);
+        vec2 q=vec2(t*7.,v*11.),i=floor(q);float h=gH(i),d=length(fract(q)-.5-.25*(vec2(gH(i+3.),gH(i+7.))-.5));float e=smoothstep(.95,.0,abs(t+.35)*1.4);float m=gB((.42*e*h-d)*.09,px);r.x=max(r.x,m*step(t,-.3)*step(.45,h));r.y=max(r.y,m*step(-.3,t)*step(t,.02)*.9);r.x*=1.-r.y*step(-.29,t);}
+      else if(id==11){ // courbes de niveau d'une carte de terrain, une maîtresse sur cinq
+        vec2 q=vec2(p.x,v)*1.9/mix(.75,1.,k);float a=(gBruit(q+4.)*.62+gBruit(q*2.1+9.)*.28+gBruit(q*4.3)*.1)*16.,w=length(vec2(dFdx(a),dFdy(a)))+1e-4,d=abs(fract(a)-.5),n5=mod(floor(a),5.);
+        float ep=n5<.5?.16:.06;r.x=clamp((ep-(.5-d))/w*.9+.5,0.,1.)*(1.-smoothstep(.5,1.1,w));r.x=mix(r.x,.18,smoothstep(.35,1.1,w));r.y=.32*smoothstep(6.5,5.5,a);}
       return r;
     }
     // Pastille et numéro posés sur les flancs, le capot et le toit
     void gPastille(inout vec3 c,vec3 p,vec3 n,vec4 g,float t,vec3 acc,vec3 nb,float num){
-      vec4 s=t<.5?vec4(-.8,.9,.155,.075):t<1.5?vec4(.13,.63,.235,.24):t<2.5?vec4(.16,.66,.205,.22):vec4(.1,.68,.25,.27);vec2 q;float R;
+      vec4 s=t<.5?vec4(-.8,.9,.155,.075):t<1.5?vec4(.13,.63,.235,.24):t<2.5?vec4(.16,.66,.205,.22):t<3.5?vec4(.1,.68,.25,.27):vec4(.08,.78,.235,.25);vec2 q;float R;
       if(abs(n.y)<.62&&abs(n.z)>.3){q=vec2(sign(p.z)*(p.x-s.x),p.y-s.y);R=s.z;}
-      else if(n.y>.5){float x0=t<.5?1.02:p.x>.7?1.42:-.45;q=vec2(p.z,p.x-x0);R=x0<0.?s.w*1.35:s.w;}else return;
+      else if(n.y>.5){float x0=t<.5?1.02:p.x>.7?(t>3.5?1.3:1.42):-.45;q=vec2(p.z,p.x-x0);R=x0<0.?s.w*1.35:s.w;}else return;
       float d=length(q),px=length(fwidth(p))+1e-5;c=mix(c,acc,gB(R*1.12-d,px));c=mix(c,nb,gB(R*1.05-d,px)*gB(d-R*.97,px));
       float m=smoothstep(.35,.6,gNombre(q/(R*vec2(.66,.78)),num));c=mix(c,nb,m*step(d,R));
     }
@@ -167,6 +183,41 @@ const Garage = (() => {
       if(id==9){float L=dot(a,vec3(.3,.6,.1));float az=abs(gPos.z);float px=length(fwidth(gPos))+1e-5;c=mix(c,a,gB(min(gPos.y-.3*g.w,.36*g.w-gPos.y),px)*step(.5,abs(gNor.z)));gPastille(c,gPos,normalize(gNor),g,gSty.z,a,L>.25?vec3(.008,.009,.012):vec3(.88),gSty.w);return c;}
       vec4 m=clamp(gMotif(id,gPos,normalize(gNor),g),0.,1.);c=mix(c,o*.16+vec3(.003),m.y);c=mix(c,a,m.x);c=mix(c,mix(a,id==4?vec3(1.,.62,.08):vec3(1.,.95,.85),id==4?.85:.62),m.z);gLum=m.w;return c;}
     `;
+
+  /* ---------- salissure : boue, poussière ou neige ----------
+     gCrasse(p, n, s) : (couverture, relief, part mouillée). s = gSal.x ; à partir de 2, repère d'une roue ou d'un pont (centre = moyeu).
+     Projections en éventail derrière les roues, bas de caisse, arrière, coulures, taches rondes : tout grandit avec s. */
+  const SALETE = `
+    uniform vec4 gBoue;
+    float gTaches(vec2 q,float c,float dens){vec2 i=floor(q/c),f=fract(q/c)-.5,h=vec2(gH(i+1.7),gH(i+8.3))-.5;float r=.46*gH(i+4.1);r*=step(1.-dens,gH(i+12.9));vec2 d=f-h*(1.-2.*r)*.9;float a=atan(d.y,d.x);d+=.16*r*vec2(sin(a*2.+h.x*30.),cos(a*3.+h.y*20.));return smoothstep(0.,.05,r*(.78+.3*gBruit(q/c*4.3))-length(d*vec2(.82,1.1)));}
+    vec3 gCrasse(vec3 p,vec3 n,float s){
+      float px=length(fwidth(p))+1e-5;vec3 a=abs(n);vec2 q;float z;
+      if(s>1.5){s-=2.;float ray=length(p.xy),R=gSty.z<.5?.42:gSty.z<1.5?.335:gSty.z<2.5?.305:gSty.z<3.5?.345:.42;q=a.z>.6?p.xy:vec2(atan(p.y,p.x)*R,p.z);
+        z=.92+.25*smoothstep(R-.012,R-.03,ray)-.3*smoothstep(R*.62,R*.4,ray);}
+      else{vec4 g=gGab(gSty.z);q=a.y>max(a.x,a.z)?p.xz:a.x>a.z?p.zy:p.xy;float y=p.y/g.w,az=abs(p.z)/g.y,cote=smoothstep(.55,.85,az);
+        z=.95*smoothstep(.98,.3,y)*mix(.75,1.,cote);
+        for(int k=0;k<2;k++){float d=(k==0?.61:-.61)*g.x-p.x,h=.92+.2*smoothstep(0.,.8,d)-.55*smoothstep(.5,1.35,d);z=max(z,cote*smoothstep(-.42,.02,d)*smoothstep(1.45,.25,d)*smoothstep(h+.24,h-.38,y)*1.12);}
+        z=max(z,smoothstep(.35,.8,-n.x)*smoothstep(-.7,-.85,p.x/g.x)*mix(1.12,.5,smoothstep(.5,1.55,y)));
+        z=max(z,smoothstep(.35,.8,n.x)*smoothstep(.6,.8,p.x/g.x)*mix(1.,.22,smoothstep(.35,.95,y)));
+        z=max(z,.2+.18*smoothstep(.5,1.,az));}
+      if(s<.004)return vec3(0.);
+      float b1=gBruit(q*3.1+gSty.w),b2=gBruit(q*10.7+3.),b3=mix(gBruit(q*41.)*.6+gBruit(q*97.)*.4,.5,smoothstep(.004,.02,px));
+      float vert=1.-smoothstep(.4,.8,a.y),coul=gBruit(vec2(q.x*31.,q.y*2.6+b1*2.))*vert,file=gBruit(vec2(q.x*2.1,q.y*19.));
+      float ch=z*1.22+(b1-.5)*.62+(b2-.5)*.42+(b3-.5)*.26+(coul-.42*vert)*.34*z+(file-.5)*.16,se=1.95-1.62*pow(s,.62),e=ch-se;
+      float co=smoothstep(0.,.11,e),dens=clamp((z*1.15-.05)*s*1.25,0.,.8),t=0.;
+      if(gBoue.w<.5&&px<.02){t=gTaches(q,.085,dens*.32);t=max(t,gTaches(q+.37,.034,dens*.8)*smoothstep(.014,.005,px));t=max(t,gTaches(q+.71,.015,dens)*smoothstep(.007,.003,px));}
+      float voile=clamp((ch-se+.62)*.95,0.,1.)*mix(.55,.8,b3);voile*=voile; // film séché, plus léger, autour des paquets
+      float h=clamp(e*1.6,0.,1.)*(.45+.55*b3)+t*.35;
+      return vec3(max(max(co*.97,t*.96),voile*.62*min(1.,s*2.5)),h,clamp(max(co*smoothstep(.12,.5,e),t*.6)*mix(.4,1.,b2),0.,1.));
+    }
+    vec3 gTerre(vec3 k){return gBoue.w>1.5?gBoue.rgb*(.86+.14*k.y):gBoue.w>.5?gBoue.rgb*(.8+.35*k.y):gBoue.rgb*mix(1.6,.55,k.z)*(.82+.4*k.y);}
+    vec3 gBosse(vec3 N,vec3 vue,float h,float k){vec3 dx=dFdx(vue),dy=dFdy(vue),r1=cross(dy,N),r2=cross(N,dx);float d=dot(dx,r1);vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2)*k;return normalize(abs(d)*N-g);}
+    `;
+  // Tôle sale : la boue recouvre la couleur, éteint le vernis et donne du relief
+  const SALIR = `
+    if(gSal.x>.004){vec3 gk=gCrasse(gPos,normalize(gNor),gSal.x);if(gk.x>.002){
+      diffuseColor.rgb=mix(diffuseColor.rgb,gTerre(gk),gk.x);roughnessFactor=mix(roughnessFactor,gBoue.w>.5?.95:mix(.93,.38,gk.z*gk.z),gk.x);metalnessFactor*=1.-gk.x;gVer*=1.-gk.x;gLum*=1.-gk.x;
+      normal=normalize(mix(normal,gBosse(normal,-vViewPosition,gk.y,.007),gk.x));}}`;
   /* Finitions, juste avant l'éclairage : gM = part de tôle peinte. Modifie diffuseColor, rugosité, métal, normale (paillettes) et vernis. */
   const FINITION = `
     float gVer=clearcoat,gVerR=clearcoatRoughness;vec3 gVue=normalize(vViewPosition),gRm=inverseTransformDirection(reflect(-gVue,geometryNormal),viewMatrix);float gF=pow(1.-clamp(dot(geometryNormal,gVue),0.,1.),5.),gK=.55;
@@ -188,7 +239,7 @@ const Garage = (() => {
         float fil=1.-abs(s>.5?r.y:r.x)*1.2;vec3 k=mix(vec3(.022,.023,.026),c*.8,gA>.5?.8:.13);c=k*mix(1.,mix(.55,1.5,s)*fil*1.2,net*(gA>.5?.25:.9));ru=mix(.42,mix(.34,.52,s),net);me=.35;gVer=.35;gVerR=.32;gK=.12;}
       diffuseColor.rgb=mix(diffuseColor.rgb,c,gM);roughnessFactor=mix(roughnessFactor,ru,gM);metalnessFactor=mix(metalnessFactor,me,gM);
       totalEmissiveRadiance+=gAcc.rgb*gLum*gM*(gGen.y>.5?.35:.1);
-    }`;
+    }`+SALIR;
   // Après l'éclairage : reflet du décor dans le vernis, sol sombre sous la caisse, lueur du néon
   const REFLET = `
     {vec3 gW=(inverse4g(viewMatrix,-vViewPosition));float bas=mix(.42,1.,smoothstep(.06,.5,gPos.y));
@@ -196,7 +247,7 @@ const Garage = (() => {
       float kk=gK*gVer*(.045+.955*gF)*.9;if(gM>.5&&int(gSty.x+.5)==5)kk=.75;
       if(kk>.004){vec3 fo=gFond(gRm,gW,max(gPos.y,.05),0.);if(gM>.5&&int(gSty.x+.5)==5)fo=mix(fo,vec3(dot(fo,vec3(.3,.55,.15))),.45)*mix(1.5,.75,smoothstep(.02,.3,abs(gRm.y)));totalEmissiveRadiance+=fo*kk*(gM>.5&&int(gSty.x+.5)==5?diffuseColor.rgb*1.15:vec3(1.))*mix(.5,1.,bas);}
       float nb=smoothstep(.62,.12,gPos.y)*(.55+.45*clamp(-gNor.y+.3,0.,1.));totalEmissiveRadiance+=gNeon*nb*nb*(diffuseColor.rgb*.6+.03)*(gGen.y>.5?.5:.12);}`;
-  const FS_TETE = 'varying vec3 gPos,gNor,gTeinte,gNeon;varying vec4 gAcc,gSty;float gM=0.,gA=0.;\n' + OUTILS + FOND + MOTIFS + 'vec3 inverse4g(mat4 v,vec3 p){return (vec4(p-v[3].xyz,0.)*v).xyz;}\n';
+  const FS_TETE = 'varying vec3 gPos,gNor,gTeinte,gNeon;varying vec4 gAcc,gSty,gSal;float gM=0.,gA=0.;\n' + OUTILS + FOND + GAB + MOTIFS + SALETE + 'vec3 inverse4g(mat4 v,vec3 p){return (vec4(p-v[3].xyz,0.)*v).xyz;}\n';
 
   /* Donne finitions et motifs à une matière physique. couleur : code qui remplace <color_fragment> ;
      il doit fixer diffuseColor.rgb, gM (part peinte) et gA (1 = accent). */
@@ -215,19 +266,21 @@ const Garage = (() => {
   const phys = o => new THREE.MeshPhysicalMaterial({ roughness: .3, metalness: .2, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: 1.1, ...o });
 
   /* ---------- pièces multicolores : 'prop' (intérieurs, roues...) et 'verni' (ailerons) ---------- */
-  const VS_PROP = `attribute vec4 iAcc,iSty,iEtat,iFeu;varying vec3 gPos,gTeinte,gNeon,gNor;varying vec4 gAcc,gSty,gEtat,gFeu,gLim;
+  const VS_PROP = `attribute vec4 iAcc,iSty,iEtat,iFeu,iSale;varying vec3 gPos,gNeon,gNor;varying float gExpo;varying vec4 gAcc,gSty,gEtat,gFeu,gLim,gSal;
     vec3 gDepaq(float f){if(f<0.)return vec3(0.);vec3 c=vec3(floor(f/65536.),mod(floor(f/256.),256.),mod(f,256.))/255.;return c*c;}
     `;
-  const AILE_MOBILE = `if(lim.w<-6.5){float ga=lim.z*iFeu.z;mat2 gr=mat2(cos(ga),sin(ga),-sin(ga),cos(ga));transformed.xy=lim.xy+gr*(transformed.xy-lim.xy);}\n`;
+  const AILE_MOBILE = `if(lim.w<-6.5&&lim.w>-7.5){float ga=lim.z*iFeu.z;mat2 gr=mat2(cos(ga),sin(ga),-sin(ga),cos(ga));transformed.xy=lim.xy+gr*(transformed.xy-lim.xy);}
+    if(lim.w<-7.5){float ga=(iSale.x>.06?.5-.5*cos(uT*3.4):0.)*1.62,c=cos(ga),s=sin(ga);vec3 k=normalize(vec3(.78,.625,0.)),v=transformed-lim.xyz;transformed=lim.xyz+v*c+cross(k,v)*s+k*dot(k,v)*(1.-c);}\n`;
   // Cadrans et écrans : u = position dans le cadran (-1 à 1), code = gLim.w
   const CADRANS = `
+    uniform vec2 gPiste[16];uniform vec4 gCarte;
     float gTexte(vec2 q,float ligne){if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return 0.;return texture2D(gChif,vec2(.8125+q.x*.1875,(ligne>.5?0.:.5)+q.y*.5)).r;}
     float gEntier(vec2 q,float n,float nb){if(q.x<0.||q.x>=nb||q.y<0.||q.y>1.)return 0.;float i=nb-1.-floor(q.x),P=i<.5?1.:i<1.5?10.:i<2.5?100.:1000.;n=floor(n+.5);if(n<P&&i>.5)return 0.;return gLettre(vec2(fract(q.x),q.y),mod(floor(n/P+.0001),10.));}
     float gRapport(vec2 q,float r){return gLettre(q,r<-.5?11.:r<.5?10.:r);}
     vec3 gInstrument(vec2 u,float code,float z){
       float reg=clamp(gEtat.y,0.,1.05),vit=gEtat.x,rap=gEtat.z;vec3 c=vec3(0.);float px=length(fwidth(u))+1e-4;
       if(code<12.5){ // cadran à aiguille : 10 compte-tours, 11 vitesse, 12 petit cadran (z = valeur)
-        float maxi=gSty.z<1.5?320.:gSty.z<2.5?180.:280.,val=code<10.5?reg:code<11.5?clamp(vit/maxi,0.,1.04):clamp(z+.08*reg,0.,1.),a=3.927-4.712*val;
+        float maxi=gSty.z<1.5?320.:gSty.z<2.5?180.:gSty.z<3.5?280.:200.,val=code<10.5?reg:code<11.5?clamp(vit/maxi,0.,1.04):clamp(z+.08*reg,0.,1.),a=3.927-4.712*val;
         float l=length(u),t=atan(u.y,u.x);if(t<-1.6)t+=6.2832;float k=(3.927-t)/4.712; // 0 à 1 le long de l'échelle
         if(code<11.5){float nb=code<10.5?(gSty.z<1.5?9.:8.):maxi/40.,j=floor(k*nb+.5);if(j>=0.&&j<=nb+.1){float b=3.927-4.712*j/nb;vec2 o=vec2(cos(b),sin(b))*.6,q=(u-o)/vec2(.2,.17);float v=code<10.5?j:j*40.;
             float n=code<10.5?gLettre(q*.5+.5,mod(v,10.)):gEntier(vec2((q.x*.5+.5)*3.-(v<9.5?-1.:v<99.5?-.5:0.),q.y*.4+.5),v,3.);c+=vec3(.85,.93,1.)*smoothstep(.3,.7,n)*1.1;}
@@ -245,6 +298,24 @@ const Garage = (() => {
         c=vec3(.003,.02,.034)*(1.+.5*step(.5,fract(u.y*9.)));c+=vec3(.75,.95,1.)*gEntier((u-vec2(-.93,-.12))/vec2(.21,.86),floor((900.+7600.*reg)/20.)*20.,4.)*1.5;c+=vec3(.1,.5,.65)*gTexte((u-vec2(-.03,-.1))/vec2(.24,.3),1.);
         c+=vec3(1.,.18,.55)*gEntier((u-vec2(.22,.02))/vec2(.12,.7),vit,3.)*1.6;c+=vec3(.6,.12,.35)*gTexte((u-vec2(.24,-.22))/vec2(.3,.24),0.);c+=vec3(1.,.72,.12)*gRapport((u-vec2(.68,-.18))/vec2(.25,.98),rap)*1.9;
         float b=(u.x+.93)/1.86;c+=(step(b,reg)*1.3+.05)*step(0.,b)*step(b,1.)*step(-.88,u.y)*step(u.y,-.68+.3*b)*step(.14,fract(b*18.))*(b<.62?vec3(.05,.75,1.):b<.84?vec3(1.,.6,.1):vec3(1.,.05,.1));}
+      else if(code<17.5&&code>16.5){ // GPS de rallye : trace devant la voiture, courbes de niveau, vitesse, cap, distance
+        vec2 m=vec2(u.x*1.6,u.y+.42)*62.;float cap=gSal.w;vec2 w=mat2(cos(cap),sin(cap),-sin(cap),cos(cap))*vec2(m.y,-m.x);vec2 mo=(w+gCarte.xy)*.021;float a=(gBruit(mo)*.7+gBruit(mo*2.3+5.)*.3)*9.,wa=fwidth(a)+1e-4;
+        c=mix(vec3(.02,.05,.028),vec3(.05,.062,.03),gBruit(mo*.8+2.));c+=vec3(.05,.07,.035)*clamp(1.-abs(fract(a)-.5)/wa*.7,0.,1.);
+        float d=1e3,dl=1e3;for(int i=0;i<15;i++){vec2 A=gPiste[i],B=gPiste[i+1],P=vec2(m.y,m.x),e=B-A,q=P-A;float t=clamp(dot(q,e)/dot(e,e),0.,1.);d=min(d,length(q-e*t));}
+        float pm=length(fwidth(m));c=mix(c,vec3(.02),smoothstep(5.6+pm,5.6,d));c=mix(c,vec3(1.,.42,.05)*.8,smoothstep(3.6+pm,3.6,d));c=mix(c,vec3(1.,.8,.4),smoothstep(.8+pm,.8,d)*step(.4,fract(gPiste[3].x*.0+m.y*.1)));
+        vec2 f=m-vec2(0.,-1.);float tri=max(abs(f.x)*1.7+f.y*.8-4.6,-f.y-3.6+abs(f.x)*.6);c=mix(c,vec3(0.),smoothstep(1.4,.6,tri));c=mix(c,vec3(.2,.95,1.),smoothstep(pm,-pm,tri));
+        if(u.y>.62){c=vec3(.006,.01,.014);c+=vec3(1.)*gEntier((u-vec2(-.95,.68))/vec2(.1,.27),vit,3.)*1.3;c+=vec3(.4,.6,.7)*gTexte((u-vec2(-.62,.7))/vec2(.24,.2),0.);float dg=mod(cap*-57.2958+450.,360.);c+=vec3(1.,.72,.2)*gEntier((u-vec2(.42,.68))/vec2(.1,.27),dg,3.)*1.3;c+=vec3(1.,.72,.2)*smoothstep(.022,.01,abs(length((u-vec2(.765,.9))*vec2(1.6,1.))-.035));c+=vec3(1.,.2,.1)*gLettre((u-vec2(.86,.68))/vec2(.1,.27),10.);}
+        c*=1.15;}
+      else if(code<18.5&&code>17.5){ // boussole : la rose tourne sous le repère
+        float l=length(u),cap=mod(gSal.w,6.28318),t=atan(u.x,u.y)-cap+1.5708,g=t*57.2958;c=vec3(.01,.013,.016);float gr=abs(fract(g/30.+.5)-.5)*30.,pt=abs(fract(g/10.+.5)-.5)*10.;
+        c+=vec3(.9)*(step(gr,1.8)*step(.7,l)+step(pt,.9)*step(.82,l))*step(l,.95);
+        for(int i=0;i<4;i++){float b=1.5708*float(i)+cap-1.5708;vec2 o=vec2(sin(b),cos(b))*.47,q=u-o,v=vec2(dot(q,vec2(cos(b),-sin(b))),dot(q,vec2(sin(b),cos(b))));if(i==0)c+=vec3(1.,.18,.06)*gLettre(v/vec2(.36,.46)+.5,10.)*1.6;else c+=vec3(.85)*gEntier(v/vec2(.2,.32)+vec2(i==1?.5:1.,.5),float(i)*9.,i==1?1.:2.);}
+        c+=vec3(1.,.55,.05)*gB(.06-abs(u.x)-(.98-u.y)*.0,.03)*step(.62,u.y)*step(l,1.);}
+      else if(code>18.5){ // inclinomètre : horizon, dévers et pente
+        float ro=gSal.y,ta=gSal.z,l=length(u);vec2 v=vec2(cos(ro)*u.x+sin(ro)*u.y,-sin(ro)*u.x+cos(ro)*u.y);float h=v.y+clamp(ta*2.2,-.6,.6);
+        c=mix(vec3(.2,.1,.035),vec3(.03,.13,.22),smoothstep(-px,px,h));c+=vec3(.9)*smoothstep(.035,.015,abs(h));for(int i=1;i<4;i++){float e=float(i)*.19;c+=vec3(.6)*smoothstep(.02,.008,abs(abs(h)-e))*step(abs(v.x),i==2?.3:.17);}
+        float t=atan(u.x,u.y)*57.2958,gr=abs(fract(t/10.+.5)-.5)*10.;c=mix(c,vec3(.012),smoothstep(.76,.78,l));c+=vec3(.9)*step(gr,1.)*step(.8,l)*step(l,.96)*step(abs(t),62.)*(abs(t)>41.?vec3(1.,.15,.08):abs(t)>21.?vec3(1.,.75,.1):vec3(.8));
+        float ti=t-ro*57.2958;c+=vec3(1.,.5,.05)*smoothstep((l-.62)*40.,(l-.62)*40.-2.,abs(ti))*step(l,.78)*step(.62,l)*1.5;c=mix(c,vec3(1.,.6,.05),max(smoothstep(.035,.02,abs(u.y))*step(.16,abs(u.x))*step(abs(u.x),.52),smoothstep(.06,.045,l)));}
       else{c=vec3(0.,.008,.006);c+=vec3(.2,1.,.62)*gEntier((u+vec2(.6,.8))/vec2(.4,1.6),vit,3.)*1.6;} // petit afficheur de vitesse
       return c;
     }`;
@@ -256,22 +327,28 @@ const Garage = (() => {
     else if(gC>3.5&&gC<4.5){float q=clamp(gEtat.w,0.,1.)*smoothstep(.055,.13,length(gPos.xy));diffuseColor.rgb*=1.-.6*q;totalEmissiveRadiance+=vec3(1.,.13+.3*q*q,.015+.12*q*q*q)*q*q*(.8+3.4*q);}
     else if(gC>4.5&&gC<5.5)totalEmissiveRadiance+=vec3(1.,.97,.9)*gFeu.y*4.;
     else if(gC>5.5&&gC<6.5){ // pneu : sculptures, usure et flanc satiné ; estompés quand la roue tourne vite
-      float R=gSty.z<.5?.42:gSty.z<1.5?.335:.305,q=length(gPos.xy),a=atan(gPos.y,gPos.x),z=gPos.z,net=1.-smoothstep(35.,110.,gEtat.x);float px=length(fwidth(gPos))+1e-5;
+      float R=gSty.z<.5?.42:gSty.z<1.5?.335:gSty.z<2.5?.305:gSty.z<3.5?.345:9.,q=length(gPos.xy),a=atan(gPos.y,gPos.x),z=gPos.z,net=1.-smoothstep(35.,110.,gEtat.x);float px=length(fwidth(gPos))+1e-5;
       if(q>R*.962){float m=0.,A=a*R;if(gSty.z>.5){float az=abs(z),s=sign(z);m=gB(.0032-abs(fract((A+az*.62*s)/.052)-.5)*.052,px)*step(.018,az);m=max(m,gB(.0016-abs(fract((A-az*.9*s)/.026)-.5)*.026,px)*step(az,.07)*step(.03,az));m*=1.-smoothstep(.0,.02,px-.004);}
         else m=.35*gBruit(vec2(A*60.,z*24.));diffuseColor.rgb*=mix(1.,.28,m*net);diffuseColor.rgb+=.012*(1.-smoothstep(.0,.6,abs(z)/R));roughnessFactor=mix(.86,.97,m);}
+      else if(R>1.){diffuseColor.rgb*=.8+.35*gBruit(gPos.xy*60.);roughnessFactor=.88;}
       else{float n=gB(.0012-abs(fract((q-R*.72)/.011)-.5)*.011,px)*smoothstep(.006,.002,px);diffuseColor.rgb*=1.-.35*n;roughnessFactor=.72;}}
     else if(gC>6.5&&gC<7.5){vec3 nn=abs(gNor);vec2 q=(nn.y>.6?gPos.xz:nn.x>.6?gPos.zy:gPos.xy)*190.;vec2 fw=fwidth(q);float net=1.-smoothstep(.25,.9,max(fw.x,fw.y));vec2 i=floor(q);diffuseColor.rgb*=mix(1.,mix(.5,1.7,step(1.5,mod(i.x+i.y,4.))),net);}
     else if(gC>7.5&&gC<8.5)totalEmissiveRadiance+=vec3(1.,.035,.03)*(gFeu.x>.5?7.:1.4);
     if(gLim.w>9.5){diffuseColor.rgb=vec3(.004);roughnessFactor=.25;metalnessFactor=0.;totalEmissiveRadiance+=gInstrument(gLim.xy,gLim.w,gLim.z);}`;
+  // Pièces : tout ce qui est exposé se salit ; l'intérieur reste propre
+  const SALIR_PIECE = `
+    if(gSal.x>.004&&gExpo>-.5&&gLim.w<9.5){float ex=1.;if(gExpo<.5&&gSal.x<1.5){vec4 g=gGab(gSty.z);ex=max(step(.88*g.y,abs(gPos.z)),step(.74*g.x,abs(gPos.x)))*step(gPos.y,.8*g.w);}
+      if(ex>.5){vec3 gk=gCrasse(gPos,normalize(gNor),gSal.x);if(gC>5.5&&gC<6.5)gk.x*=.9;if(gk.x>.002){diffuseColor.rgb=mix(diffuseColor.rgb,gTerre(gk),gk.x);roughnessFactor=mix(roughnessFactor,gBoue.w>.5?.95:mix(.93,.38,gk.z*gk.z),gk.x);metalnessFactor*=1.-gk.x;totalEmissiveRadiance*=1.-.8*gk.x;
+        normal=normalize(mix(normal,gBosse(normal,-vViewPosition,gk.y,.007),gk.x));}}}`;
   const NEON_BAS = 'float gNb=smoothstep(.55,.08,(gC>1.5&&gC<2.5)||gC>5.5&&gC<6.5?.3:gPos.y);totalEmissiveRadiance+=gNeon*gNb*gNb*(diffuseColor.rgb+.02)*(gGen.y>.5?.45:.1);';
   function prop() {
     const base = Decor.matter({ envMapIntensity: .9 }), m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: .9 }); chiffres(); m.extensions = { derivatives: true };
     m.onBeforeCompile = s => {
       base.onBeforeCompile(s); Object.assign(s.uniforms, uni);
       s.vertexShader = VS_PROP + s.vertexShader.replace('mix(vec3(1.),instanceColor,aux.y)', 'mix(vec3(1.),instanceColor,aux.y>1.5?0.:aux.y)').replace('float la=lim.z*', 'float la=(abs(lim.w)>6.5?0.:lim.z)*').split('if(lim.z!=0.)').join('if(la!=0.)')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + AILE_MOBILE + 'gPos=position;gNor=normal;gLim=lim;gAcc=iAcc;gSty=iSty;gEtat=iEtat;gFeu=iFeu;gNeon=gDepaq(iFeu.w);gTeinte=vec3(1.);\n');
-      s.fragmentShader = 'varying vec3 gPos,gTeinte,gNeon,gNor;varying vec4 gAcc,gSty,gEtat,gFeu,gLim;uniform vec3 gSolC;uniform vec4 gGen;\n' + OUTILS + MOTIFS + CADRANS + s.fragmentShader
-        .replace('#include <lights_physical_fragment>', PIECES + NEON_BAS + '\n#include <lights_physical_fragment>');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + AILE_MOBILE + 'gPos=position;gNor=normal;gLim=lim;gAcc=iAcc;gSty=iSty;gEtat=iEtat;gFeu=iFeu;gNeon=gDepaq(iFeu.w);gSal=iSale;gExpo=aux.x>150.?-1.:aux.x>50.?1.:0.;vAux.x=mod(aux.x,100.);\n').replace('attribute float wind;', '').replace(/if\(wind!=0\.\)\{[^}]*\}/, '');
+      s.fragmentShader = 'varying vec3 gPos,gNeon,gNor;varying float gExpo;varying vec4 gAcc,gSty,gEtat,gFeu,gLim,gSal;uniform vec3 gSolC;uniform vec4 gGen;\n' + OUTILS + GAB + MOTIFS.replace(/\/\/ Couleur finale[\s\S]*$/, '') + SALETE + CADRANS + s.fragmentShader
+        .replace('#include <lights_physical_fragment>', PIECES + SALIR_PIECE + NEON_BAS + '\n#include <lights_physical_fragment>');
     };
     m.customProgramCacheKey = () => 'garage-prop'; return m;
   }
@@ -279,9 +356,9 @@ const Garage = (() => {
   function verni() {
     const m = phys({ vertexColors: true, roughness: 1, metalness: 1 }); habiller(m, 'verni', `diffuseColor.rgb*=vColor;if(vAux.y>.5&&vAux.y<1.5){diffuseColor.rgb*=gTeinte;gM=1.;}else if(vAux.y>2.5&&vAux.y<3.5){diffuseColor.rgb=gAcc.rgb;gM=1.;gA=1.;}`);
     const f = m.onBeforeCompile; m.onBeforeCompile = s => {
-      f(s); s.vertexShader = 'attribute vec4 aux,iEtat;varying vec4 vAux,gEtat,gFeu;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAux=aux;gEtat=iEtat;gFeu=iFeu;');
+      f(s); s.vertexShader = 'attribute vec4 aux,iEtat;varying vec4 vAux,gEtat,gFeu;\n' + s.vertexShader.replace('#include <color_vertex>', 'vColor=color;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAux=aux;gEtat=iEtat;gFeu=iFeu;');
       s.fragmentShader = 'varying vec4 vAux,gEtat,gFeu;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vAux.z;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vAux.w;')
-        .replace('float gVer=clearcoat', `if(vAux.y>6.5&&vAux.y<7.5){vec2 q=(abs(gNor.y)>.6?gPos.xz:gPos.xy)*190.;vec2 fw=fwidth(q);float net=1.-smoothstep(.25,.9,max(fw.x,fw.y));vec2 i=floor(q);diffuseColor.rgb*=mix(1.,mix(.5,1.7,step(1.5,mod(i.x+i.y,4.))),net);}if(vAux.y>7.5)totalEmissiveRadiance+=vec3(1.,.035,.03)*(gFeu.x>.5?7.:1.4);\nfloat gVer=clearcoat`);
+        .replace('float gVer=clearcoat', `if(vAux.y>6.5&&vAux.y<7.5){vec2 q=(abs(gNor.y)>.6?gPos.xz:gPos.xy)*190.;vec2 fw=fwidth(q);float net=1.-smoothstep(.25,.9,max(fw.x,fw.y));vec2 i=floor(q);diffuseColor.rgb*=mix(1.,mix(.5,1.7,step(1.5,mod(i.x+i.y,4.))),net);}if(vAux.y>7.5&&vAux.y<8.5)totalEmissiveRadiance+=vec3(1.,.035,.03)*(gFeu.x>.5?7.:1.4);if(vAux.y>8.5)totalEmissiveRadiance+=vec3(1.,.9,.68)*4.2;\nfloat gVer=clearcoat*(vAux.y<.5?1.-smoothstep(.52,.7,vAux.z):1.)`);
     };
     return m;
   }
@@ -304,7 +381,7 @@ const Garage = (() => {
         if(r.y<-.002){float t=gPos.y/-r.y;vec3 p=gPos+r*t;float b=-p.x,z=p.z-gRoute.x-gRoute.y*b-gRoute.z*b*b,HW=gGen.z,px=fwidth(z)*1.2+.01,fd=exp(-t*.016);
           float ro=smoothstep(HW+.05+px,HW-.05,abs(z));vec3 as=gSolC*(.9+.25*gBruit(p.xz*vec2(.7,5.)));
           float li=smoothstep(px+.09,.05,abs(abs(z)-HW+.35))+smoothstep(px+.07,.04,abs(z))*step(.5,fract((gRoute.w-b)/12.));as=mix(as,vec3(nuit>.5?.2:.75),clamp(li,0.,1.)*.85);
-          vec3 cote=gGen.x<.5?vec3(.1,.22,.05):gGen.x<1.5?gSolC*1.3:gGen.x<2.5?vec3(.012,.02,.012):vec3(.42,.19,.09);
+          vec3 cote=gGen.x<.5?vec3(.1,.22,.05):gGen.x<1.5?gSolC*1.3:gGen.x<2.5?vec3(.012,.02,.012):gGen.x<3.5?vec3(.42,.19,.09):vec3(.07,.075,.03);
           vec3 hz=gCiel[2]*(nuit>.5?.5:.85);c=mix(hz,mix(cote,as,ro),fd);if(nuit>.5&&gGen.x<1.5)c+=vec3(.12,.03,.14)*fd*gBruit(p.xz*.35)*ro;}
         for(int i=0;i<4;i++){vec4 D=gDer[i];if(D.w<.5||r.x>-.05)continue;float t=(D.x-gPos.x)/r.x;if(t<.3)continue;vec2 q=(gPos+r*t).zy-D.zy;float px=length(fwidth(q))+.004;
           float a=abs(q.x),l=mix(.92,.62,smoothstep(.8,1.3,q.y)),co=smoothstep(px,-px,a-l)*smoothstep(-px,px,q.y-.12)*smoothstep(px,-px,q.y-1.28);
@@ -327,9 +404,22 @@ const Garage = (() => {
   function matieres(anciennes) {
     const M = anciennes; M.paint = habiller(phys({ roughness: .32, metalness: .25, clearcoatRoughness: .06 }), 'peinture', PEINTURE); M.accent = habiller(phys({ roughness: .33, metalness: .1 }), 'accent', ACCENT);
     M.prop = prop(); M.verni = verni(); M.mirror = miroir();
-    const simple = (m, cle, code) => { m.onBeforeCompile = s => { s.vertexShader = 'attribute vec4 iAcc,iEtat;varying vec4 gAcc,gEtat;varying vec3 gPos;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ngAcc=iAcc;gEtat=iEtat;gPos=position;'); s.fragmentShader = 'varying vec4 gAcc,gEtat;varying vec3 gPos;\n' + s.fragmentShader.replace('#include <lights_physical_fragment>', code + '\n#include <lights_physical_fragment>'); }; m.customProgramCacheKey = () => 'garage-' + cle; };
+    // Matières simples : état et salissure. code : réglages propres ; expo : part de la salissure
+    const simple = (m, cle, code, expo = 1, verre = 0) => {
+      const base = m.isMeshBasicMaterial; m.extensions = { ...(m.extensions || {}), derivatives: true };
+      m.onBeforeCompile = s => {
+        s.uniforms.gBoue = uni.gBoue; s.vertexShader = 'attribute vec4 iAcc,iEtat,iSale,iSty;varying vec4 gAcc,gEtat,gSal,gSty;varying vec3 gPos,gNor;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ngAcc=iAcc;gEtat=iEtat;gSal=iSale;gSty=iSty;gPos=position;gNor=normal;');
+        const sale = `if(gSal.x>.004){vec3 gk=gCrasse(gPos,normalize(gNor),gSal.x);gk.x*=${expo.toFixed(2)};` + (verre ? `
+            float pb=smoothstep(.1,.35,gNor.x)*step(1.1,gPos.y)*step(3.5,gSty.z);if(pb>.5){ // pare-brise : la boue s'arrête où passent les balais
+              for(int i=0;i<2;i++){vec2 q=vec2(gPos.z-(i==0?-.5:.1),(gPos.y-1.175)*1.28);float l=length(q),a=atan(q.y,q.x),z=smoothstep(.13,.15,l)*smoothstep(.535,.52,l)*smoothstep(-.02,.03,a)*smoothstep(1.68,1.62,a);gk.x*=1.-z*(.9-.12*gBruit(vec2(l*90.,a*2.)));}}
+            diffuseColor.a=mix(diffuseColor.a,1.,gk.x*.94);` : '') + 'diffuseColor.rgb=mix(diffuseColor.rgb,gTerre(gk),gk.x);' + (base ? '}' : 'roughnessFactor=mix(roughnessFactor,mix(.93,.42,gk.z*gk.z),gk.x);metalnessFactor*=1.-gk.x;}');
+        s.fragmentShader = 'varying vec4 gAcc,gEtat,gSal,gSty;varying vec3 gPos,gNor;\n' + OUTILS + GAB + SALETE + (base ? s.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n' + sale) : s.fragmentShader.replace('#include <lights_physical_fragment>', code + '\n' + sale + '\n#include <lights_physical_fragment>'));
+      };
+      m.customProgramCacheKey = () => 'garage-' + cle;
+    };
     simple(M.rim, 'jante', 'if(gAcc.w>-.5){diffuseColor.rgb=gAcc.rgb;roughnessFactor=floor(gAcc.w+.001)*.01;metalnessFactor=fract(gAcc.w+.001);}');
-    simple(M.disc, 'disque', 'float q=clamp(gEtat.w,0.,1.)*smoothstep(.055,.13,length(gPos.xy));totalEmissiveRadiance+=vec3(1.,.13+.3*q*q,.015+.12*q*q*q)*q*q*(.8+3.4*q);');
+    simple(M.disc, 'disque', 'float q=clamp(gEtat.w,0.,1.)*smoothstep(.055,.13,length(gPos.xy));totalEmissiveRadiance+=vec3(1.,.13+.3*q*q,.015+.12*q*q*q)*q*q*(.8+3.4*q);', .4);
+    if (M.glassy) simple(M.glassy, 'vitre', '', .9, 1); if (M.glass) simple(M.glass, 'vitre-loin', '', .8, 0); if (M.carbon) simple(M.carbon, 'carbone', ''); if (M.front) simple(M.front, 'phare', '', .7); if (M.rear) simple(M.rear, 'feu', '', .6);
     return M;
   }
   // Ancienne carrosserie à image (modèles lointains) : la peinture est là où l'image est blanche ; le bas noir de la petite trois portes prend l'accent
@@ -386,7 +476,7 @@ const Garage = (() => {
   }
   // { id: géométrie } pour un modèle ; la monoplace garde ses propres ailes
   function ailerons(d, simple) {
-    if (d.sansAileron) return {}; const A = ancrage(d), o = {}; for (const id of ['sport', 'cygne', 'enorme']) { o[id] = (d.ailerons && d.ailerons[id]) || aileron(id, A); if (simple) o[id] = alleger(o[id], .035); } return o;
+    if (d.sansAileron) return {}; const A = ancrage(d), o = {}; for (const id of ['sport', 'cygne', 'enorme']) { o[id] = (d.ailerons && d.ailerons[id]) || aileron(id, A); if (simple && !(d.leger && d.ailerons)) o[id] = fondre(o[id], d.cible ? d.cible * .17 : d.net ? 1400 : 600); } return o;
   }
 
   /* ================= Niveau intermédiaire =================
@@ -402,19 +492,62 @@ const Garage = (() => {
     const p = r.attributes.position.array, q = r.attributes.normal.array; for (let i = 0; i < v; i++) { const c = de[src[i]] * 4, l = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1; for (let j = 0; j < 3; j++) { p[i * 3 + j] = S[c + j] / S[c + 3]; q[i * 3 + j] = nor[i * 3 + j] / l; } }
     r.setIndex(new THREE.BufferAttribute(v > 65535 ? new Uint32Array(out) : new Uint16Array(out), 1)); return r;
   }
+  /* Simplification fidèle, par contraction d'arêtes (erreur quadrique) : garde la silhouette, les bords des panneaux et les limites
+     de couleur ; les petites pièces disparaissent d'abord. Les sommets confondus sont soudés pour la forme, mais chaque coin garde
+     sa normale, sa couleur et sa matière. */
+  function fondre(g, max, tolMax = .06) {
+    const A = g.attributes, P = A.position.array, N = A.normal.array, n = A.position.count, I = g.index ? g.index.array : null, nt = (I ? I.length : n) / 3 | 0; if (nt <= max) return g;
+    const col = A.color && A.color.array, aux = A.aux && A.aux.array, lim = A.lim && A.lim.array, de = new Int32Array(n), cases = new Map(), X = [];
+    for (let i = 0; i < n; i++) { const k = ((Math.round(P[i * 3] / 8e-4) + 65536) * 131072 + Math.round(P[i * 3 + 1] / 8e-4) + 65536) * 65536 + Math.round(P[i * 3 + 2] / 8e-4) + 32768; let c = cases.get(k); if (c === undefined) { c = X.length / 3; cases.set(k, c); X.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); } de[i] = c; }
+    const nv = X.length / 3, lampe = new Uint8Array(nv), Q = new Float64Array(nv * 10), C = new Int32Array(nt * 3), W = new Int32Array(nt * 3); let m = 0;
+    // genre d'un coin : deux coins de genres différents ne se remplacent pas
+    const genre = new Int32Array(n), gs = new Map(); for (let i = 0; i < n; i++) { const k = (col ? (col[i * 3] * 30 | 0) + '_' + (col[i * 3 + 1] * 30 | 0) + '_' + (col[i * 3 + 2] * 30 | 0) : '') + (aux ? '_' + Math.round(aux[i * 4 + 1]) + '_' + Math.round(aux[i * 4] / 100) + '_' + (aux[i * 4 + 2] * 6 | 0) : '') + (lim ? '_' + Math.round(lim[i * 4 + 3]) : ''); let v = gs.get(k); if (v === undefined) gs.set(k, v = gs.size); genre[i] = v; if (aux && Math.abs(aux[i * 4 + 1] - 9) < .1) lampe[de[i]] = 1; }
+    for (let t = 0; t < nt; t++) { const i = I ? I[t * 3] : t * 3, j = I ? I[t * 3 + 1] : t * 3 + 1, k = I ? I[t * 3 + 2] : t * 3 + 2, a = de[i], b = de[j], c = de[k]; if (a === b || b === c || a === c) continue; W[m] = i; W[m + 1] = j; W[m + 2] = k; C[m] = a; C[m + 1] = b; C[m + 2] = c; m += 3; }
+    const plan = (v, x, y, z, d, w) => { const q = v * 10; Q[q] += w * x * x; Q[q + 1] += w * x * y; Q[q + 2] += w * x * z; Q[q + 3] += w * x * d; Q[q + 4] += w * y * y; Q[q + 5] += w * y * z; Q[q + 6] += w * y * d; Q[q + 7] += w * z * z; Q[q + 8] += w * z * d; Q[q + 9] += w * d * d; };
+    const R = [0, 0, 0], norm = (a, b, c) => { a *= 3; b *= 3; c *= 3; const x1 = X[b] - X[a], y1 = X[b + 1] - X[a + 1], z1 = X[b + 2] - X[a + 2], x2 = X[c] - X[a], y2 = X[c + 1] - X[a + 1], z2 = X[c + 2] - X[a + 2]; R[0] = y1 * z2 - z1 * y2; R[1] = z1 * x2 - x1 * z2; R[2] = x1 * y2 - y1 * x2; const l = Math.hypot(R[0], R[1], R[2]); if (l > 1e-14) { R[0] /= l; R[1] /= l; R[2] /= l; } return l; };
+    const bords = new Map();
+    for (let t = 0; t < m; t += 3) { const l = norm(C[t], C[t + 1], C[t + 2]); if (l < 1e-14) continue; const [x, y, z] = R, a = C[t] * 3, d = -(x * X[a] + y * X[a + 1] + z * X[a + 2]); for (let e = 0; e < 3; e++) { plan(C[t + e], x, y, z, d, l); const u = C[t + e], v = C[t + (e + 1) % 3], k = u < v ? u * nv + v : v * nv + u, b = bords.get(k); if (b === undefined) bords.set(k, t * 3 + e); else if (b >= 0) { const T2 = b / 3 | 0, t2 = T2 - T2 % 3; bords.set(k, genre[W[t2]] === genre[W[t]] ? -1 : -2 - (t * 3 + e)); } } }
+    for (const b of bords.values()) if (b !== -1) { const s = b < 0 ? -2 - b : b, e = s % 3, t = (s - e) / 3, u = C[t + e], v = C[t + (e + 1) % 3]; if (norm(C[t], C[t + 1], C[t + 2]) < 1e-14) continue; let ex = X[v * 3] - X[u * 3], ey = X[v * 3 + 1] - X[u * 3 + 1], ez = X[v * 3 + 2] - X[u * 3 + 2]; const L2 = ex * ex + ey * ey + ez * ez, l = Math.sqrt(L2) || 1; ex /= l; ey /= l; ez /= l; const x = ey * R[2] - ez * R[1], y = ez * R[0] - ex * R[2], z = ex * R[1] - ey * R[0], d = -(x * X[u * 3] + y * X[u * 3 + 1] + z * X[u * 3 + 2]), w = L2 * (b < 0 ? 1.5 : 4); plan(u, x, y, z, d, w); plan(v, x, y, z, d, w); }
+    // coût moyen (m²) quand le sommet u va se poser sur v
+    const cout = (u, v) => { const q = u * 10, r = v * 10, x = X[v * 3], y = X[v * 3 + 1], z = X[v * 3 + 2], f = k => Q[q + k] + Q[r + k]; return Math.max(0, f(0) * x * x + f(4) * y * y + f(7) * z * z + 2 * (f(1) * x * y + f(2) * x * z + f(5) * y * z + f(3) * x + f(6) * y + f(8) * z) + f(9)); };
+    let nb = m / 3; const deb = new Int32Array(nv + 1), pris = new Uint8Array(nv); let seuil = 1e-9;
+    for (let tour = 0; tour < 60 && nb > max; tour++) {
+      // rangement des triangles par sommet
+      deb.fill(0); for (let i = 0; i < m; i++) deb[C[i] + 1]++; for (let i = 0; i < nv; i++) deb[i + 1] += deb[i]; const pos = deb.slice(), coins = new Int32Array(m); for (let i = 0; i < m; i++) coins[pos[C[i]]++] = i;
+      const mort = new Uint8Array(m / 3); pris.fill(0); let faits = 0;
+      for (let t = 0; t < m && nb > max; t += 3) for (let e = 0; e < 3; e++) {
+        let u = C[t + e], v = C[t + (e + 1) % 3]; if (mort[t / 3] || pris[u] || pris[v]) continue; let c1 = cout(u, v), c2 = cout(v, u); if (c2 < c1) { const s = u; u = v; v = s; c1 = c2; }
+        if (lampe[u]) c1 = c1 * 40 + 1e-9; const dx = X[u * 3] - X[v * 3], dy = X[u * 3 + 1] - X[v * 3 + 1], dz = X[u * 3 + 2] - X[v * 3 + 2]; if (c1 + 1e-7 * (dx * dx + dy * dy + dz * dz) > seuil) continue;
+        // refus si un triangle se retourne ou s'écrase
+        let ok = true; for (let i = deb[u]; i < deb[u + 1] && ok; i++) { const s = coins[i] - coins[i] % 3, a = C[s], b = C[s + 1], c = C[s + 2]; if (a === v || b === v || c === v || norm(a, b, c) < 1e-12) continue; const x = R[0], y = R[1], z = R[2]; if (norm(a === u ? v : a, b === u ? v : b, c === u ? v : c) < 1e-9 || R[0] * x + R[1] * y + R[2] * z < .35) ok = false; }
+        if (!ok) continue;
+        for (let i = deb[u]; i < deb[u + 1]; i++) { const h = coins[i], s = h - h % 3; pris[C[s]] = pris[C[s + 1]] = pris[C[s + 2]] = 1; if (mort[s / 3]) continue; if (C[s] === v || C[s + 1] === v || C[s + 2] === v) { mort[s / 3] = 1; nb--; continue; }
+          const w = W[h]; let mieux = -1, best = .8; for (let j = deb[v]; j < deb[v + 1]; j++) { const o = W[coins[j]]; if (genre[o] !== genre[w]) continue; const q = N[o * 3] * N[w * 3] + N[o * 3 + 1] * N[w * 3 + 1] + N[o * 3 + 2] * N[w * 3 + 2]; if (q > best) { best = q; mieux = o; } } if (mieux >= 0) W[h] = mieux; }
+        for (let i = deb[u]; i < deb[u + 1]; i++) C[coins[i]] = v; for (let i = 0; i < 10; i++) Q[v * 10 + i] += Q[u * 10 + i]; pris[u] = pris[v] = 1; faits++; break;
+      }
+      let k = 0; for (let t = 0; t < m; t += 3) if (!mort[t / 3]) { for (let e = 0; e < 3; e++) { C[k + e] = C[t + e]; W[k + e] = W[t + e]; } k += 3; } m = k; nb = m / 3; if (faits < nb * .03) seuil *= 2.2; if (seuil > tolMax) break;
+    }
+    const map = new Map(), src = [], ou = [], out = new Uint32Array(m); for (let i = 0; i < m; i++) { const k = W[i] * nv + C[i]; let s = map.get(k); if (s === undefined) { s = src.length; map.set(k, s); src.push(W[i]); ou.push(C[i]); } out[i] = s; }
+    const r = new THREE.BufferGeometry(), v = src.length; for (const k in A) { const s = A[k], w = s.itemSize, d = new Float32Array(v * w); for (let i = 0; i < v; i++) for (let j = 0; j < w; j++) d[i * w + j] = k === 'position' ? X[ou[i] * 3 + j] : s.array[src[i] * w + j]; r.setAttribute(k, new THREE.BufferAttribute(d, w)); }
+    r.setIndex(new THREE.BufferAttribute(v > 65535 ? out : new Uint16Array(out), 1)); return r;
+  }
   const tris = g => (g.index ? g.index.count : g.attributes.position.count) / 3;
-  // Modèle intermédiaire tiré du modèle détaillé, environ `cible` triangles roues comprises
-  function moyen(d, cible = 30000) {
-    const pousser = (g, e) => { const p = g.attributes.position.array, n = g.attributes.normal.array; for (let i = 0; i < p.length; i++) p[i] += n[i] * e; return g; }; // les panneaux noirs et les feux restent devant la tôle simplifiée
-    const reduire = (g, max, pas) => { if (tris(g) <= max) return g; let r = g; for (let i = 0; i < 9; i++) { r = alleger(g, pas); if (tris(r) <= max) break; pas *= 1.22; } return r; };
-    const part = { paint: .3, accent: .06, prop: .22, carbon: .05, glassy: .03 }, corps = d.body.filter(q => q[1] !== 'lens'), total = corps.reduce((s, q) => s + tris(q[0]), 0);
-    return { ...d, body: corps.map(([g, m, o = {}]) => [m === 'rear' || m === 'front' ? pousser(alleger(g, .006), m === 'rear' ? .045 : .03) : (m === 'prop' && tris(g) > 9000 ? q => q === g ? q : pousser(q, .008) : q => q)(reduire(g, Math.max(150, cible * (typeof m === 'string' ? part[m] ?? .02 : .34) * (o.head ? .3 : 1)), typeof m === 'string' && m === 'prop' ? .026 : .018)), m, o]),
-      wheel: d.wheel.map(([g, m, o]) => [reduire(g, cible * .055 / d.wheel.length, .012), m, o]), hub: d.hub ? d.hub.map(([g, m, o]) => [reduire(g, 220 / d.hub.length, .02), m, o]) : null, steer: d.steer && { ...d.steer, parts: d.steer.parts.map(([g, m, o]) => [reduire(g, 500 / d.steer.parts.length, .02), m, o]) } };
+  // Modèle intermédiaire tiré du modèle détaillé, environ `cible` triangles roues comprises. `net` : inutile de le simplifier encore
+  function moyen(d, cible = d.cible || 30000) {
+    const part = { paint: .3, accent: .05, prop: .3, carbon: .05, glassy: .035, rear: .02, front: .035, mirror: .01 }, corps = d.body.filter(q => q[1] !== 'lens');
+    const lot = (L, max) => { const t = L.reduce((s, q) => s + tris(q[0]), 0); return L.map(([g, m, o]) => [fondre(g, Math.round(max * tris(g) / t)), m, o]); };
+    const avance = { prop: .005, carbon: .005, rear: .008, front: .008 }, pousser = (g, e) => { if (!e) return g; g = g.clone(); const p = g.attributes.position.array, n = g.attributes.normal.array; for (let i = 0; i < p.length; i++) p[i] += n[i] * e; return g; }; // garnitures et feux restent devant la tôle simplifiée
+    return { ...d, net: true, body: corps.map(([g, m, o = {}]) => [pousser(fondre(g, Math.round(Math.max(150, cible * (typeof m === 'string' ? part[m] ?? .02 : .34) * (o.head ? .25 : 1)))), o.head ? 0 : avance[m]), m, o]),
+      wheel: d.roueMoyenne || lot(d.wheel, cible * .05), hub: d.hub ? lot(d.hub, cible * .008) : null, steer: d.steer && { ...d.steer, parts: lot(d.steer.parts, cible * .03) },
+      ponts: d.ponts && lot(d.ponts, cible * .016), liens: d.liens && d.liens.map(q => ({ ...q, parts: lot(q.parts, 90) })) };
   }
 
   /* Ambiance des reflets : couleurs du ciel du thème, sol, demi-largeur de la route */
-  const SOLS = { stade: '#5d6066', tokyo: '#14121f', touge: '#1a1d24', canyon: '#7a5a48' };
-  function ambiance(th, T, HW) { T.sky.forEach((h, i) => uni.gCiel.value[i].copy(lin(h))); uni.gSolC.value.copy(lin(SOLS[th] || SOLS.stade)); uni.gGen.value.set(Math.max(0, THEMES.indexOf(th)), T.night, HW, 0); }
+  const SOLS = { stade: '#5d6066', tokyo: '#14121f', touge: '#1a1d24', canyon: '#7a5a48', boue: '#4a3d2e' };
+  // Ce qui salit les voitures : [couleur, genre]
+  const SALISSURES = { boue: ['#5a4430', 0], canyon: ['#b9794f', 1], defaut: ['#6d6a62', 1], hiver: ['#e4ebf3', 2] };
+  function ambiance(th, T, HW) { T.sky.forEach((h, i) => uni.gCiel.value[i].copy(lin(h))); uni.gSolC.value.copy(lin(SOLS[th] || SOLS.stade)); uni.gGen.value.set(Math.max(0, THEMES.indexOf(th)), T.night, HW, 0);
+    const [c, g] = th !== 'boue' && typeof Saison !== 'undefined' && Saison.actuelle === 'hiver' ? SALISSURES.hiver : SALISSURES[th] || SALISSURES.defaut, k = lin(c); uni.gBoue.value.set(k.r, k.g, k.b, g); }
 
-  return { options, defaut, style, arc, paquet, uni, habiller, matieres, peau, orienterMiroirs, ailerons, alleger, moyen, ambiance, tris, GLSL: { FINITION, REFLET, VS_TETE, VS_CORPS, FS_TETE } };
+  return { options, choix, defaut, style, arc, paquet, uni, habiller, matieres, peau, orienterMiroirs, ailerons, alleger, fondre, moyen, ambiance, tris, GLSL: { FINITION, REFLET, VS_TETE, VS_CORPS, FS_TETE } };
 })();

@@ -43,34 +43,53 @@ assert.equal((await api("join", { name: pseudo, code: "AAAA-AAAA" })).status, 40
 assert.equal((await api("join", { name: pseudo, code: pilot.code })).status, 200);
 
 // 3. Tous les circuits du jeu, et les tracés au hasard, ont leur classement ; un circuit inconnu est refusé.
-const ids = [...Object.keys(Sim.TRACKS), "r1", "n1", "c1"];
+const ids = [...Object.keys(Sim.TRACKS), "r1", "n1", "c1", "b1"];
 for (const id of ids) assert.equal((await api(`board?track=${id}`)).status, 200, `circuit ${id}`);
 assert.equal((await api("board?track=inconnu")).status, 400);
 
-// 4. Un tour par un pilote automatique simple (suit l'axe, vitesse limitée), enregistré comme le fait la page :
-// paquets [durée en pas, volant, gaz, frein à main], volant et gaz en seizièmes (race.js, Recorder).
-function drive(id, vmax) {
+// 4. Un tour par un pilote automatique, enregistré comme le fait la page : paquets [durée en pas, volant, gaz, frein à main],
+// volant et gaz en seizièmes (race.js, Recorder).
+const turn = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+const toward = (track, car, ahead) => {
+  const at = (car.idx + Math.round(ahead)) % track.N;
+  return Math.atan2(track.Y[at] - car.y, track.X[at] - car.x);
+};
+// Suit l'axe de la route, vitesse limitée.
+const cruise = (vmax) => (track, car) => [turn(toward(track, car, 6 + car.vf * 0.35) - car.h) * 2, car.vf > vmax ? 0 : 1, 0];
+// Tient une glisse vers l'intérieur de chaque virage, au frein à main : de quoi marquer des points de drift.
+const slide = () => {
+  let side = 1;
+  return (track, car) => {
+    let bend = 0;
+    for (let d = 5; d < 30; d += 5) bend += track.K[(car.idx + d) % track.N];
+    if (Math.abs(bend) > 0.03) side = Math.sign(bend);
+    const lack = side * 0.42 + (car.vf > 5 ? Math.atan2(car.vl, car.vf) : 0);
+    const aim = turn(toward(track, car, 14 + car.vf * 0.4) - Math.atan2(car.vy, car.vx));
+    let pedal = 1; // freine à temps pour le virage le plus serré des 130 mètres à venir
+    for (let d = 0; d < 130; d += 2) if (car.vf ** 2 > 40 / Math.max(Math.abs(track.K[(car.idx + d) % track.N]), 0.002) + 33 * d) pedal = -1;
+    return [aim * 4.8 + lack * 1.8, pedal, car.vf > 12 && lack * side > 0.5 ? 1 : 0];
+  };
+};
+function drive(id, pilotAt) {
   const track = Sim.makeTrack(id);
   const car = Sim.newCar(track);
   const keys = [];
-  const record = (steer, gas) => {
+  const record = (steer, gas, brake) => {
     const n = keys.length;
-    if (n && keys[n - 3] === steer && keys[n - 2] === gas) keys[n - 4]++;
-    else keys.push(1, steer, gas, 0);
+    if (n && keys[n - 3] === steer && keys[n - 2] === gas && keys[n - 1] === brake) keys[n - 4]++;
+    else keys.push(1, steer, gas, brake);
   };
   while (!car.done && car.t < track.max) {
-    const at = (car.idx + Math.round(6 + car.vf * 0.35)) % track.N;
-    let a = Math.atan2(track.Y[at] - car.y, track.X[at] - car.x) - car.h;
-    a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
-    const steer = Math.round(Math.max(-1, Math.min(1, a * 2)) * 16) | 0; // | 0 : jamais -0, que JSON ne garde pas
-    const gas = car.vf > vmax ? 0 : 16;
-    record(steer, gas);
-    Sim.step(track, car, steer / 16, gas / 16, true, 0);
+    const [wheel, pedal, brake] = pilotAt(track, car);
+    const steer = Math.round(Math.max(-1, Math.min(1, wheel)) * 16) | 0; // | 0 : jamais -0, que JSON ne garde pas
+    const gas = pedal * 16;
+    record(steer, gas, brake);
+    Sim.step(track, car, steer / 16, gas / 16, true, brake);
   }
   assert.ok(car.done, `le pilote automatique finit ${id}`);
   return { lap: { track: id, who: pilot.id, code: pilot.code, rules: RULES, t: car.time, r: keys }, time: car.time, keys };
 }
-const { lap, time, keys } = drive("stade", 24);
+const { lap, time, keys } = drive("stade", cruise(24));
 assert.equal((await api("time", { ...lap, t: time - 5 })).status, 422, "temps truqué refusé");
 assert.equal((await api("time", { ...lap, code: "AAAA-AAAA" })).status, 403, "mauvais code refusé");
 const t0 = performance.now();
@@ -80,9 +99,18 @@ assert.equal(sent.status, 200, JSON.stringify(sent.data));
 assert.equal(sent.data.rank, 1);
 // Le circuit le plus long, roulé lentement : le serveur doit accepter la durée que le jeu laisse au joueur.
 const longest = Object.keys(Sim.TRACKS).sort((x, y) => Sim.makeTrack(y).LR - Sim.makeTrack(x).LR)[0];
-const slow = drive(longest, 20);
+const slow = drive(longest, cruise(20));
 const slowSent = await api("time", slow.lap);
 assert.equal(slowSent.status, 200, `${longest} en ${slow.time.toFixed(1)} s : ${JSON.stringify(slowSent.data)}`);
+// Un circuit de drift au score : la clé envoyée est entre 1 et 1000 (Sim.cleDe), et un score gonflé est refusé.
+const scored = Object.keys(Sim.TRACKS).find((id) => Sim.TRACKS[id].points);
+const drift = drive(scored, slide());
+const points = Sim.ptsDe(drift.time);
+assert.ok(points > 1000, `le pilote automatique marque des points sur ${scored} : ${points}`);
+assert.equal((await api("time", { ...drift.lap, t: Sim.cleDe(points * 3) })).status, 422, "score gonflé refusé");
+assert.equal((await api("time", { ...drift.lap, t: 1000 })).status, 400, "aucun point : rien à classer");
+const driftSent = await api("time", drift.lap);
+assert.deepEqual([driftSent.status, driftSent.data.rank], [200, 1], `${scored}, ${points} points : ${JSON.stringify(driftSent.data)}`);
 
 // 5. Le classement et le replay.
 const board = await api("board?track=stade");
@@ -95,7 +123,7 @@ assert.deepEqual((await api(`replay?track=stade&id=${sent.data.id}`)).data.r, ke
 for (const p of ["confidentialite.html", "confidentialite.js"]) assert.equal((await get(p)).status, 200, p);
 const other = (await api("join", { name: `${pseudo} 2` })).data;
 const theirs = { name: other.name, code: other.code };
-assert.equal((await api("time", { ...drive("stade", 22).lap, who: other.id, code: other.code })).status, 200);
+assert.equal((await api("time", { ...drive("stade", cruise(22)).lap, who: other.id, code: other.code })).status, 200);
 assert.equal((await api("export", { ...theirs, code: "AAAA-AAAA" })).status, 403);
 assert.equal((await api("supprimer", { ...theirs, code: "AAAA-AAAA" })).status, 403);
 const copy = (await api("export", theirs)).data;
@@ -106,4 +134,4 @@ const after = (await api("board?track=stade")).data;
 assert.ok(!after.times.some((e) => e.who === other.id) && !(other.id in after.names), "pseudo effacé du classement");
 assert.ok(after.times.some((e) => e.who === pilot.id), "les autres pilotes restent");
 assert.equal((await api("export", theirs)).status, 403);
-console.log(`smoke : ${url} répond, ${assets.length} fichiers, ${ids.length} circuits, tour de ${time.toFixed(2)} s accepté (vérifié en ${ms} ms), ${longest} en ${slow.time.toFixed(0)} s accepté.`);
+console.log(`smoke : ${url} répond, ${assets.length} fichiers, ${ids.length} circuits, tour de ${time.toFixed(2)} s accepté (vérifié en ${ms} ms), ${longest} en ${slow.time.toFixed(0)} s accepté, ${scored} à ${points} points accepté.`);

@@ -1,6 +1,6 @@
 /* Boîte à outils des décors : registre des morceaux, matière commune, modèles proches et lointains. */
 const Decor = (() => {
-  const parts = { stade: [], tokyo: [], touge: [], canyon: [] };
+  const parts = { stade: [], tokyo: [], touge: [], canyon: [], boue: [] };
   // f(ctx) construit un morceau du décor ; ordre croissant
   const part = (theme, name, order, f) => { parts[theme].push({ name, order, f }); parts[theme].sort((a, b) => a.order - b.order); };
   const time = { value: 0 };
@@ -42,11 +42,11 @@ const Decor = (() => {
     const A = mk(near, max), B = mk(far, list.length), mats = list.map(q => new THREE.Matrix4().compose(V.set(q.x, q.z || 0, -q.y), Q.setFromAxisAngle(Y, q.h || 0), S.set(q.s || 1, q.sy || q.s || 1, q.s || 1)));
     const voir = ctx.vu && !far.some(q => q[2] && q[2].cast), haut = voir ? Math.max(0, ...far.map(([g]) => { if (!g.boundingSphere) g.computeBoundingSphere(); return g.boundingSphere.center.length() + g.boundingSphere.radius; })) : 0; let next = 0, sig = '';
     const run = force => {
-      const lv = ctx.level(), D = dist * [0, .5, 1, 1.4][lv], cap = Math.floor(max * [0, .4, .75, 1][lv]), keep = Math.floor(list.length * [.35, .65, 1, 1][lv]), cams = ctx.cameras();
+      const lv = ctx.level(), D = dist * [0, .5, 1, 1.4][lv], cap = Math.floor(max * [0, .4, .75, 1][lv]), keep = Math.floor(list.length * [.35, .65, 1, 1][lv]), cams = ctx.cameras(), petit = lv < 2 && list.length > 100 ? .5 : 1; // foules d'objets : cachées deux fois plus tôt sur téléphone
       const near = []; if (cap) for (let i = 0; i < keep; i++) { const q = list[i]; let d = 1e9; for (const c of cams) d = Math.min(d, Math.hypot(c.x - q.x, -c.z - q.y)); if (d < D) near.push([d, i]); }
       near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, cap); const hd = new Set(near.map(q => q[1])), s = lv + ':' + (voir ? ctx.cap() + ':' + cams.map(c => `${c.x / 6 | 0},${c.z / 6 | 0}`).join() + ':' : '') + [...hd].sort((a, b) => a - b).join(); if (s === sig && !force) return; sig = s;
       const fill = (L, ids) => { for (const m of L) { ids.forEach((i, k) => { m.setMatrixAt(k, mats[i]); m.setColorAt(k, list[i].c || white); }); m.count = ids.length; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } };
-      const lo = []; for (let i = 0; i < keep; i++) if (!hd.has(i) && (!voir || ctx.loinOk(list[i].x, list[i].y, haut * Math.max(list[i].s || 1, list[i].sy || 1)) && ctx.vu(list[i].x, list[i].y, haut * Math.max(list[i].s || 1, list[i].sy || 1) + 2))) lo.push(i); fill(A, [...hd]); fill(B, lo);
+      const lo = []; for (let i = 0; i < keep; i++) if (!hd.has(i) && (!voir || ctx.loinOk(list[i].x, list[i].y, petit * haut * Math.max(list[i].s || 1, list[i].sy || 1)) && ctx.vu(list[i].x, list[i].y, haut * Math.max(list[i].s || 1, list[i].sy || 1) + 2))) lo.push(i); fill(A, [...hd]); fill(B, lo);
     };
     ctx.tick((t, dt) => { if (t > next || t < next - 1) { next = t + .15; run(); } }); run(true); return { near: A, far: B, refresh: () => run(true) };
   }

@@ -52,6 +52,7 @@
       s.fragmentShader = 'varying vec4 vAux;varying vec3 vMo;varying float vBas;\n' + BRUIT + s.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           diffuseColor.rgb*=mix(vec3(1.),vec3(1.13,.86,1.34),vBas); // tempère le reflet vert de la pelouse sous les volumes
+          if(vAux.y>.5){float v=nB(vMo.xz*2.3+vMo.y*3.1),j=nB(vMo.xz*.31);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1)))*1.15+.02,.10+.26*j)*(.80+.36*v);} // plastique passé au soleil, siège par siège
           if(vAux.z>.9){vec2 q=vec2(vMo.x+vMo.z*.83,vMo.y);float coul=nB(vec2(q.x*3.1,q.y*.35)),tache=nB(vMo.xz*.45+vMo.y*.7),grain=nB(q*17.+vMo.z*9.);
           float loin=clamp(1.-length(fwidth(q*17.))*.7,0.,1.);diffuseColor.rgb*=.80+.16*coul+.16*tache+(grain-.5)*.16*loin;}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness*vAux.z;')

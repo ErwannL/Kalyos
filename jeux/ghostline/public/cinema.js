@@ -19,9 +19,14 @@ const Cinema = (() => {
   /* ---------- la route ---------- */
   // Position du mètre s ramenée sur la route existante (une course en ligne a deux bouts)
   function indice(T, s) { const n = T.N; if (!T.open) return (s % n + n) % n; if (s > n / 2 && s > T.coupe) s -= n; s = borne(s, -(n - 1 - T.coupe) + 3, T.coupe - 3); return s < 0 ? s + n : s; }
+  // Au-dessus d'un tremplin ou d'un obstacle, la caméra monte assez pour ne jamais entrer dedans ; elle contourne les arbres
+  function degager(T, i, off, h) {
+    if (h > 6) return [off, h]; const s = T.S[i]; let b = h + Sim.rampe(T, s, off);
+    for (const o of T.objets) { if (Math.abs(o.i - i) > o.L / 2 + 3 || Math.abs(o.off - off) > o.L / 2 + 1.2) continue; if (o.haut > 4) off = o.off + (o.off > 0 ? -1 : 1) * 3.2; else b = Math.max(b, o.haut + .9); } return [off, b];
+  }
   // Point à l'écart `off` (gauche positive) et à la hauteur h au-dessus de la route
   function point(T, s, off, h) {
-    const u = indice(T, s), i = Math.floor(u) % T.N, f = u - Math.floor(u), j = (i + 1) % T.N, k = (a, b) => a + (b - a) * f, tx = k(T.TX[i], T.TX[j]), ty = k(T.TY[i], T.TY[j]);
+    const u = indice(T, s), i = Math.floor(u) % T.N, f = u - Math.floor(u), j = (i + 1) % T.N; if (T.plus) [off, h] = degager(T, i, off, h); const k = (a, b) => a + (b - a) * f, tx = k(T.TX[i], T.TX[j]), ty = k(T.TY[i], T.TY[j]);
     return [k(T.X[i], T.X[j]) - ty * off, (T.Z ? k(T.Z[i], T.Z[j]) : 0) + h, -(k(T.Y[i], T.Y[j]) + tx * off)];
   }
   const sol = (T, x, y, i) => { const z = T.Z ? Sim.zAt(T, x, y) : 0; return z === null ? T.Z[i] : z; };
@@ -34,7 +39,7 @@ const Cinema = (() => {
     let f = fiches.get(T); if (f) return f;
     const fin = T.open ? T.fin : T.N, a = Math.min(90, fin * .1), b = fin - (T.open ? 30 : 90), virage = i => { let k = 0; for (let j = -14; j <= 14; j += 2) k += T.K[Math.round(indice(T, i + j))]; return k / 15; };
     // moment fort : le virage le plus serré, avec un bonus au relief ; s'y ajoutent d'autres virages bien espacés et la plus longue ligne droite
-    const notes = []; for (let i = a; i < b; i += 5) { const k = virage(i), p = T.G ? Math.abs(T.G[Math.round(i)]) : 0; notes.push([Math.abs(k) + p * .12, i, Math.sign(k) || 1]); } notes.sort((p, q) => q[0] - p[0]);
+    const notes = []; for (let i = a; i < b; i += 5) { const k = virage(i), p = T.G ? Math.abs(T.G[Math.round(i)]) : 0; notes.push([Math.abs(k) + p * .12 + (T.sauts?.some(j => !j.bosse && Math.abs(j.s + 12 - T.S[Math.round(i)]) < 3) ? .06 : 0), i, Math.sign(k) || 1]); } notes.sort((p, q) => q[0] - p[0]);
     const forts = []; for (const n of notes) if (forts.length < 4 && forts.every(q => Math.abs(q[1] - n[1]) > fin * .14)) forts.push(n);
     let droite = 0, long = 0, run = 0; for (let i = 0; i < fin; i++) { if (Math.abs(T.K[i]) < .004) run++; else run = 0; if (run > long) { long = run; droite = i - run / 2; } }
     f = { fin, forts: forts.length ? forts : [[0, fin * .4, 1]], droite: Math.round(droite) }; fiches.set(T, f); return f;
@@ -81,7 +86,7 @@ const Cinema = (() => {
       const d = Math.hypot(v.x - m.eye[0], v.y + m.eye[2]); m.pres = Math.min(m.pres, d); m.cache = visible(T, v.x, v.y, m.eye[0], -m.eye[2]) ? 0 : (m.cache || 0) + dt; if (d > m.pres + 38 || m.cache > .22) m.fin = Math.min(m.fin, t);
     }
     let coupe = false; if (!m.type || t >= m.fin || saut) { m.eye = null; m.cache = 0; choisir(T, v, m); coupe = true; }
-    const z = sol(T, v.x, v.y, v.idx);
+    const z = sol(T, v.x, v.y, v.idx) + (v.alt || 0) * .85;
     // point attaché à la voiture : a mètres devant, b à gauche, ramené dans la route
     const embarque = (a, b, h) => { let k = 1, x, y; do { x = v.x + (co * a - si * b) * k; y = v.y + (si * a + co * b) * k; k -= .12; } while (k > .4 && Sim.dist(T, x, y) > T.hw + .3); return [x, sol(T, x, y, v.idx) + h, -y]; };
     let r; if (m.type === 'embarque') r = vue(embarque(-4.6, 1.5, 1.05), embarque(12, -.6, .9), 72);

@@ -123,12 +123,14 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
       tokyo: { milieu: 16, bord: 22, dehors: 10, tas: 12, especes: [[GINKGO, .58], [ERABLE, .2], [BOULEAU, .1], [SECHE, .12]], chute: 9, mur: .84, eau: 1 },
       touge: { milieu: 17, bord: 25, dehors: 14, tas: 14, especes: [[ERABLE, .56], [CHENE, .14], [BOULEAU, .16], [SECHE, .14]], chute: 14, mur: .74, eau: 0 },
       canyon: { milieu: 3, bord: 4, dehors: 5, tas: 3, especes: [[SECHE, .55], [BOULEAU, .45]], chute: 1.5, mur: 0, eau: 0, rare: 1 },
+      boue: { milieu: 14, bord: 26, dehors: 16, tas: 12, especes: [[CHENE, .4], [BOULEAU, .3], [ERABLE, .12], [SECHE, .18]], chute: 14, mur: 0, eau: .4 },
     },
     printemps: {
       stade: { milieu: 16, bord: 24, dehors: 8, tas: 4, especes: [[CERISIER, .7], [COROLLE, .3]], chute: 18, mur: .86, eau: .2 },
       tokyo: { milieu: 17, bord: 28, dehors: 10, tas: 8, especes: [[CERISIER, .9], [COROLLE, .1]], chute: 22, mur: .84, eau: 1 },
       touge: { milieu: 18, bord: 28, dehors: 10, tas: 7, especes: [[CERISIER, .85], [COROLLE, .15]], chute: 22, mur: .74, eau: .25 },
       canyon: { milieu: .8, bord: 1.6, dehors: 3, tas: 1, especes: [[COROLLE, .8], [CERISIER, .2]], chute: 2, mur: 0, eau: 0, rare: 1, desert: 1 },
+      boue: { milieu: 3, bord: 8, dehors: 8, tas: 1, especes: [[COROLLE, .7], [CERISIER, .3]], chute: 5, mur: 0, eau: .5 },
     },
   };
   // Voitures : roues [avant, arrière], demi-voie, demi-largeur, dessus de la caisse tous les 30 cm (de x = 2,1 à -2,1), feuilles collées possibles de xc[0] à xc[1]
@@ -137,6 +139,7 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
     tokyo: { ro: [1.3, -1.3], voie: .806, lg: .93, toit: [.62, .74, .78, .83, .87, 1.02, 1.15, 1.22, 1.23, 1.22, 1.17, 1.07, .95, .89, .93], xc: [.35, 1.75], pneu: .15 },
     touge: { ro: [1.2, -1.2], voie: .722, lg: .86, toit: [.5, .77, .8, .85, .86, 1.02, 1.23, 1.3, 1.31, 1.3, 1.29, 1.22, 1.1, .97, .6], xc: [.3, 1.6], pneu: .13 },
     canyon: { ro: [1.3, -1.3], voie: .82, lg: .95, toit: [.82, .87, .89, .9, .9, .96, 1.13, 1.26, 1.3, 1.29, 1.24, 1.18, 1.08, .97, .98], xc: [.35, 1.75], pneu: .16 },
+    boue: { ro: [1.3, -1.3], voie: .85, lg: .95, toit: [1, 1.05, 1.1, 1.12, 1.14, 1.3, 1.7, 1.86, 1.88, 1.88, 1.88, 1.86, 1.8, 1.7, 1.3], xc: [.5, 1.7], pneu: .22 },
   };
 
   const LIBRE = 0, POSEE = 1, VIVE = 2, ECRASEE = 3, COLLEE = 4;
@@ -149,13 +152,13 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
     const caseDe = (x, z) => { const i = floor((x - bx) / CASE), j = floor((-z - by) / CASE); return i < 0 || j < 0 || i >= NX || j >= NY ? -1 : j * NX + i; };
 
     /* ---------- sol ---------- */
-    const fine = th === 'touge' || th === 'canyon'; // le sol monte et descend
+    const fine = th === 'touge' || th === 'canyon' || th === 'boue'; // le sol monte et descend
     // Altitude du sol visible ; d = distance à l'axe
     function sol(x, z, d) {
       const y = -z;
       if (!T.Z) { if (th === 'stade') return d < HW + .7 ? 0 : d < HW + 1.4 ? .012 : -.11; return d < HW ? 0 : d < HW + .55 ? .02 : .075; }
       const a = Sim.zAt(T, x, y), e = d - HW; if (a === null) return ctx.ground(x, y);
-      if (th === 'canyon') return e < 0 ? a : ctx.ground(x, y) + .01;
+      if (th === 'canyon' || th === 'boue') return e < 0 ? a : ctx.ground(x, y) + .01;
       if (e < .1) return a + (e > -.35 ? .07 : 0); if (e < .5) return a + .03; return max(ctx.ground(x, y), a + (e < 1.6 ? -.12 * e / 1.6 : -.12 - (e - 1.6) * .855)) + .015;
     }
     let nx = 0, ny = 1, nz = 0; // normale du sol, laissée par pente()
@@ -432,6 +435,6 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
     });
     suivi.compter = () => { const n = [0, 0, 0, 0, 0]; for (let i = 0; i < CAP; i++) n[ET[i]]++; return n; }; suivi.P = P; suivi.ET = ET;
   }
-  for (const th of ['stade', 'tokyo', 'touge', 'canyon']) Decor.part(th, 'feuilles', 94, semer);
+  for (const th of ['stade', 'tokyo', 'touge', 'canyon', 'boue']) Decor.part(th, 'feuilles', 94, semer);
   return { suivi, FORMES };
 })();
