@@ -9,6 +9,7 @@ renvoie vers les projets :
 | Ascendrya (projet 1) | https://ascendrya.com | `idle-rpg.service` (127.0.0.1:8787) via Caddy, ports 80/443 de la Freebox |
 | Lumiraw (projet 2) | https://games.unicorn-geological.ts.net:8443 | Caddy (site statique, 127.0.0.1:8790), voir le dépôt Manga `deploy/games/` |
 | Ghostline (projet 3) | https://games.unicorn-geological.ts.net:10000 | `ghostline.service` (Node, 127.0.0.1:8792), voir « Ghostline » plus bas |
+| Deep Sweep (projet 4) | https://games.unicorn-geological.ts.net:10000/deep-sweep/ | Caddy (site statique, 127.0.0.1:8793), voir « Deep Sweep » plus bas |
 
 Chemin d'une requête sur le Funnel (443) :
 
@@ -94,11 +95,12 @@ sert la page et garde les pseudos, temps et replays dans des fichiers. Il a sa p
 un sous-dossier et ne doit pas partager l'origine de l'admin Kalyos :
 
 ```
-Internet -> Funnel Tailscale (10000) -> ghostline.service (127.0.0.1:8792)
+Internet -> Funnel Tailscale (10000), / -> ghostline.service (127.0.0.1:8792)
 ```
 
-Le Funnel n'accepte que les ports 443, 8443 et 10000 : les trois sont maintenant pris. Un prochain projet devra passer par
-Caddy et un vrai domaine (comme Ascendrya) ou par un sous-dossier.
+Le Funnel n'accepte que les ports 443, 8443 et 10000 : les trois sont pris, et `/deep-sweep` du port 10000 sert à Deep Sweep.
+Un prochain projet devra passer par un autre sous-dossier du 10000 (même origine que Ghostline pour le navigateur) ou par
+Caddy et un vrai domaine (comme Ascendrya).
 
 ### Installation (une fois)
 
@@ -157,5 +159,59 @@ sudo systemctl start ghostline
 ```
 
 Retirer le jeu : masquer la carte dans `/admin/jeux`, puis
-`sudo tailscale funnel --https=10000 off && sudo systemctl disable --now ghostline ghostline-update.timer ghostline-backup.timer`
-(les données restent dans `/srv/ghostline/data`).
+`sudo tailscale funnel --https=10000 --set-path / off && sudo systemctl disable --now ghostline ghostline-update.timer ghostline-backup.timer`
+(les données restent dans `/srv/ghostline/data`). Ne pas oublier `--set-path /` : sans lui, Tailscale ferme tout le port 10000,
+Deep Sweep compris.
+
+## Deep Sweep
+
+Jeu de nettoyage sous-marin en coopération sur le même écran. Son code est dans un autre dépôt
+([ErwannL/Deep-Sweep](https://github.com/ErwannL/Deep-Sweep)), rien n'en est copié ici. C'est un site statique : page
+d'accueil, zip à télécharger et jeu en ligne (`jouer/`).
+
+```
+Internet -> Funnel Tailscale (10000), /deep-sweep -> Caddy 127.0.0.1:8793 (deep-sweep.caddy) -> /srv/deep-sweep/app
+```
+
+La progression des joueurs est dans leur navigateur, liée à cette adresse : rien à sauvegarder sur le serveur, mais changer
+d'adresse la remettrait à zéro.
+
+### Installation (une fois)
+
+```sh
+cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/deep-sweep/install.sh
+```
+
+Le script installe `zip` et `unzip` s'ils manquent, crée l'utilisateur `deep-sweep`, ajoute le site à Caddy (configuration
+validée avant d'être rechargée, état précédent remis sinon), met le jeu en ligne, ouvre `/deep-sweep` sur le port 10000 puis,
+en dernier, pose la carte sur l'accueil de Kalyos. Relançable sans risque. Ne pas utiliser le `site/install.sh` du dépôt du
+jeu ici : il installe nginx sur le port 80, déjà pris par Caddy.
+
+### Mise à jour
+
+Pousser sur la branche par défaut de Deep-Sweep suffit. `deep-sweep-update.timer` la vérifie toutes les 5 minutes : si elle a
+changé, le serveur lance `site/build.sh` (utilisateur `deep-sweep`, service systemd verrouillé), contrôle le résultat (pages,
+scripts, zip), bascule puis vérifie la page à travers Caddy. En cas d'échec, la version en ligne reste ou revient, et le commit
+est noté dans `/srv/deep-sweep/failed` (pas réessayé, sauf `--force` ; un nouveau commit repart de zéro).
+
+Les fichiers de `deploy/games/deep-sweep/` ne changent sur le serveur qu'en relançant `install.sh`.
+`.github/workflows/deep-sweep-games.yml` rejoue toute l'installation sur une machine jetable (`test-install.sh`) quand ils
+changent.
+
+### Au quotidien
+
+`/srv/deep-sweep/app` : lien vers la version en ligne (`releases/<commit>`, 3 gardées).
+
+```sh
+journalctl -u deep-sweep-update                                             # journal
+sudo systemctl start deep-sweep-update                                      # vérifier tout de suite
+sudo /usr/local/sbin/deep-sweep-update --force                              # réessayer une version refusée
+```
+
+Retirer le jeu : masquer la carte dans `/admin/jeux`, puis (Ghostline garde son adresse) :
+
+```sh
+sudo tailscale funnel --https=10000 --set-path /deep-sweep off
+sudo systemctl disable --now deep-sweep-update.timer
+sudo rm /etc/caddy/sites/deep-sweep.caddy && sudo systemctl reload caddy
+```

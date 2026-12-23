@@ -26,9 +26,10 @@ fi
 other=$(tailscale serve status --json | /usr/bin/node -e '
   const [port, ours] = process.argv.slice(1);
   const s = JSON.parse(require("fs").readFileSync(0, "utf8").trim() || "{}") ?? {};
-  const web = Object.entries(s.Web ?? {}).filter(([host]) => host.endsWith(":" + port)).flatMap(([, w]) => Object.values(w.Handlers ?? {}));
-  const used = web.some((h) => h.Proxy !== ours) || (s.TCP?.[port] && !web.length);
-  if (used) console.log(JSON.stringify(web.length ? web : s.TCP[port]));
+  const web = Object.entries(s.Web ?? {}).filter(([host]) => host.endsWith(":" + port)).map(([, w]) => w.Handlers ?? {});
+  const root = web.map((h) => h["/"]).filter(Boolean); // les sous-dossiers servent à Deep Sweep
+  const used = root.some((h) => h.Proxy !== ours) || (s.TCP?.[port] && !web.length);
+  if (used) console.log(JSON.stringify(root.length ? root : s.TCP[port]));
 ' "$FUNNEL_PORT" "http://127.0.0.1:$PORT")
 [ -z "$other" ] || die "le port public $FUNNEL_PORT sert déjà à autre chose ($other)"
 
@@ -57,7 +58,7 @@ done
 echo "5/5 Carte sur l'accueil de Kalyos"
 if [ -f "$KALYOS_DB" ]; then
   # Script lu sur l'entrée standard : l'utilisateur kalyos n'a pas accès au dossier temporaire du clone.
-  runuser -u kalyos -- /usr/bin/node --disable-warning=ExperimentalWarning --input-type=module - "$KALYOS_DB" < "$HERE/kalyos-card.mjs"
+  runuser -u kalyos -- /usr/bin/node --disable-warning=ExperimentalWarning --input-type=module - "$KALYOS_DB" ghostline < "$HERE/../kalyos-card.mjs"
 else
   echo "  $KALYOS_DB absent : ajoute la carte depuis l'admin de Kalyos"
 fi

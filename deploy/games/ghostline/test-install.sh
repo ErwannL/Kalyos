@@ -28,12 +28,12 @@ runuser -u kalyos -- node --disable-warning=ExperimentalWarning -e '
   new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec("UPDATE games SET slug = \x27projet-3\x27, name = \x27Projet 3\x27, placeholder = 1, external_url = NULL WHERE slug = \x27ghostline\x27")' /srv/kalyos/data/kalyos.db
 cat > /usr/local/bin/tailscale << 'STUB'
 #!/bin/bash
-# Faux tailscale : 443 et 8443 déjà pris (comme sur games), 10000 ouvert par install.sh.
+# Faux tailscale : 443, 8443 et /deep-sweep du port 10000 déjà pris (comme sur games), « / » du 10000 ouvert par install.sh.
 S=/tmp/faux-tailscale-10000
 H=games.unicorn-geological.ts.net
 if [ "$*" = "serve status --json" ]; then
-  extra=""; [ -f "$S" ] && extra=",\"$H:10000\":{\"Handlers\":{\"/\":{\"Proxy\":\"$(cat "$S")\"}}}"
-  echo "{\"TCP\":{\"443\":{\"HTTPS\":true},\"8443\":{\"HTTPS\":true}},\"Web\":{\"$H:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:8780\"}}}$extra}}"
+  root=""; [ -f "$S" ] && root=",\"/\":{\"Proxy\":\"$(cat "$S")\"}"
+  echo "{\"TCP\":{\"443\":{\"HTTPS\":true},\"8443\":{\"HTTPS\":true}},\"Web\":{\"$H:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:8780\"}}},\"$H:10000\":{\"Handlers\":{\"/deep-sweep\":{\"Proxy\":\"http://127.0.0.1:8793/deep-sweep\"}$root}}}}"
 elif [ "$1 $2 $3" = "funnel --bg --https=10000" ] && [ $# = 4 ]; then echo "$4" > "$S"
 else echo "faux tailscale : commande inattendue : $*" >&2; exit 1; fi
 STUB

@@ -1,0 +1,25 @@
+# Site de Deep Sweep (fichiers statiques), servi en local pour le Funnel Tailscale :
+#   https://games.unicorn-geological.ts.net:10000/deep-sweep/ -> 127.0.0.1:8793/deep-sweep/
+# Même port public que Ghostline, dans un sous-dossier : l'admin de Kalyos (443) garde son origine pour elle seule.
+http://:8793 {
+	bind 127.0.0.1
+	root * /srv/deep-sweep/app
+	encode gzip
+
+	# Le jeu n'appelle aucun serveur : `connect-src 'none'` l'empêche aussi de joindre l'API de Ghostline, sur la même origine.
+	header {
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Cache-Control no-cache
+		-Server
+	}
+
+	redir /deep-sweep /deep-sweep/ 308
+	handle_path /deep-sweep/* {
+		file_server
+	}
+	handle {
+		respond 404
+	}
+}
