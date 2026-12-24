@@ -42,6 +42,11 @@ git config --system --add safe.directory '*'
 GITHUB_SHA=essai-1 bash "$HERE/bundle.sh" "$W/repo"
 export GHOSTLINE_REPO=$W/repo GHOSTLINE_PUBLIC_TRIES=1
 
+# La minuterie de mise à jour reste active mais ne se déclenche pas pendant l'essai : démarrée plus de 4 minutes après le
+# début de la machine, elle partirait aussitôt et remplacerait la version essayée par celle déjà publiée sur GitHub.
+install -d /etc/systemd/system/ghostline-update.timer.d
+printf '[Timer]\nOnBootSec=\nOnActiveSec=1d\n' > /etc/systemd/system/ghostline-update.timer.d/essai.conf
+
 step "Port public déjà pris par autre chose : refus, rien d'installé"
 echo http://127.0.0.1:9999 > /tmp/faux-tailscale-10000
 bash "$HERE/install.sh" && die "install.sh aurait dû refuser"
