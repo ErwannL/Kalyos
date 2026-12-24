@@ -26,7 +26,7 @@ const CAPTIONS = {
   "accueil-mode-degrade-force": "Mode dégradé forcé (prefers-reduced-motion) : 2D légère, aucun canvas.",
   studio: "Page du studio.",
   "jeu-ascendrya-changelog": "Page d'un jeu : changelog issu d'une release GitHub (webhook simulé) et bandeau « Mise à jour disponible ».",
-  "presse-avant-edition": "Espace presse public (/presse), avant édition : contact « À compléter », pas de kit.",
+  "presse-avant-edition": "Espace presse public (/presse), avant édition : aucun contact, pas de kit.",
   "presse-apres-edition": "Espace presse public après édition dans l'admin : présentation, contact, jeux présentés et kit de presse à télécharger.",
   "site-fr-selecteur-de-langue": "Site en français : le sélecteur de langue propose « English ».",
   "site-en-jeux": "Site en anglais (/en/jeux) après un clic sur le sélecteur de langue.",

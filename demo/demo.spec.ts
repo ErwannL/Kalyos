@@ -102,10 +102,10 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   expect(legacy.status()).toBe(302);
   expect(legacy.headers()["location"]).toBe("https://ascendrya.com/");
 
-  // Espace presse public (avant que l'admin ne le remplisse : contact « À compléter », pas de kit).
+  // Espace presse public (avant que l'admin ne le remplisse : aucun contact, pas de kit).
   await page.goto("/presse");
   await expect(page.getByRole("heading", { level: 1, name: fr.press.title })).toBeVisible();
-  await expect(page.getByRole("region", { name: fr.press.contact })).toContainText(fr.press.toComplete);
+  await expect(page.getByRole("region", { name: fr.press.contact })).toContainText(fr.press.noContact);
   await shot(page, "presse-avant-edition");
 
   // Site en anglais : le sélecteur de langue bascule /presse vers /en/presse, le choix est mémorisé.

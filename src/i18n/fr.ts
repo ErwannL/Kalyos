@@ -96,6 +96,7 @@ export const fr = {
     noKit: "Le kit de presse n'est pas encore disponible.",
     download: (filename: string) => `Télécharger ${filename}`,
     contact: "Contact presse",
+    noContact: "Pas encore d'adresse de contact.",
     toComplete: "À compléter",
   },
   newsletter: {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Markdown from "@/components/Markdown";
 import FrenchOnlyNotice from "@/components/FrenchOnlyNotice";
 import { getT } from "@/i18n/server";
+import { isContactToComplete } from "@/lib/content/press";
 import { firstParagraph, getPage, getPress } from "@/lib/content/public";
 import { getStorage } from "@/lib/media/storage";
 import { externalGameUrl } from "@/lib/content/game-links";
@@ -87,12 +88,12 @@ export default async function PressPage() {
 
       <section aria-labelledby="presse-contact">
         <h2 id="presse-contact">{p.contact}</h2>
-        {press.contact.trim() ? (
+        {!isContactToComplete(press.contact) ? (
           <Markdown lang={lang} contentLang="fr">
             {press.contact}
           </Markdown>
         ) : (
-          <p className="prose">{p.toComplete}</p>
+          <p className="prose">{p.noContact}</p>
         )}
       </section>
     </article>

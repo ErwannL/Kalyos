@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createTestDb } from "@/db/test-db";
@@ -61,13 +62,36 @@ describe("seed /confidentialite : compte unique", () => {
     const conf = SEED_PAGES.find((p) => p.slug === "confidentialite")!;
     expect(conf.body).toContain("Un seul compte Kalyos couvre tous les jeux du studio, dont Ascendrya");
     expect(conf.body).toContain("supprime aussi vos abonnements et vos données de jeu");
-    // Le texte précédent est reconnu : une page jamais éditée est mise à jour par le seed.
-    const previous = conf.previousBodies!.at(-1)!;
-    expect(previous).not.toContain("dont Ascendrya");
+    // Le texte d'avant le compte unique est reconnu : une page jamais éditée est mise à jour par le seed.
+    const previous = conf.previousBodies!.findLast((b) => !b.includes("dont Ascendrya"))!;
     await seedContent(db);
     await db.update(pages).set({ body: previous }).where(eq(pages.slug, "confidentialite"));
     await seedContent(db);
     expect((await getPublishedPage(db, "confidentialite"))?.body).toBe(conf.body);
+  });
+});
+
+describe("migration 0020 : pas encore d'adresse de contact", () => {
+  const migration = readFileSync("drizzle/0020_contact_absent.sql", "utf8").split("--> statement-breakpoint");
+  const body = async (slug: string) => (await getPublishedPage(db, slug))?.body;
+
+  it("amène les pages en ligne au texte du seed, sans texte à compléter pour l'adresse", async () => {
+    await seedContent(db);
+    for (const slug of ["confidentialite", "mentions-legales"]) {
+      const page = SEED_PAGES.find((p) => p.slug === slug)!;
+      await db.update(pages).set({ body: page.previousBodies!.at(-1)! }).where(eq(pages.slug, slug));
+    }
+    for (const sql of migration) await db.$client.execute(sql);
+    for (const slug of ["confidentialite", "mentions-legales"]) expect(await body(slug)).toBe(SEED_PAGES.find((p) => p.slug === slug)!.body);
+    expect(await body("confidentialite")).not.toContain("compléter");
+  });
+
+  it("ne touche pas une page qui a déjà une adresse", async () => {
+    await seedContent(db);
+    const text = "Pour les exercer, écrivez-nous : bonjour@exemple.fr.";
+    await db.update(pages).set({ body: text }).where(eq(pages.slug, "confidentialite"));
+    for (const sql of migration) await db.$client.execute(sql);
+    expect(await body("confidentialite")).toBe(text);
   });
 });
 
