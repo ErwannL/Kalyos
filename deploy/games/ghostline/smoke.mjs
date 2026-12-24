@@ -99,12 +99,6 @@ const sent = await api("time", lap);
 const ms = Math.round(performance.now() - t0);
 assert.equal(sent.status, 200, JSON.stringify(sent.data));
 assert.equal(sent.data.rank, 1);
-// Un départ parfait fait gagner un peu : le temps n'est accepté qu'avec la qualité de ce départ, gardée au classement.
-const quick = drive("stade", cruise(24), 2);
-assert.ok(quick.time < time, "un départ parfait est plus rapide");
-assert.equal((await api("time", quick.lap)).status, 422, "départ parfait non déclaré refusé");
-const quickSent = await api("time", { ...quick.lap, d: 2 });
-assert.deepEqual([quickSent.status, quickSent.data.rank], [200, 1], JSON.stringify(quickSent.data));
 // Le circuit le plus long, roulé lentement : le serveur doit accepter la durée que le jeu laisse au joueur.
 const longest = Object.keys(Sim.TRACKS).sort((x, y) => Sim.makeTrack(y).LR - Sim.makeTrack(x).LR)[0];
 const slow = drive(longest, cruise(20));
@@ -124,7 +118,7 @@ assert.deepEqual([driftSent.status, driftSent.data.rank], [200, 1], `${scored}, 
 const board = await api("board?track=stade");
 const mine = board.data.times.find((e) => e.id === sent.data.id);
 assert.ok(mine && Math.abs(mine.t - time) < 0.05, "temps présent au classement");
-assert.deepEqual([mine.d, board.data.times.find((e) => e.id === quickSent.data.id).d], [undefined, 2], "qualité du départ au classement");
+assert.ok(!("d" in mine), "départ normal : rien de plus au classement");
 assert.equal(board.data.names[pilot.id], pseudo);
 assert.deepEqual((await api(`replay?track=stade&id=${sent.data.id}`)).data.r, keys);
 
@@ -132,11 +126,18 @@ assert.deepEqual((await api(`replay?track=stade&id=${sent.data.id}`)).data.r, ke
 for (const p of ["confidentialite.html", "confidentialite.js"]) assert.equal((await get(p)).status, 200, p);
 const other = (await api("join", { name: `${pseudo} 2` })).data;
 const theirs = { name: other.name, code: other.code };
-assert.equal((await api("time", { ...drive("stade", cruise(22)).lap, who: other.id, code: other.code })).status, 200);
+// Un départ parfait fait gagner un peu : le temps n'est accepté qu'avec la qualité de ce départ, gardée au classement.
+const quick = drive("stade", cruise(24), 2);
+const perfect = { ...quick.lap, who: other.id, code: other.code, d: 2 };
+assert.ok(quick.time < time, "un départ parfait est plus rapide");
+assert.equal((await api("time", { ...perfect, d: undefined })).status, 422, "départ parfait non déclaré refusé");
+assert.deepEqual((await api("time", perfect)).data.rank, 1);
+assert.equal((await api("board?track=stade")).data.times[0].d, 2, "qualité du départ au classement");
 assert.equal((await api("export", { ...theirs, code: "AAAA-AAAA" })).status, 403);
 assert.equal((await api("supprimer", { ...theirs, code: "AAAA-AAAA" })).status, 403);
 const copy = (await api("export", theirs)).data;
 assert.deepEqual([copy.pseudo, copy.temps.stade.length, Array.isArray(copy.temps.stade[0].r)], [other.name, 1, true]);
+assert.equal(copy.temps.stade[0].d, 2);
 assert.doesNotMatch(JSON.stringify(copy), /hash/);
 assert.equal((await api("supprimer", theirs)).status, 200);
 const after = (await api("board?track=stade")).data;
