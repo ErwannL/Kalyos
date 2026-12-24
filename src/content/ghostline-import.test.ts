@@ -42,6 +42,7 @@ describe("import.mjs", () => {
     expect(html).toContain('<html lang="fr" data-server="1">');
     expect(html).toContain('<link rel="stylesheet" href="lib/polices.css">');
     expect(html).toContain('<script src="lib/three.min.js">');
+    expect(html).toContain('<link rel="icon" href="lib/icone.svg" type="image/svg+xml">');
     expect(html).not.toContain("https://");
     expect(existsSync(game("public/decor/kit.js"))).toBe(true);
     expect(existsSync(game("public/lib/three.min.js"))).toBe(true);
@@ -50,6 +51,13 @@ describe("import.mjs", () => {
     expect(html.match(/href="confidentialite\.html"/g)).toHaveLength(2); // formulaire du pseudo, accueil et réglages
     expect(JSON.parse(readFileSync(game("package.json"), "utf8")).version).toBe("4.2.0");
     expect(JSON.parse(readFileSync(game("SOURCE.json"), "utf8"))).toEqual({ artifact: "1798027915-7216", version: "4.2.0" });
+  });
+
+  it("signale les caractères japonais que lib/polices.css ne couvre pas, sans bloquer", () => {
+    write("decor/kit.js", 'const enseignes = ["夜の峠", "鱻"];\n');
+    const r = run();
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("lib/polices.css : 鱻");
   });
 
   it.each([

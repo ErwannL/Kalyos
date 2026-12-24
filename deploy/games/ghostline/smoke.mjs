@@ -33,6 +33,7 @@ const assets = [...html.matchAll(/(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
 assert.ok(assets.length > 10, "la page charge ses scripts");
 for (const a of assets) assert.equal((await get(a)).status, 200, a);
 assert.equal((await get("server.js")).status, 404, "le code du serveur n'est pas servi");
+assert.equal((await fetch(`${url.origin}//`)).status, 400, "une adresse illisible est refusée, sans arrêter le serveur");
 
 // 2. Un pseudo : créé, puis protégé par son code.
 assert.equal((await api("info")).data.ok, true);

@@ -82,12 +82,13 @@ const API = {
 };
 
 /* ---------- fichiers du jeu ---------- */
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' }, files = new Map();
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8' }, files = new Map();
 (function scan(d, u) { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) scan(p, u + f.name + '/'); else { const type = TYPES[path.extname(f.name)]; if (!type) continue; const raw = fs.readFileSync(p), v = { type, raw, gz: f.name.endsWith('.woff2') ? null : zlib.gzipSync(raw), tag: `"${sha(raw).slice(0, 20)}"` }; files.set(u + f.name, v); if (u + f.name === '/index.html') files.set('/', v); } } })(PUBLIC, '/');
 const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'" };
 
 async function handle(req, res) {
-  const u = new URL(req.url, 'http://x'), send = (s, o) => { const d = JSON.stringify(o), z = d.length > 1400 && /gzip/.test(req.headers['accept-encoding'] || ''); res.writeHead(s, { ...SAFE, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...(z ? { 'content-encoding': 'gzip' } : {}) }); res.end(z ? zlib.gzipSync(d) : d); };
+  let u; try { u = new URL(req.url, 'http://x'); } catch { res.writeHead(400, { ...SAFE, 'content-type': 'text/plain; charset=utf-8' }); res.end('Adresse illisible'); return; } // « GET // »
+  const send = (s, o) => { const d = JSON.stringify(o), z = d.length > 1400 && /gzip/.test(req.headers['accept-encoding'] || ''); res.writeHead(s, { ...SAFE, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...(z ? { 'content-encoding': 'gzip' } : {}) }); res.end(z ? zlib.gzipSync(d) : d); };
   if (u.pathname.startsWith('/api/')) {
     try {
       const f = Object.hasOwn(API, `${req.method} ${u.pathname.slice(5)}`) && API[`${req.method} ${u.pathname.slice(5)}`]; if (!f) throw new Refus(404, 'Adresse inconnue.');

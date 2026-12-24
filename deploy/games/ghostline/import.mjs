@@ -63,6 +63,8 @@ html = once(html, "</style>", `#nForm a{color:inherit}#conf{position:fixed;left:
 html = once(html, '<p id="nErr" role="alert"></p>', `<p>Ton pseudo et tes temps sont gardés sur le serveur et visibles par les autres joueurs. <a ${LINK} tabindex="0">Données et confidentialité</a></p><p id="nErr" role="alert"></p>`, "formulaire du pseudo");
 html = once(html, '<footer id="aide"', `<a id="conf" ${LINK}>Données et confidentialité</a>\n<footer id="aide"`, "pied de page");
 
+if (!html.includes('rel="icon"')) html = once(html, "<title>Ghostline</title>", '<link rel="icon" href="lib/icone.svg" type="image/svg+xml">\n<title>Ghostline</title>', "titre");
+
 // 3. Rien ne doit partir ailleurs, ni demander plus que la CSP du serveur (script-src et connect-src 'self').
 for (const [, url] of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
   if (/^(https?:)?\/\//.test(url)) fail(`adresse extérieure dans la page : ${url}`);
@@ -81,6 +83,12 @@ for (const f of files.filter((n) => n.endsWith(".js"))) {
   const bad = found.find((code) => !REVIEWED[f]?.includes(code));
   if (bad) fail(`${f} : « ${bad} » serait refusé par la CSP du serveur, à regarder à la main`);
 }
+
+// Les enseignes en japonais : un caractère hors des tranches de lib/polices.css s'affiche avec une police du système.
+const ranges = [...css.matchAll(/U\+([0-9a-f]+)(?:-([0-9a-f]+))?/gi)].map(([, a, b]) => [parseInt(a, 16), parseInt(b ?? a, 16)]);
+const signs = new Set(files.flatMap((f) => (/\.(html|js)$/.test(f) ? (fs.readFileSync(path.join(src, f), "utf8").match(/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/g) ?? []) : [])));
+const missing = [...signs].filter((c) => !ranges.some(([a, b]) => c.codePointAt(0) >= a && c.codePointAt(0) <= b));
+if (missing.length) console.warn(`import : caractères sans police dans lib/polices.css : ${missing.join("")}`);
 
 // 4. Écriture : la version du jeu monte d'un cran si elle n'est pas donnée.
 const pkgPath = path.join(GAME, "package.json");
