@@ -280,6 +280,7 @@
     for (const o of race.all) { const k = Math.floor(o.c.s / 12); if (k >= 0 && !o.c.done && o.st.sp[k] === undefined) o.st.sp[k] = o.c.t - o.c.bonus; }
     if (attente) { const n = Math.ceil(race.wait / race.pas); if (n !== dernierCompte && race.wait > 0) { dernierCompte = n; jouer('compte', { n }); } if (race.wait <= 0) { jouer('partez'); const mots = DEP?.partez(race); acclamer('depart', race.humans[0].c, .7 + .25 * Math.max(0, ...race.humans.map(h => h.d || 0))); views.forEach((v, i) => annoncer(v, mots?.[i].titre || 'Partez', mots?.[i].sous, mots?.[i].cls || 'go')); vibrer(.6, 220); } return; }
     race.humans.forEach((h, i) => { if (h.c.bump > 3) { world.bump(h.c.bump * .09, i); if (!h.chocs) { jouer('choc', { force: Math.min(1, h.c.bump / 16) }); vibrer(Math.min(1, h.c.bump / 14), 160, i); } h.chocs = 12; } else if (h.chocs) h.chocs--; if (!h.res) suivre(h, views[i]); });
+    if (race.humans.length > 1) race.humans.forEach(h => { if (h.arret === Race.ARRET - 300 && race.humans.some(o => o.res)) Mobile.dire(`${h.name} ne bouge plus : résultats dans 5 secondes.`, 5000); });
     while (race.events.length) arrived(race.events.shift());
     if (race.over && !was) finish();
   }
@@ -344,20 +345,20 @@
   function arrived(h) {
     if (!h.human) return; const old = Scores.list(track.id, h.id)[0], boss = Scores.best(track.id), e = { t: h.res, b: h.bonus, r: h.rec.a, m: 1, ...(h.d ? { d: h.d } : {}) }; // m : calculs identiques partout (Sim.fixer)
     h.propre = h.c.hits === 0; if (h.st.k < 3) while (h.st.k < 3) secteur(h, null);
-    h.valid = !!h.auto || (!track.points || h.c.pts > 0) && Race.verify(track, e); h.old = old && old.t; h.beat = !boss || h.res < boss.t; h.trone = !!boss && h.beat && boss.who !== h.id;
+    h.valid = !!h.auto || (!track.points || h.c.pts > 0) && Race.verify(track, e); h.seul = h.dev === 'tout' && Input.Tactile.o.actif && !h.auto && !Mobile.merite(h.c); if (h.seul) { h.valid = false; Mobile.dire('Temps non classé : la voiture t\'a trop attendu. Dirige avec le pouce pour entrer au classement.', 7000); } h.old = old && old.t; h.beat = !boss || h.res < boss.t; h.trone = !!boss && !h.seul && h.beat && boss.who !== h.id;
     world.fete(h.c.x, h.c.y); acclamer('arrivee', h.c, 1.3); h.add = h.valid ? Scores.add(track.id, h.id, e) : { rank: 0, saved: true }; h.recordPerso = h.valid && (!old || h.res < old.t);
     const v = views[race.humans.indexOf(h)]; if (v) { v.ann.length = 0; v.annT = 0; annoncer(v, track.points && h.c.s < track.LR ? 'Temps écoulé' : 'Arrivée', val(h.res), 'fin'); } jouer('arrivee'); if (h.recordPerso) jouer('record'); if (h.trone) jouer('feuArtifice'); vibrer(.8, 400, race.humans.indexOf(h));
   }
   // Depuis l'ouverture du jeu : essais sur chaque circuit et victoires de suite, pour montrer le progrès d'une course à l'autre
   const essais = {}; let deSuite = 0;
   function compterEssais(hs) {
-    for (const j of res.joueurs) { const e = essais[track.id + ':' + j.id] ||= { n: 0, t: 0 }; j.essai = ++e.n; j.avant = e.t; e.t = j.t; }
+    for (const j of res.joueurs) { const e = essais[track.id + ':' + j.id] ||= { n: 0, t: 0 }; j.essai = ++e.n; j.avant = e.t < 1e8 ? e.t : 0; e.t = j.t; }
     const j = res.joueurs[0]; if (hs.length > 1 || j.sur < 2) return; deSuite = j.place === 1 ? deSuite + 1 : 0; j.suite = deSuite;
   }
   function finish() {
     if (mission?.type === 'ecole') return; if (race.salon) { AMIS.arrivee(race); return; }
     const f = Circuits.fiche(track.id, true), coupe = mission?.type === 'coupe', hs = race.humans;
-    let rows = race.all.map(o => ({ name: o.name, color: o.dot || o.color, human: o.human, tag: o.tag, o, ...(o.res ? { t: o.res, b: o.bonus } : o.entry.t ? { t: o.entry.t, b: o.entry.b } : (l => ({ t: l.time || (track.points ? Sim.cleDe(l.pts) : 0), b: l.bonus }))(Race.run(track, o.entry))) }));
+    let rows = race.all.map(o => ({ name: o.name, color: o.dot || o.color, human: o.human, tag: o.tag, o, ...(o.res ? { t: o.res, b: o.bonus } : o.human ? { t: 0 } /* a abandonné */ : o.entry.t ? { t: o.entry.t, b: o.entry.b } : (l => ({ t: l.time || (track.points ? Sim.cleDe(l.pts) : 0), b: l.bonus }))(Race.run(track, o.entry))) }));
     if (coupe) for (const r of mission.rivaux) if (!rows.some(x => x.name === r.nom)) rows.push({ name: r.nom, color: r.c, t: r.t, ref: true });
     rows.sort((a, b) => (a.t || 1e9) - (b.t || 1e9)); const tete = courent(rows)[0].t; // les écarts se comptent sur le premier vrai pilote
     res = { circuit: f, rows, tete, coupe, mission, joueurs: [] };
@@ -365,10 +366,10 @@
     for (const h of hs) {
       const place = reels.findIndex(x => x.o === h) + 1, suivant = reels[place], devant = reels[place - 2]; let plus = null, manche = null, defi = null;
       if (coupe) { manche = Profil.mancheCoupe(h.id, mission.coupe, mission.manche, [h.res, ...mission.rivaux.map(r => r.t)]); if (manche.gain) plus = [`${mission.coupe.nom} : ${manche.rang}${manche.rang > 1 ? 'e' : 're'} place`, manche.gain]; }
-      if (mission?.type === 'defi') { const ok = Profil.reussi(mission.defi, { t: h.res, bonus: h.bonus, propre: h.propre }), x = ok ? Profil.validerDefi(h.id) : 0; defi = { ok, xp: x }; if (x) plus = ['Défi du jour', x]; }
+      if (mission?.type === 'defi') { const ok = !h.seul && !h.abandon && Profil.reussi(mission.defi, { t: h.res, bonus: h.bonus, propre: h.propre }), x = ok ? Profil.validerDefi(h.id) : 0; defi = { ok, xp: x }; if (x) plus = ['Défi du jour', x]; }
       if (h.d === 2) plus = plus ? [plus[0] + ' et départ parfait', plus[1] + 40] : ['Départ parfait', 40];
-      const p = Profil.course(h.id, { circuit: f, t: h.res, propre: h.propre, drift: h.st.drift, combo: h.st.combo, vmax: h.st.vmax, rivaux: reels.length - 1, place, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, boue: h.st.boue, chaine: Math.round(h.st.chaine), avance: !track.points && place === 1 && suivant?.t ? suivant.t - h.res : 0, bossBattu: h.trone, record: h.recordPerso, secteurs: h.st.secs, pilotes: hs.length, temps: h.c.t, plus });
-      res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, chaine: h.st.chaine, place, sur: reels.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi });
+      const p = Profil.course(h.id, { circuit: f, t: h.seul || h.abandon ? track.points ? Sim.cleDe(0) : 1e9 : h.res /* sans médaille */, propre: h.propre, drift: h.st.drift, combo: h.st.combo, vmax: h.st.vmax, rivaux: reels.length - 1, place, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, boue: h.st.boue, chaine: Math.round(h.st.chaine), avance: !track.points && place === 1 && suivant?.t ? suivant.t - h.res : 0, bossBattu: h.trone, record: h.recordPerso, secteurs: h.st.secs, pilotes: hs.length, temps: h.c.t, plus });
+      res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res || 1e9, seul: h.seul, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, chaine: h.st.chaine, place, sur: reels.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi });
     }
     compterEssais(hs);
     if (!mission && hs.length === 1 && hs[0].valid) propose = Profil.ajuster(hs[0].id, f, hs[0].res, rows.filter(x => x.tag === 'niveau').map(x => x.t)); res.propose = propose;

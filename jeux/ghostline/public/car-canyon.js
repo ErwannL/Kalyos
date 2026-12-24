@@ -201,7 +201,7 @@
      o : { tas, mat, contour, trous: [[points] ou { pts, tunnel: [dx, dy, dz], c }], maille, jeu, bord, d (décalage), lignes (points forcés), doublure (matière du revers), sans } */
   function* panneau(A, F, carte, o) {
     if (LEGER) o = { ...o, contour: eclaircir(o.contour, .1), trous: [], lignes: [], maille: o.maille2 || .135, fin: o.fin2 || .4, jeu: 0, sansBord: 1, doublure: null };
-    const jeu = o.jeu ?? .0022, maille = o.maille || .05, trous = (o.trous || []).map(t => t.pts ? t : { pts: t });
+    const jeu = o.jeu ?? (Cars.net ? 0 : .0022), /* Cars.net : version téléphone, joints dessinés par la matière (car-leger.js) */ maille = o.maille || .05, trous = (o.trous || []).map(t => t.pts ? t : { pts: t });
     const boucles = [preparer(o.contour, false, o.fin || .055, jeu), ...trous.map(t => preparer(t.pts, true, t.fin || o.fin || .03, t.pts.jeu ?? jeu))];
     if (souffle()) yield; const pts = boucles.flat().map(p => [p[0], p[1]]), nb = pts.length, B = boucles[0];
     const x0 = min(...B.map(p => p[0])), x1 = max(...B.map(p => p[0])), y0 = min(...B.map(p => p[1])), y1 = max(...B.map(p => p[1])), marge = maille * .6;
@@ -284,6 +284,7 @@
   }
   // Cordon posé sur une surface (joints de vitres) : points { p, n }
   function cordon(S, w, h, ferme = true) {
+    if (Cars.net) { w *= 1.5; h *= 1.6; } // téléphone : assez large pour rester un trait plein
     const n = S.length, R = S.map((s, i) => { const a = S[ferme ? (i + n - 1) % n : max(0, i - 1)].p, b = S[ferme ? (i + 1) % n : min(n - 1, i + 1)].p, c = unit(croix(moins(b, a), s.n)); return [[-w, -.004], [-w * .7, h], [w * .7, h], [w, -.004]].map(([u, v]) => plus(plus(s.p, c, u), s.n, v)); });
     if (ferme) R.push(R[0]); return anneaux(R, { ferme: false, vers: S[0].n });
   }
@@ -378,7 +379,7 @@
       trous: [{ pts: BOUCHE, tunnel: prof }, { pts: CALANDRE, tunnel: [-.12, 0, 0], fin: .018 }, ...[CONDUIT, retourne(CONDUIT)].map(pts => ({ pts, tunnel: prof })), ...[PHARE, retourne(PHARE)].map(pts => ({ pts, tunnel: [-.12, -.002, 0], fin: .014 }))] });
     // face arrière et ses barres lumineuses en creux
     if (souffle()) yield; const haut = suite(12, i => { const z = .62 * (1 - i / 11); return CARTES.queue.vers(pt(corps, 'dessus', boutCoffre(z), z)); });
-    yield* panneau(A, corps, 'queue', { contour: entier([[0, .585], ...vers('queue', coutH).reverse(), ...haut.slice(1)]), trous: BARRES.flatMap(P => [P, retourne(P)]).map(pts => ({ pts, tunnel: [.055, 0, 0], c: '#1b0506', rough: .3, fin: .02 })), seul: 1, lignes: [.88, .9, .92].map(y => suite(24, i => [-.66 + i * .057, y])) });
+    yield* panneau(A, corps, 'queue', { contour: entier([[0, .585], ...vers('queue', coutH).reverse(), ...haut.slice(1)]), trous: Cars.net ? [] : BARRES.flatMap(P => [P, retourne(P)]).map(pts => ({ pts, tunnel: [.055, 0, 0], c: '#1b0506', rough: .3, fin: .02 })), seul: 1, lignes: [.88, .9, .92].map(y => suite(24, i => [-.66 + i * .057, y])) });
     // pare-chocs arrière
     if (souffle()) yield; const arcAr = vers('queue', arcRoue(-ESSIEU, 180 - A50, 180 - A18, 8)).reverse();
     yield* panneau(A, corps, 'queue', { contour: entier([[0, .345], [.44, .345], [.52, .31], [.58, .2], [.8, .18], ...arcAr, ...vers('queue', coutB).reverse(), [0, .585]]), seul: 1, maille: .038, fin: .034, trous: [{ pts: arrondir(entier([[0, .415], [.215, .415], [.215, .54], [0, .54]]), .015), tunnel: [.035, 0, 0], c: '#101216' }, ...[REJET, retourne(REJET)].map(pts => ({ pts, tunnel: [.08, 0, 0], fin: .025 }))] });
@@ -399,7 +400,7 @@
     for (const P of [VITRE1, VITRE2]) { if (souffle()) yield; yield* panneau(A, cabine, 'montant', { ...verre, contour: fen(P), ...(LEGER ? { d: .003 } : {}) }); }
     // bandes de course en relief léger, de part et d'autre du compresseur
     if (souffle()) yield; const ruban = (F, x0, x1, a, b, n, seul) => Decor.fini(panneau(A, F, 'dessus', { tas: 'accent', d: .003, jeu: 0, sansBord: 1, seul, maille: .045, contour: [...suite(n, i => [mix(x0(a), x1(a), i / (n - 1)), a]), ...suite(n, i => [mix(x1(b), x0(b), i / (n - 1)), b])] }));
-    for (const [a, b] of LEGER ? [[.215, .32]] : [[.215, .305], [.317, .33]]) {
+    for (const [a, b] of Cars.net ? [] : LEGER ? [[.215, .32]] : [[.215, .305], [.317, .33]]) {
       if (souffle()) yield; ruban(corps, () => .78, z => boutCapot(z) - .006, a, b, 14); ruban(cabine, z => hautLunette(z) + .012, z => hautVitre(z) - .012, a, b, 12); ruban(corps, z => boutCoffre(z) + .012, () => -1.725, a, b, 6);
       if (!LEGER) yield* panneau(A, corps, 'nez', { tas: 'accent', d: .005, jeu: 0, sansBord: 1, maille: .016, fin: .02, contour: [...suite(6, i => { const z = mix(a, b, i / 5); const q = CARTES.nez.vers(pt(corps, 'dessus', boutCapot(z) + .007, z)); return q; }), ...suite(5, i => { const z = b, y = mix(.79, .728, i / 4); return [atan2(z, 1.055), y]; }), ...suite(5, i => { const y = mix(.728, .79, i / 4); return [atan2(a, 1.055), y]; })] });
     }
@@ -462,7 +463,7 @@
     yield* panneau(A, corps, 'nez', { tas: 'verre', contour: PHARE, d: -.002, sansBord: 1, jeu: .001, fin: .02 });
     if (souffle()) yield; const sNez = (s, y, d) => { const p = pt(corps, 'nez', s, y), n = unit([1, 0, tan(s) * .45]); return { p: plus(p, n, -d), n }; };
     const poseN = (g, s, y, d) => { const q = sNez(s, y, d); return orienter(g, q.p, q.n, [0, 1, 0]); }; // x de la pièce vers le haut, y vers l'avant
-    yield* panneau(A, corps, 'nez', { tas: 'prop', mat: noir, d: .005, jeu: 0, bord: .006, sansFond: 1, seul: 1, contour: BANDEAU, trous: [CALANDRE, PHARE, retourne(PHARE)] }); // masque noir d'une aile à l'autre
+    yield* panneau(A, corps, 'nez', { tas: 'prop', mat: noir, d: Cars.net ? .014 : .005, jeu: 0, bord: .006, sansFond: 1, seul: 1, contour: BANDEAU, trous: [CALANDRE, PHARE, retourne(PHARE)] }); // masque noir d'une aile à l'autre
     // trois projecteurs carrés, chacun dans sa cuvette chromée
     if (souffle()) yield; const carre = (y, a, e = 5) => suite(20, k => { const t = (k + .5) / 20 * 2 * PI, c = cos(t), s = sin(t); return [a * sign(c) * abs(c) ** (2 / e), y, a * sign(s) * abs(s) ** (2 / e)]; });
     [[.545, .636, .0235], [.655, .643, .0235], [.76, .652, .0235]].forEach(([s, y, a]) => {
@@ -478,9 +479,10 @@
     if (souffle()) yield; for (let k = 0; k < 9; k++) { if (souffle()) yield; const s = .5 + k * .036, q = sNez(s, .679 + (s - .5) * .03, .04); T.add(orienter(boite(.007, .03, .02), q.p, q.n, [0, 1, 0]), { c: '#ff8a1c', em: .5, rough: .3 }, 1); }
 
     // feux arrière : trois barres par côté
-    yield* panneau(A, corps, 'queue', { tas: 'prop', mat: noir, d: .004, jeu: 0, bord: .005, sansFond: 1, seul: 1, contour: arrondir(entier([[0, .655], [.705, .655], [.758, .69], [.752, .872], [.7, .888], [0, .888]]), .016), trous: BARRES.flatMap(P => [P, retourne(P)]) });
+    yield* panneau(A, corps, 'queue', { tas: 'prop', mat: noir, d: Cars.net ? .018 : .004, jeu: 0, bord: .005, sansFond: 1, seul: 1, contour: arrondir(entier([[0, .655], [.705, .655], [.758, .69], [.752, .872], [.7, .888], [0, .888]]), .016), trous: Cars.net ? [] : BARRES.flatMap(P => [P, retourne(P)]) });
     if (souffle()) yield; for (const P of BARRES) {
       if (souffle()) yield; const c = [0, 1].map(j => P.reduce((s, q) => s + q[j], 0) / P.length), x0 = min(...P.map(q => q[0])) + .012, x1 = max(...P.map(q => q[0])) - .012, F = d => (x, y, z) => corps(x - d, y, z);
+      if (Cars.net) { yield* panneau(A, F(-.03), 'queue', { tas: 'feu', contour: P, sansBord: 1, jeu: 0, maille: .1 }); continue; } // téléphone : barre pleine, à fleur
       yield* panneau(A, F(.045), 'queue', { tas: 'prop', mat: { c: '#3c0406', em: .2, rough: .35, metal: .2 }, contour: P, sansBord: 1, jeu: -.004, maille: .1 });
       if (souffle()) yield; yield* panneau(A, F(.02), 'queue', { tas: 'feu', contour: arrondir([[x0 + .012, c[1] - .011], [x1 - .006, c[1] - .011], [x1 - .002, c[1] + .011], [x0 + .026, c[1] + .011]], .006), sansBord: 1, jeu: 0, maille: .05 }); // ruban lumineux
       for (let k = 0; k < 11; k++) { if (souffle()) yield; const s = mix(x0 + .03, x1 - .01, k / 10), a = pt(corps, 'queue', s - .008, c[1] - .02), b = pt(corps, 'queue', s + .008, c[1] + .02); T.add(barre([a[0] + .014, a[1], a[2]], [b[0] + .014, b[1], b[2]], .003, 4), { c: '#7a0d10', em: .3, rough: .2 }, 1); }
@@ -576,7 +578,7 @@
     for (const s of [.225]) { if (souffle()) yield; const p = surNez(.012)(s, .627), pose = g => orienter(g, p, [1, 0, .06]); T.add(pose(cyl(.053, .05, 26, .046).translate(0, -.03, 0)), { c: '#15171a', rough: .4, metal: .4 }, 1); T.add(pose(inverse(new THREE.LatheGeometry([[.008, -.022], [.025, -.018], [.042, -.004], [.047, .004]].map(q => new THREE.Vector2(...q)), 24))), { c: '#f0d9a0', rough: .12, metal: 1 }, 1); if (souffle()) yield; T.add(pose(tore(.05, .0045, 26, 6).rotateX(PI / 2).translate(0, .004, 0)), { c: '#d9dde2', rough: .15, metal: 1 }, 1); A.phare.add(pose(boule(.017, .008, .017, 0, -.01, 0, 12, 6)), {}, 1); A.verre.add(pose(new THREE.SphereGeometry(.07, 20, 4, 0, 2 * PI, 0, .74).translate(0, -.047, 0)), {}, 1); for (let k = -2; k < 3; k++) T.add(pose(boite(.0018, .002, .09, k * .017, .006, 0)), { c: '#20242a', rough: .5 }, 1); }
     // emblème : chevron stylisé au centre
     if (souffle()) yield; { const p = surNez(-.004)(0, .627), ch = (o, c, e) => T.add(plaque([[-.052, .03 - o], [-.034, .03 - o], [0, -.012 - o], [.034, .03 - o], [.052, .03 - o], [0, -.034 - o]], e, .002).rotateY(PI / 2).translate(p[0] - .012, p[1] + .006, 0), c); ch(0, { c: '#e3e7eb', rough: .14, metal: 1 }, .014); ch(-.02, { c: '#ff4a12', rough: .3, metal: .4 }, .01); if (souffle()) yield; T.add(boite(.03, .012, .05, p[0] - .035, p[1], 0), noir); }
-    { const p = pt(corps, 'nez', 0, .495); plaqueImmat(A, [p[0] + .01, .492, 0], 1, .3, .085); } { const p = pt(corps, 'queue', 0, .475); T.add(boite(.008, .15, .46, p[0] + .034, .4775, 0), mat); plaqueImmat(A, [p[0] + .02, .47, 0], -1, .33, .105); for (const m of [1, -1]) T.add(boite(.018, .008, .05, p[0] + .014, .533, m * .09), { c: '#fff6e0', em: 1.6 }); }
+    { const p = pt(corps, 'nez', 0, .495); plaqueImmat(A, [p[0] + .01, .492, 0], 1, .3, .085); } { const p = pt(corps, 'queue', 0, .475); T.add(boite(.008, .15, .46, p[0] + (Cars.net ? .026 : .034), .4775, 0), mat); plaqueImmat(A, [p[0] + .02, .47, 0], -1, .33, .105); for (const m of [1, -1]) T.add(boite(.018, .008, .05, p[0] + .014, .533, m * .09), { c: '#fff6e0', em: 1.6 }); }
 
     // lame avant, dérives et tirants
     if (souffle()) yield; const bordNez = (s, d) => { const p = pt(corps, 'nez', s, .2), k = [cos(s) * .8 + .2, sin(s)]; return [p[0] + k[0] * d, p[2] + k[1] * d * .8]; };
@@ -612,7 +614,7 @@
     yield* panneau(A, (x, y, z) => corps(x - .078, y, z), 'queue', { tas: 'prop', mat: { c: '#050507', rough: 1 }, contour: REJET, jeu: -.02, sansBord: 1 });
     if (souffle()) yield; { const p = pt(corps, 'queue', .43, .4); T.add(Cars.round(.012, .022, .16, p[0] - .001, .4, p[2], .004).rotateY(0), { c: '#9a9ea4', rough: .2, tint: 5 }, 1); }
     // crochets de remorquage
-    for (const [x, z, y, n] of [[2.27, .56, .2, 1], [-2.3, .5, .25, -1]]) { if (souffle()) yield; T.add(tore(.03, .008, 24, 8).translate(x, y, z), { c: FEUR, rough: .35, metal: .3 }); T.add(boite(.12, .014, .022, x - n * .085, y, z), { c: FEUR, rough: .35, metal: .3 }); }
+    for (const [x, z, y, n] of Cars.net ? [] : [[2.27, .56, .2, 1], [-2.3, .5, .25, -1]]) { if (souffle()) yield; T.add(tore(.03, .008, 24, 8).translate(x, y, z), { c: FEUR, rough: .35, metal: .3 }); T.add(boite(.12, .014, .022, x - n * .085, y, z), { c: FEUR, rough: .35, metal: .3 }); }
 
     // ouïes du capot : lamelles et chaleur du moteur dessous
     for (let k = 0; k < 6; k++) { if (souffle()) yield; A.paint.add(plaque([[-.028, -.016], [.02, .004], [.022, .01], [-.029, -.009]], .126, .001).translate(1.18 + k * .064, dessus(1.18 + k * .064, .52) - .01, .525), {}, 1); }
@@ -640,9 +642,15 @@
       const B = suite(9, i => { const t = i / 8 - .5; return sur(cabine, 'dessus', x1 + .035 + t * .05 - .12 * t * t, z1 + .06 + t * .46, .007); }); if (souffle()) yield; T.add(tube(B.map(q => q.p), .0045, 5, 14), joint); T.add(tube(B.filter((_, i) => i % 4 === 0).map(q => plus(q.p, q.n, .009)), .0032, 5, 8), noir); }
 
     // persiennes sur la lunette, ailettes sur les petites vitres
-    for (let k = 0; k < 7; k++) { if (souffle()) yield; const x = -1.06 - k * .093, l = ligneToit(x - .04) - .035; T.add(anneaux(suite(15, i => { const z = mix(-l, l, i / 14), a = sur(cabine, 'dessus', x, z, .01), b = sur(cabine, 'dessus', x - .095, z, .034); return [plus(a.p, a.n, .004), plus(b.p, b.n, .003), plus(b.p, b.n, -.003), plus(b.p, [1, .4, 0], .012), plus(a.p, a.n, -.004)]; }), { bouts: 1 }), brut); }
-    if (souffle()) yield; for (const m of [1, -1]) for (const z of [.2, .44]) { if (souffle()) yield; T.add(sangle(suite(6, i => { const x = mix(-1.02, -1.72, i / 5), q = sur(cabine, 'dessus', x, m * min(z, ligneToit(x) - .05), .012); return q.p; }), .009, .007, [0, 0, 1]), brut); }
-    for (let k = 0; k < 5; k++) { // ailettes horizontales, de plus en plus courtes vers le haut
+    if (Cars.net) { // téléphone : une seule nappe en marches d'escalier, sans fentes qui scintillent
+      const L = []; for (let k = 0; k < 7; k++) { const x = -1.06 - k * .093; for (const [dx, h] of [[0, .012], [-.088, .036]]) L.push(suite(9, i => { const l = ligneToit(x - .04) - .02, a = sur(cabine, 'dessus', x + dx, mix(-l, l, i / 8), h); return a.p; })); }
+      T.add(anneaux(L, { ferme: false, vers: [-.4, 1, 0] }), brut);
+      const F = []; for (let k = 4; k >= 0; k--) { const y = .972 + k * .046, x0 = -.722 + (y - .942) * .07, x1 = [-1.4, -1.3, -1.19, -1.07, -.955][k]; for (const [dy, h] of [[.016, .004], [-.026, .026]]) F.push(suite(6, i => sur(cabine, 'cote', mix(x0, x1, i / 5), y + dy, h).p)); }
+      T.add(anneaux(F, { ferme: false, vers: [0, .3, 1] }), brut, 1);
+    }
+    for (let k = 0; k < (Cars.net ? 0 : 7); k++) { if (souffle()) yield; const x = -1.06 - k * .093, l = ligneToit(x - .04) - .035; T.add(anneaux(suite(15, i => { const z = mix(-l, l, i / 14), a = sur(cabine, 'dessus', x, z, .01), b = sur(cabine, 'dessus', x - .095, z, .034); return [plus(a.p, a.n, .004), plus(b.p, b.n, .003), plus(b.p, b.n, -.003), plus(b.p, [1, .4, 0], .012), plus(a.p, a.n, -.004)]; }), { bouts: 1 }), brut); }
+    if (souffle()) yield; for (const m of Cars.net ? [] : [1, -1]) for (const z of [.2, .44]) { if (souffle()) yield; T.add(sangle(suite(6, i => { const x = mix(-1.02, -1.72, i / 5), q = sur(cabine, 'dessus', x, m * min(z, ligneToit(x) - .05), .012); return q.p; }), .009, .007, [0, 0, 1]), brut); }
+    for (let k = 0; k < (Cars.net ? 0 : 5); k++) { // ailettes horizontales, de plus en plus courtes vers le haut
       if (souffle()) yield; const y = .972 + k * .046, x0 = -.722 + (y - .942) * .07, x1 = [-1.4, -1.3, -1.19, -1.07, -.955][k];
       T.add(anneaux(suite(8, i => { const x = mix(x0, x1, i / 7), a = sur(cabine, 'cote', x, y + .012, .003), b = sur(cabine, 'cote', x - .006, y - .026, .024); return [plus(a.p, a.n, .003), plus(b.p, b.n, .003), plus(b.p, b.n, -.003), plus(a.p, a.n, -.004)]; }), { bouts: 1 }), brut, 1);
     }

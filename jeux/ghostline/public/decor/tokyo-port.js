@@ -184,11 +184,16 @@ const Tokyo = (() => {
           vec3 V=w-cameraPosition;float l=length(V),det=1./(1.+l*.018);vec2 e=vec2(.12+l*.003,0.);float a=vague(w.xz);
           vec2 p=vec2(vague(w.xz+e.xy)-a,vague(w.xz+e.yx)-a)/e.x*det*.55;vec3 N=normalize(vec3(-p.x,1.,-p.y));V/=l;
           float f=pow(1.-clamp(dot(-V,N),0.,1.),3.);vec3 c=vec3(.006,.013,.03);
-          vec3 loin=mix(vec3(.10,.03,.13),vec3(.03,.02,.08),clamp(-V.y*3.,0.,1.));
+          vec3 loin=mix(vec3(.10,.03,.13),vec3(.03,.02,.08),clamp(-V.y*3.,0.,1.));float mir=step(.5,on)*step(0.,cameraPosition.y);
           if(on>.5&&cameraPosition.y>0.){float k=cameraPosition.y/(cameraPosition.y-w.y);vec4 q=uMir*vec4(cameraPosition+(w-cameraPosition)*k*.9995,1.);vec2 u=q.xy/q.w;u.x+=p.x*.035;u.y+=p.y*.05;vec3 r=vec3(0.);
             for(int i=0;i<5;i++){float d=(float(i)-1.6)*.022;r+=texture2D(tMir,clamp(u+vec2(p.x*d,d),.002,.998),2.2).rgb;}loin=r/5.*1.25;}
+          if(mir<.5){ // qualités basses, sans miroir : nuit bleue, clapot, et les lumières de l'autre rive étirées en colonnes
+            loin=mix(vec3(.040,.034,.075),vec3(.010,.016,.040),clamp(-V.y*3.,0.,1.));
+            float az=atan(V.x,V.z)*46.+p.x*2.2,co=floor(az),k=h(vec2(co,7.)),bande=1.-abs(fract(az)-.5)*2.,lg=smoothstep(.34*(.25+k),.0,-V.y);
+            vec3 te=k<.5?vec3(1.,.62,.28):k<.72?vec3(.25,.75,1.):k<.88?vec3(1.,.25,.6):vec3(.8,.85,1.);
+            loin+=te*step(.42,h(vec2(co,3.)))*bande*bande*lg*(.35+.9*smoothstep(.75,1.5,a))*.34;loin*=.8+.5*smoothstep(.5,1.5,a);}
           c+=loin*(.12+.88*f);c+=vec3(.5,.55,.8)*.05*smoothstep(1.35,1.65,a+.25*n(w.xz*3.))*det;
-          c=mix(c,vec3(.022,.008,.045),smoothstep(250.,1900.,l)*.9);
+          c=mix(c,mir>.5?vec3(.022,.008,.045):vec3(.020,.014,.040),smoothstep(250.,1900.,l)*.9);
           gl_FragColor=vec4(c,1.);
           #include <encodings_fragment>
         }` }));
@@ -486,7 +491,7 @@ const Tokyo = (() => {
   function arrivee(ctx, plan, Q, lum) {
     const { T, HW, at, r, S } = ctx, c = couleurs(), F = plan.fin, trib = [], L8 = 12, rang = 7;
     // tribunes à droite : modules de 12 m, sept rangs, toit en aile
-    for (let k = 0; k < 9; k++) { const s = F - 74 + k * L8; trib.push(Q.ici(s, -(HW + 7.9), 0, 0)); for (let j = 0; j < rang; j++) for (let i = 0; i < 9; i++) if (r() < (j < 5 ? .66 : .48)) { const p = at(s + (i - 4) * 1.26 + (r() - .5) * .3, -(HW + 7.9 + 1.2 + j * .95)); S.people.push({ x: p.x, y: p.y, z: 1.05 + j * .52, h: p.h + PI / 2 + (r() - .5) * .5, kind: r() < .55 ? 'debout' : 'assis', fete: 1 }); } }
+    for (let k = 0; k < 9; k++) { const s = F - 74 + k * L8; trib.push(Q.ici(s, -(HW + 7.9), 0, 0)); for (let j = 0; j < rang; j++) for (let i = 0; i < 9; i++) if (r() < (j < 5 ? .93 : .86)) { const p = at(s + (i - 4) * 1.26 + (r() - .5) * .3, -(HW + 7.9 + 1.2 + j * .95)); S.people.push({ x: p.x, y: p.y, z: 1.05 + j * .52, h: p.h + PI / 2 + (r() - .5) * .5, kind: r() < .55 ? 'debout' : 'assis', fete: 1 }); } }
     Q.semer(mod(m => {
       const B = st('#5b6175', { rough: .8, em: .05 }), D = st('#2a2f42', { rough: .7 }); m.bloc(D, 12.02, 1.05, .3, 0, .52, .1, .02); m.bloc(st('#ff2d95', { em: 2.4 }), 12.02, .08, .06, 0, 1.0, -.08); m.plaque(st('#19d3ff', { em: .5 }), 11.6, .62, 0, .5, -.06, true);
       for (let j = 0; j < rang; j++) { m.bloc(B, 12.02, .52, .95, 0, .79 + j * .52, .75 + j * .95 + .3, 0, 'hr'); for (let i = 0; i < 9; i++) { const x = (i - 4) * 1.26, y = 1.05 + j * .52, z = 1.32 + j * .95; m.bloc(st(['#ff2d95', '#19d3ff', '#8a4bff'][(i + j) % 3], { rough: .5, em: .12 }), .52, .08, .42, x, y + .42, z, .02); m.bloc(st(['#ff2d95', '#19d3ff', '#8a4bff'][(i + j) % 3], { rough: .5, em: .12 }), .52, .46, .07, x, y + .64, z + .22, .02); } m.bloc(st('#ffd9a0', { em: 1.6 }), .5, .03, .03, 5.7, 1.1 + j * .52, .72 + j * .95 + .1); }

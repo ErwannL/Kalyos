@@ -211,7 +211,7 @@
      o : { tas, mat, contour, trous: [[points] ou { pts, tunnel: [dx, dy, dz], c }], maille, jeu, bord, d (décalage), lignes (points forcés), doublure (matière du revers), sans } */
   function* panneau(A, F, carte, o) {
     if (LEGER) o = { ...o, contour: eclaircir(o.contour, .1), trous: [], lignes: [], maille: o.maille2 || .135, fin: o.fin2 || .4, jeu: 0, sansBord: 1, doublure: null };
-    const jeu = o.jeu ?? .0022, maille = o.maille || .05, trous = (o.trous || []).map(t => t.pts ? t : { pts: t });
+    const jeu = o.jeu ?? (Cars.net ? 0 : .0022), /* Cars.net : version téléphone, joints dessinés par la matière (car-leger.js) */ maille = o.maille || .05, trous = (o.trous || []).map(t => t.pts ? t : { pts: t });
     const boucles = [preparer(o.contour, false, o.fin || .055, jeu), ...trous.map(t => preparer(t.pts, true, t.fin || o.fin || .03, t.pts.jeu ?? jeu))];
     if (souffle()) yield; const pts = boucles.flat().map(p => [p[0], p[1]]), nb = pts.length, B = boucles[0];
     const x0 = min(...B.map(p => p[0])), x1 = max(...B.map(p => p[0])), y0 = min(...B.map(p => p[1])), y1 = max(...B.map(p => p[1])), marge = maille * .6;
@@ -294,6 +294,7 @@
   }
   // Cordon posé sur une surface (joints de vitres) : points { p, n }
   function cordon(S, w, h, ferme = true) {
+    if (Cars.net) { w *= 1.5; h *= 1.6; } // téléphone : assez large pour rester un trait plein
     const n = S.length, R = S.map((s, i) => { const a = S[ferme ? (i + n - 1) % n : max(0, i - 1)].p, b = S[ferme ? (i + 1) % n : min(n - 1, i + 1)].p, c = unit(croix(moins(b, a), s.n)); return [[-w, -.004], [-w * .7, h], [w * .7, h], [w, -.004]].map(([u, v]) => plus(plus(s.p, c, u), s.n, v)); });
     if (ferme) R.push(R[0]); return anneaux(R, { ferme: false, vers: S[0].n });
   }
@@ -411,7 +412,7 @@
     for (const P of [VITRE1, VITRE2]) { if (souffle()) yield; yield* panneau(A, cabine, 'montant', { ...verre, contour: fen(P) }); }
     // bandes : deux filets sur le capot, large bande en biseau sur les portes
     if (souffle()) yield; const bande = (F, carte, contour, o = {}) => Decor.fini(panneau(A, F, carte, { tas: 'accent', d: .0025, jeu: 0, sansBord: 1, maille: .06, contour, ...o }));
-    if (!LEGER) { bande(corps, 'dessus', [[.76, .06], [.76, .17], [1.79, .17], [1.79, .06]]); bande(corps, 'dessus', [[.76, .19], [.76, .205], [1.78, .205], [1.78, .19]]); }
+    if (!LEGER && !Cars.net) { bande(corps, 'dessus', [[.76, .06], [.76, .17], [1.79, .17], [1.79, .06]]); bande(corps, 'dessus', [[.76, .19], [.76, .205], [1.78, .205], [1.78, .19]]); }
     if (souffle()) yield; const flanc = P => vers('flanc', P.map(q => pt(corps, 'cote', ...q)));
     bande(corps, 'flanc', flanc([[.6, .875], [-.03, .875], [-.13, .955], [.6, .955]])); if (!LEGER) { bande(corps, 'flanc', flanc([[-.07, .875], [-.13, .875], [-.23, .955], [-.17, .955]])); bande(corps, 'flanc', flanc([[-.17, .875], [-.2, .875], [-.3, .955], [-.27, .955]])); }
     if (souffle()) yield; if (LEGER) return;
@@ -509,7 +510,8 @@
   /* ---------- équipement extérieur ---------- */
   // Câble toronné : âme et deux torons
   const cable = (T, L, r, o) => { const c = new THREE.CatmullRomCurve3(L.map(V)), n = L.length * 5; T.add(tube(L, r, 6, n), o); for (const d of [0, PI]) T.add(tube(suite(n + 1, i => { const p = c.getPoint(i / n), a = i * 1.7 + d; return [p.x + r * .7 * cos(a), p.y + r * .7 * sin(a), p.z + r * .7 * cos(a + 1)]; }), r * .5, 4, n), { ...o, c: '#a9adb2' }); };
-  function manille(T, p, dir) { // anneau de remorquage : p, plan vertical dans la direction dir (1 avant, -1 arrière)
+  function manille(T, p, dir) { if (Cars.net) return; // trop petit pour un téléphone
+    // anneau de remorquage : p, plan vertical dans la direction dir (1 avant, -1 arrière)
     T.add(new THREE.TorusGeometry(.032, .0105, 7, 18, PI * 1.35).rotateZ(-PI * .675).rotateY(dir > 0 ? 0 : PI).translate(p[0] + dir * .045, p[1], p[2]), MINIUM); T.add(barre([p[0] + dir * .018, p[1], p[2] - .034], [p[0] + dir * .018, p[1], p[2] + .034], .01, 8), zingue);
     T.add(plaque([[-.05, -.035], [.03, -.03], [.03, .03], [-.05, .035]], .018, .002).translate(p[0] - dir * .01, p[1], p[2]), poudre);
   }

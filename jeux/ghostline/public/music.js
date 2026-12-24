@@ -437,7 +437,7 @@ const Music = (() => {
 
     /* Canyon : rock de western en mi mineur. Guitares étouffées au galop, twang, sifflet dans le pont. */
     canyon: {
-      vol: 0.98, bpm: 142, ton: 'E', course: true, ordre: 'I A A2 C S A3 C3 A2 C2 S2 A3 C C3+2 C2+2', finale: 'C+2 C3+2 C2+2', lance: 'A2 C A3 C3', echo: 3,
+      vol: 0.84, bpm: 142, ton: 'E', course: true, ordre: 'I A A2 C S A3 C3 A2 C2 S2 A3 C C3+2 C2+2', finale: 'C+2 C3+2 C2+2', lance: 'A2 C A3 C3', echo: 3,
       voies: { basse: { v: .27, c: 'fond' }, galop: { v: .5, c: 'fond', rev: .06 }, gtr: { v: .28, c: 'fond', rev: .12 }, seche: { v: .36, c: 'fond', rev: .3, pan: .35 }, twang: { v: .55, c: 'lead', rev: .4, ech: .3 }, solo: { v: .24, c: 'lead', rev: .3, ech: .25 }, sifflet: { v: .13, c: 'fond', rev: .8, ech: .35 }, extra: { v: .08, c: 'extra', rev: .35 }, nappe: { v: .075, c: 'fond', rev: .5, fc: 1800 }, batt: { v: .38, c: 'batt', rev: .05 }, claire: { v: .48, c: 'batt', rev: .25 }, cym: { v: .25, c: 'batt', rev: .08 }, perc: { v: .22, c: 'extra', rev: .2, pan: -.3 }, effet: { v: .2, c: 'fond', rev: .5 } },
       sections: {
         A3: { ac: 'Em|G|D|Am|Em|G|C|B', lead: ['E5:3 E5:3 G5:2 E5:4 B4:4', 'D5:6 B4:2 G4:8', 'F#5:3 F#5:3 A5:2 F#5:4 D5:4', 'E5:6 C5:2 A4:8', 'B5:3 B5:3 A5:2 G5:4 E5:4', 'D5:4 G5:4 B5:8', 'C6:3 B5:3 G5:2 E5:4 G5:4', 'F#5:6 E5:2 D#5:8'] },
@@ -479,7 +479,7 @@ const Music = (() => {
 
     /* Boue : rock lourd et têtu en ré mineur. Guitare saturée en ré grave, caisse claire large, solo qui grimpe. */
     boue: {
-      vol: 0.8, bpm: 126, ton: 'D', course: true, ordre: 'R A C R2 A2 C2 P S C3 R2 A2 P2 C3 C2+2', finale: 'C3+2 C+2 C2+2', lance: 'R C A2 S', echo: 3,
+      vol: 0.74, bpm: 126, ton: 'D', course: true, ordre: 'R A C R2 A2 C2 P S C3 R2 A2 P2 C3 C2+2', finale: 'C3+2 C+2 C2+2', lance: 'R C A2 S', echo: 3,
       voies: { basse: { v: .115, c: 'fond', sat: 1, fc: 1300 }, gtr: { v: .34, c: 'fond', rev: .1 }, haute: { v: .17, c: 'fond', rev: .14, fh: 300 }, lead: { v: .27, c: 'lead', rev: .3, ech: .25 }, double: { v: .13, c: 'extra', rev: .3, pan: -.4 }, twang: { v: .46, c: 'lead', rev: .45, ech: .35 }, nappe: { v: .06, c: 'fond', rev: .5, fc: 1500 }, batt: { v: .38, c: 'batt', rev: .05 }, claire: { v: .56, c: 'batt', rev: .3 }, cym: { v: .24, c: 'batt', rev: .08 }, perc: { v: .2, c: 'extra', rev: .15, pan: .35 }, effet: { v: .2, c: 'fond', rev: .5 } },
       // lead2 : la guitare rythmique. Durée 1 = corde étouffée, au-delà = quinte ouverte.
       sections: {
@@ -580,11 +580,17 @@ const Music = (() => {
   }
   // Réverbération prête à brancher ; courte et sur une seule voie en version téléphone
   function reverbDe(duree, ...o) { const b = impulsion(leger ? Math.min(.8, duree * .5) : duree, ...o); if (!leger) return b; const m = x.createBuffer(1, b.length, b.sampleRate); m.copyToChannel(b.getChannelData(0), 0); return m; }
+  function salle() { reverb = x.createConvolver(); reverb.normalize = false; reverb.buffer = cher('salle', () => reverbDe(1.9, .55, [], .018)); const g = x.createGain(); g.gain.value = .9; reverb.connect(g); g.connect(sortie); }
   const M = {
+    // Un filtre est tombé : voies et réverbération neuves vers `dst`, et le morceau reprend là où il en était
+    refaire(dst) {
+      const v = lecteurs[lecteurs.length - 1]; reverb.disconnect(); for (const l of lecteurs) l.liberer(); lecteurs = []; sortie = dst; salle(); if (!v || v.fin !== Infinity) return;
+      const l = new Lecteur(v.nom, x.currentTime + .06), n = Math.max(0, Math.floor((v.t - l.t) / v.sd)); Object.assign(l, { plan: v.plan, enFinal: v.enFinal, sd: v.sd, elan: 0, pas: Math.max(0, v.pas - n), t: v.t - n * v.sd }); l.couches(true); l.allumer(l.t); lecteurs.push(l); if (minuterie) battre();
+    },
     // Branche la musique : contexte audio, noeud de sortie. auto = false pour les rendus hors ligne.
     brancher(ctx, dst, auto = true, allege = false) {
       x = ctx; SR = ctx.sampleRate; leger = allege; sortie = dst; lecteurs = []; for (const k in memo) delete memo[k];
-      reverb = x.createConvolver(); reverb.normalize = false; reverb.buffer = reverbDe(1.9, .55, [], .018); const g = x.createGain(); g.gain.value = .9; reverb.connect(g); g.connect(dst);
+      salle();
       const o = x.createOscillator(); vibrato = x.createGain(); o.frequency.value = 5.6; o.connect(vibrato); o.start();
       clearInterval(minuterie); minuterie = 0; if (auto) { minuterie = setInterval(battre, 90); prechauffer(); }
     },

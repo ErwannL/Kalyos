@@ -149,7 +149,7 @@
       const k = v * n, i = Math.min(n - 1, Math.floor(k)), t = k - i, w = u * 2 - 1, x = T[i][0] + (T[i + 1][0] - T[i][0]) * t, y = T[i][1] + (T[i + 1][1] - T[i][1]) * t, dos = Math.max(0, Math.min(1, (y - .45) * 4));
       const large = .222 * (1 - .12 * v ** 6), g = w * w; return [x + g * .035 * dos + e * (dos ? -.022 : 0), y + g * .022 * (1 - dos) - e * (dos ? 0 : .024), w * large];
     };
-    const nu = fin ? 7 : 2, o = { ...plastique, tint: 1 };
+    const nu = fin ? 7 : 1, o = { ...plastique, tint: 1 };
     A.add(surface(coque(0), nu, fin ? 14 : n, -1), '#ffffff', { ...o, ao: (x, y) => .72 + .28 * Math.min(1, Math.abs(y - .43) * 4 + Math.max(0, x) * 2) }); A.add(surface(coque(1), nu, fin ? 14 : n, 1), '#ffffff', { ...o, ao: .8 });
     if (fin) {
       // bourrelet du bord, poignée du dossier, charnières, console et platine
@@ -333,7 +333,7 @@
   Decor.part('stade', 'tribunes', 10, function* (ctx) {
     const { T, HW, r, S, grp, at, clear, many, detail, add, tex, std, lin, TX, tick, occupy, libre } = ctx;
     const mat = structure(), divers = new Amas(), sieges = [], drapeaux = [], textes = { p: [], u: [], i: [] }, verres = { p: [], i: [] };
-    let public_ = 0; const LONG = T.N > 2200, MAXI = LONG ? 1450 : 1200, rouge = lin(ROUGE), jaune = lin(JAUNE), bleu = lin(BLEU), blanc = lin('#eef1f3'), marine = lin('#12305a'), palette = [rouge, jaune, bleu, lin('#1d7a4c'), lin('#d81e5b'), lin('#12305a')];
+    let public_ = 0; const LONG = T.N > 2200, MAXI = LONG ? 4300 : 3600, rouge = lin(ROUGE), jaune = lin(JAUNE), bleu = lin(BLEU), blanc = lin('#eef1f3'), marine = lin('#12305a'), palette = [rouge, jaune, bleu, lin('#1d7a4c'), lin('#d81e5b'), lin('#12305a')];
 
     /* ---------- placement ---------- */
     // Repère d'une tribune : au bord de la piste en s, côté c (+1 gauche, -1 droite), façade à `ec` m du bord
@@ -366,11 +366,13 @@
       for (let j = 0; j <= 1; j++) for (let i = 0; i <= k; i++) { const a = i / k, p = V(x + face * (a - .5) * w, y + (j - .5) * h - (pli ? Math.sin(a * Math.PI * 4) ** 2 * .05 * j : 0), z + pli * (Math.sin(a * 19 + f) * .5 + .6) * (j ? .5 : 1)).applyMatrix4(m); textes.p.push(p.x, p.y, p.z); textes.u.push(u0 + (.002 + a * .996) / 2, v0 + (.01 + j * .98) / 8); }
       for (let i = 0; i < k; i++) { const c = b + i, d = c + k + 1; textes.i.push(c, c + 1, d + 1, c, d + 1, d); }
     }
-    function personne(q, x, y, z, kind, dh = 0) { if (public_ >= MAXI) return; public_++; const [a, b] = q.monde(x, z); S.people.push({ x: a, y: b, z: y, h: q.h + dh + (r() - .5) * .35, kind }); }
+    function personne(q, x, y, z, kind, dh = 0, o = {}) { if (public_ >= MAXI) return; public_++; const [a, b] = q.monde(x, z); S.people.push({ x: a, y: b, z: y, h: q.h + dh + (r() - .5) * .35, kind, ...o }); }
     // Un siège ; `plein` = probabilité d'être occupé (par petits groupes)
-    function siegeEn(q, x, y, d, couleur, plein) {
-      const [a, b] = q.monde(x, -d), g = Math.sin(x * .9 + d * 1.7 + q.s) + Math.sin(x * .37 - d * 2.3 + q.s * 2), oc = r() < plein * (1 + .45 * g) && public_ < MAXI; sieges.push({ x: a, y: b, z: y, h: q.h, c: couleur, oc }); if (oc) personne(q, x, y + .435, -d, 'assis');
+    // `tenue` : couleur du bloc de supporters (portée par `part` des gens), qui dessine de loin de grandes taches de couleur
+    function siegeEn(q, x, y, d, couleur, plein, tenue, part = .5) {
+      const [a, b] = q.monde(x, -d), g = Math.sin(x * .9 + d * 1.7 + q.s) + Math.sin(x * .37 - d * 2.3 + q.s * 2), oc = r() < Math.min(.98, plein * (1 + .06 * g)) && public_ < MAXI; sieges.push({ x: a, y: b, z: y, h: q.h, c: couleur, oc }); if (oc) personne(q, x, y + .435, -d, 'assis', 0, tenue && r() < part ? { c: tenue } : undefined);
     }
+    const vert = lin('#1d7a4c'), craie = lin('#ffffff'), foules = [lin('#1c4f96'), lin('#17386e'), lin('#2a6fc0')], porte = () => ({ nom: ctx.saison === 'hiver' ? 'hiver' : 'fan', tenu: 'drapeau', fete: 1 }); // un drapeau est toujours tenu par quelqu'un
     function drapeau(q, x, y, z, haut, s = 1) { poser(q.m, A => { A.add(tube([x, y, z], [x, y + haut, z], .035 * s + .01, 7), ACIER, acier); A.add(new THREE.SphereGeometry(.07 * s + .02, 8, 6).translate(x, y + haut, z), JAUNE, acier); }); const [a, b] = q.monde(x, z); drapeaux.push({ x: a, y: b, z: y + haut - .05, h: .55 + (r() - .5) * .3, s, c: palette[drapeaux.length % palette.length] }); }
     const instances = (n, f, L) => { if (!L.length) return; const m = new THREE.InstancedMesh(modele(n, f), mat, L.length); L.forEach(([M, c], i) => { m.setMatrixAt(i, M); m.setColorAt(i, c); }); m.receiveShadow = true; m.castShadow = n === 'grande'; m.frustumCulled = false; grp.add(m); };
 
@@ -383,9 +385,9 @@
       const blancEn = (x, i) => mots.some(q => q.ok && lettre(q.mot, Math.floor((x - q.x) / PX), i));
       for (let b = 0; b < n; b++) {
         if (Decor.souffle()) yield; const x0 = (b - (n - 1) / 2) * B; travG.push([local(q, x0, 0, 0), b % 2 ? blanc : rouge]);
-        for (let i = 0; i < GP.n1; i++) { const k = GP.bas(i); for (const s of [-1, 1]) for (let j = 0; j < 8; j++) { const x = x0 + s * (.92 + j * .53), v = Math.sin(x * .16) * 2.2 + 4.6; siegeEn(q, x, k.y, k.d + .55, i > v + 2 ? rouge : i > v ? jaune : i > v - 1.2 ? blanc : bleu, .5 - i * .008); } }
-        for (let i = 0; i < GP.n2; i++) { if (b === mil && i > 3) continue; const k = GP.haut(i); for (let j = 0; j < 17; j++) { const x = x0 + (j - 8) * .515; siegeEn(q, x, k.y, k.d + .55, blancEn(x, i) ? blanc : marine, .07); } }
-        for (let k = 0; k < 3; k++) if (r() < .75) personne(q, x0 + (r() - .5) * 1.8, GP.yc, -10.4 - r() * .8, 'debout'); if (r() < .7) personne(q, x0 + (r() - .5) * 7, GP.top, -20.3, 'debout');
+        for (let i = 0; i < GP.n1; i++) { const k = GP.bas(i); for (const s of [-1, 1]) for (let j = 0; j < 8; j++) { const x = x0 + s * (.92 + j * .53), v = Math.sin(x * .16) * 2.2 + 4.6; siegeEn(q, x, k.y, k.d + .55, i > v + 2 ? rouge : i > v ? jaune : i > v - 1.2 ? blanc : bleu, .95, i > v + 2 ? rouge : i > v ? jaune : i > v - 1.2 ? blanc : bleu); } }
+        for (let i = 0; i < GP.n2; i++) { if (b === mil && i > 3) continue; const k = GP.haut(i); for (let j = 0; j < 17; j++) { const x = x0 + (j - 8) * .515; siegeEn(q, x, k.y, k.d + .55, blancEn(x, i) ? blanc : marine, .93, blancEn(x, i) ? craie : foules[(b + i) % 3], blancEn(x, i) ? 1 : .86); } }
+        for (let k = 0; k < 3; k++) if (r() < .75) personne(q, x0 + (r() - .5) * 1.8, GP.yc, -10.4 - r() * .8, 'debout', 0, k ? undefined : porte()); if (r() < .7) personne(q, x0 + (r() - .5) * 7, GP.top, -20.3, 'debout');
         poser(q.m, A => { if (b % 2 === 0) enceinte(A, x0, toitY(1.5) - 1.6, -1.5); });
         texte([1, 0, 3, 2, 14, 0, 6][b % 7], q.m, x0, 1.28, .05, 8.6, .05); if (b !== mil) texte([4, 7, 5, 6, 3, 1, 2][b % 7], q.m, x0 - .3, GP.yh + .32, -11.93, 4.6, .04); texte(10, q.m, x0, GP.yc + 2.32, -11.9, 2.5);
         if (b % 2) { const m = local(q, x0, 0, -15.6); poser(m, buvette); texte(9, m, 0, 3.5, -1.6, 3.6, 0, -1); poser(m, A => A.add(box(3.7, .52, .1, 0, 3.5, -1.53), SOMBRE, plastique)); for (let k = 0; k < 2; k++) personne(q, x0 - 1.4 + k * 2.6, .1, -15.5, 'serveur', Math.PI); for (let k = 0; k < 3; k++) personne(q, x0 - 2 + k * 1.7 + r() * .5, .1, -17.9 - r(), 'debout'); }
@@ -412,8 +414,8 @@
       const q = cherche(cote ? [[s, cote, 40]] : [[s, 1, 90], [s, -1, 90], [s, 1, 200], [s, -1, 200]], cote ? [6, 5, 4, 3] : [4, 3, 2], n => n * LA.B / 2 + 2.6, 13.4); if (!q) return; lat.push(q); const L = q.n * LA.B;
       for (let b = 0; b < q.n; b++) {
         const x0 = (b - (q.n - 1) / 2) * LA.B; travL.push([local(q, x0, 0, 0), k ? jaune : blanc]);
-        for (let i = 0; i < LA.n; i++) { const g = LA.rang(i); for (const s2 of [-1, 1]) for (let j = 0; j < 7; j++) { const x = x0 + s2 * (.92 + j * .53), z = Math.floor((x + 100 + (i % 6 < 3 ? i % 6 : 6 - i % 6) * 1.06) / 3.2) % 2; siegeEn(q, x, g.y, g.d + .55, k ? (z ? lin('#1d7a4c') : jaune) : z ? bleu : blanc, .36); } }
-        if (r() < .8) personne(q, x0 + (r() - .5) * 6, LA.top, -9.8, 'debout'); texte([2, 5, 1, 6][(b + k) % 4], q.m, x0, 1.0, .04, 7, .05); if (b) drapeau(q, x0 - LA.B / 2, arcY(11.6), -11.6, 3.2);
+        for (let i = 0; i < LA.n; i++) { const g = LA.rang(i); for (const s2 of [-1, 1]) for (let j = 0; j < 7; j++) { const x = x0 + s2 * (.92 + j * .53), z = Math.floor((x + 100 + (i % 6 < 3 ? i % 6 : 6 - i % 6) * 1.06) / 3.2) % 2; siegeEn(q, x, g.y, g.d + .55, k ? (z ? lin('#1d7a4c') : jaune) : z ? bleu : blanc, .9, k ? (z ? vert : jaune) : z ? bleu : rouge); } }
+        if (r() < .8) personne(q, x0 + (r() - .5) * 6, LA.top, -9.8, 'debout', 0, b % 2 ? porte() : undefined); texte([2, 5, 1, 6][(b + k) % 4], q.m, x0, 1.0, .04, 7, .05); if (b) drapeau(q, x0 - LA.B / 2, arcY(11.6), -11.6, 3.2);
       }
       poser(q.m, A => {
         arcLateral(A, L / 2); for (const s2 of [-1, 1]) { const x = s2 * (L / 2 + .12); A.add(profil([[0, .1], [0, 2], [1.2, 2.1], [8.85, 6.1], [10.6, 6.1], [10.6, 4.6], [8.85, 4.6], [2, .9], [2, .1]], .22, x), BETON); garde(A, [x, 2.05, -1.2], [x, 6.05, -8.8], .5, ACIER, 1.5); A.add(volee(2.1, LA.y0, 1, 7).rotateY(s2 > 0 ? Math.PI : 0).translate(s2 * (L / 2 + 2.3), 0, -.65), BETON2); garde(A, [s2 * (L / 2 + 2.2), .2, -.18], [s2 * (L / 2 + .3), LA.y0, -.18], 1, JAUNE, 1); }
@@ -426,9 +428,8 @@
     /* ---------- tribune démontable ---------- */
     const travD = [], dem = cherche([[T.N * .5, -1, 120], [T.N * .5, 1, 120], [T.N * .5, -1, T.N * .45], [T.N * .5, 1, T.N * .45]], [6, 5, 4, 3], n => n * DE.B / 2 + 2, 7.6);
     if (dem) {
-      const q = dem, L = q.n * DE.B; for (let b = 0; b < q.n; b++) { const x0 = (b - (q.n - 1) / 2) * DE.B; travD.push([local(q, x0, 0, 0), b % 2 ? blanc : bleu]); for (let i = 0; i < DE.n; i++) { const g = DE.rang(i); for (const s of [-1, 1]) for (let j = 0; j < 4; j++) siegeEn(q, x0 + s * (.72 + j * .5), g.y, g.d + .5, (i + b) % 3 ? rouge : blanc, .42); } texte([6, 3, 0, 2, 7, 1][b % 6], q.m, x0, 1.55, .02, 4.6, .05); texte([0, 14][b % 2], q.m, x0, 2.6, -DE.fin - .34, 4.2, 0, -1); }
+      const q = dem, L = q.n * DE.B; for (let b = 0; b < q.n; b++) { const x0 = (b - (q.n - 1) / 2) * DE.B; travD.push([local(q, x0, 0, 0), b % 2 ? blanc : bleu]); for (let i = 0; i < DE.n; i++) { const g = DE.rang(i); for (const s of [-1, 1]) for (let j = 0; j < 4; j++) siegeEn(q, x0 + s * (.72 + j * .5), g.y, g.d + .5, (i + b) % 3 ? rouge : blanc, .88, b % 2 ? jaune : bleu); } texte([6, 3, 0, 2, 7, 1][b % 6], q.m, x0, 1.55, .02, 4.6, .05); texte([0, 14][b % 2], q.m, x0, 2.6, -DE.fin - .34, 4.2, 0, -1); }
       poser(q.m, A => { cadreTubes(A, L / 2); for (const s of [-1, 1]) { const x = s * L / 2, a = DE.rang(0), b = DE.rang(DE.n - 1); garde(A, [x, a.y, -a.d], [x, b.y, -DE.fin], 1.1, '#b9c0c5', 1.2); garde(A, [x, a.y, 0], [x, a.y, -a.d], 1.05, '#b9c0c5', 1); for (let k = 0; k < 5; k++) A.add(box(.34, .05, 1, s * (L / 2 + 1.5 - k * .33), .2 + k * .2, -.5), '#c9cfd3', { rough: .45, metal: .55 }); garde(A, [s * (L / 2 + 1.6), .15, 0], [s * (L / 2 + .1), 1.1, 0], 1, '#b9c0c5', 1); } });
-      for (let b = 0; b <= q.n; b += 2) drapeau(q, (b - q.n / 2) * DE.B, DE.rang(DE.n - 1).y, -DE.fin - .04, 4, .9);
     }
     instances('tubes', traveeTubes, travD);
 
@@ -437,7 +438,7 @@
     for (const f of [.2, .6, .87]) {
       if (Decor.souffle()) yield; const q = cherche([[T.N * f, -1, 80], [T.N * f, 1, 80]], [1, .7], n => 24 * n, 19, 4.6); if (!q) continue; const D = 24 * q.n, P = 19, lisse = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
       const haut = (x, d) => lisse(d / 11.5) * lisse((P - d) / 6) * lisse((D - Math.abs(x)) / 9) * (3.7 + .35 * Math.sin(x * .21 + q.s) + .2 * Math.sin(x * .5 + d * .4)); buttes.push({ q, D, P, haut });
-      for (let k = 0; k < 52 * q.n; k++) { const x = (r() * 2 - 1) * (D - 6), d = 3 + r() * 8.5; personne(q, x, haut(x, d) - .02, -d, 'debout'); } for (let k = 0; k < 420; k++) { const x = (r() * 2 - 1) * (D - 1), d = .4 + r() * (P - 1), [a, b] = q.monde(x, -d); touffes.push({ x: a, y: b, z: haut(x, d) - .03, h: r() * 6, s: .7 + r() * .8, c: teinte }); }
+      for (let k = 0; k < 74 * q.n; k++) { const x = (r() * 2 - 1) * (D - 6), d = 3 + r() * 8.5; personne(q, x, haut(x, d) - .02, -d, 'debout', 0, k % 9 ? undefined : porte()); } for (let k = 0; k < 420; k++) { const x = (r() * 2 - 1) * (D - 1), d = .4 + r() * (P - 1), [a, b] = q.monde(x, -d); touffes.push({ x: a, y: b, z: haut(x, d) - .03, h: r() * 6, s: .7 + r() * .8, c: teinte }); }
       poser(q.m, A => {
         // sentier de rondins, parasols, nappes, glacières, clôture de corde
         for (let k = 0; k < 13; k++) { const d = 1.4 + k * .8, y = haut(2, d); A.add(tube([.9, y + .03, -d], [3.1, y + .03, -d], .11, 8), BOIS); A.add(box(2, .06, .74, 2, y + .01, -d - .42), '#a08a66'); for (const x of [.95, 3.05]) A.add(tube([x, y - .3, -d + .1], [x, y + .16, -d + .1], .05, 6), '#7a5532'); }
@@ -447,7 +448,7 @@
           const x2 = x + 1.3, pente = Math.atan((haut(x2, d + .5) - haut(x2, d - .5))); for (let i = 0; i < 4; i++) A.add(box(.4, .03, 1.5, -.6 + i * .4, 0, 0).rotateX(pente).translate(x2, haut(x2, d) + .04, -d), i % 2 ? BLANC : c); const g = haut(x2 + 1.1, d); A.add(box(.55, .34, .36, x2 + 1.1, g + .2, -d), BLEU, plastique); A.add(box(.57, .08, .38, x2 + 1.1, g + .4, -d), BLANC, plastique); barre(A, [[x2 + .85, g + .4, -d], [x2 + .85, g + .56, -d], [x2 + 1.35, g + .56, -d], [x2 + 1.35, g + .4, -d]], .015, BLANC, plastique, 4);
         }
         let av = null; for (let x = -D + 2; x <= D - 2; x += 2.4) { const y = haut(x, .8), p = [x, y + .95, -.8]; A.add(tube([x, y - .1, -.8], [x, y + 1.02, -.8], .055, 7), BOIS); if (av) for (const e of [0, .42]) barre(A, [0, .25, .5, .75, 1].map(t => [av[0] + (x - av[0]) * t, av[1] + (p[1] - av[1]) * t - e - .3 * t * (1 - t), -.8]), .016, '#d9c9a0', {}, 4); av = p; }
-      }); for (const x of [-D * .7, -D * .25, D * .45, D * .75]) drapeau(q, x, haut(x, 13) - .1, -13, 5.5, 1.1); const y = haut(-7, 2.4); poser(q.m, A => { A.add(box(4.2, .62, .08, -7, y + 1.7, -2.45), BOIS); for (const s of [-1.8, 1.8]) A.add(tube([-7 + s, y - .2, -2.5], [-7 + s, y + 2.1, -2.5], .06), BOIS); }); texte(15, q.m, -7, y + 1.7, -2.38, 4);
+      }); const y = haut(-7, 2.4); poser(q.m, A => { A.add(box(4.2, .62, .08, -7, y + 1.7, -2.45), BOIS); for (const s of [-1.8, 1.8]) A.add(tube([-7 + s, y - .2, -2.5], [-7 + s, y + 2.1, -2.5], .06), BOIS); }); texte(15, q.m, -7, y + 1.7, -2.38, 4);
     }
     if (Decor.souffle()) yield; if (buttes.length) {
       const p = [], u = [], id = []; for (const { q, D, P, haut } of buttes) { const nx = 48, nd = 22, b = p.length / 3; for (let j = 0; j <= nd; j++) for (let i = 0; i <= nx; i++) { const x = (i / nx * 2 - 1) * D, d = j / nd * P, [a, c] = q.monde(x, -d), e = haut(x, d); p.push(a, e < .02 ? -.1 : e, -c); u.push((a + 2500) / 5000, (c + 2500) / 5000); } for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) { const a = b + j * (nx + 1) + i, c = a + nx + 1; id.push(a, a + 1, c + 1, a, c + 1, c); } }
@@ -485,7 +486,7 @@
     }
 
     /* ---------- dessin des listes communes ---------- */
-    sieges.sort((a, b) => b.oc - a.oc); if (sieges.length) Decor.lod(ctx, sieges, [[modele('siegeFin', () => siege(1)), mat]], [[modele('siege', () => siege(0)), mat]], 30, 220);
+    sieges.sort((a, b) => b.oc - a.oc); if (sieges.length) Decor.lod(ctx, sieges, [[modele('siegeFin', () => siege(1)), mat]], [[modele('siege', () => siege(0)), mat]], 11, 60);
     const m = new THREE.Mesh(divers.geo(), mat); if (Decor.souffle()) yield; m.castShadow = m.receiveShadow = true; grp.add(m);
     if (textes.p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(textes.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(textes.u, 2)); g.setIndex(textes.i); g.computeVertexNormals(); add(g, matieres.te || (matieres.te = std({ map: atlas(tex), roughness: .7, side: THREE.DoubleSide, envMapIntensity: .5 })), {}); }
     if (verres.p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verres.p, 3)); g.setIndex(verres.i); g.computeVertexNormals(); add(g, vitre(), { noRecv: 1 }).renderOrder = 3; }

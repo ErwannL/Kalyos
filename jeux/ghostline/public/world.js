@@ -3,6 +3,8 @@ const World = (canvas) => {
   const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // l'écran ne reçoit que la passe finale : l'anticrénelage se fait avant
   const profil = Appareil.lire(R.getContext()), small = profil.mobile || Math.min(innerWidth, innerHeight) < 600; Appareil.legerete(); Appareil.instances(R);
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Carte d'ombre : seulement les tranches et les objets de la zone du soleil (voir Tranches dans tri.js)
+  { const S = R.shadowMap, rendre = S.render; S.render = function (L, sc, c) { const p = sc === scene && tri && tri.plus; if (!p || !L.length || !S.enabled || !S.autoUpdate && !S.needsUpdate) return rendre.call(S, L, sc, c); p.ombres(sun); rendre.call(S, L, sc, c); p.rendre(); }; }
   const scene = new THREE.Scene(), _c = 0;
   const lin = h => new THREE.Color(h).convertSRGBToLinear(), JP = '"Dela Gothic One","Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif';
   const tex = (w, h, f, rep) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); f(g, w, h); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = profil.mobile ? 2 : 8; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.redraw = () => { g.clearRect(0, 0, w, h); f(g, w, h); t.needsUpdate = true; }; return t; };
@@ -20,7 +22,7 @@ const World = (canvas) => {
     tokyo: { night: 1, fog: [0x1a1038, 60, 620], sky: ['#05040f', '#1b0f3d', '#5a2060'], hemi: [0x8f86ff, 0x3a2050, .55], sun: [0xc9c4ff, .55], dir: [25, 120, 20], bloom: [.62, .65, .82], expo: 1.15, smoke: [.85, .62, 1, .42] },
     touge: { night: 1, fog: [0x0f1c33, 50, 760], sky: ['#030713', '#0d1f42', '#33507a'], hemi: [0x7d9ae0, 0x101a1c, .34], sun: [0xa9c2ff, .5], dir: [-80, 110, -50], bloom: [.5, .6, .85], expo: 1.15, smoke: [.82, .88, 1, .4] },
     // désert au coucher du soleil
-    canyon: { night: 0, fog: [0xf0b48a, 220, 2600], sky: ['#2b3f86', '#e88a5a', '#ffd9a0'], hemi: [0xffd9c0, 0xa8552e, .7], sun: [0xffc98a, 2.1], dir: [-110, 62, 60], bloom: [.24, .5, 1], expo: .98, smoke: [.86, .62, .44, .6] },
+    canyon: { night: 0, fog: [0xf0b48a, 220, 2600], sky: ['#2b3f86', '#e88a5a', '#ffd9a0'], hemi: [0xffd9c0, 0xa8552e, .86], sun: [0xffc98a, 2.1], dir: [-110, 62, 60], bloom: [.24, .5, 1], expo: .98, smoke: [.86, .62, .44, .6] },
     // forêt détrempée, soleil qui perce après la pluie
     boue: { night: 0, fog: [0xa3b4b0, 60, 860], sky: ['#4f7391', '#9db4bd', '#dcdccb'], hemi: [0xc3d6de, 0x3d3f26, .58], sun: [0xffdf9e, 1.85], dir: [66, 74, -72], bloom: [.22, .5, 1], expo: .98, smoke: [.45, .34, .22, .6] },
   };
@@ -125,7 +127,9 @@ const World = (canvas) => {
   const shadeM = shade.material, shadeL = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { L: { value: new THREE.Vector3(0, 1, 0) }, D: { value: new THREE.Vector2(2, .8) }, R: { value: new THREE.Vector3(1.3, .8, .2) }, nuit: { value: 0 }, haut: { value: 0 } }, // haut : sur une route bombée, l'ombre passe un peu au-dessus
     vertexShader: 'uniform vec3 L;uniform float haut;varying vec2 v;varying vec2 o;void main(){vec3 p=position;p.y+=haut;p.xz*=1.9;v=p.xz;vec2 l=vec2(dot(normalize(instanceMatrix[0].xyz),L),dot(normalize(instanceMatrix[2].xyz),L));o=-l/max(.35,L.y)*1.05;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);}',
     // ombre portée (sauf la nuit), creux sous la caisse, contact des quatre pneus
-    fragmentShader: `uniform vec2 D;uniform vec3 R;uniform float nuit;varying vec2 v;varying vec2 o;void main(){float t=clamp(dot(v,o)/max(dot(o,o),.001),0.,1.);vec2 d=abs(v-o*t)-D*vec2(1.-.16*t,1.-.12*t);float e=length(max(d,0.))+min(max(d.x,d.y),0.),port=.74*(1.-smoothstep(-.05,.16+.3*t,e))*(1.-nuit);
+    fragmentShader: `uniform vec2 D;uniform vec3 R;uniform float nuit;varying vec2 v;varying vec2 o;void main(){float e=9.; // cinq coupes de la voiture, du bas de caisse (large) au toit (étroit) : la silhouette s'affine et s'adoucit en s'éloignant
+      for(int i=0;i<5;i++){float t=float(i)*.25;vec2 d=abs(v-o*t)-D*mix(vec2(.97),vec2(.36,.52),t);e=min(e,(length(max(d,0.))+min(max(d.x,d.y),0.))/(1.+1.3*t));}
+      float port=.68*(1.-smoothstep(-.08,.2,e))*(1.-nuit);
       vec2 c=abs(v)-D*vec2(.93,.86);float b=length(max(c,0.))+min(max(c.x,c.y),0.),creux=1.-(1.-.93*(1.-smoothstep(-.3,.2,b)))*(1.-.5*exp(-max(b,0.)*3.2)*smoothstep(1.3,.5,b));vec2 p=(abs(v)-R.xy)/vec2(.3,R.z);float pn=.9*exp(-dot(p,p)*1.3);
       gl_FragColor=vec4(0.,0.,.008,1.-(1.-port)*(1.-creux)*(1.-pn));}` }), PLANS = [shade, under, tubes, lamps];
   for (const m of [shadeM, shadeL, under.material]) Regard.tramer(m); // l'ombre et le néon s'effacent avec la voiture
@@ -332,7 +336,7 @@ const World = (canvas) => {
       grp.traverse(blanchir); if (World.log) console.warn('allègement', performance.now() - t0 | 0, 'ms', JSON.stringify(allege.bilan)); }
     if (level < 2 && !World.sansAllege && Allege.moderer) Allege.moderer(grp, level);
     if (models[th] && models[th].attend) yield models[th].attend; if (souple && Decor.enCours.length) yield Promise.all(Decor.enCours); // travaux confiés à l'atelier
-    libres = lots = null; tri = World.sansTri ? null : Tri(grp, TH.fog[2] * 1.05, level < 2 && [.0135, .0068][level]);
+    libres = lots = null; const masque = (level > 1 || th === 'tokyo') && !World.sansMasque && (T.Z || base.S.B.length) ? Masque(T.Z ? (x, z) => ground(x, -z) : null, base.S.B) : null; tri = World.sansTri ? null : Tri(grp, TH.fog[2] * 1.05, level < 2 && [.0135, .0068][level], masque); if (tri && level > 1 && !World.sansTranches) { yield; const n = tri, t0 = performance.now(); n.brancher(yield* Tranches(grp, level, TH.fog[2] * 1.05, masque)); yield; yield* n.plus.autos(scene, !!ctx.mirror); if (World.log) console.warn('tranches', performance.now() - t0 | 0, 'ms', n.plus.fixes.length, 'fixes', n.plus.series.length, 'séries'); const q = ctx.mirror; if (q) { const f = q.onBeforeRender; q.onBeforeRender = function (g, sc, c, ...a) { n.plus.miroir(c.position); f.call(q, g, sc, c, ...a); n.plus.rendre(); }; } }
   }
 
   const setTrack = t => { jeton++; chauffe = Decor.etat.souple = false; const b = batir(t); while (!b.next().done); if (ancien) { camera('circuit', null, 0, true); R.compile(scene, views[0].cam); menage(); } };
@@ -379,7 +383,7 @@ const World = (canvas) => {
     R.gammaFactor = leger ? 3 : 2; // sert d'interrupteur aux matières légères : voir Appareil.legerete
     const q = level > 2 ? 4096 : leger || small ? 1024 : 2048; if (sun.shadow.mapSize.x !== q) { sun.shadow.mapSize.set(q, q); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     const b = leger ? 52 : 60; if (sun.shadow.camera.right !== b) { Object.assign(sun.shadow.camera, { left: -b, right: b, top: b, bottom: -b }); sun.shadow.camera.updateProjectionMatrix(); }
-    if (!comp) comp = Rendu({ R, scene, small, views: () => views, mode: () => modeCam, theme: () => th }); comp.quality(level); rythme = Appareil.rythme(profil, level, e => comp.echelle(e));
+    if (!comp) comp = Rendu({ R, scene, small, views: () => views, mode: () => modeCam, theme: () => th, plus: () => tri && tri.plus }); comp.quality(level); rythme = Appareil.rythme(profil, level, e => comp.echelle(e));
     if (leger) scene.add(probe); else scene.remove(probe); if (T && level > 1) detaille(true);
     R.outputEncoding = THREE.LinearEncoding; scene.traverse(o => { const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => x.needsUpdate = true); });
     if (T && level > construit && construit < 2) { if (differe) return true; setTrack(T); } // le décor allégé ne contient plus tout : on le refait
@@ -447,7 +451,7 @@ const World = (canvas) => {
   let budget = 1, libres = null; const autres = () => { // le reste du décor : lots gérés par chaque morceau
     if (!libres) { libres = []; grp.traverse(m => { if (m.isMesh && !m.userData.tri && !m.userData.fondu && (m.userData.part !== 'allege' || m.name === 'suivi') && !/ loin$/.test(m.name)) { const g = m.geometry; libres.push([m, (g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0) / 3]); } }); }
     let n = 0; for (const [m, t] of libres) if (m.visible && m.layers.mask) n += m.isInstancedMesh ? t * m.count : t * .3; return n;
-  }; const doser = () => { const max = [220000, 440000][level], n = tri.total + (allege ? allege.total : 0) + autres(), vise = Math.max([.17, .24][level], Math.min(1, budget * (max / Math.max(1, n)) ** .8)); budget += (vise - budget) * (vise < budget ? .5 : .12); };
+  }; const doser = () => { const max = [220000, 440000][level], n = tri.total + (allege ? allege.total : 0) + autres(), vise = Math.max([.17, .17][level], Math.min(1, budget * (max / Math.max(1, n)) ** .8)); budget += (vise - budget) * (vise < budget ? .5 : .12); };
   function render() {
     if (perdu || chauffe) return false; if (tri) { for (const v of views) v.cam.updateMatrixWorld(); const vues = tri.maj(views.map(v => v.cam), th === 'tokyo' && level > 1, level < 2 ? rythme.finesse * budget : 1); if (vues && allege) { const saut = !lots || lots.vues.length !== vues.length || vues.some((v, i) => v.p.distanceToSquared(lots.vues[i].p) > 60 || Math.abs(v.q.dot(lots.vues[i].q)) < .99); lots = { vues, faire: true, saut: saut || lots.faire }; } if (allege && lots && lots.faire && (lots.saut || !vues)) { allege.maj(lots.vues, rythme.finesse * budget); lots.faire = false; doser(); } if (allege && lots) allege.suivre(lots.vues, rythme.finesse * budget); }
     if (temoin.parent && --temoin.userData.reste < 0) scene.remove(temoin); comp.render(); return true;
@@ -462,7 +466,7 @@ const World = (canvas) => {
   /* Charge un circuit sans figer l'écran : le décor est bâti morceau par morceau (26 ms de travail d'affilée, soit deux images, puis la page reprend la main ; ce qui est confié à l'atelier est attendu), puis les matières sont compilées.
      progres(0 à 1). Un nouvel appel annule le précédent (la promesse rend alors faux). */
   async function charger(t, progres = () => {}) {
-    const j = ++jeton, etapes = batir(t, true); chauffe = Decor.etat.souple = true; let fait = 0, t0 = Decor.etat.debut = performance.now(); const pause = () => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = ok; if (document.hidden) return c.port2.postMessage(0); requestAnimationFrame(() => c.port2.postMessage(0)); setTimeout(ok, 40); });
+    const j = ++jeton, etapes = batir(t, true); chauffe = Decor.etat.souple = true; let fait = 0, t0 = Decor.etat.debut = performance.now(); const pause = () => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; /* port refermé aussitôt servi */ if (document.hidden) return c.port2.postMessage(0); requestAnimationFrame(() => c.port2.postMessage(0)); setTimeout(ok, 40); });
     try { for (let e; !(e = etapes.next(e)).done;) { Decor.etat.souple = false; Decor.etat.debut = 1e18; progres(.75 * (1 - Math.exp(-++fait / 30))); if (e.value && e.value.then) { e = await e.value; t0 = 0; } else e = undefined; if (performance.now() - t0 > 26) { await pause(); t0 = performance.now(); } if (j !== jeton) return false; Decor.etat.souple = true; Decor.etat.debut = t0; } // le chargement suivant prend le relais
     } catch (e) { Decor.etat.souple = false; if (j === jeton) chauffe = false; throw e; }
     camera('circuit', null, 0, true); await pause(); await prechauffer(k => progres(.75 + k * .25)); if (j !== jeton) return false; Decor.etat.souple = false; await Promise.all(Decor.enCours); menage(); temoin.userData.reste = 3; scene.add(temoin); R.shadowMap.needsUpdate = true; progres(1); return j === jeton;

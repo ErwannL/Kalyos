@@ -3415,21 +3415,46 @@
     ]);
     return fondre(L);
   }
+  // herbe de la butte : dessous plus sombre, plaques sèches, crête claire ; manteau blanc en hiver
+  const HERBES = {
+    ete: ['#35562a', '#436a2f', '#4f7634', '#66793a'],
+    printemps: ['#3a612c', '#4a7633', '#588239', '#6f8a40'],
+    automne: ['#5b5528', '#71652d', '#857433', '#94702e'],
+    hiver: ['#8d9a9a', '#b4c0cc', '#c6d0da', '#d3dbe3']
+  };
   const colline = () =>
-    garde('colline', () => {
+    garde('colline' + Saison.actuelle, () => {
       // butte avec bouche de tunnel ferroviaire, ouverte vers +x
-      const g = new THREE.SphereGeometry(1, 24, 12, 0, TAU, 0, PI / 2),
-        p = g.attributes.position;
+      const g = new THREE.SphereGeometry(1, 56, 20, 0, TAU, 0, PI / 2),
+        p = g.attributes.position,
+        verts = HERBES[Saison.actuelle],
+        touffes = [[], []];
+      const teinte = (x, y, z) => {
+        const b = Math.sin(x * 0.9 + z * 0.5) + Math.sin(z * 1.3 - y * 1.7) + Math.sin(x * 2.3 + y * 1.1 + z * 1.9) * 0.6;
+        const u = y < 0.9 ? 0 : Math.max(0, Math.min(2.99, (b + 2.2) * 0.72)),
+          i = Math.floor(u);
+        return new THREE.Color(verts[i]).convertSRGBToLinear().lerp(new THREE.Color(verts[i + 1]).convertSRGBToLinear(), u - i);
+      };
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i),
           y = p.getY(i),
           z = p.getZ(i),
           f = 1 + 0.16 * Math.sin(x * 5 + z * 3) + 0.1 * Math.sin(z * 9);
-        p.setXYZ(i, Math.min(1.2, x * 17 * f), y * 11 * (0.9 + f * 0.1), z * 11 * f);
+        const bosse = 0.22 * Math.sin(x * 23 + y * 17) * Math.sin(z * 19 - y * 13) * (1 - y * y);
+        p.setXYZ(i, Math.min(1.2, x * 17 * f + bosse), y * 11 * (0.9 + f * 0.1) + bosse, z * 11 * f + bosse);
+      }
+      // buissons accrochés à la pente
+      for (let k = 0; k < 30; k++) {
+        const i = (3 + ((k * 5) % 15)) * 57 + ((k * 35) % 57),
+          t = 0.3 + ((k * 7) % 10) * 0.06;
+        if (p.getX(i) > 0.6 && Math.abs(p.getZ(i)) < 6.5) continue; // pas devant la bouche du tunnel
+        touffes[k % 2].push(new THREE.IcosahedronGeometry(t, 1).scale(1.25, 0.8, 1).translate(p.getX(i), p.getY(i) + t * 0.2, p.getZ(i)));
       }
       g.computeVertexNormals();
-      return fondre([
-        [g, '#5d8f36', { rough: 1 }],
+      const butte = fondre([
+        [g, '#ffffff', { rough: 1 }],
+        [touffes[0], verts[0], { rough: 1 }],
+        [touffes[1], verts[1], { rough: 1 }],
         [
           plaque(
             [
@@ -3466,6 +3491,8 @@
         ],
         [bloc(0.3, 0.5, 7, 2.2, 8, 0), '#e8e0cf']
       ]);
+      for (let i = 0; i < p.count; i++) teinte(p.getX(i), p.getY(i), p.getZ(i)).toArray(butte.attributes.color.array, i * 3);
+      return butte;
     });
   const hangar = () =>
     garde('hangar', () => {

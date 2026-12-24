@@ -80,6 +80,7 @@ const Race = (() => {
   // Un temps de joueur est valable si ses touches redonnent bien ce temps
   const verify = (track, e) => { const r = run(track, e); return !!r.time && Math.abs(r.time - e.t) < 1e-6; };
 
+  const ARRET = 720; // écran partagé : pas de course (12 s) sans toucher aux commandes, à l'arrêt, avant l'abandon
   const PAS = 12; // les points sont notés tous les 12 m, pour comparer deux pilotes au même endroit
   class Session {
     // humans : [{ id, name, color, read() -> [volant, gaz, frein à main] }] ; rivals : [{ name, color, entry, tag }]
@@ -96,12 +97,14 @@ const Race = (() => {
       for (const r of this.all) {
         const c = r.c; c.px = c.x; c.py = c.y; c.ph = c.h; c.pz = c.alt;
         if (r.reseau) r.go(c, this, r); /* ami en direct : salon.js place sa voiture */
-        else if (r.human && !c.done) { if (r.auto) r.auto(c); else { const [a, b, h] = r.read(), s = q(a), g = q(b), k = h ? 1 : 0; r.rec.push(s, g, k); Sim.step(T, c, s, g, true, k); } }
+        else if (r.human && !c.done) { if (r.auto) r.auto(c); else { const [a, b, h] = r.read(), s = q(a), g = q(b), k = h ? 1 : 0; r.rec.push(s, g, k); Sim.step(T, c, s, g, true, k); r.arret = s || g > 0 || k || Math.abs(c.vf) > 1 ? 0 : (r.arret || 0) + 1; } }
         else if (r.human || c.done && T.open || c.done && r.entry.r === undefined && c.vf < 30 && !r.entry.p) Sim.step(T, c, Math.max(-1, Math.min(1, -c.off * .08)), c.vf > 1 ? -.6 : 0, true); else r.go(c);
         if (T.points && !c.done) { const k = Math.floor(c.s / PAS); if (k >= 0 && r.jal[k] === undefined) r.jal[k] = c.pts; }
         if (c.done && !r.res && !r.hors) { r.res = c.time; r.bonus = c.bonus; this.events.push(r); }
       }
-      if (!this.over && this.humans.every(h => h.c.done)) this.over = true;
+      // Un pilote parti boire un verre ne retient pas les autres : dès qu'un joueur est arrivé, une voiture immobile et sans commande abandonne (pas de temps, donc rien au classement)
+      const H = this.humans; if (H.length > 1 && !this.over && H.some(h => h.res)) for (const h of H) if (!this.sursis) h.arret = Math.min(h.arret || 0, ARRET - 301); /* au moins cinq secondes pour repartir, le temps de l'annoncer */ else if (!h.c.done && !h.auto && h.arret > ARRET) h.c.done = h.abandon = h.hors = true;
+      if (H.some(h => h.res)) this.sursis = true; if (!this.over && H.every(h => h.c.done)) this.over = true;
     }
     // Points d'un pilote au même endroit du parcours que `moi` (ou à l'endroit où il en est, s'il est derrière) : écart en points, + = devant moi
     avance(o, moi) {
@@ -115,6 +118,6 @@ const Race = (() => {
       return [...this.all].sort((a, b) => a.res && b.res ? a.res - b.res : a.res ? -1 : b.res ? 1 : (b.c.s + (b.c.av || 0) + b.c.bonus * 28) - (a.c.s + (a.c.av || 0) + a.c.bonus * 28));
     }
   }
-  return { Session, Allumage, qualite, driver, run, verify, essai, essaisDe, fantome, b64, f32 };
+  return { Session, ARRET, Allumage, qualite, driver, run, verify, essai, essaisDe, fantome, b64, f32 };
 })();
 if (typeof module !== 'undefined') module.exports = Race;

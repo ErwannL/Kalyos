@@ -469,7 +469,7 @@ const Rendu = env => {
       for (const c of o.children) if (c.isReflector || c.userData.reflet === false || c.userData.part === 'gens' || (!c.castShadow && poids(c) > 60000)) cacher(c);
     }
     const auto = R.shadowMap.autoUpdate, ac = R.autoClear; R.shadowMap.autoUpdate = false; R.autoClear = true; S.cam.position.copy(S.pos); S.cam.updateMatrixWorld(true);
-    for (const f of faces) { R.setRenderTarget(S.rt, f); R.render(scene, S.cam.children[f]); }
+    const plus = env.plus && env.plus(); if (plus) plus.sonde(S.pos); for (const f of faces) { R.setRenderTarget(S.rt, f); R.render(scene, S.cam.children[f]); } if (plus) plus.rendre();
     R.shadowMap.autoUpdate = auto; R.autoClear = ac; for (const o of caches) o.visible = true;
   }
   function filtrer() { const S = sonde; if (S.vieux !== S.neuf) S.vieux.dispose(); S.vieux = S.neuf; S.neuf = S.pm.fromCubemap(S.rt.texture); S.k = 0; }

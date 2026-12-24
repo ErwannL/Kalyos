@@ -528,6 +528,15 @@
     F.grille(6, 1, (u, v) => { const a = u * TAU, r = .52 * v; return [Math.cos(a) * r, .87 - .2 * v, Math.sin(a) * r]; }, { m: mat(ACC, { r: .28, l: .05 }), os: enMain(MAIN_D, OBJET.parapluie), sens: 1 });
     return bati[cle] = F.fini();
   }
+  /* Silhouette du fond des tribunes : une cinquantaine de triangles, rubans pour les membres. Même squelette, donc mêmes vagues et mêmes bras levés. */
+  function silhouette(longues) {
+    const cle = 'silhouette' + longues; if (bati[cle]) return bati[cle]; const F = new Forme(0), H = mat(HAUT), B = mat(BAS), P = mat(PEAU, { r: .6 });
+    F.tube([[.84, 0, 0, .1, .15], [1.34, 0, 0, .12, .2], [1.47, -.012, 0, .04, .06]], 4, 2, { m: H, os: auTorse, ombre: ombreBuste }); F.bloc([0, 1.6, 0], [.1, .125, .085], 4, 2, { m: P, os: auCrane }); F.grille(4, 1, (u, v) => { const a = u * TAU, d = Math.cos(a); return [-.015 + d * .12 * (1 - v), CRANE + mixe(.03 + .06 * d, .15, v), Math.sin(a) * .1 * (1 - v)]; }, { m: mat(CHEV), os: auCrane, sens: 1 });
+    const ruban = (cles, m, os) => F.grille(1, cles.length - 1, (u, v) => { const [y, z, l] = cles[Math.round(v * (cles.length - 1))]; return [0, y, z + (u - .5) * l]; }, { ouvert: 1, m, os, sens: -1 });
+    for (const s of [1, -1]) { const z = s * .172, c = s * .087, os = auBras(z); ruban([[COUDE, z, .09], [EPAULE + .03, z - s * .02, .1]], H, os); ruban([[POIGNET - .13, z, .06], [COUDE, z, .085]], longues ? H : P, os); ruban([[.03, c, .11], [GENOU, c, .12], [.94, c, .16]], B, aJambe(c)); }
+    F.grille(1, 1, (u, v) => [0, mixe(-.1, 1.14, v), (u - .5) * .04], { ouvert: 1, m: mat(FIXE, { c: '#e8e2d4', r: .5 }), os: enMain(MAIN_D, OBJET.drapeau), sens: 1 }); F.grille(2, 1, (u, v) => [0, .48 + v * .64, u * .94], { ouvert: 1, m: mat(ACC, { t: 1, r: .7 }), sens: 1, os: p => [MAIN_D, p[2] / .94, OBJET.drapeau, 0] });
+    return bati[cle] = F.fini();
+  }
   const bati = {}; // géométries déjà construites, gardées d'un circuit à l'autre
   function modele(nom, q) {
     const cle = nom + q; if (bati[cle]) return bati[cle]; const t = MODELES[nom], F = new Forme(q); if (t.combi) t.mBas = mat(HAUT); if (t.haut === 'debardeur' && t.bas === 'robe') t.mJupe = mat(HAUT);
@@ -608,7 +617,7 @@
 
       /* ce qui se passe autour : direction des voitures (repère de la personne), envie de s'enflammer, peur */
       vec2 ici = instanceMatrix[3].xz, av = normalize(instanceMatrix[0].xz), vers = vec2(0.); float tot = 0., envie = 0., peur = 0., gens = jambes == 1. ? 0. : 1.;
-      for (int i = 0; i < ${N_AUTOS}; i++) { vec2 d = uAuto[i].xy - ici; float l = length(d) + .01, g = uAuto[i].z, w = uAuto[i].w * smoothstep(72., 34., l), u = w / (1. + l * l * .012); vers += u * vec2(dot(d, av), dot(d, vec2(-av.y, av.x))) / l; tot += u; envie = max(envie, w * (smoothstep(.02, .13, g) * (.2 * smoothstep(64., 24., l) + .48 * smoothstep(28., 8., l)) + 1.3 * g * smoothstep(42., 9., l))); peur = max(peur, w * smoothstep(5.5 + 4. * g, 3.2 + 1.8 * g, l) * smoothstep(.15, .7, g)); }
+      for (int i = 0; i < ${N_AUTOS}; i++) { vec2 d = uAuto[i].xy - ici; float l = length(d) + .01, g = uAuto[i].z, w = uAuto[i].w * smoothstep(105., 60., l), u = w / (1. + l * l * .012); vers += u * vec2(dot(d, av), dot(d, vec2(-av.y, av.x))) / l; tot += u; envie = max(envie, w * (smoothstep(.02, .13, g) * (.42 * smoothstep(95., 50., l) + .3 * smoothstep(34., 9., l)) + 1.3 * g * smoothstep(42., 9., l))); peur = max(peur, w * smoothstep(7.5 + 5. * g, 4. + 2.4 * g, l) * smoothstep(.12, .6, g)); }
       for (int i = 0; i < ${N_EV}; i++) { float l = distance(uEv[i].xy, ici), dt = uT - uEv[i].z - l * .016 - .55 * a2; envie = max(envie, uEv[i].w * smoothstep(0., .4, dt) * exp(-max(0., dt) * (.24 + .16 * a3)) * smoothstep(95., 45., l) * 1.35); }
       float voit = clamp(tot * 6., 0., 1.); vers /= max(tot, .0001); float cap = clamp(atan(-vers.y, vers.x + .0001), -1.75, 1.75); voit *= smoothstep(-.85, -.2, vers.x) * gens;
       float seul = .8 * smoothstep(.45, .95, sin(t * .21 + ph) * .6 + sin(t * .083 + a2 * 6.) * .5) * viv, seuil = .16 + .42 * a3 * (1.25 - viv), k = smoothstep(seuil, seuil + .34, envie + seul * .5) * gens; peur *= gens * (.55 + .45 * a1);
@@ -650,7 +659,10 @@
         float croise = step(.78, a1) * (1. - o); hg = mix(vec2(1.5, 1.3 + .3 * a3), vec2(.08, .12), o); hd = mix(vec2(1.5 + .2 * croise, 1.3 + .35 * a2 - .2 * croise), vec2(.1, .15), o); ch = vec2(hg.y - hg.x, hd.y - hd.x) * .9 * (1. - tr);
         monte = mix(-.92 + .098, -.5, o); avance = .16 * o; penche = mix(penche + .06 + .1 * sin(ph * 4.) * (1. - tr) + .1 * k, -.02, o); tangage = mix(tangage, -.12, o * .6); flanc *= 1. - .6 * o;
         if (o > .5) { float s = fract(t * (.95 + .5 * a2)); monte += .12 * debout * saut * max(0., 5.6 * s * (1. - s) - .4); }
-      } else monte -= .92 - max(max(portee(hg.x, hg.y, ch.x), portee(hd.x, hd.y, ch.y)), genouSol * (.42 * cos(hd.x) + .065));
+      } else {
+        // la ola passe aussi derrière les barrières : bras levés et petit bond, de proche en proche
+        if (jambes < .5 && objet < .5 && bras != 25.) { float w = fract((uT * 15. - iAct.w) / 190.) * 190. / 20., vague = w >= 1. ? 0. : smoothstep(0., .3, w) * smoothstep(1., .6, w) * smoothstep(.2, .4, viv); L = mix(L, vec4(2.7 - .3 * a1, -.24, .3, .1), vague); D = mix(D, vec4(2.75 - .3 * a3, -.24, .3, .1), vague); monte += .13 * vague * a2; bouche = max(bouche, vague); }
+        monte -= .92 - max(max(portee(hg.x, hg.y, ch.x), portee(hd.x, hd.y, ch.y)), genouSol * (.42 * cos(hd.x) + .065)); }
       L.y += corp * .55; D.y += corp * .55; L.z += .12 * a2; D.z += .12 * a3; L.x += .04 * sin(t * .83 + ph); D.x += .04 * sin(t * .71);
 
       float m = os.x, w = 1., ouverture = assis ? .06 + .16 * a3 : jambes == 1. ? .02 : jambes == 4. ? .08 : .022 + .05 * a2;
@@ -685,8 +697,9 @@
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: .75, side: THREE.DoubleSide });
     m.onBeforeCompile = s => {
       relier(s); s.uniforms.uNuit = nuit;
-      s.vertexShader = 'varying vec4 vAux; varying vec3 vPos; varying float vMotif;\n' + SQUELETTE + '\n' + s.vertexShader
-        .replace('#include <color_vertex>', `vAux = aux; vAux.w = mod(floor(aux.w + .5), 2.); vPos = position; vMotif = mod(floor(iExt.y + .5), 8.); float te = aux.x;
+      s.vertexShader = 'varying vec4 vAux; varying vec3 vPos; varying float vMotif, vLum; uniform float uNuit;\n' + SQUELETTE + '\n' + s.vertexShader
+        .replace('#include <color_vertex>', `vAux = aux; vAux.w = mod(floor(aux.w + .5), 2.); vPos = position; vMotif = mod(floor(iExt.y + .5), 8.);
+          vLum = step(.5, mod(floor(floor(iExt.y + .5) / 16384.), 2.)) * mix(.13, .3, uNuit); if (uNuit > .5) { float ph = 0.; for (int i = 0; i < ${N_AUTOS}; i++) ph = max(ph, uAuto[i].w * smoothstep(46., 8., distance(uAuto[i].xy, instanceMatrix[3].xz))); vLum += .3 * ph; } float te = aux.x;
           vColor = color * (te < .5 ? vec3(1.) : couleur(te < 1.5 ? iCol.x : te < 2.5 ? iCol.y : te < 3.5 ? iCol.z : te < 4.5 ? iCol.w : te < 5.5 ? iExt.x : baskets(fract(iAct.y * 3.37))));
           if (te > 1.5) vColor = mix(vColor, vec3(dot(vColor, vec3(.3, .6, .1))), .16) * (.86 + .26 * fract(iAct.y * 13.7)); // tissus lavés, moins criards
           vColor *= mix(.62, 1., smoothstep(.0, .55, position.y)) * mix(.8, 1., smoothstep(.02, .10, abs(position.z) + max(0., position.y - .95)));`)
@@ -696,7 +709,7 @@
           float h = froisse(vPos) * .0046 * smoothstep(16., 5., length(vViewPosition)); vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition), ca = cross(b, normal), cb = cross(normal, a); float det = dot(a, ca);
           vec3 g = sign(det) * (dFdx(h) * ca + dFdy(h) * cb); normal = normalize(abs(det) * normal - g);
         }` : '#include <normal_fragment_maps>';
-      s.fragmentShader = `varying vec4 vAux; varying vec3 vPos; varying float vMotif; uniform float uNuit;
+      s.fragmentShader = `varying vec4 vAux; varying vec3 vPos; varying float vMotif, vLum; uniform float uNuit;
         float gr(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
         float bruit(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(gr(i), gr(i + vec3(1, 0, 0)), f.x), mix(gr(i + vec3(0, 1, 0)), gr(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(gr(i + vec3(0, 0, 1)), gr(i + vec3(1, 0, 1)), f.x), mix(gr(i + vec3(0, 1, 1)), gr(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
         float froisse(vec3 p) { p.y += p.x * .5 + p.z * .3; return bruit(p * vec3(13., 15., 13.)) + .3 * bruit(p * vec3(30., 38., 30.)); }\n` + s.fragmentShader
@@ -713,9 +726,9 @@
         .replace('#include <normal_fragment_maps>', relief)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           float bord = pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.); // liseré : lumière de la ville la nuit, duvet du tissu le jour
-          totalEmissiveRadiance += diffuseColor.rgb * (max(0., vAux.z) + (vAux.x > .5 && vAux.x < 1.5 ? vec3(.07, .025, .015) : vec3(0.)) + uNuit * .05) + bord * mix(diffuseColor.rgb * .12, vec3(.075, .035, .12), uNuit);`);
+          totalEmissiveRadiance += diffuseColor.rgb * (max(0., vAux.z) + (vAux.x > .5 && vAux.x < 1.5 ? vec3(.07, .025, .015) : vec3(0.)) + uNuit * .05) + diffuseColor.rgb * mix(vec3(1.), vec3(1., .76, .5), uNuit) * vLum * (.55 + .45 * dot(normal, (viewMatrix * vec4(.0, 1., 0., 0.)).xyz)) + bord * mix(diffuseColor.rgb * .12, vec3(.075, .035, .12), uNuit);`);
     };
-    m.customProgramCacheKey = () => 'gens' + pres; return matieres[pres] = m;
+    m.customProgramCacheKey = () => 'gensB' + pres; return matieres[pres] = m;
   }
   // Silhouette qui ne sert qu'à porter l'ombre des personnages proches : une forme simple au lieu du modèle complet
   function matiereOmbre() {
@@ -756,8 +769,8 @@
      Des groupes serrés là où il se passe quelque chose (départ, épingles, réception des sauts, arrivée), des petits groupes ailleurs, plus des photographes
      et des commissaires. On ne devine pas la place libre : on la mesure, en rangeant dans des cases de 0,5 m tout ce qui est déjà construit au bord. */
   const BORDS = { // marge et fond : écarts mini et maxi au bord de la route ; total : nombre de personnes ; plancher : hauteur du premier gradin au-dessus de la route (on voit par-dessus les murets)
-    stade: { marge: 1.6, fond: 13, total: 620, plancher: .85, acier: 1 }, tokyo: { marge: 2.4, fond: 10, total: 330, plancher: .6, acier: 1 }, touge: { marge: 1.3, fond: 12, total: 430, plancher: .5 },
-    canyon: { marge: 2.2, fond: 13, total: 430, plancher: .45 }, boue: { marge: 2, fond: 12, total: 480, plancher: .5 },
+    stade: { marge: 1.6, fond: 13, total: 1500, colle: 4.2, plancher: .85, acier: 1 }, tokyo: { marge: 2.4, fond: 10, total: 720, colle: 5, plancher: .6, acier: 1 }, touge: { marge: 1.3, fond: 12, total: 1100, colle: 5, plancher: .5 },
+    canyon: { marge: 2.2, fond: 13, total: 1050, colle: 5, plancher: .45 }, boue: { marge: 2, fond: 12, total: 1050, colle: 5, plancher: .5 },
   }, LARGE = 2.42, PROF = .78, MARCHE_H = .36; // un gradin mobile : largeur, profondeur et hauteur d'une marche
   const CASE = .5, HAUT_ROUTE = 1.3;
   // Gradins mobiles : marches en tôle ou en planches sur pieds, garde-corps devant, bâches à messages. x le long de la piste, +z vers la route, y = 0 au premier plancher
@@ -789,10 +802,10 @@
     /* 1. Les lieux : [mètre du centre, demi-longueur, côté (+ gauche), personnes] */
     const Z = [], courbure = i => { let k = 0; for (let j = -10; j <= 10; j += 2) k += T.K[(i + j + N) % N]; return k / 11; }, dans = i => T.open ? i > 4 && i < Math.min(fin + 85, N - 8) : true;
     const poser = (i, l, c, n, genre) => { i = Math.round(i); if (dans(i)) Z.push({ i: (i + N) % N, l, c, n, genre }); };
-    for (const c of [1, -1]) { poser(T.open ? 26 : 14, 26, c, 26, 'depart'); if (T.open) { poser(fin - 4, 30, c, 34, 'arrivee'); poser(fin + 58, 18, c, 22, 'arrivee'); } else poser(54, 18, c, 22, 'arrivee'); } // au-delà de la ligne : là où l'on s'arrête, derrière la voiture du podium
+    for (const c of [1, -1]) { poser(T.open ? 26 : 14, 28, c, 62, 'depart'); if (T.open) { poser(fin - 4, 32, c, 70, 'arrivee'); poser(fin + 58, 18, c, 22, 'arrivee'); } else poser(54, 18, c, 22, 'arrivee'); } // au-delà de la ligne : là où l'on s'arrête, derrière la voiture du podium
     const virages = []; for (let i = 30; i < fin - 30; i += 4) virages.push([Math.abs(courbure(i)), i, courbure(i) > 0 ? -1 : 1]); virages.sort((a, b) => b[0] - a[0]); const forts = []; for (const v of virages) if (v[0] > .013 && forts.length < (T.drift ? 11 : 9) && forts.every(q => Math.abs(q[1] - v[1]) > 55)) forts.push(v);
-    forts.forEach(([k, i, dehors], n) => { const m = Math.round(15 + 26 * Math.min(1, k / .055)); poser(i + 5, 17, dehors, m, 'virage'); if (n < 5) poser(i - 2, 9, -dehors, m * .35, 'virage'); });
-    for (const j of T.sauts || []) if (!j.bosse && Z.length < 34) for (const c of [1, -1]) poser(j.s + j.len + 20, 13, c, 15, 'saut');
+    forts.forEach(([k, i, dehors], n) => { const m = Math.round(24 + 34 * Math.min(1, k / .055)); poser(i + 4, 28, dehors, m * 1.9, 'virage'); if (n < 5) poser(i - 2, 11, -dehors, m * .5, 'virage'); });
+    for (const j of T.sauts || []) if (!j.bosse && Z.length < 34) for (const c of [1, -1]) poser(j.s + j.len + 20, 15, c, 36, 'saut');
     for (let i = 70, c = 1; i < fin - 40; i += (th === 'touge' ? 44 : 62) + r() * (th === 'touge' ? 34 : 50), c = r() < .6 ? -c : c) if (Z.every(z => Math.abs(z.i - i) > z.l + 16)) poser(i, th === 'touge' ? 9 : 5, c, 5 + r() * 6, 'droite');
     if (Decor.souffle()) yield;
 
@@ -861,8 +874,9 @@
     const FAM = r() * 9;
     // Une personne du public ; t = rang (0 : contre la barrière). De temps en temps deux voisins se parlent, un adulte porte un enfant
     function personne(z, p, t) {
-      const versDepart = z.c * (.2 + .4 * r()) * (r() < .8 ? 1 : -1), pair = r() < .16, q = { x: p.x, y: p.y, z: p.z, h: p.h + versDepart * .7 + (pair ? (r() < .5 ? .8 : -.8) : 0), kind: 'debout', source: 'bord', appui: t === 0 ? 1 : 0, fete: z.genre === 'depart' || z.genre === 'arrivee' || r() < .45 ? 1 : 0, enfant: t === 0 && r() < .16 };
-      if (t > 0 && !ctx.TH.night && r() < .08) { q.porteur = 1; q.phase = r() * 90; q.enfantPorte = { ...q, porteur: 0, porte: 1, enfant: 1 }; } S.people.push(q); poses++;
+      const versDepart = z.c * (.2 + .4 * r()) * (r() < .8 ? 1 : -1), pair = r() < .16, q = { x: p.x, y: p.y, z: p.z, h: p.h + versDepart * .7 + (pair ? (r() < .5 ? .8 : -.8) : 0), kind: 'debout', source: 'bord', appui: t === 0 ? 1 : 0, fete: z.genre === 'depart' || z.genre === 'arrivee' || r() < .45 ? 1 : 0, enfant: t === 0 && r() < .16, ecart: (p.o || 0) - HW };
+      if (r() < .07) { q.nom = ctx.saison === 'hiver' || th === 'tokyo' || th === 'touge' ? 'hiver' : 'fan'; q.tenu = 'drapeau'; q.enfant = 0; q.fete = 1; }
+      if (t > 0 && !q.tenu && !ctx.TH.night && r() < .08) { q.porteur = 1; q.phase = r() * 90; q.enfantPorte = { ...q, porteur: 0, porte: 1, enfant: 1 }; } S.people.push(q); poses++; if (!q.porteur && !q.enfant && (!z.fond || t >= z.fond.rang)) { q.rang = t; z.fond = q; }
     }
     // Gradin mobile de `n` marches dont le devant est à l'écart o : toutes ses cases doivent être vides, et son sol plus bas que le plancher
     const estrade = (z, u, o, n) => {
@@ -872,23 +886,27 @@
     };
     const estrades = [], habitants = S.people.map(q => [q.x, q.y]), pris = new Set(); for (const [x, y] of habitants) for (const a of [-.45, 0, .45]) for (const b of [-.45, 0, .45]) { const q = cle(x + a, y + b); if (q >= 0) pris.add(q); } const occupe = (x, y) => pris.has(cle(x, y));
     for (const z of Z) {
-      let reste = Math.round(z.n * dose); if (reste < 1) continue; const dernier = [], marches = z.genre === 'droite' ? (reste < 6 ? 1 : 2) : z.genre === 'virage' && z.l < 12 ? 3 : 4; let prec = 0, avant = null; const mods = [], auSol = reste < 5 || th === 'touge' && z.genre === 'droite'; // une poignée de gens n'a pas besoin de gradin
+      let reste = Math.round(z.n * dose); if (reste < 1) continue; const dernier = [], marches = z.genre === 'droite' ? (reste < 6 ? 1 : 2) : z.genre === 'virage' && z.l < 12 ? 3 : 4; let prec = 0, avant = null; const mods = [], auSol = reste < 5 || z.genre === 'droite'; // une poignée de gens n'a pas besoin de gradin
       if (!auSol) for (let u = -z.l; u <= z.l; u += .3) {
-        const essais = prec ? [prec, prec + .5, prec - .5, prec + 1, prec - 1] : []; for (let o = HW + B.marge; o < HW + B.fond - PROF; o += CASE) essais.push(o); let E = null;
-        for (let n = marches; n >= (z.genre === 'droite' ? 1 : 2) && !E; n--) for (const o of essais) { if (o < HW + B.marge) continue; if (avant) { const p = point(z.i + u, z.c * o); if (Math.hypot(p.x - avant.x, p.y - avant.y) < LARGE) continue; } E = estrade(z, u, o, n); if (E && vueLibre(z.i + u, o, z.c)) { E.o = o; break; } E = null; }
+        const essais = prec ? [prec, prec + .5, prec - .5, prec + 1, prec - 1] : []; for (let o = HW + B.marge; o <= HW + B.marge + B.colle; o += CASE) essais.push(o); let E = null;
+        for (let n = marches; n >= (z.genre === 'droite' ? 1 : 2) && !E; n--) for (const o of essais) { if (o < HW + B.marge || o > HW + B.marge + B.colle) continue; if (avant) { const p = point(z.i + u, z.c * o); if (Math.hypot(p.x - avant.x, p.y - avant.y) < LARGE) continue; } E = estrade(z, u, o, n); if (E && vueLibre(z.i + u, o, z.c)) { E.o = o; break; } E = null; }
         if (E) { E.u = u; prec = E.o; avant = E; mods.push(E); u += 1.5; }
       }
+      // un gradin tout seul fait perdu dans l'herbe : il en faut au moins deux côte à côte
+      for (let i = mods.length - 1; i >= 0; i--) { const E = mods[i], voisin = q => q && Math.hypot(q.x - E.x, q.y - E.y) < LARGE + 1.2; E.seul = !voisin(mods[i - 1]) && !voisin(mods[i + 1]); } for (let i = mods.length - 1; i >= 0; i--) if (mods[i].seul) mods.splice(i, 1);
       if (Decor.souffle()) yield; // les gens montent d'abord au centre, au premier rang et par grappes
       for (const E of mods) for (let a = -1.3; a <= 1.31; a += .4) for (let b = -.1; b <= E.n * PROF + .15; b += .4) { const q = cle(E.x + Math.cos(E.h) * a - Math.sin(E.h) * b, E.y + Math.sin(E.h) * a + Math.cos(E.h) * b); if (q >= 0) haut[q] |= 1; }
-      const places = []; mods.sort((a, b) => Math.abs(a.u) - Math.abs(b.u)); if (mods.length * 14 > reste * 1.2) mods.length = Math.max(1, Math.ceil(reste * 1.2 / 14));
+      const places = []; mods.sort((a, b) => Math.abs(a.u) - Math.abs(b.u)); if (mods.length * 14 > reste) mods.length = Math.max(Math.min(2, mods.length), Math.ceil(reste * .8 / 14));
       for (const E of mods) { estrades.push(E); for (let t = 0; t < E.n; t++) for (let k = 0; k < 4; k++) places.push([t * .3 + Math.abs(E.u) / z.l * .8 - .5 * Math.sin(E.u * 1.3 + k * .55 + FAM) + r() * .9, E, t, k]); } places.sort((a, b) => a[0] - b[0]);
       for (const [, E, t, k] of places) {
         if (reste <= 0 || poses >= total) break; const a = (k - 1.5) * .565 + (r() - .5) * .14, b = (t + .52) * PROF + (t ? (r() - .5) * .2 : -.06 + r() * .16), x = E.x + Math.cos(E.h) * a - Math.sin(E.h) * b, y = E.y + Math.sin(E.h) * a + Math.cos(E.h) * b; note(x, y);
-        personne(z, { x, y, z: E.z + t * MARCHE_H + .03, h: E.h - PI / 2 }, t); reste--;
+        personne(z, { x, y, z: E.z + t * MARCHE_H + .03, o: E.o + b, h: E.h - PI / 2 }, t); reste--;
       }
       // là où rien ne tient, on reste debout dans l'herbe, le trottoir ou le talus
-      if (reste > 2 && (th === 'tokyo' || th === 'touge' || !mods.length)) for (let k = 0, n = reste * (th === 'touge' ? 9 : 5); k < n && reste > 0 && poses < total; k++) {
-        const u = (r() + r() - 1) * z.l; for (let o = HW + B.marge + r() ** 2 * 2.4; o < HW + B.fond - 1; o += CASE) { const p = libreIci(z.i + u, o, z.c, .3); if (!p || voisinage(p.x, p.y, .62)) continue; if (p.z < p.zr - .7 || !vueLibre(z.i + u, o, z.c)) break; note(p.x, p.y); ctx.occupy(p.x, p.y, .4); for (const a of [-.25, .25]) for (const b of [-.25, .25]) pris.add(cle(p.x + a, p.y + b)); personne(z, { ...p, h: p.h - z.c * PI / 2 }, 1); reste--; break; }
+      // au ras de la barrière, devant et à côté des gradins : des rangs serrés, plus épais au milieu du groupe
+      if (reste > 0) {
+        const pas = .66, rangs = Math.max(2, Math.min(5, Math.ceil(reste * pas / z.l))), C = []; for (let k = 0; k < rangs; k++) for (let u = -z.l; u <= z.l; u += pas) C.push([k * .42 + Math.abs(u) / z.l * .9 + r() * .55 - .3 * Math.sin(u * .5 + FAM), u + (r() - .5) * .3]); C.sort((a, b) => a[0] - b[0]);
+        for (const [, u] of C) { if (reste <= 0 || poses >= total) break; for (let o = HW + B.marge + r() * .3, t = 0; o < HW + B.marge + B.colle; o += CASE) { const p = libreIci(z.i + u, o, z.c, .25); if (!p) continue; if (voisinage(p.x, p.y, .58)) { t++; continue; } if (p.z < p.zr - .9 || !vueLibre(z.i + u, o, z.c)) break; note(p.x, p.y); ctx.occupy(p.x, p.y, .4); for (const a of [-.25, .25]) for (const b of [-.25, .25]) pris.add(cle(p.x + a, p.y + b)); personne(z, { ...p, o, h: p.h - z.c * PI / 2 }, Math.max(1, t)); reste--; break; } if ((C.length & 15) === 0 && Decor.souffle()) yield; }
       }
       // un photographe accroupi ou debout devant le premier rang, un commissaire à l'entrée du virage
       if (z.genre !== 'droite' || r() < .5) for (const [kind, u] of z.genre === 'virage' || z.genre === 'saut' ? [['photographe', -z.l * .3 + r() * 3], ['commissaire', -z.l - .3], ['photographe', z.l * .55]] : [['photographe', (r() - .5) * z.l]]) {
@@ -896,7 +914,56 @@
       }
       if (Decor.souffle()) yield;
     }
+    // Un fumigène par grand groupe, tenu au dernier rang
+    const FUM = [[1, .25, .12], [.16, .5, 1], [1, .72, .1], [.2, .85, .4], [.85, .25, .85]].map(c => c.map(x => x * x)); let nf = 0; for (const z of Z) if (z.fond && z.genre !== 'droite' && z.l > 12 && nf < 7) { z.fond.torche = FUM[nf++ % 5]; z.fond.tenu = null; z.fond.nom = undefined; z.fond.bras = z.fond.feteBras = 5; }
+    if (ctx.TH.night) {
+      const bords = S.people.filter(q => q.source === 'bord'), public5 = (x, y) => bords.some(q => (q.x - x) ** 2 + (q.y - y) ** 2 < 14); // pas de lampions là où il n'y a personne
+      const G = []; for (const z of Z) if (z.genre !== 'droite' && z.l > 8 && G.length < 60) for (let u = -z.l + 2.5; u < z.l; u += 5.05) {
+        for (let o = HW + B.marge + 1.5; o < HW + B.marge + B.colle + 3; o += CASE) { const s = z.i + u, bon = d => { const p = point(s + d, z.c * o), q = cle(p.x, p.y); return q >= 0 && !(haut[q] & 2) && clear(p.x, p.y, HW + 2) && !voisinage(p.x, p.y, .35) && sol[q] < p.zr + 2.2 && sol[q] > p.zr - 1.8 ? sol[q] : null; }, a = bon(-2.5), b = bon(2.5); if (a === null || b === null || Math.abs(a - b) > .9) continue; const m = point(s, z.c * o); if (!voisinage(m.x, m.y, 1) && !public5(m.x, m.y)) break; G.push({ x: m.x, y: m.y, z: Math.max(a, b), h: m.h }); break; }
+      } lampions(ctx, G); if (World.log) console.warn('public : lampions', G.length);
+    }
+    if (World.log) console.warn('public : lieux', Z.map(z => z.genre[0] + z.i + (z.c > 0 ? 'g' : 'd')).join(' '), 'écart médian', (() => { const L = S.people.filter(q => q.source === 'bord').map(q => q.ecart || 0).sort((a, b) => a - b); return [.1, .5, .9].map(k => (L[Math.floor(L.length * k)] || 0).toFixed(1)).join('/'); })(), 'gradins', estrades.map(e => (e.o - HW).toFixed(1)).join(' '));
     gradinsMobiles(ctx, B, estrades, r); if (World.log) console.warn('public au bord :', poses, 'personnes,', Z.length, 'lieux,', estrades.length, 'gradins mobiles,', 'relevé', t2 - t1 | 0, 'ms, placement', performance.now() - t2 | 0, 'ms');
+  }
+  /* ---------- Lumières et fumées du public ---------- */
+  /* Flashs d'appareils photo et téléphones allumés : un seul nuage de points. k = (phase, sorte) ; sorte 0 : flash (plus fréquent quand une voiture passe
+     ou quand ça s'enflamme), 1 : téléphone allumé la nuit, 2 : torche d'un fumigène. */
+  const hauteurVue = { value: 360 }; let matEclats = null, matFumee = null;
+  function eclats(ctx, P) {
+    const L = [], { r } = ctx, nuitIci = ctx.TH.night, blanc = [1, .97, .9], tel = [.72, .86, 1];
+    for (const q of P) {
+      if (q.jambes === MARCHE || q.porte) continue; const c = Math.cos(q.h || 0), s = Math.sin(q.h || 0), y = (q.z || 0) + (q.jambes === ASSIS ? .72 : 1.52) * q.taille, met = (a, h, col, k) => L.push([q.x + c * a, y + h, -(q.y + s * a), ...col, r() * 9, k]);
+      if (q.torche) met(.12, .62 * q.taille, q.torche, 2); else if (q.kind === 'photographe') met(.3, 0, blanc, 0); else if (nuitIci && r() < (q.source === 'bord' ? .3 : .16)) met(.3, .12 + r() * .4, r() < .25 ? [1, .82, .6] : tel, 1); else if (r() < (q.jambes === ASSIS ? .2 : .14)) met(.25, .02, blanc, 0);
+    }
+    if (!L.length || !nuitIci && ctx.level() < 1) return null; for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; }
+    const g = new THREE.BufferGeometry(), A = (n, a, b) => g.setAttribute(n, new THREE.Float32BufferAttribute(L.flatMap(q => q.slice(a, b)), b - a)); A('position', 0, 3); A('teinte', 3, 6); A('k', 6, 8);
+    matEclats = matEclats || new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: temps, uAuto: autos, uEv: evenements, uNuit: nuit, uH: hauteurVue }, vertexShader: `attribute vec3 teinte; attribute vec2 k; uniform float uT, uNuit, uH; uniform vec4 uAuto[${N_AUTOS}], uEv[${N_EV}]; varying vec3 vC;
+      void main() {
+        vec3 p = position; float e = 1., t = .16;
+        if (k.y < .5) { float n = uT * 8. + k.x * 31., c = floor(n), h = fract(sin(c * 12.9898 + k.x * 78.233) * 43758.5453), v = 0.; for (int i = 0; i < ${N_AUTOS}; i++) v = max(v, uAuto[i].w * smoothstep(75., 15., distance(uAuto[i].xy, p.xz))); for (int i = 0; i < ${N_EV}; i++) v = max(v, uEv[i].w * smoothstep(90., 30., distance(uEv[i].xy, p.xz)) * exp(-max(0., uT - uEv[i].z) * .5) * 1.6); e = step(h, .004 + .017 * v) * exp(-fract(n) * 3.) * mix(2.6, 3.4, uNuit); t = .52; }
+        else if (k.y < 1.5) { p.x += .09 * sin(uT * 1.3 + k.x * 5.); p.y += .07 * sin(uT * 1.7 + k.x * 3.); e = (.75 + .25 * sin(uT * .6 + k.x * 7.)) * 1.5; t = .13; }
+        else { e = 2.1 + .7 * sin(uT * 23. + k.x) * sin(uT * 37.); t = .75; }
+        vec4 m = viewMatrix * vec4(p, 1.); vC = teinte * e; gl_Position = e < .02 ? vec4(2., 2., 2., 1.) : projectionMatrix * m; gl_PointSize = clamp(t * projectionMatrix[1][1] * uH / max(.5, -m.z), 1.6, uH * .09);
+      }`, fragmentShader: 'varying vec3 vC; void main() { float d = length(gl_PointCoord - .5) * 2., a = max(0., 1. - d); gl_FragColor = vec4(vC * (a * a * .55 + smoothstep(.34, .1, d) * 1.6), 1.); }' });
+    const q = new THREE.Points(g, matEclats); q.frustumCulled = false; q.renderOrder = 4; q.userData.mobile = true; ctx.grp.add(q); ctx.tick(() => { hauteurVue.value = innerHeight * .5 * Math.min(devicePixelRatio || 1, 1.5); }); return q;
+  }
+  // Fumigènes tenus à bout de bras au dernier rang : peu de bouffées, transparentes, poussées vers l'extérieur de la piste et effacées de tout près
+  function fumigenes(ctx, P) {
+    const L = P.filter(q => q.torche); if (!L.length || ctx.level() < 2) return; const nb = 9, g = new THREE.InstancedBufferGeometry(), pos = [], col = [], k = []; g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    for (const q of L) for (let i = 0; i < nb; i++) { const c = Math.cos(q.h), s = Math.sin(q.h); pos.push(q.x + c * .1, (q.z || 0) + 2.15 * q.taille, -(q.y + s * .1)); col.push(...q.torche); k.push(i / nb + q.phase, ctx.r() * 6.28, -c, s); }
+    const A = (n, a, t) => g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(a), t)); A('iP', pos, 3); A('iC', col, 3); A('iK', k, 4); g.instanceCount = k.length / 4;
+    matFumee = matFumee || new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: temps, uNuit: nuit }, vertexShader: `attribute vec3 iP, iC; attribute vec4 iK; uniform float uT, uNuit; varying vec2 vQ; varying vec4 vC;
+      void main() { float a = fract(uT * .17 + iK.x); vec3 p = iP + vec3(iK.z, 0., iK.w) * (.2 + 3.4 * a * a) + vec3(sin(iK.y + a * 4.), 0., cos(iK.y + a * 3.)) * .45 * a; p.y += 3.1 * a - .9 * a * a; vec4 m = viewMatrix * vec4(p, 1.); float t = .22 + 1.35 * a, c = cos(iK.y + a), s = sin(iK.y + a), d = -m.z; m.xy += position.xy * t; vQ = mat2(c, s, -s, c) * position.xy;
+        vC = vec4(mix(iC, vec3(dot(iC, vec3(.33))), .25 + .3 * a) * mix(.95, .42, uNuit), .34 * smoothstep(0., .08, a) * (1. - a) * (1. - .55 * a) * smoothstep(4., 15., d) * smoothstep(260., 120., d)); gl_Position = projectionMatrix * m; }`,
+      fragmentShader: 'varying vec2 vQ; varying vec4 vC; void main() { float r = length(vQ), n = .75 + .25 * sin(vQ.x * 5. + sin(vQ.y * 4.)) * sin(vQ.y * 6. + 1.); gl_FragColor = vec4(vC.rgb * (.85 + .2 * vQ.y), vC.a * smoothstep(1., .15, r) * n); }' });
+    const m = new THREE.Mesh(g, matFumee); m.frustumCulled = false; m.renderOrder = 5; m.userData.mobile = true; m.userData.reflet = false; ctx.grp.add(m);
+  }
+  // Lampions de papier tendus entre des piquets, derrière les groupes : la nuit, ce sont eux qui éclairent les visages
+  function lampions(ctx, L) {
+    if (!L.length) return; const cyl = (a, b, h, x, y, z, n = 5) => new THREE.CylinderGeometry(a, b, h, n, 1, true).translate(x, y, z), boule = (x, y) => new THREE.SphereGeometry(.15, 7, 5).scale(1, 1.12, 1).translate(x, y, 0), fil = [], rouge = [], creme = [], H = 4.2;
+    const y = x => H - .42 * (1 - (x / 2.5) ** 2); for (let i = 0; i < 6; i++) { const a = -2.5 + i * 5 / 6, b = a + 5 / 6, g = new THREE.BoxGeometry(Math.hypot(b - a, y(b) - y(a)), .014, .014); g.rotateZ(Math.atan2(y(b) - y(a), b - a)).translate((a + b) / 2, (y(a) + y(b)) / 2, 0); fil.push(g); const x = (a + b) / 2; (i % 2 ? rouge : creme).push(boule(x, y(x) - .2)); }
+    const mats = [-2.5, 2.5].map(x => cyl(.03, .04, H + 1, x, (H - 1) / 2, 0));
+    ctx.many(Decor.tint([[fil, '#15161a', { rough: .8 }], [mats, '#4a3a2a', { rough: .8 }], [rouge, '#ff5a2a', { em: 2.1 }], [creme, '#ffc070', { em: 2.3 }]]), Decor.matter(), L, {});
   }
   function* foule(ctx) {
     const { T, HW, S, r, grp, clear, libre, level, cameras, tick, th } = ctx, choix = L => L[Math.floor(r() * L.length)];
@@ -927,7 +994,7 @@
       if (tenu && /drapeau|fanion|tendue|mousse/.test(tenu)) ac = teinte(choix(['#d8321f', '#1c62b5', '#f1c21b', '#1f8a4c', '#e8792b', '#7a3fc0', '#e23a78']), .04);
       if (q.nom === 'ancien') hautC = teinte(choix(['#6b5a48', '#4a5a4a', '#5a4450', '#3f4a5c'])); if (k === 'photographe') { hautC = choix(['#3a4a5c', '#8a7a52', '#4a4f55'].map(code)); ac = code('#23272e'); }
       if (k === 'commissaire') { hautC = code('#f0641a'); ac = choix([code('#f4c81a'), code('#f0641a'), code('#2f9a4a')]); } if (k === 'mecano') { if (!q.c) hautC = choix(['#c8321f', '#1f5fae', '#e8e8e4', '#23272e', '#e0a81c'].map(code)); ac = choix(['#f2f2ee', '#d8321f', '#20242b', '#f0c21c'].map(code)); if (ac === hautC) ac = code('#8d949c'); } if (q.nom === 'serveur') { hautC = code('#1b1d23'); bas = code('#17181c'); } if (q.nom === 'cuisine') { hautC = choix(['#24467e', '#a32a24', '#2a2c34'].map(code)); ac = code('#ece8df'); bas = code('#1c1d22'); }
-      const cheveux = !enfant && r() < (t.vieux || 0) ? choix(['#b9b6b0', '#8f8c88', '#dcd8d0']) : choix(sombre ? CHEVEUX.slice(0, 2) : asie ? r() < .8 ? CHEVEUX.slice(0, 3) : CHEVEUX : CHEVEUX), age = enfant ? r() : 0;
+      const cheveux = !enfant && r() < (t.vieux || 0) ? choix(['#b9b6b0', '#8f8c88', '#dcd8d0']) : choix(sombre ? CHEVEUX.slice(0, 2) : asie ? r() < .8 ? CHEVEUX.slice(0, 3) : CHEVEUX : CHEVEUX), age = enfant ? r() : 0; if (q.source === 'bord' || q.eclaire) pieces |= 64; // lumière d'appoint
       q.taille = (enfant ? q.porte ? .56 : .6 + age * .22 : t.f ? .92 + r() * .08 : .97 + r() * .1) * (q.s || 1); q.ext = [ac, motif + 8 * q.objet + 256 * pieces, enfant ? 1.36 - age * .16 : 1.03 + r() * .06, enfant ? -.02 : Math.pow(r(), 2.2) * .26 - .03];
       q.col = [teinte(peau, .03), hautC, bas, teinte(cheveux, .03)]; q.phase = q.phase ?? r() * 90; q.vif = q.fete ? .55 + r() * .45 : r(); q.ola = -(q.x * Math.sin(q.h || 0) - q.y * Math.cos(q.h || 0)); return q;
     }
@@ -954,9 +1021,9 @@
     }
 
     /* Dessin : trois finesses par modèle (de près, à quelques mètres, de loin), plus une silhouette d'ombre commune */
-    if (Decor.souffle()) yield; const MAX_PRES = th === 'tokyo' ? 14 : 22, MAX_MOYEN = th === 'tokyo' ? 40 : 110, noms = [...new Set(P.map(q => q.nom))], nombre = {}; for (const q of P) nombre[q.nom] = (nombre[q.nom] || 0) + 1;
+    if (Decor.souffle()) yield; const MAX_PRES = th === 'tokyo' ? 14 : 20, MAX_MOYEN = th === 'tokyo' ? 40 : 72, noms = [...new Set(P.map(q => q.nom))], nombre = {}; for (const q of P) nombre[q.nom] = (nombre[q.nom] || 0) + 1;
     // Les silhouettes lointaines se partagent quelques modèles, les plus portés : autant d'appels de dessin en moins
-    const types = noms.slice().sort((a, b) => nombre[b] - nombre[a]).slice(0, th === 'tokyo' ? 4 : 7), deLoin = {}, nLoin = {}; noms.forEach((n, i) => { const f = !!MODELES[n].f, p = types.filter(x => !!MODELES[x].f === f && !!MODELES[x].combi === !!MODELES[n].combi); deLoin[n] = types.includes(n) ? n : (p.length ? p : types)[i % (p.length || types.length)]; }); for (const n of noms) nLoin[deLoin[n]] = (nLoin[deLoin[n]] || 0) + nombre[n];
+    const types = noms.slice().sort((a, b) => nombre[b] - nombre[a]).slice(0, level() ? 3 : 1), deLoin = {}, nLoin = {}; noms.forEach((n, i) => { const f = !!MODELES[n].f, p = types.filter(x => !!MODELES[x].f === f && !!MODELES[x].combi === !!MODELES[n].combi); deLoin[n] = types.includes(n) ? n : (p.length ? p : types)[i % (p.length || types.length)]; }); for (const n of noms) nLoin[deLoin[n]] = (nLoin[deLoin[n]] || 0) + nombre[n];
     const maillage = (g, m, n) => {
       const G = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color', 'os', 'aux']) G.setAttribute(k, g[k]); G.setIndex(g.index); const a = {}; for (const k of ['iCol', 'iAct', 'iExt']) { a[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); G.setAttribute(k, a[k]); }
       const q = new THREE.InstancedMesh(G, m, n); q.count = 0; q.visible = false; q.frustumCulled = false; q.receiveShadow = true; a.iAct.setUsage(THREE.DynamicDrawUsage); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); grp.add(q); return { q, ...a, ids: [], sale: false };
@@ -964,21 +1031,26 @@
     const pres = {}, moyen = {}, loin = {}, fin3 = level() > 1; // qualités 0 et 1 : jamais le modèle complet
     for (const n of noms) { if (Decor.souffle()) yield; if (fin3) pres[n] = maillage(modele(n, 1), matiere(1), Math.min(MAX_PRES, nombre[n])); if (Decor.souffle()) yield; if (level() > 0) { moyen[n] = maillage(modele(n, .5), matiere(fin3 ? 1 : 0), Math.min(MAX_MOYEN, nombre[n])); moyen[n].q.userData.loin = 3; } }
     if (Decor.souffle()) yield; for (const n of types) { loin[n] = maillage(modele(n, 0), matiere(0), nLoin[n]); loin[n].q.userData.loin = [6, 9.5, 20, 20][level()]; }
-    const longues = froid || th === 'tokyo' || th === 'touge' || th === 'boue' ? 1 : 0, tous = maillage(masse(longues), matiere(0), P.length); tous.q.userData.loin = [6, 9.5, 20, 20][level()]; const om = matiereOmbre(), MAX_OMBRE = 34, ombre = maillage(modele('gradin1', 0), om.vu, Math.min(MAX_OMBRE, P.length)); ombre.q.customDepthMaterial = om.prof; ombre.q.castShadow = true; ombre.q.receiveShadow = false;
+    const longues = froid || th === 'tokyo' || th === 'touge' || th === 'boue' ? 1 : 0, tous = maillage(masse(longues), matiere(0), P.length); tous.q.userData.loin = [6, 9.5, 20, 20][level()]; const fond = maillage(silhouette(longues), matiere(0), P.length); fond.q.userData.loin = 40; const om = matiereOmbre(), MAX_OMBRE = 34, ombre = maillage(modele('gradin1', 0), om.vu, Math.min(MAX_OMBRE, P.length)); ombre.q.customDepthMaterial = om.prof; ombre.q.castShadow = true; ombre.q.receiveShadow = false;
 
     const matrice = (B, i, q) => { const c = Math.cos(q.h || 0) * q.taille, s = Math.sin(q.h || 0) * q.taille; B.q.instanceMatrix.array.set([c, 0, -s, 0, 0, q.taille, 0, 0, s, 0, c, 0, q.x, q.z || 0, -q.y, 1], i * 16); B.iAct.array.set([geste(q.jambes, q.bras, q.feteBras), q.phase, q.jambes === MARCHE ? q.allure : q.vif, q.jambes === MARCHE ? q.pas : q.ola], i * 4); };
-    const remplit = (B, ids) => { if (!B || !ids.length && !B.q.count) return; B.ids = ids; ids.forEach((id, i) => { const q = P[id]; matrice(B, i, q); B.iCol.array.set(q.col, i * 4); B.iExt.array.set(q.ext, i * 4); }); B.q.count = ids.length; B.q.visible = ids.length > 0; for (const a of [B.q.instanceMatrix, B.iAct, B.iCol, B.iExt]) a.needsUpdate = true; };
+    // Presque tout le monde reste à sa place : place, geste et couleurs sont calculés une fois, puis recopiés (28 nombres par personne)
+    const fixes = new Float32Array(P.length * 28); { const un = { q: { instanceMatrix: { array: new Float32Array(16) } }, iAct: { array: new Float32Array(4) } }; P.forEach((q, i) => { matrice(un, 0, q); fixes.set(un.q.instanceMatrix.array, i * 28); fixes.set(un.iAct.array, i * 28 + 16); fixes.set(q.col, i * 28 + 20); fixes.set(q.ext, i * 28 + 24); }); }
+    const remplit = (B, ids) => {
+      if (!B || !ids.length && !B.q.count) return; B.ids = ids; const M = B.q.instanceMatrix.array, a = B.iAct.array, c = B.iCol.array, e = B.iExt.array;
+      for (let i = 0; i < ids.length; i++) { const id = ids[i], o = id * 28; for (let k = 0, m = i * 16; k < 16; k++) M[m + k] = fixes[o + k]; for (let k = 0, m = i * 4; k < 4; k++) { a[m + k] = fixes[o + 16 + k]; c[m + k] = fixes[o + 20 + k]; e[m + k] = fixes[o + 24 + k]; } if (P[id].jambes === MARCHE) matrice(B, i, P[id]); } B.q.count = ids.length; B.q.visible = ids.length > 0; for (const a of [B.q.instanceMatrix, B.iAct, B.iCol, B.iExt]) a.needsUpdate = true; };
+    const etincelles = eclats(ctx, P); fumigenes(ctx, P);
     let prochain = 0, signature = ''; let auBord = 0; while (auBord < P.length && P[auBord].source === 'bord') auBord++; // le bord de la route est en tête de liste : il s'éclaircit à part, pour ne pas vider les tribunes
     function trie() {
-      const lv = level(), cap = pres[noms[0]] ? Math.floor(MAX_PRES * [0, 0, .65, 1][lv]) : 0, capM = moyen[noms[0]] ? Math.floor(MAX_MOYEN * [0, .11, .55, 1][lv]) : 0, D = [0, 16, 42, 55][lv], fin = [32, 48, 1e9, 1e9][lv], taux = [.35, .58, 1, 1][lv], passage = [9, 22, 48, 70][lv], garde = k => { const i = P[k].cle ?? k; return i < auBord ? i * .618034 % 1 < taux + .2 : i - auBord < (P.length - auBord) * taux; }, cams = cameras(), L = [], seuil = lv > 1 ? 1e9 : 0;
+      const lv = level(), cap = pres[noms[0]] ? Math.floor(MAX_PRES * [0, 0, .65, 1][lv]) : 0, capM = moyen[noms[0]] ? Math.floor(MAX_MOYEN * [0, .11, .55, 1][lv]) : 0, D = [0, 16, 42, 55][lv], fin = [62, 84, 1e9, 1e9][lv], taux = [.62, .8, 1, 1][lv], passage = [9, 0, 24, 32][lv], net = [9, 22, 44, 60][lv], garde = k => { const i = P[k].cle ?? k; return i < auBord ? i * .618034 % 1 < taux + .2 : i - auBord < (P.length - auBord) * taux; }, cams = cameras(), L = [], seuil = lv > 1 ? 1e9 : 0;
       if (capM) for (let i = 0; i < P.length; i++) { if (!garde(i)) continue; const q = P[i]; let d = 1e9; for (const c of cams) d = Math.min(d, Math.hypot(c.x - q.x, -c.z - q.y, (c.y - (q.z || 0)) * .5)); if (d < D && ctx.vu(q.x, q.y, 2)) L.push([d - (q.rangLod ? 1.2 : 0), i]); }
       L.sort((a, b) => a[0] - b[0]); L.length = Math.min(L.length, cap + capM); const rang = new Map(L.map((q, k) => [q[1], q[0] < 17 && k < cap ? 2 : 1])), sig = lv + ':' + ctx.cap() + cams.map(c => `${c.x / 5 | 0},${c.z / 5 | 0}`).join() + ':' + L.map(q => q[1] * 2 + rang.get(q[1])).sort((a, b) => a - b).join(); if (sig === signature) return; signature = sig;
-      const A = {}, B = {}, C = {}, E = []; for (const n of noms) { A[n] = []; B[n] = []; C[n] = []; }
+      const A = {}, B = {}, C = {}, E = [], G = []; for (const n of noms) { A[n] = []; B[n] = []; C[n] = []; }
       for (let i = 0; i < P.length; i++) { if (!garde(i)) continue; const k = rang.get(i) || 0; P[i].rangLod = k; if (k) { (k === 2 ? A : B)[P[i].nom].push(i); continue; } if (!ctx.vu(P[i].x, P[i].y, 4)) continue; let d = 1e9; for (const c of cams) d = Math.min(d, Math.hypot(c.x - P[i].x, -c.z - P[i].y));
-        if (seuil || d < fin * Math.max(.6, ctx.finesse()) / (.25 + .75 * ((P[i].cle ?? i) * .618034 % 1))) d > passage ? E.push(i) : C[deLoin[P[i].nom]].push(i); }
-      for (const n of noms) { remplit(pres[n], A[n]); remplit(moyen[n], B[n]); } for (const n of types) remplit(loin[n], C[n]); remplit(tous, E); remplit(ombre, lv > 1 ? L.slice(0, MAX_OMBRE).map(q => q[1]) : []);
+        if (seuil || d < fin * Math.max(.6, ctx.finesse()) / (.25 + .75 * ((P[i].cle ?? i) * .618034 % 1))) d > net ? G.push(i) : d > passage ? E.push(i) : C[deLoin[P[i].nom]].push(i); }
+      for (const n of noms) { remplit(pres[n], A[n]); remplit(moyen[n], B[n]); } for (const n of types) remplit(loin[n], C[n]); remplit(tous, E); remplit(fond, G); if (etincelles) etincelles.geometry.setDrawRange(0, Math.ceil(etincelles.geometry.attributes.position.count * [.3, .6, 1, 1][lv])); remplit(ombre, lv > 1 ? L.slice(0, MAX_OMBRE).map(q => q[1]) : []);
     }
-    const mobiles = [...Object.values(pres), ...Object.values(moyen), ...Object.values(loin), tous, ombre];
+    const mobiles = [...Object.values(pres), ...Object.values(moyen), ...Object.values(loin), tous, fond, ombre];
     // Personne ne rattrape celui qui marche devant lui dans le même couloir
     function espace() { const G = {}; for (const q of promeneurs) (G[q.couloir + ':' + q.sens] = G[q.couloir + ':' + q.sens] || []).push(q); for (const k in G) { const L = G[k].sort((a, b) => (a.s - b.s) * a.sens); L.forEach((q, i) => { const d = L[i + 1]; q.frein = d ? borne((Math.abs(d.s - q.s) - 1.0) / .6) : 1; }); } }
     function avance(dt) {
