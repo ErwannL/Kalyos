@@ -6,8 +6,13 @@
 const Reseau = (() => {
   const LETTRES = 'ACDEFGHJKLMNPRTVWXY', LONG = 5, TAILLE = 3900;       // ni I, O, Q, U, B, S, Z : rien à confondre, à lire ou à dicter
   const serveur = typeof document !== 'undefined' && document.documentElement.dataset.server === '1';
-  // Garde les lettres d'un code tapé ou collé, même au milieu d'un lien
-  const propre = t => { const s = String(t || '').trim(), l = s.match(/[?&]salon=([a-z]{5})\b/i); return (l ? l[1] : s).toUpperCase().replace(new RegExp(`[^${LETTRES}]`, 'g'), '').slice(0, LONG); };
+  // Garde les lettres d'un code tapé ou collé, même au milieu d'un lien ou d'un message. Accents, casse, espaces et tirets ne comptent pas ;
+  // I, 1 et | sont lus L, U est lu V : ces signes n'existent pas dans un code
+  const plat = t => String(t ?? '').slice(0, 2000).normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff]/g, '').trim(), filtrer = t => t.toUpperCase().replace(/[I1|]/g, 'L').replace(/U/g, 'V').replace(new RegExp(`[^${LETTRES}]`, 'g'), '');
+  const propre = t => {
+    const s = plat(t), l = s.match(/[?&]salon=([a-z]{5})(?![a-z])/i), mot = l || s.length < 10 ? null : s.match(new RegExp(`(?:^|\\W)[Ss]alon\\W+([${LETTRES}]{5})(?!\\w)`)) || s.match(new RegExp(`\\b([${LETTRES}]{5})(?!\\w)`)) || s.match(new RegExp(`salon\\W+([${LETTRES}]{5})(?!\\w)`, "i"));
+    return !l && !mot && s.length > 24 ? '' : filtrer(l ? l[1] : mot ? mot[1] : s).slice(0, LONG);
+  };
   const tirage = () => { const u = crypto.getRandomValues(new Uint32Array(LONG)); return Array.from(u, n => LETTRES[n % LETTRES.length]).join(''); };
   const erreur = (code, msg) => Object.assign(new Error(msg), { code }), poids = o => new TextEncoder().encode(JSON.stringify(o)).length;
   const fusion = (e, p) => { const o = { ...e }; for (const k of Object.keys(p)) if (p[k] === null || p[k] === undefined) delete o[k]; else o[k] = p[k]; return o; };
@@ -26,9 +31,9 @@ const Reseau = (() => {
   }
 
   /* ---------- transport 1 : le serveur du jeu ---------- */
-  const RETOUR = 45000;   // au-delà, le serveur a rendu la place
+  const RETOUR = 150000;   // au-delà, on arrête de chercher ; le temps passé écran éteint ne compte pas
   function parServeur(code, o) {
-    const S = base(code), pairs = new Map(), memoire = o.memoire || {}; let ws = null, ouvert = false, mien = {}, attente = null, minuterie = 0, coupeA = 0, essais = 0, chien = 0, resoudre, rejeter, entre = false, dernier = 0, parle = 0, veille = setInterval(() => veiller(), 1500);
+    const S = base(code), pairs = new Map(), memoire = o.memoire || {}; let ws = null, ouvert = false, mien = {}, attente = null, minuterie = 0, coupeA = 0, essais = 0, chien = 0, resoudre, rejeter, entre = false, dernier = 0, parle = 0, tour = performance.now(), veille = setInterval(() => veiller(), 1500), relance = 0;
     const pret = new Promise((a, b) => { resoudre = a; rejeter = b; });
     const partir = () => { minuterie = 0; const p = attente; attente = null; if (p && ouvert && ws.readyState === 1) { ws.send(JSON.stringify({ t: 'e', p })); parle = performance.now(); } };
     function lier() {
@@ -39,13 +44,23 @@ const Reseau = (() => {
     }
     function coupure() {
       const t = performance.now(); if (!coupeA) { coupeA = t; essais = 0; S.dire({ connexion: false }); } if (t - coupeA > RETOUR) return S.clore({ code: 'perdu', msg: 'La connexion au salon est perdue.' });
-      setTimeout(() => { if (!S.fini && !ouvert) lier(); }, Math.min(4000, 250 * 1.7 ** essais++));
+      clearTimeout(relance); relance = setTimeout(() => { if (!S.fini && !ouvert) lier(); }, Math.min(4000, 250 * 1.7 ** essais++));
     }
     // Un tunnel ne ferme pas le lien : il se tait. Le serveur renvoie nos propres nouvelles, donc un long silence veut dire coupé
-    const veiller = () => { if (S.fini) return clearInterval(veille); const t = performance.now(); if (ouvert && parle > dernier && t - dernier > 7000 && t - parle < 6000) { ouvert = false; const w = ws; ws = null; try { w.close(); } catch { /* déjà mort */ } coupure(); } };
+    const veiller = () => { if (S.fini) return clearInterval(veille); const t = performance.now(), trou = t - tour; tour = t; if (trou > 6000) return reveil(trou); if (ouvert && parle > dernier && t - dernier > 7000 && t - parle < 6000) { ouvert = false; const w = ws; ws = null; try { w.close(); } catch { /* déjà mort */ } coupure(); } };
+    // Téléphone rallumé, réseau revenu : on n'attend pas la prochaine tentative, et on vérifie tout de suite qu'un lien resté « ouvert » répond encore
+    let sonde = 0; function reveil(trou = 0) {
+      if (S.fini || !entre) return; const t = tour = performance.now(); if (coupeA) coupeA = Math.min(t, coupeA + trou);
+      if (!ouvert) { if (ws && ws.readyState === 0 && !trou) return; essais = 0; clearTimeout(relance); lier(); return; }
+      if (ws.readyState !== 1) { ouvert = false; coupure(); return; } if (t - dernier < 1500) return; api.publier({}); clearTimeout(sonde); const w = ws;
+      sonde = setTimeout(() => { if (S.fini || w !== ws || !ouvert || dernier > t) return; ouvert = false; ws = null; try { w.close(); } catch { /* déjà mort */ } coupure(); }, 3000);
+    }
+    const revenu = () => { if (!document.hidden) reveil(); }, oreilles = [[document, 'visibilitychange'], [window, 'online'], [window, 'pageshow'], [window, 'focus']]; for (const [o, e] of oreilles) o.addEventListener(e, revenu);
+    S.ecoute.add(e => { if (e.fin) for (const [o, n] of oreilles) o.removeEventListener(n, revenu); });
     function recevoir(j) {
-      const t = dernier = performance.now();
+      const t = dernier = performance.now(); if (!objet(j).t) return;
       if (j.t === 'ok') {
+        if (!Array.isArray(j.pairs) || !j.id || !j.code) return; j.pairs = j.pairs.filter(p => objet(p).id);
         ouvert = true; clearTimeout(chien); S.code = j.code; S.moi = j.id; memoire.jeton = j.jeton; memoire.code = j.code; const ancien = objet(j.pairs?.find(p => p.id === j.id)?.etat); pairs.clear(); for (const p of j.pairs) pairs.set(p.id, { id: p.id, moi: p.id === j.id, etat: p.id === j.id ? mien : objet(p.etat), absent: !!p.absent, vu: t });
         if (!entre) mien = pairs.get(j.id).etat = { ...ancien, ...mien }; const tout = { ...mien }; for (const k in ancien) if (!(k in mien)) tout[k] = null; attente = Object.keys(tout).length ? tout : null; partir(); coupeA = 0; if (!entre) { entre = true; resoudre(api); } S.dire({ connexion: true, pairs: true });
       } else if (j.t === 'refus') { const e = erreur(j.code, j.msg || 'Entrée refusée.'); if (entre) S.clore(e); else { S.fini = e; rejeter(e); } }
@@ -58,7 +73,7 @@ const Reseau = (() => {
       get code() { return S.code; }, get moi() { return S.moi; }, get fini() { return S.fini; }, pairs: () => [...pairs.values()], connecte: () => ouvert,
       publier(p) { const n = fusion(mien, p); if (poids(n) > TAILLE) throw erreur('taille', 'État trop gros.'); mien = n; const m = pairs.get(S.moi); if (m) { m.etat = mien; m.vu = performance.now(); } attente = { ...attente, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v === undefined ? null : v])) }; minuterie ||= setTimeout(partir, 0); },
       surChangement(f) { S.ecoute.add(f); return () => S.ecoute.delete(f); },
-      quitter() { if (ws?.readyState === 1) { partir(); ws.send('{"t":"sortir"}'); } const w = ws; ws = null; w?.close(); ouvert = false; S.ecoute.clear(); S.clore(); },
+      quitter() { if (ws?.readyState === 1) { partir(); ws.send('{"t":"sortir"}'); } const w = ws; ws = null; w?.close(); ouvert = false; S.clore(); S.ecoute.clear(); },
       // pour les essais : coupe le lien sans prévenir, comme un tunnel
       couper() { ws?.close(); },
     };

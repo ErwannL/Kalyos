@@ -65,6 +65,7 @@ const Decor = (() => {
      Les `max` objets les plus proches des caméras (à moins de `dist` m) prennent le modèle détaillé. */
   const poids = L => L.reduce((s, [g]) => s + (g.index ? g.index.count : g.attributes.position.count) / 3, 0);
   function lod(ctx, list, near, far, dist = 60, max = 24) {
+    if (far.length || near.length) (ctx.grp.userData.lods = ctx.grp.userData.lods || []).push([list, far.length ? far : near]); // relu par gens.js, qui cherche où tenir debout
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), white = new THREE.Color(1, 1, 1);
     const mk = (defs, n) => defs.map(([g, m, o = {}]) => { const q = new THREE.InstancedMesh(g, m, Math.max(1, n)); q.frustumCulled = false; q.userData.mobile = true; q.castShadow = !!o.cast; q.receiveShadow = o.recv !== false; for (let i = 0; i < q.count; i++) q.setColorAt(i, white); q.count = 0; ctx.grp.add(q); return q; });
     /* Qualités 0 et 1 : une seule version, posée une fois pour toutes. L'allègement (tri.js) la range dans le lot de sa matière, avec ses propres finesses : aucun appel de dessin en plus. */
@@ -81,7 +82,7 @@ const Decor = (() => {
       const fill = (L, ids) => { for (const m of L) { ids.forEach((i, k) => { m.setMatrixAt(k, mats[i]); m.setColorAt(k, list[i].c || white); }); m.count = ids.length; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } };
       const lo = []; for (let i = 0; i < keep; i++) if (!hd.has(i) && (!voir || ctx.loinOk(list[i].x, list[i].y, petit * haut * Math.max(list[i].s || 1, list[i].sy || 1)) && ctx.vu(list[i].x, list[i].y, haut * Math.max(list[i].s || 1, list[i].sy || 1) + 2))) lo.push(i); fill(A, [...hd]); fill(B, lo);
     };
-    ctx.tick((t, dt) => { if (t > next || t < next - 1) { next = t + .15; run(); } }); run(true); return { near: A, far: B, refresh: () => run(true) };
+    ctx.tick((t, dt) => { if (t > next || t < next - 1) { next = t + (next ? .15 : .15 * Math.random()); run(); } /* chaque lot à son tour, pas tous à la même image */ }); run(true); return { near: A, far: B, refresh: () => run(true) };
   }
   // Neige, couleurs, flocons et feuilles de la saison : voir saison.js. Doit passer après les autres morceaux.
   if (typeof Saison !== 'undefined') for (const th in parts) part(th, 'saison', 95, ctx => Saison.habiller(ctx));

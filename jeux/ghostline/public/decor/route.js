@@ -591,7 +591,7 @@ Decor.part('stade', 'route', 0, function* (ctx) {
     for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i, j + 1), d = P(i + 1, j + 1); p.push(...a, ...c, ...b, ...b, ...c, ...d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return tint([[g, '#ffffff', { tint: 1, rough: .62 }]], .9);
   })();
-  for (const s of [1, -1]) for (let i = 0; i < N; i++) if (chaud(i)) { let e = 0; while (e < 4 && chaud(i - e - 1) && chaud(i + e + 1)) e++; CH.pose(dents, i + .5, s * HW, s, { c: Math.floor(i / 2) % 2 ? rouge : craie, sy: .35 + e * .1625 }); }
+  for (const s of [1, -1]) for (let i = 0; i < N; i++) if (chaud(i)) { if (!(i & 7) && Decor.souffle()) yield; let e = 0; while (e < 4 && chaud(i - e - 1) && chaud(i + e + 1)) e++; CH.pose(dents, i + .5, s * HW, s, { c: Math.floor(i / 2) % 2 ? rouge : craie, sy: .35 + e * .1625 }); }
 
   // Murets : blocs de béton préfabriqués de 2 m, pied brut et haut peint, chanfreins et joints ouverts
   if (Decor.souffle()) yield; const bloc = tint([
@@ -601,7 +601,7 @@ Decor.part('stade', 'route', 0, function* (ctx) {
     [box(.1, .72, .1, 1, .5, .245), '#3a3c40', { rough: .6, metal: .4 }]]);
   const nb = Math.round(N / 2), lb = N / nb, crochets = [];
   for (const s of [1, -1]) for (let k = 0; k < nb; k++) {
-    const u = (k + .5) * lb, damier = Math.floor(k / 3) % 2; CH.pose(bloc, u, s * (HW + .1), s, { nom: 'murs', c: damier ? blanc : chaud(Math.round(u)) ? rouge : bleu });
+    if (!(k & 7) && Decor.souffle()) yield; const u = (k + .5) * lb, damier = Math.floor(k / 3) % 2; CH.pose(bloc, u, s * (HW + .1), s, { nom: 'murs', c: damier ? blanc : chaud(Math.round(u)) ? rouge : bleu });
     for (const d of [-.55, .55]) crochets.push(CH.place(u + d, s * (HW + .345), 1));
   }
   // Crochets de levage en acier, pattes boulonnées : seulement près des caméras
@@ -657,11 +657,11 @@ Decor.part('tokyo', 'route', 10, function* (ctx) {
   const poteau = tint([[new THREE.CylinderGeometry(.045, .045, 1.02, 12).translate(0, .51, .37), '#d5d9e2', { rough: .35, metal: .5 }], [new THREE.SphereGeometry(.052, 12, 6).translate(0, 1.03, .37), '#ffb020', { rough: .4, em: .8 }], [[box(.17, .02, .17, 0, .02, .37), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => new THREE.CylinderGeometry(.013, .013, .04, 6).translate(a * .06, .04, .37 + b * .06))], '#8b909c', { rough: .4, metal: .7 }]]);
   const teintes = [0, .06, .12, .2].map(k => mel(lin('#ffffff'), lin('#70737f'), k * 2));
   for (const s of [1, -1]) {
-    if (Decor.souffle()) yield; for (let i = 0; i < N; i++) CH.pose(granit, i + .5, s * HW, s, { nom: 'bord', c: teintes[(i * 7) % 4] });
-    for (let i = 0; i < N - 1; i += 2) { const g = genre(i + 1, s); if (g === 0) CH.pose(chape, i + 1, s * HW, s, { nom: 'bord' }); else if (g === 1) CH.pose(poteau, i + 1, s * HW, s, { nom: 'bord' }); }
+    for (let i = 0; i < N; i++) { if (!(i & 7) && Decor.souffle()) yield; CH.pose(granit, i + .5, s * HW, s, { nom: 'bord', c: teintes[(i * 7) % 4] }); }
+    for (let i = 0; i < N - 1; i += 2) { if (!(i & 7) && Decor.souffle()) yield; const g = genre(i + 1, s); if (g === 0) CH.pose(chape, i + 1, s * HW, s, { nom: 'bord' }); else if (g === 1) CH.pose(poteau, i + 1, s * HW, s, { nom: 'bord' }); }
     for (const eteint of [0, 1]) CH.profil([[.215, .1], [.215, .4], [.215, .68], [.215, .78]], { nom: 'bord', cote: s, si: i => genre(i, s) === 0 && (lum(i, s) === 3) === !!eteint, aux: [eteint ? 0 : .4, 0, .85, 0], col: (i, k, e) => halo[lum(i, s)][k + e] });
     CH.profil([[.49, .8], [.49, 0]], { nom: 'bord', cote: s, si: i => genre(i, s) === 0, col: () => beton });
-    for (const y of [.4, .7, .96]) CH.profil(K.tube(.37, y, .028, 7), { nom: 'bord', cote: s, doux: 1, si: i => genre(i, s) === 1, col: () => acier, aux: [0, 0, .3, .6] });
+    for (const y of [.4, .7, .96]) { if (Decor.souffle()) yield; CH.profil(K.tube(.37, y, .028, 7), { nom: 'bord', cote: s, doux: 1, si: i => genre(i, s) === 1, col: () => acier, aux: [0, 0, .3, .6] }); }
     CH.profil(K.tube(.13, .66, .027, 8), { nom: 'bord', cote: s, doux: 1, si: i => genre(i, s) !== 2 && lum(i, s) !== 3, col: i => neon(i, s), aux: [1.9, 0, .4, 0] });
     CH.profil(K.tube(.13, .66, .027, 8), { nom: 'bord', cote: s, doux: 1, si: i => genre(i, s) !== 2 && lum(i, s) === 3, col: i => neon(i, s), aux: [0, 0, .25, .2] });
   }

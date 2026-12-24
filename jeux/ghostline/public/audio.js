@@ -128,8 +128,8 @@ const Son = (() => {
       this.raz();
     }
     raz() { Object.assign(this, { rapport: 0, regime: this.M.ralenti, charge: 0, passe: 0, attente: 0, turbo: 0, choc: 0, tChoc: 9, gazAvant: 0, tLimite: 0, pets: 0, force: 0, envol: 0, vie: 0, vie2: 0, souffleV: 0, tenu: 0, garg: 0 }); }
-    fermer() { this.sortie.gain.setTargetAtTime(0, maintenant(), .05); const s = this.sources, o = this.sortie; for (const q of s) q.stop(maintenant() + .4); s[s.length - 1].onended = () => o.disconnect(); }
-    couper() { viser(this.sortie.gain, 0, .09); this.libre = true; }
+    fermer() { this.sortie.gain.setTargetAtTime(0, maintenant(), .13); const s = this.sources, o = this.sortie; for (const q of s) q.stop(maintenant() + .9); s[s.length - 1].onended = () => o.disconnect(); }
+    couper() { viser(this.sortie.gain, 0, .16); this.libre = true; }
     // v : voiture ; p : { g volume, pan, doppler, cockpit, sourd } vus de l'oreille
     maj(v, dt, p) {
       // en vol, plus rien ne retient les roues ; dans la boue elles patinent et le moteur peine
@@ -305,7 +305,8 @@ const Son = (() => {
   const racine = (base = 60) => gamme(0, base);
   const accordI = (inst, notes, o) => notes.forEach((m, i) => noteI(inst, m, { ...o, t: (o.t ?? maintenant()) + i * (o.roule || 0) }));
   function creuser(force, duree) { const g = N.musique.gain, t = maintenant(); g.cancelScheduledValues(t); g.setTargetAtTime(force, t, .03); g.setTargetAtTime(1, t + duree, .35); }
-  function foule(f, applaudir) { const k = { stade: .5, tokyo: .2, boue: .3, canyon: .12 }[theme]; if (!amb || !k) return; reactionFoule = Math.max(reactionFoule, f); const v = f * k; if (theme === 'boue') sonnailles(f); jouerTampon(frapper('clameur'), { v, taux: .94 + Math.random() * .14, dst: N.jeu, pan: (Math.random() - .5) * .5 }); if (applaudir) jouerTampon(frapper('applaudir'), { t: maintenant() + .3, v: v * .6, dst: N.jeu }); }
+  const monde = () => typeof Decor !== 'undefined' && Decor.public ? Decor.public.proche : .6; // 0..1 : public autour de la caméra (decor/gens.js)
+  function foule(f, applaudir) { const k = { stade: .5, tokyo: .24, boue: .32, canyon: .2, touge: .14 }[theme]; if (!amb || !k) return; f *= .55 + .7 * monde(); tFoule = maintenant(); reactionFoule = Math.max(reactionFoule, f); const v = f * k; if (theme === 'boue') sonnailles(f); jouerTampon(frapper('clameur'), { v, taux: .94 + Math.random() * .14, dst: N.jeu, pan: (Math.random() - .5) * .5 }); if (applaudir) jouerTampon(frapper('applaudir'), { t: maintenant() + .3, v: v * .6, dst: N.jeu }); }
 
   // Supporters de rallye : cloches secouées et corne de brume
   function sonnailles(f, t = maintenant()) { const p = Math.random() * 1.2 - .6, n = 5 + Math.round(f * 9); for (let k = 0; k < n; k++) jouerTampon(frapper('sonnaille'), { t: t + .1 + k * .105 + Math.random() * .03, v: .05 * f * (k % 2 ? .6 : 1), taux: [.78, 1, 1.22][k % 3] * (.98 + Math.random() * .04), pan: p + (k % 3 - 1) * .3, fc: 5200, dst: N.jeu }); if (f > .55) corne(t + .35, .05 * f, -p); }
@@ -458,6 +459,7 @@ const Son = (() => {
     const t = maintenant(), L = (e.voitures || []).map(v => { const r = recus.get(v.id); const o = { ...v, drift: angle(v), bump: Math.max(v.bump || 0, r?.bump || 0), choc: Math.max(v.choc || 0, r?.choc || 0) }; for (const k in o) if (typeof o[k] === 'number' && !Number.isFinite(o[k])) o[k] = 0; return o; }), E = e.oreille || L.find(v => v.moi) || { x: 0, y: 0, h: 0 }, roule = !!e.course; recus.clear(); objets = e.objets || []; if (!roule) elan = 0;
     if (!roule) { for (const v of voix) v.couper(); for (const k of LITS) conduite[k].regler(0, .12); finTension(); suivis.clear(); }
     viser(N.ambiance.gain, pause ? .3 : roule ? 1 : .45, .6);
+    if (typeof Decor !== 'undefined' && Decor.public && !Decor.public.reaction) Decor.public.reaction = (nom, f) => { if (amb && nom === 'drift' && f > .3 && maintenant() - tFoule > 3) foule(f * .7, f > .75); }; // un beau dérapage devant le public
     reactionFoule *= Math.exp(-dt * .45); amb.forEach(a => a.l.regler(a.v * (th === 'stade' ? .75 + .5 * (e.tension || 0) + reactionFoule * .9 : 1) * (E.cockpit ? .6 : 1) * (roule ? 1 - .6 * borne((moiAvant - 8) / 40) : 1), .25)); // à grande vitesse, le vent couvre le lieu
     if (t > prochainEvt && !pause) { const l = LOINTAINS[th]; l[Math.random() * l.length | 0](); prochainEvt = t + 5 + Math.random() * 9; }
     if (!roule) { oreille.pret = false; moiAvant = 0; return; }
@@ -579,6 +581,11 @@ const Son = (() => {
     volume(quoi, v) { if (!(quoi in volumes) || !Number.isFinite(+v)) return; volumes[quoi] = borne(+v); if (x) appliquer(quoi); },
     musique(nom) { if (!x) { attente = nom; return; } Music.jouer(nom || null); },
     get tension() { return Music.tension; }, set tension(v) { Music.tension = v; },
+    // Passage d'une course à l'autre : les moteurs s'effacent un instant et un souffle suit les bandes (sens 1 : vers la gauche, -1 : vers la droite)
+    passer(sens = 1) {
+      if (!x || cache || horsLigne) return; const t = maintenant(), v = volumes.moteurs, g = N.moteurs.gain; g.cancelScheduledValues(t); g.setTargetAtTime(v * .12, t, .035); g.setTargetAtTime(v, t + .2, .1);
+      try { souffle({ t, f: 500, f2: 2600, q: .7, a: .09, d: .26, v: .13, pan: -.35 * sens, dst: N.menus }); } catch { /* son facultatif */ }
+    },
     pause(oui) { pause = !!oui; if (!x) return; const t = maintenant(); N.pauseF.frequency.cancelScheduledValues(t); N.pauseF.frequency.setTargetAtTime(pause ? 420 : 19000, t, pause ? .06 : .1); N.pauseG.gain.setTargetAtTime(pause ? .6 : 1, t, .08); },
     silence(oui) { cache = !!oui; if (!x) return; appliquer('general', .03); if (horsLigne) return; if (cache) setTimeout(() => cache && x?.suspend()?.catch?.(() => {}), 90); else { armer(); deverrouiller(); } },
     get pret() { return !!x; }, get contexte() { return x; },

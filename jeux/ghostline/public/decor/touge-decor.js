@@ -1787,6 +1787,7 @@
           haut = 7.35,
           o0 = HW + 1.7;
         prendre(s0 - 5, s1 + 5, 0);
+        (T.toits ||= {}).galerie = [s0 - 1, s1 + 1, haut]; // plafond, pour les caméras
         caissons(s0, s1, 2, 5, (s, v, e) => pt(s, am * (o0 + e), -0.8 + v * (haut + 0.8)), 0.22);
         const dalle = lin('#8b8e8a'),
           sous = lin('#777a78'),
@@ -2000,6 +2001,7 @@
           R = [],
           arc = z => 7.35 + 1.25 * (1 - (z / (D + 1)) ** 2),
           rg = { rough: 0.45, em: 0.06 };
+        (T.toits ||= {}).passerelle = [s - 2, s + 2, 7];
         prendre(s - 8, s + 8, 0);
         for (const x of [-1.15, 1.15])
           R.push([
@@ -5067,6 +5069,7 @@
       }
       for (const u of [t1, t2]) {
         const m = p => pt(u, p[0], p[1]);
+        (T.toits ||= {})['pylone' + u] = [u - 1, u + 1, 8.8];
         for (const c of [1, -1]) {
           const p = pt(u, c * (HW + 3.6), 0),
             q = pt(u, c * (HW + 3.1), 0),
@@ -5103,6 +5106,7 @@
         },
         W = 23,
         haut = o => 11.6 * Math.sqrt(Math.max(0, 1 - (o / W) ** 2)) - 1;
+      (T.toits ||= {}).tunnel = [a - 2, b + 2, 7.1]; // plafond, pour les caméras
       const n = Math.round((b - a) / 3);
       // voussoirs posés un à un : chacun reçoit la lumière selon sa distance aux lampes, et n'a pas tout à fait l'âge du voisin
       for (let k = 0; k < n * 2; k++)

@@ -401,7 +401,7 @@ const Immeubles = (() => {
         const S = {}; for (const nom in L) {
           const g = new THREE.BufferGeometry(), base = moule(nom), T = L[nom].filter(Boolean), n = T.reduce((s, l) => s + l.m.length / 16, 0); for (const k of ['position', 'normal', 'color', 'aux', 'wind', 'genre']) g.setAttribute(k, base.attributes[k]);
           const m = new THREE.InstancedMesh(g, matRelief, n), c = new Float32Array(n * 3), lo = new Float32Array(n * 4); let i = 0; for (const l of T) { m.instanceMatrix.array.set(l.m, i * 16); c.set(l.c, i * 3); lo.set(l.l, i * 4); i += l.m.length / 16; }
-          m.instanceColor = new THREE.InstancedBufferAttribute(c, 3); g.setAttribute('loc', new THREE.InstancedBufferAttribute(lo, 4)); m.frustumCulled = false; m.renderOrder = -1; ctx.grp.add(m); ctx.detail(m); S[nom] = m; m.userData.tri = n * g.attributes.position.count / 3;
+          m.instanceColor = new THREE.InstancedBufferAttribute(c, 3); g.setAttribute('loc', new THREE.InstancedBufferAttribute(lo, 4)); m.frustumCulled = false; m.renderOrder = -1; ctx.grp.add(m); ctx.detail(m); S[nom] = m; m.name = nom; if (/^(cadre|arche|balcon|trames|blocs|menus)$/.test(nom)) m.userData.mur = nom === 'menus' ? [2, 3] : []; /* accrochés à un mur (sauf ces genres-là, sur les toits) : cachés par l'immeuble quand on regarde le mur de dos */ m.userData.tri = n * g.attributes.position.count / 3;
         }
         if (World.log) console.warn('relief', Object.keys(S).map(k => k + ' ' + S[k].count + '=' + (S[k].userData.tri / 1000).toFixed(1) + 'k').join(', '), 'total', Object.values(S).reduce((s, m) => s + m.userData.tri, 0));
         return S;

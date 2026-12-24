@@ -167,8 +167,10 @@ const Effets = env => {
     float degage(vec3 C,float R,float l){
       if(uDa.w<.01)return 1.;vec3 q=C-cameraPosition,a=uDa.xyz-cameraPosition,b=uDb.xyz-cameraPosition;
       float e=min(length(q-a*clamp(dot(q,a)/dot(a,a),0.,1.)),length(q-b*clamp(dot(q,b)/dot(b,b),0.,1.)));
-      float w=max(1.-smoothstep(R*.5,R*1.15+1.6,e),.85*(1.-smoothstep(4.,11.,l)));bool mienne=abs(iC.w-uDb.w)<.5;
-      return mix(1.,mienne?mix(1.,.4,w):mix(.8,.08,w),uDa.w);
+      // vu de dessus : tout ce qui flotte sur la chaussée, de la caméra jusqu'au virage à venir
+      vec2 s=b.xz-a.xz;float o=min(length(q.xz-a.xz*clamp(dot(q.xz,a.xz)/dot(a.xz,a.xz),0.,1.)),length(q.xz-a.xz-s*clamp(dot(q.xz-a.xz,s)/max(dot(s,s),.01),0.,1.)));
+      float w=max(max(1.-smoothstep(R*.5,R*1.15+1.6,e),.92*(1.-smoothstep(R*.4+2.5,R*.7+6.,o))),1.-smoothstep(5.,13.,l));bool mienne=abs(iC.w-uDb.w)<.5;
+      return mix(1.,mienne?mix(1.,.26,w):mix(.7,.05,w),uDa.w);
     }`;
   const matVolute = matiere(ATTR + LUM + VOL + DEGAGE + `
     varying vec3 cD,cG,cH,cB,cF,cK,vR,vC;varying vec4 vQ,vI;varying vec3 vE;

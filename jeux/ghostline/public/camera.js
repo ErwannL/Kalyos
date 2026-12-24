@@ -71,6 +71,8 @@ const Regard = (() => {
   // Circuit ouvert : la route s'arrête aux deux bouts (coupe) au lieu de boucler
   function borneRang(T, i) { i = (i % T.N + T.N) % T.N; return i; }
   function plusLoin(T, i, d) { if (!T.open) return borneRang(T, i + Math.round(d)); const c = T.coupe ?? T.N - 1, k = (i - c - 1 + T.N * 2) % T.N; return borneRang(T, c + 1 + Math.min(T.N - 1, k + Math.round(d))); }
+  // Tunnels et galeries annoncés par les décors (T.toits : [début, fin, hauteur]) : hauteur permise à la caméra au rang r, qui descend doucement avant l'entrée
+  function plafond(T, r) { let h = 1e9; for (const n in T.toits) { const [a, b, z] = T.toits[n], c = (a + b) / 2, l = Math.abs(((r - c) % T.N + T.N * 1.5) % T.N - T.N / 2) - (b - a) / 2; h = Math.min(h, z - 1.1 + Math.max(0, l - 5) * .17); } return h; }
   const altitude = (T, i) => T.Z ? T.Z[i] : 0;
   // Hauteur de ce qui peut cacher la vue en (x, y) : route, tremplin, bord de route ou terrain
   function relief(T, x, y, sol) {
@@ -95,7 +97,7 @@ const Regard = (() => {
     const i1 = plusLoin(T, i, 13 + v * .55), i2 = plusLoin(T, i, 24 + v * 1.1), a1 = Math.atan2(T.Y[i1] - f.y, T.X[i1] - f.x), a2 = Math.atan2(T.Y[i2] - f.y, T.X[i2] - f.x), d1 = ecart(a1, cap), d2 = d1 + ecart(a2, a1);
     const but = endroit * o.antici * Math.min(1, .3 + v / 22) * borne(d1 * .4 + d2 * .6, -.82, .82);
     if (neuf) { e.cap = cap; e.d = but; e.dv = 0; e.z = env.z; e.haut = 0; e.tete = 0; e.pt = undefined; e.n = 0; } else {
-      e.cap += ecart(cap, e.cap) * (1 - Math.exp(-9 * dt)); const w = 4.6, n = dt > .04 ? 3 : 1; for (let q = 0; q < n; q++) { const h = dt / n; e.dv += ((but - e.d) * w * w - 2 * w * e.dv) * h; e.d += e.dv * h; }
+      const da = ecart(cap, e.cap), vifCap = 3 + 6 * Math.min(1, Math.abs(da) / .09); e.cap += da * (1 - Math.exp(-vifCap * dt)); /* petites corrections du volant : la voiture bouge à l'écran, pas la caméra */ const w = 4.6, n = dt > .04 ? 3 : 1; for (let q = 0; q < n; q++) { const h = dt / n; e.dv += ((but - e.d) * w * w - 2 * w * e.dv) * h; e.d += e.dv * h; }
       const vz = (env.z - e.zb) / Math.max(dt, .004); e.vz = Math.abs(vz) < 14 ? vers(e.vz || 0, vz, 8, dt) : e.vz || 0; e.z = vers(e.z + e.vz * dt, env.z, 9, dt); e.z = borne(e.z, env.z - 1.2, env.z + 1.2); }
     e.zb = env.z; const u = j.derriere ? Math.PI : tourne(j.u + j.du), q = borne(j.derriere ? 0 : j.q + j.dq, -.35, 1.15), coin = j.derriere ? 0 : 1 - Math.min(1, Math.abs(u) / .7);
     const vue = Math.abs(v0.derriere === undefined ? 0 : v0.derriere - (j.derriere ? 1 : 0)); v0.derriere = j.derriere ? 1 : 0; if (vue) e.pt = undefined; // vue arrière : coupe franche
@@ -116,10 +118,12 @@ const Regard = (() => {
         for (const m of T.objets || []) { const x = X - m.x, y = Y - m.y; if (x * x + y * y > 90 || m.haut + .4 < h) continue; const cm = cos(m.h), sm = sin(m.h), l = x * cm + y * sm, w = y * cm - x * sm, L = m.L / 2 + .7, W = m.l / 2 + .7; if (Math.abs(l) < L && Math.abs(w) < W) h = Math.max(h, m.haut + .5 - .8 * Math.max(0, Math.max(Math.abs(l) / L, Math.abs(w) / W) - .6)); }
         const pres = Math.hypot(X - f.x, Y - f.y); if (pres < 4.4) h += (4.4 - pres) * .55;
       }
+      let toit = 1e9, rc = i; if (T.toits) { rc = rang(T, X, Y, i, 14, 34); e.toit = neuf || e.toit === undefined ? Math.min(14, plafond(T, rc) + altitude(T, rc) - e.z) : vers(e.toit, Math.min(14, plafond(T, rc) + altitude(T, rc) - e.z), 12, dt); toit = e.toit > 13.5 ? 1e9 : e.toit + e.z;
+        if (helico) { const g = borne((13 - e.toit) / 5, 0, 1), a = X - T.X[rc], c = Y - T.Y[rc], off = c * T.TX[rc] - a * T.TY[rc], trop = (borne(off, -T.hw - .4, T.hw + .4) - off) * g; X -= T.TY[rc] * trop; Y += T.TX[rc] * trop; } } // l'hélico descend et se glisse sous le toit
       const plancher = relief(T, X, Y, env.sol), sous = Math.abs(plancher - e.z) < 9 ? plancher + (plancher > e.z + 1.2 ? .8 : garde) : -1e9; const appui = Math.max(0, sous - e.z - h); e.appui = neuf ? appui : vers(e.appui || 0, appui, appui > e.appui ? 14 : 3, dt); let z = e.z + h + e.appui; // un tremplin sous la caméra la soulève sans à-coup
       // Crête, talus, rambarde ou tremplin devant : on monte juste ce qu'il faut
       if (!helico && dt > 0 && (e.n = (e.n || 0) + 1) % 3 === 0 || neuf) { let m = 0; if (coin > .5 && o.antici) for (const loin of [38, 66, 92]) { const r = plusLoin(T, i, loin); m = Math.max(m, lever(T, [X, Y, z], [T.X[r], T.Y[r], altitude(T, r) + .3], env.sol, 2.6)); } e.monte = m * Math.min(1, o.antici) * coin; }
-      e.haut = neuf ? e.monte || 0 : vers(e.haut, e.monte || 0, (e.monte || 0) > e.haut ? 2.2 : 1.1, dt); z += e.haut; P = [X, Y, z];
+      e.haut = neuf ? e.monte || 0 : vers(e.haut, e.monte || 0, (e.monte || 0) > e.haut ? 2.2 : 1.1, dt); z = Math.min(z + e.haut, toit); P = [X, Y, z];
       // Regard : la voiture sur le côté, la sortie du virage au milieu. Le point visé garde l'assiette de la route
       A = orbite + rel; const loin = helico ? 10 + v * .35 : S.loin * vise, tx = f.x + cos(A) * loin, ty = f.y + sin(A) * loin, part = helico ? .5 : .4 + .32 * Math.min(1, (f.alt || 0) / .8) - .2 * S.k, i3 = plusLoin(T, i, loin), zv = e.z * part + (coin > .3 ? altitude(T, i3) : e.z) * (1 - part) + (helico ? 0 : 1);
       const pres = Math.atan2(zv - z, Math.hypot(tx - X, ty - Y)), iv = plusLoin(T, i, 30 + v * .5), fond = Math.atan2(altitude(T, iv) + .5 - z, Math.hypot(T.X[iv] - X, T.Y[iv] - Y)), part2 = helico ? 0 : .42 * coin * Math.min(1, o.antici); tang = pres * (1 - part2) + borne(fond, pres - .3, pres + .2) * part2 - q * .12; fov = champ + debout + o.champ + v * .24 + S.k * 3;
@@ -133,7 +137,9 @@ const Regard = (() => {
     if (e.pt === undefined || neuf || mode === 'capot' || mode === 'avant') e.pt = tang; else e.pt += borne((tang - e.pt) * (1 - Math.exp(-6 * dt)), -.7 * dt, .7 * dt);
     e.fov = neuf ? fov : vers(e.fov, fov, 9, dt); const ct = cos(e.pt);
     // Ligne du regard à dégager : voiture, puis deux points de la route
-    const n1 = plusLoin(T, i, 20 + v * .25), n2 = plusLoin(T, i, 46 + v * .6), fort = Math.min(1, Math.abs(e.d) * 2.4 + (e.haut || 0) * .4); v0.axe = { force: o.transp, vir: fort * endroit, moi: f, z: env.z, a: [T.X[n1], T.Y[n1], altitude(T, n1) + .5], b: [T.X[n2], T.Y[n2], altitude(T, n2) + .5] };
+    const n1 = plusLoin(T, i, 20 + v * .25), n2 = plusLoin(T, i, 46 + v * .6), fort = Math.min(1, Math.abs(e.d) * 2.4 + (e.haut || 0) * .4); // Corde du prochain virage : bord intérieur, là où la route tourne le plus. C'est elle que les voitures de devant ne doivent pas cacher
+    let kc = 0, nc = -1; for (let q = 12; q < 34 + v * 1.1; q += 3) { const r = plusLoin(T, i, q), c = Math.abs(T.K[r]); if (c > kc * 1.05) { kc = c; nc = r; } else if (kc > .012 && c < kc * .5) break; } if (kc < .008) nc = n1; const bc = kc < .008 ? 0 : Math.sign(T.K[nc]) * T.hw * .85, C = [T.X[nc] - T.TY[nc] * bc, T.Y[nc] + T.TX[nc] * bc, altitude(T, nc) + .4]; e.c = neuf || !e.c ? C : e.c.map((q, k) => vers(q, C[k], 5, dt)); e.vir = vers(neuf ? 0 : e.vir || 0, Math.max(fort, Math.min(1, kc * 40)) * endroit, 6, dt);
+    v0.axe = { force: o.transp, vir: e.vir, corde: e.c, moi: f, z: env.z, a: [T.X[n1], T.Y[n1], altitude(T, n1) + .5], b: [T.X[n2], T.Y[n2], altitude(T, n2) + .5] };
     return { p: P, t: [P[0] + cos(A) * ct * 10, P[1] + sin(A) * ct * 10, P[2] + sin(e.pt) * 10], fov: borne(e.fov, 30, 100) };
   }
 
@@ -146,7 +152,7 @@ const Regard = (() => {
       vec3 m=o-rB.xyz;if(abs(m.x*rB.w-m.z*rD.x)<rD.y&&abs(m.x*rD.x+m.z*rB.w)<rD.z&&abs(m.y)<6.)return 1.;o.y+=.55;
       vec3 A=rA.xyz,q=o-A,a=rB.xyz+vec3(0.,.6,0.)-A,c=rC.xyz-A;float l=length(q),
       d=length(q-a*clamp(dot(q,a)/dot(a,a),0.,.8)),f=mix(.1,1.,smoothstep(1.1,2.1,d)*smoothstep(1.8,4.2,l)),
-      e=length(q-c*clamp(dot(q,c)/dot(c,c),0.,1.)),g=1.-rC.w*.62*(1.-smoothstep(1.3,3.,e))*(1.-smoothstep(24.,40.,l));
+      e=length(q-c*clamp(dot(q,c)/dot(c,c),0.,1.)),g=1.-rC.w*.72*(1.-smoothstep(1.4,3.2,e))*(1.-smoothstep(30.,50.,l));
       return mix(1.,min(f,g),rA.w);
     }
     `, FS = `varying float vTrame;float trame2(vec2 a){a=floor(a);return fract(a.x*.5+a.y*a.y*.75);}
@@ -170,7 +176,7 @@ const Regard = (() => {
   // À appeler avant de dessiner une vue. taille : [demi-longueur, demi-largeur] de la zone de ma voiture
   function viser(v0, cam, voit) {
     const a = voit ? v0.axe : null; uni.rA.value.set(cam.position.x, cam.position.y, cam.position.z, a ? a.force : 0); if (!a) return null;
-    uni.rB.value.set(a.moi.x, a.z, -a.moi.y, Math.cos(a.moi.h)); uni.rC.value.set(a.a[0], a.a[2], -a.a[1], a.vir); uni.rD.value.set(Math.sin(a.moi.h), 1.9, 1.02, 0); return a;
+    uni.rB.value.set(a.moi.x, a.z, -a.moi.y, Math.cos(a.moi.h)); uni.rC.value.set(a.corde[0], a.corde[2], -a.corde[1], a.vir); uni.rD.value.set(Math.sin(a.moi.h), 1.9, 1.02, 0); return a;
   }
 
   /* ---------- copilote ---------- */

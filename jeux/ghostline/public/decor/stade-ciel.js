@@ -4193,6 +4193,7 @@
         f: s => {
           const n = 20,
             neons = [0, 6, 2, 4].map(k => vif[k]);
+          (T.toits ||= {})['tunnel' + s] = [s - 42, s + 42, 7.3]; // plafond, pour les caméras
           for (let k = 0; k < n; k++) {
             const q = { ...pos(s - 40 + k * 4 + 2, 0), z: 0, c: neons[(k >> 1) % 4] };
             anneaux.push(q);

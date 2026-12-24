@@ -12,7 +12,7 @@ const Format = (() => {
     // « 45 230 pts » ou « 1:02,45 »
     valeur: (f, t, d = 2) => f?.points ? pts(Sim.ptsDe(t)) : sec(t, d),
     // Écart avec son signe : du temps en moins, ou des points en plus, est une avance
-    signe: (f, d, n = 2) => f?.points ? (d <= 0 ? '+' : '−') + nombre(Math.abs(d) * 1000) : (d <= 0 ? '−' : '+') + sec(Math.abs(d), n),
+    signe: (f, d, n = 2) => !+(f?.points ? Math.abs(d * 1000) : Math.abs(d)).toFixed(f?.points ? 0 : n) ? f?.points ? '0' : sec(0, n) : f?.points ? (d <= 0 ? '+' : '−') + nombre(Math.abs(d) * 1000) : (d <= 0 ? '−' : '+') + sec(Math.abs(d), n),
     // Écart sans signe, avec son unité ; jamais nul
     ecart: (f, d) => f?.points ? pts(Math.max(1, Math.abs(d) * 1000)) : sec(Math.max(.01, Math.abs(d))) + '\u00a0s',
   };
@@ -196,7 +196,7 @@ const Profil = (() => {
     if (c.sauts) dit(c.sauts > 1 ? c.sauts + ' sauts' : 'Saut', Math.min(120, c.sauts * 15)); if (c.froles) dit(c.froles > 1 ? c.froles + ' obstacles frôlés' : 'Obstacle frôlé', Math.min(120, c.froles * 12)); if (c.boue > 60) dit('Boue traversée', Math.min(100, c.boue / 8));
     if (c.record) dit('Record personnel', 120);
     let battus = 0; const S = d.secteurs[f.id] ||= []; (c.secteurs || []).forEach((s, i) => { if (s && (!S[i] || s < S[i])) { if (S[i]) battus++; S[i] = s; } }); if (battus) dit(battus > 1 ? battus + ' secteurs records' : 'Secteur record', battus * 30);
-    if (c.rivaux) dit('Adversaires battus', (c.rivaux + 1 - c.place) * 25); if (c.rivaux && c.place === 1) d.victoires++;
+    if (c.rivaux) dit(c.rivaux + 1 - c.place > 1 ? 'Adversaires battus' : 'Adversaire battu', (c.rivaux + 1 - c.place) * 25); if (c.rivaux && c.place === 1) d.victoires++;
     if (c.bossBattu) { d.boss++; d.bossMondes[f.monde] = 1; dit('Boss battu', 250); }
     if (rang > m0) { let xp = 0; for (let k = m0 + 1; k <= rang; k++) xp += XPMED[k]; d.med[f.id] = rang; dit('Médaille ' + ["de bronze", "d'argent", "d'or", 'de platine'][rang], xp); }
     if (c.plus) dit(...c.plus);
