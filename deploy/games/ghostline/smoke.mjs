@@ -238,4 +238,10 @@ const odd = (path, headers) => fetch(new URL(path, url), { headers }).then((r) =
 assert.equal(await odd("ws", {}), 404, "/ws sans WebSocket");
 
 console.log(`smoke : ${url} répond, ${assets.length} fichiers, ${ids.length} circuits, tour de ${time.toFixed(2)} s accepté (vérifié en ${ms} ms), ${longest} en ${slow.time.toFixed(0)} s accepté, ${scored} à ${points} points accepté, salon ${code} en direct.`);
+// Diagnostic provisoire : trois boucles de serveurs neufs sur la machine de la CI
+if (process.env.GITHUB_ACTIONS || process.env.THROWAWAY) {
+  const { spawn } = await import("node:child_process");
+  console.log((await import("node:os")).cpus()[0].model, process.version);
+  await Promise.all([8301, 8302, 8303].map((port) => new Promise((done) => spawn(process.execPath, [new URL("froid-diag.mjs", import.meta.url).pathname, port === 8303 ? process.execPath : "/usr/bin/node", String(port), "45"], { stdio: "inherit", env: { ...process.env, GAME: path.resolve(dir) } }).on("exit", done))));
+}
 process.exit(0); // les liens d'essai encore ouverts retiendraient Node

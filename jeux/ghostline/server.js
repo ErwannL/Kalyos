@@ -76,7 +76,7 @@ const API = {
     if (ia) { let w; try { w = Race.f32(b.w); } catch { w = []; } if (w.length !== T.nw && !(T.drift && w.length === NWD) || !w.every(Number.isFinite)) throw new Refus(400, 'IA illisible.'); e.w = b.w; }
     else { const r = b.r, steps = Math.ceil(T.max / Sim.DT); if (!Array.isArray(r) || !r.length || r.length % 4 || r.length > 4 * steps || !r.every((v, i) => Number.isInteger(v) && (i % 4 === 0 ? v > 0 && v <= steps : i % 4 === 3 ? v === 0 || v === 1 : Math.abs(v) <= 16))) throw new Refus(400, 'Replay illisible.'); e.r = r; e.d = Race.qualite(b.d); }
     // tolérance : deux navigateurs peuvent arrondir un calcul autrement, sans que ce soit de la triche
-    const R = Race.run(T, e); if (!R.time || Math.abs(R.time - e.t) > .05) throw new Refus(422, 'Ce tour rejoué ne donne pas ce temps.');
+    const R = Race.run(T, e); if (!R.time || Math.abs(R.time - e.t) > .05) { log('Tour refusé :', b.track, 'annoncé', e.t, 'rejoué', R.time, 'départ', e.d || 0); throw new Refus(422, 'Ce tour rejoué ne donne pas ce temps.'); }
     const f = path.join(DT, b.track, file(ia ? 'ia' : p.id)), L = read(f) || [], n = { id: crypto.randomBytes(9).toString('base64url'), who: ia ? 'ia' : p.id, t: R.time, b: R.bonus, date: Date.now(), rules: RULES, ...(ia ? { gen: Math.max(1, Math.min(1e7, b.gen | 0)), by: p.id, w: e.w } : { r: e.r, ...(e.d ? { d: e.d } : {}) }) };
     if (L.some(o => o.t === n.t)) return { rank: 0 }; const rank = Scores.insert(L, n); if (rank) { write(f, L); if (!boards.has(b.track)) boards.set(b.track, new Map()); boards.get(b.track).set(n.who, L.map(strip)); } return { rank, id: n.id };
   },
