@@ -191,7 +191,7 @@ assert.deepEqual(boris.first.pairs.map((p) => [p.id, p.etat.n, p.absent]), [[ann
 assert.equal((await anna.next((m) => m.t === "+", "arrivée")).id, boris.first.id);
 boris.send({ t: "e", p: { n: "Boris", v: [1, 2.5, -3], MAJ: 1 } });
 assert.deepEqual((await anna.next((m) => m.p?.[boris.first.id], "voiture")).p[boris.first.id], { n: "Boris", v: [1, 2.5, -3] });
-anna.send({ t: "e", p: { ok: null } });
+anna.send({ t: "e", p: { ok: null, jamais: null } }); // effacer ce qui n'existe pas ne coûte rien à personne
 assert.deepEqual((await boris.next((m) => m.p?.[anna.first.id], "effacement")).p[anna.first.id], { ok: null });
 boris.ws.close();
 assert.deepEqual(await anna.next((m) => m.t === "a", "absence"), { t: "a", id: boris.first.id, a: 1 });

@@ -112,18 +112,18 @@ async function handle(req, res) {
    Reçu : entrer { code?, creer?, refaire?, jeton? }, e { p: changements }, sortir.
    Envoyé : ok { code, id, jeton, pairs }, refus { code, msg }, m { p: { id: changements } }, + et - (entrée, sortie), a (absent ou de retour). */
 const LETTRES = 'ACDEFGHJKLMNPRTVWXY', CODE = new RegExp(`^[${LETTRES}]{5}$`), JETON = /^[\w-]{22}$/, CLE = /^[a-z]{1,8}$/, PLACES = 8, RETOUR = 45e3, RYTHME = 25;
-const ETAT = 4096, TRAME = 8192, SALONS = 100, LIENS = 300, PAR_IP = 24, RAFALE = 240, DEBIT = 45; // DEBIT : messages par seconde et par joueur, après une rafale
+const ETAT = 4096, TRAME = 8192, SALONS = 100, LIENS = 300, PAR_IP = 24, SALONS_IP = 12, CLES = 64, RAFALE = 240, DEBIT = 45; // DEBIT : messages d'1 Ko au plus par seconde et par joueur, après une rafale ; un gros message compte double, triple…
 const salons = new Map(), liens = new Set();
 
 // Le strict nécessaire du protocole WebSocket (RFC 6455) : textes courts, ping, fermeture
 class Lien {
   constructor(socket, ip) { Object.assign(this, { socket, ip, reste: Buffer.alloc(0), texte: null, place: null, fini: false, vu: Date.now(), ne: Date.now(), credit: RAFALE, compte: Date.now() }); liens.add(this); }
+  // Un joueur qui ne lit plus est coupé : il reviendra et recevra tout l'état d'un coup
   trame(op, d) {
-    const n = d.length, h = Buffer.alloc(n < 126 ? 2 : n < 65536 ? 4 : 10); h[0] = 128 | op; if (n < 126) h[1] = n; else if (n < 65536) { h[1] = 126; h.writeUInt16BE(n, 2); } else { h[1] = 127; h.writeBigUInt64BE(BigInt(n), 2); }
+    if (this.socket.writableLength > 256e3) return this.socket.destroy(); const n = d.length, h = Buffer.alloc(n < 126 ? 2 : n < 65536 ? 4 : 10); h[0] = 128 | op; if (n < 126) h[1] = n; else if (n < 65536) { h[1] = 126; h.writeUInt16BE(n, 2); } else { h[1] = 127; h.writeBigUInt64BE(BigInt(n), 2); }
     this.socket.write(Buffer.concat([h, d]));
   }
-  // Un joueur qui ne lit plus est coupé : il reviendra et recevra tout l'état d'un coup
-  dire(t) { if (this.fini) return; if (this.socket.writableLength > 256e3) this.socket.destroy(); else this.trame(1, Buffer.from(t)); }
+  dire(t) { if (!this.fini) this.trame(1, Buffer.from(t)); }
   fermer(code) { if (this.fini) return; this.fini = true; const d = Buffer.alloc(2); d.writeUInt16BE(code); this.trame(8, d); this.socket.end(); setTimeout(() => this.socket.destroy(), 1500).unref(); }
   lire(d) {
     this.reste = this.reste.length ? Buffer.concat([this.reste, d]) : d;
@@ -132,7 +132,7 @@ class Lien {
       if (b[0] & 112 || !(b[1] & 128)) return this.fermer(1002); if (n === 126) { if (b.length < 4) return; n = b.readUInt16BE(2); i = 4; }
       if (n > TRAME || (b[1] & 127) === 127 || op > 7 && (n > 125 || !fin)) return this.fermer(1009); if (b.length < i + 4 + n) return;
       const v = Buffer.from(b.subarray(i + 4, i + 4 + n)); for (let k = 0; k < n; k++) v[k] ^= b[i + (k & 3)]; this.reste = b.subarray(i + 4 + n);
-      const t = this.vu = Date.now(); this.credit = Math.min(RAFALE, this.credit + (t - this.compte) / 1000 * DEBIT) - 1; this.compte = t; if (this.credit < 0) return this.fermer(1008);
+      const t = this.vu = Date.now(); this.credit = Math.min(RAFALE, this.credit + (t - this.compte) / 1000 * DEBIT) - Math.max(1, n / 1024); this.compte = t; if (this.credit < 0) return this.fermer(1008);
       if (op === 8) return this.fermer(1000); if (op === 9) { this.trame(10, v); continue; } if (op === 10) continue;
       if (op === 1 ? this.texte : op ? true : !this.texte) return this.fermer(op === 2 ? 1003 : 1002); // un texte à la fois, éventuellement en morceaux
       const T = this.texte = this.texte ? Buffer.concat([this.texte, v]) : v; if (T.length > TRAME) return this.fermer(1009); if (!fin) continue; this.texte = null; recevoir(this, T);
@@ -153,7 +153,8 @@ function entrer(lien, m) {
   if (!S) {
     if (m.creer && !code) do code = Array.from({ length: 5 }, () => LETTRES[crypto.randomInt(LETTRES.length)]).join(''); while (salons.has(code));
     else if (!m.refaire || !CODE.test(code)) throw new Refus(404, 'Aucun salon avec ce code. Vérifie les lettres, ou demande si le salon est encore ouvert.', 'inconnu');
-    if (salons.size >= SALONS) throw new Refus(503, 'Trop de salons ouverts en ce moment. Réessaie plus tard.', 'plein'); salons.set(code, S = { code, places: [], attente: {}, minuteur: null, dernier: 0 });
+    let siens = 0; for (const x of salons.values()) if (x.ip === lien.ip) siens++;
+    if (salons.size >= SALONS || siens >= SALONS_IP) throw new Refus(503, 'Trop de salons ouverts en ce moment. Réessaie plus tard.', 'plein'); salons.set(code, S = { code, ip: lien.ip, places: [], attente: {}, minuteur: null, dernier: 0 });
   }
   let p = S.places.find(x => x.jeton === jeton);
   if (p) { clearTimeout(p.depart); const a = p.lien; p.lien = lien; if (a) { a.place = null; a.fermer(4001); } else annoncer(S, { t: 'a', id: p.id, a: 0 }, p); } // 4001 : ouvert dans une autre fenêtre
@@ -164,8 +165,9 @@ function entrer(lien, m) {
   lien.place = p; lien.dire(JSON.stringify({ t: 'ok', code, id: p.id, jeton, pairs: S.places.map(x => ({ id: x.id, etat: x.etat, absent: !x.lien })) }));
 }
 function publier(p, d) {
-  if (!d || typeof d !== 'object') return; const S = p.salon, n = { ...p.etat }, a = { ...S.attente[p.id] }; for (const k of Object.keys(d)) if (CLE.test(k)) { a[k] = d[k]; if (d[k] === null) delete n[k]; else n[k] = d[k]; }
-  if (Buffer.byteLength(JSON.stringify(n)) > ETAT) return; p.etat = n; S.attente[p.id] = a;
+  if (!d || typeof d !== 'object') return; const S = p.salon, n = { ...p.etat }, a = { ...S.attente[p.id] }; for (const k of Object.keys(d)) if (CLE.test(k) && (d[k] !== null || Object.hasOwn(n, k))) { a[k] = d[k]; if (d[k] === null) delete n[k]; else n[k] = d[k]; }
+  // CLES : les effacements comptent aussi, sinon un visiteur ferait grossir l'attente sans fin
+  if (Object.keys(a).length > CLES || Buffer.byteLength(JSON.stringify(n)) > ETAT) return; p.etat = n; S.attente[p.id] = a;
   // Les nouvelles de tous partent ensemble, au plus 40 fois par seconde. Chacun reçoit aussi les siennes : la page sait ainsi que le lien vit.
   S.minuteur ||= setTimeout(() => { S.minuteur = null; S.dernier = Date.now(); const q = S.attente; S.attente = {}; try { annoncer(S, { t: 'm', p: q }); } catch (e) { log('Erreur salon', e.stack); } }, Math.max(0, S.dernier + RYTHME - Date.now()));
 }
@@ -173,7 +175,7 @@ function partir(p) { const S = p.salon, i = S.places.indexOf(p); clearTimeout(p.
 function couper(lien) { lien.fini = true; liens.delete(lien); const p = lien.place; if (!p) return; lien.place = null; p.lien = null; annoncer(p.salon, { t: 'a', id: p.id, a: 1 }); p.depart = setTimeout(partir, RETOUR, p); p.depart.unref(); }
 setInterval(() => { const t = Date.now(); for (const l of liens) if (t - l.vu > 30e3 || !l.place && t - l.ne > 10e3) l.socket.destroy(); else if (!l.fini) l.trame(9, Buffer.alloc(0)); }, 10e3).unref();
 function accueillir(req, socket, tete) {
-  socket.on('error', () => socket.destroy()); const non = s => { socket.end(`HTTP/1.1 ${s} ${http.STATUS_CODES[s]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); }, h = req.headers, cle = h['sec-websocket-key'] || '';
+  socket.on('error', () => socket.destroy()); const non = s => { socket.end(`HTTP/1.1 ${s} ${http.STATUS_CODES[s]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); setTimeout(() => socket.destroy(), 1500).unref(); }, h = req.headers, cle = h['sec-websocket-key'] || '';
   if (req.url.split('?')[0] !== '/ws') return non(404); if (req.method !== 'GET' || !/^websocket$/i.test(h.upgrade || '') || h['sec-websocket-version'] !== '13' || !/^[\w+/]{22}==$/.test(cle)) return non(400);
   // Seule la page du jeu ouvre un salon : un autre site ne peut pas se servir de ses visiteurs
   if (h.origin) { let o = ''; try { o = new URL(h.origin).hostname; } catch { /* « null » */ } if (o !== String(h.host).replace(/:\d+$/, '')) return non(403); }

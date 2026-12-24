@@ -1,5 +1,8 @@
 /* Retouches pour téléphone, propres au serveur : import.mjs ajoute cette feuille à chaque version reprise de l'artifact. */
 
+/* Sur tous les écrans : la jauge d'angle du drift restait affichée derrière les résultats et le podium */
+#hud.fini .ang { opacity: 0 }
+
 /* Lien « Données et confidentialité » : une vraie cible pour le doigt, jamais posée sur les réglages */
 #conf { display: none; align-items: center; min-height: 44px; bottom: env(safe-area-inset-bottom); left: max(1.6rem, env(safe-area-inset-left)) }
 body:is([data-ecran=titre], [data-ecran=reglages]) #conf { display: flex }
