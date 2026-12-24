@@ -132,35 +132,6 @@ const perfect = { ...quick.lap, who: other.id, code: other.code, d: 2 };
 assert.ok(quick.time < time, "un départ parfait est plus rapide");
 assert.equal((await api("time", { ...perfect, d: undefined })).status, 422, "départ parfait non déclaré refusé");
 const quickSent = await api("time", perfect);
-// Diagnostic provisoire, retiré avant la fusion
-if (process.env.THROWAWAY) {
-  const { execFileSync, spawnSync, spawn } = await import("node:child_process");
-  const os = await import("node:os");
-  const fs = await import("node:fs");
-  console.log("DIAG", os.cpus()[0].model, os.cpus().length, process.version, execFileSync("/usr/bin/node", ["-v"]).toString().trim(), quickSent.status);
-  if (quickSent.status !== 200) {
-    for (const d of [1, -1, 2]) for (const id of ["stade", "tokyo"]) {
-      const l = drive(id, cruise(26), d);
-      console.log("DIAG", id, d, l.time, JSON.stringify(await api("time", { ...l.lap, who: other.id, code: other.code, d })));
-    }
-    console.log(spawnSync("journalctl", ["-u", "ghostline", "-n", "25", "--no-pager", "-o", "cat"]).stdout.toString());
-  }
-  fs.writeFileSync("/tmp/laps.json", JSON.stringify([lap, slow.lap, drift.lap, quick.lap]));
-  const D = new URL("diag.cjs", import.meta.url).pathname;
-  const loop = async (sec, opts) => {
-    const end = Date.now() + sec * 1000, seen = {};
-    await Promise.all([1, 2, 3].map(async () => {
-      while (Date.now() < end) {
-        const out = await new Promise((ok) => { let t = ""; const c = spawn("/usr/bin/node", [...opts, D, path.resolve(dir), "/tmp/laps.json"]); c.stdout.on("data", (x) => (t += x)); c.stderr.on("data", (x) => (t += x)); c.on("close", () => ok(t.trim())); });
-        seen[out] = (seen[out] || 0) + 1;
-      }
-    }));
-    console.log("DIAG", opts.join(" ") || "normal", JSON.stringify(seen).slice(0, 700));
-  };
-  await loop(25, []);
-  await loop(12, ["--no-concurrent-recompilation"]);
-  await loop(12, ["--no-use-osr"]);
-}
 assert.deepEqual([quickSent.status, quickSent.data.rank], [200, 1], `départ parfait, ${quick.time} s : ${JSON.stringify(quickSent.data)}`);
 assert.equal((await api("board?track=stade")).data.times[0].d, 2, "qualité du départ au classement");
 assert.equal((await api("export", { ...theirs, code: "AAAA-AAAA" })).status, 403);
