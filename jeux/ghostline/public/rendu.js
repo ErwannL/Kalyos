@@ -60,16 +60,17 @@ const Rendu = env => {
      ao : [force, rayon m] ; aoT : teinte des creux ; air : [couleur, densité] ; halo : force du halo ; large : part des grands halos ;
      film : part de la pellicule douce (hautes lumières qui blanchissent) ; expo : exposition ; ciel, jour : part de la lumière du ciel et du soleil ;
      voile : [couleur vers l'astre, densité au sol, altitude, 1 / hauteur] ; rebond : couleur renvoyée par les surfaces voisines ; contact : ombre fine sous les objets ;
-     cle : luminance moyenne habituelle ; vign : assombrissement des bords ; pluie : gouttes sur l'écran ;
+     cle : luminance moyenne habituelle ; habitacle : gain des parties sombres du poste de pilotage, en vue intérieure ; vign : assombrissement des bords ; pluie : gouttes sur l'écran ;
+     neutre : lumière de fond remplacée (brume, trois couleurs du ciel, ciel et sol de la lumière diffuse, lune) : la couleur vient des lampes, pas de l'air ;
      soleil : [couleur, force] de l'éclat dans l'objectif ; chaleur : air qui tremble au loin ; sale : poussière sur l'objectif ; etoile : traits des feux la nuit. */
   const AMBIANCES = {
-    stade: { ombre: [.93, .99, 1.09], clair: [1.03, 1.005, .96], contraste: 1.27, sat: 1.06, noir: 0, vif: .2, film: .5, vert: .5, expo: 1.06, ciel: .56, jour: 1.32, voile: [[.5, .38, .2], .0004, 14, .05], rebond: .5, contact: .55, ao: [1.7, 1.7], aoT: [.05, .06, .1], air: [[1, .84, .58], .17], halo: .4, large: .75, cle: .345, vign: .3, reflet: .03, pluie: 0, soleil: [[1, .9, .7], .55], chaleur: .25, sale: 0, etoile: 0 },
-    tokyo: { ombre: [.93, .95, 1.12], clair: [1.03, .985, 1.01], contraste: 1.16, sat: 1.02, noir: .001, vif: .45, film: .4, vert: 0, expo: 1.0, ciel: .8, jour: 1, voile: [[0, 0, 0], .0012, 6, .06], rebond: .7, contact: .3, ao: [1.8, 1.8], aoT: [.03, .02, .07], air: [[.62, .55, 1], .07], halo: .24, large: 1.08, cle: .058, vign: .6, reflet: .03, pluie: 1, soleil: [[0, 0, 0], 0], chaleur: 0, sale: 0, etoile: .05 },
-    touge: { ombre: [.86, .98, 1.14], clair: [1.07, 1.01, .91], contraste: 1.1, sat: 1, noir: .001, vif: .3, film: .5, vert: .5, phares: 1.8, expo: 1.22, ciel: .92, jour: 1.2, voile: [[.05, .08, .13], .0011, 8, .045], rebond: .7, contact: .4, ao: [1.8, 1.8], aoT: [.02, .03, .06], air: [[.55, .72, 1], .13], halo: .42, large: 1.05, cle: .029, vign: .65, reflet: .03, pluie: 0, soleil: [[.6, .75, 1], .16], chaleur: 0, sale: 0, etoile: .09 },
+    stade: { neutre: { brume: 0xc6dbe6, cieux: ['#2a69a6', '#78aacb', '#dfe8e8'], hemi: [0xdce9f2, 0x6f7a58], soleil: 0xffedcb }, ombre: [.93, .99, 1.08], clair: [1.03, 1.005, .96], contraste: 1.27, sat: .93, noir: 0, vif: .2, film: .5, vert: .5, expo: 1.06, ciel: .56, jour: 1.32, voile: [[.5, .38, .2], .0004, 14, .05], rebond: .5, contact: .55, ao: [1.7, 1.7], aoT: [.05, .06, .1], air: [[1, .84, .58], .17], halo: .4, large: .75, cle: .345, vign: .3, reflet: .03, pluie: 0, soleil: [[1, .9, .7], .55], chaleur: .25, sale: 0, etoile: 0 },
+    tokyo: { neutre: { brume: 0x14171d, cieux: ['#04060a', '#10151f', '#3b332c'], hemi: [0xa9b4c4, 0x3f3830], soleil: 0xd2dbe8 }, ombre: [.94, .985, 1.06], clair: [1.035, 1, .95], contraste: 1.24, sat: 1, noir: 0, vif: .45, film: .4, vert: 0, expo: 1.0, ciel: .8, jour: 1, voile: [[0, 0, 0], .0012, 6, .06], rebond: .7, contact: .3, ao: [1.8, 1.8], aoT: [.02, .022, .03], air: [[.82, .84, .9], .06], halo: .24, large: 1.08, cle: .058, vign: .6, reflet: .03, pluie: 1, habitacle: 3.2, soleil: [[0, 0, 0], 0], chaleur: 0, sale: 0, etoile: .05 },
+    touge: { ombre: [.92, .99, 1.1], clair: [1.07, 1.01, .91], contraste: 1.14, sat: .98, noir: .001, vif: .3, film: .5, vert: .5, phares: 2.6, expo: 1.3, ciel: 1.4, jour: 1.55, voile: [[.06, .085, .125], .0018, 8, .04], rebond: .7, contact: .4, ao: [1.8, 1.8], aoT: [.02, .03, .06], air: [[.55, .72, 1], .13], halo: .42, large: 1.05, cle: .034, vign: .65, reflet: .03, pluie: 0, habitacle: 2.1, soleil: [[.6, .75, 1], .16], chaleur: 0, sale: 0, etoile: .09 },
     // boue : forêt trempée, lumière basse et voilée, couleurs sourdes
     boue: { ombre: [.9, 1, 1.06], clair: [1.05, 1.01, .92], contraste: 1.2, sat: .98, noir: 0, vif: .2, film: .5, vert: .6, expo: 1.05, ciel: .7, jour: 1.25, voile: [[.42, .34, .2], .0016, 5, .07], rebond: .55, contact: .5, ao: [1.8, 1.8], aoT: [.04, .045, .05], air: [[1, .88, .62], .24], halo: .36, large: .85, cle: .22, vign: .4, reflet: .03, pluie: 0, soleil: [[1, .88, .62], .5], chaleur: 0, sale: .6, etoile: 0 },
     // canyon : or dans les lumières, ombres bleutées, air épais et chaud
-    canyon: { ombre: [.84, .95, 1.17], clair: [1.06, 1, .9], contraste: 1.24, sat: .96, noir: 0, vif: .3, film: .45, vert: 0, expo: 1.06, ciel: .66, jour: 1.2, voile: [[.4, .22, .1], .00035, 16, .04], rebond: .5, contact: .55, ao: [1.7, 1.8], aoT: [.07, .05, .1], air: [[1, .66, .34], .15], halo: .36, large: .85, cle: .3, vign: .42, reflet: .035, pluie: 0, soleil: [[1, .7, .38], 1], chaleur: 1, sale: 1, etoile: 0 },
+    canyon: { ombre: [.84, .95, 1.17], clair: [1.04, 1, .92], contraste: 1.22, sat: .88, noir: 0, vif: .3, film: .5, vert: 0, expo: 1.06, ciel: .66, jour: 1.2, voile: [[.4, .22, .1], .00035, 16, .04], rebond: .5, contact: .55, ao: [1.7, 1.8], aoT: [.07, .05, .1], air: [[1, .66, .34], .15], halo: .36, large: .85, cle: .3, vign: .42, reflet: .035, pluie: 0, soleil: [[1, .7, .38], 1], chaleur: 1, sale: 1, etoile: 0 },
   };
   // Sans env.theme() : le jour = stade, une brume violette = Tokyo, sinon le col
   const nomAmbiance = TH => { const t = env.theme && env.theme(); if (AMBIANCES[t]) return t; if (!TH.night) return TH.dir && TH.dir[1] < 70 ? 'canyon' : 'stade'; const f = TH.fog[0]; return (f >> 16 & 255) > (f >> 8 & 255) ? 'tokyo' : 'touge'; };
@@ -156,7 +157,14 @@ const Rendu = env => {
     if (!soleil) { soleil = scene.children.find(o => o.isDirectionalLight && o.castShadow); hemi = scene.children.find(o => o.isHemisphereLight); phare = scene.children.find(o => o.isSpotLight); } if (!soleil) return;
     const c = soleil.shadow.camera, d = niveau > 1 ? PORTEE : 60; if (c.right !== d) { c.left = c.bottom = -d; c.right = c.top = d; c.updateProjectionMatrix(); }
     soleil.shadow.radius = niveau > 2 ? 2 + (c.far - c.near) * .042 / (2 * d) : 1; soleil.shadow.normalBias = niveau > 2 ? .055 : .04;
-    if (TH0) { if (hemi) { hemi.intensity = TH0.hemi[2] * amb.ciel; const g = hemi.groundColor.set(TH0.hemi[1]), l = g.r * .3 + g.g * .6 + g.b * .1; g.lerp(GRIS.setRGB(l * 1.06, l, l * .92), .6); } /* le sol renvoie surtout la couleur de la piste, moins celle de l'herbe */ soleil.intensity = TH0.sun[1] * amb.jour; }
+    neutraliser(); if (TH0) { if (hemi) { hemi.intensity = TH0.hemi[2] * amb.ciel; const g = hemi.groundColor.set(amb.neutre ? amb.neutre.hemi[1] : TH0.hemi[1]), l = g.r * .3 + g.g * .6 + g.b * .1; g.lerp(GRIS.setRGB(l * 1.06, l, l * .92), .6); } /* le sol renvoie surtout la couleur de la piste, moins celle de l'herbe */ soleil.intensity = TH0.sun[1] * amb.jour; }
+  }
+  // Remplace la lumière de fond de l'ambiance (à moitié seulement sous la neige, qui a ses propres teintes)
+  const teinteN = new THREE.Color(); let voute = null;
+  function neutraliser() {
+    const n = amb.neutre; if (!n || !TH0 || !scene.fog) return; const k = typeof Saison !== 'undefined' && Saison.actuelle === 'hiver' ? .5 : 1, vers = (c, de, a) => c.set(de).lerp(teinteN.set(a), k);
+    vers(scene.fog.color, TH0.fog[0], n.brume).convertSRGBToLinear(); vers(hemi.color, TH0.hemi[0], n.hemi[0]); vers(soleil.color, TH0.sun[0], n.soleil);
+    voute = voute || scene.children.find(o => o.renderOrder === -10 && o.material && o.material.uniforms); if (voute) ['a', 'b', 'c'].forEach((q, i) => vers(voute.material.uniforms[q].value, TH0.sky[i], n.cieux[i]).convertSRGBToLinear());
   }
   // Avance la zone vers ce que la caméra regarde, puis la cale sur la grille de la carte : les bords d'ombre ne grouillent pas
   function placerOmbres(cam) {
@@ -200,7 +208,7 @@ const Rendu = env => {
 
   /* ---------- passe finale ---------- */
   const uF = {
-    ...uProf(), t: { value: null }, tH: { value: null }, tH2: { value: null }, tAir: { value: null }, tL: { value: null }, ta: { value: V2() }, px: { value: V2() }, ex: { value: 1 }, cle: { value: 0 }, vit: { value: 0 }, ech: { value: 1 }, capot: { value: 0 }, asp: { value: 1.7 }, tps: { value: 0 }, hal: { value: .5 },
+    ...uProf(), t: { value: null }, tH: { value: null }, tH2: { value: null }, tAir: { value: null }, tL: { value: null }, ta: { value: V2() }, px: { value: V2() }, ex: { value: 1 }, cle: { value: 0 }, vit: { value: 0 }, ech: { value: 1 }, capot: { value: 0 }, habit: { value: 0 }, asp: { value: 1.7 }, tps: { value: 0 }, hal: { value: .5 },
     reflet: { value: 0 }, vign: { value: .3 }, air: { value: new THREE.Vector3() }, ombre: { value: new THREE.Vector3() }, clair: { value: new THREE.Vector3() }, cs: { value: V4() },
     // sol : place du soleil dans la vue (z = 1 s'il est devant) ; hz : hauteur de l'horizon ; foc : distance de mise au point (0 = automatique), plafond ; fla : voile de couleur ; coup, elan : secousse et accélération
     sol: { value: new THREE.Vector3() }, solC: { value: new THREE.Vector3() }, hz: { value: .5 }, chaleur: { value: 0 }, sale: { value: 0 }, etoile: { value: 0 }, foc: { value: V2(0, 7) }, fla: { value: V4(0, 0, 0, 0) }, coup: { value: 0 }, elan: { value: 0 }, film: { value: 0 }, vert: { value: 0 },
@@ -226,7 +234,7 @@ const Rendu = env => {
       #endif
     }`;
   const FIN = D => `${D}
-    varying vec2 q;varying float vS,vF,vE;uniform sampler2D t,tH,tH2,tAir;uniform vec2 ta,px;uniform float vit,ech,capot,asp,tps,hal,reflet,vign,hz,chaleur,sale,etoile,coup,elan;uniform vec3 air,ombre,clair,sol,solC;uniform vec4 cs,fla;uniform float film,vert,obt;uniform mat4 mC,mP;uniform vec4 autos[6];uniform vec3 autosD[6];
+    varying vec2 q;varying float vS,vF,vE;uniform sampler2D t,tH,tH2,tAir;uniform vec2 ta,px;uniform float vit,ech,capot,habit,asp,tps,hal,reflet,vign,hz,chaleur,sale,etoile,coup,elan;uniform vec3 air,ombre,clair,sol,solC;uniform vec4 cs,fla;uniform float film,vert,obt;uniform mat4 mC,mP;uniform vec4 autos[6];uniform vec3 autosD[6];
     #ifdef PROFONDEUR
     ${PROF}${JOINT}
     #else
@@ -329,6 +337,10 @@ const Rendu = env => {
         float v=max(0.,vit-.3)*1.1+elan;if(v>.01&&ld>.26){float a=atan(d.y,d.x*asp)*31.831,i=floor(a),n=hash(vec2(i,3.)),f=fract(ld*1.3-tps*(2.2+2.*n)+n*17.);
           float l=smoothstep(.5,.0,abs(fract(a)-.5)*(1.2+n))*step(.72,hash(vec2(i,floor(ld*1.3-tps*(2.2+2.*n)+n*17.))))*smoothstep(0.,.12,f)*smoothstep(.5,.15,f)*smoothstep(.26,.62,ld)*(1.-fixe(s,z));c+=l*v*(.02+.14*dot(c,vec3(.3)));}}
       #endif
+      #ifdef PROFONDEUR
+      // la nuit, l'œil s'habitue à l'habitacle : on relève ses creux, sans toucher aux cadrans ni à la route
+      if(habit>0.){float m=max(c.r,max(c.g,c.b));c+=(c*habit*(1.-smoothstep(.02,.3,m))+vec3(.0016,.0019,.0024)*habit)*(1.-smoothstep(2.2,3.2,z));}
+      #endif
       if(coup>.02){vec2 o=dc*coup*.022;c=vec3(lire(s+o).r,c.g,lire(s-o).b);}
       #ifdef CHAMP
       {float f=vF,net=max(2.7,f*.33);
@@ -415,7 +427,10 @@ const Rendu = env => {
   const version = c => { const fin = !!rtAO, air = !!rtAir; return finale({ PROFONDEUR: fin ? 1 : 0, FIN3: niveau > 2 ? 1 : 0, AIR: air ? 1 : 0, NETTETE: niveau > 1 ? 1 : 0, ...(niveau < 2 && { LISSE: 1 }), FLOU: fin && !c ? (niveau > 2 ? 10 : 6) : 0, CHAMP: fin && niveau > 2 && c ? 1 : 0, REFLET: niveau > 2 && !c ? 1 : 0, EXPO: L ? 1 : 0, GRAIN: niveau > 2 ? 1 : 0, PLUIE: niveau > 2 && amb.pluie && !c ? 1 : 0 }); };
   const mats = [null, null];
   // Compile tout au chargement plutôt qu'à la première pointe de vitesse
-  function preparer() { const k = niveau + ' ' + amb.pluie; if (prete === k) return; prete = k; uF.rc.value.set(0, 0, 1, 1); for (const c of [0, 1]) dessiner(mats[c] = version(c), H[H.length - 1] || rtS); }
+  function preparer() { const k = niveau + ' ' + amb.pluie; if (prete === k) return; prete = k; uF.rc.value.set(0, 0, 1, 1);
+    // textures de l'image précédente retirées : en qualité 0 (pas de halo) on dessine dans rtS, que la passe finale lirait en même temps ; render() les remet toutes
+    for (const n of ['t', 'tH', 'tH2', 'tAir', 'tL', 'tZ']) uF[n].value = null;
+    for (const c of [0, 1]) dessiner(mats[c] = version(c), H[H.length - 1] || rtS); }
   // Place du soleil et de l'horizon dans la vue de la caméra
   function astre(cam) {
     const u = uF.sol.value, d = TH0 && TH0.dir; cam.getWorldDirection(P3); const x = P3.x, z = P3.z, l = Math.hypot(x, z) || 1; P3.set(cam.position.x + x / l * 900, cam.position.y, cam.position.z + z / l * 900).project(cam); uF.hz.value = P3.y * .5 + .5;
@@ -435,8 +450,10 @@ const Rendu = env => {
   }
 
   /* ---------- sonde : le vrai décor vu depuis la voiture, pour les reflets des carrosseries (qualité 3) ----------
-     Une face du cube toutes les 12 images, seulement si on a avancé de 55 m ; puis préfiltrage et fondu d'une seconde. */
-  const sonde = { cam: null, rt: null, pm: null, vieux: null, neuf: null, mix: null, face: -1, pos: new THREE.Vector3(1e9, 0, 0), pause: 0, k: 1 };
+     Une face du cube toutes les 12 images, seulement si on a avancé de 55 m ; puis préfiltrage et fondu d'une seconde.
+     Au premier passage, les carrosseries reflètent l'image d'ambiance ; après un saut de caméra, elles gardent l'ancien décor. Dans les deux cas,
+     les faces sont prises une image sur deux, puis fondues : jamais six d'un coup en course. Au garage et dans les outils photo, tout est pris tout de suite. */
+  const sonde = { cam: null, rt: null, pm: null, vieux: null, neuf: null, mix: null, face: -1, pos: new THREE.Vector3(1e9, 0, 0), pause: 0, k: 1, ici: new THREE.Vector3(1e9, 0, 0), vite: false };
   const melange = passe({ a: { value: null }, b: { value: null }, k: { value: 1 } }, `varying vec2 q;uniform sampler2D a,b;uniform float k;
     vec3 d(vec4 v){return v.rgb*exp2(v.a*255.-128.);}
     void main(){vec3 c=mix(d(texture2D(a,q)),d(texture2D(b,q)),k);float m=max(max(c.r,c.g),c.b),f=clamp(ceil(log2(max(m,1e-6)))+128.,0.,255.);gl_FragColor=vec4(c/exp2(f-128.),f/255.);}`);
@@ -451,19 +468,25 @@ const Rendu = env => {
     for (const f of faces) { R.setRenderTarget(S.rt, f); R.render(scene, S.cam.children[f]); }
     R.shadowMap.autoUpdate = auto; R.autoClear = ac; for (const o of caches) o.visible = true;
   }
-  function filtrer() {
-    const S = sonde; if (S.vieux) S.vieux.dispose(); S.vieux = S.neuf; S.neuf = S.pm.fromCubemap(S.rt.texture); S.k = S.vieux ? 0 : 1; if (!S.vieux) S.vieux = S.neuf;
-    if (!S.mix) { const t = S.neuf.texture; S.mix = new THREE.WebGLRenderTarget(S.neuf.width, S.neuf.height, { minFilter: t.minFilter, magFilter: t.magFilter, format: t.format, type: t.type, encoding: t.encoding, generateMipmaps: false, depthBuffer: false, stencilBuffer: false }); S.mix.texture.mapping = t.mapping; } fondre();
+  function filtrer() { const S = sonde; if (S.vieux !== S.neuf) S.vieux.dispose(); S.vieux = S.neuf; S.neuf = S.pm.fromCubemap(S.rt.texture); S.k = 0; }
+  // Repart de l'image d'ambiance du circuit (même format que la sonde filtrée)
+  function amorcer() {
+    const S = sonde, t = scene.environment; if (S.vieux && S.vieux !== S.neuf) S.vieux.dispose(); if (S.neuf) S.neuf.dispose(); S.vieux = S.neuf = { texture: t, dispose() {} }; S.k = 1;
+    if (!S.mix) { S.mix = new THREE.WebGLRenderTarget(t.image.width, t.image.height, { minFilter: t.minFilter, magFilter: t.magFilter, format: t.format, type: t.type, encoding: t.encoding, generateMipmaps: false, depthBuffer: false, stencilBuffer: false }); S.mix.texture.mapping = t.mapping; } fondre(); habillerAutos(S.mix.texture);
   }
   function fondre() { const S = sonde; melange.uniforms.a.value = S.vieux.texture; melange.uniforms.b.value = S.neuf.texture; melange.uniforms.k.value = S.k; dessiner(melange, S.mix); }
   function actualiserSonde(dt, cam) {
-    const S = sonde; if (niveau < 3 || !hdr || !cam || mode === 'circuit' || !soleil || !soleil.shadow.map) { if (S.mix && niveau < 3) habillerAutos(null); return; }
-    const a = memo.autos[0], d = a && a.d < 30 ? S1.set(a[0], a[1] + .5, a[2]) : S1.copy(cam.position), loin = d.distanceTo(S.pos);
+    const S = sonde; if (niveau < 3 || !hdr || !cam || mode === 'circuit' || !soleil || !soleil.shadow.map || !scene.environment) { if (S.mix && niveau < 3) habillerAutos(null); return; }
+    const a = memo.autos[0], d = a && a.d < 30 ? S1.set(a[0], a[1] + .5, a[2]) : S1.copy(cam.position); let loin = d.distanceTo(S.pos);
     if (!S.cam) { S.rt = new THREE.WebGLCubeRenderTarget(128, { format: THREE.RGBAFormat, type: THREE.HalfFloatType }); S.cam = new THREE.CubeCamera(.6, 3500, S.rt); S.pm = new THREE.PMREMGenerator(R); }
-    if (S.neuve || loin > 150) { S.neuve = false; S.pos.copy(d); S.face = -1; photographier([0, 1, 2, 3, 4, 5]); if (S.vieux && S.vieux !== S.neuf) S.vieux.dispose(); S.vieux = null; filtrer(); S.k = 1; fondre(); habillerAutos(S.mix.texture); return; }
-    if (S.face < 0 && S.k >= 1 && loin > 55) { S.face = 0; S.pos.copy(d); S.pause = 0; }
-    if (S.face >= 0 && --S.pause < 0) { S.pause = 11; if (S.face < 6) photographier([S.face++]); else { S.face = -1; filtrer(); } }
-    else if (S.k < 1) { S.k = Math.min(1, S.k + dt); fondre(); }
+    const direct = mode === 'vitrine' || typeof Race === 'undefined', saut = d.distanceTo(S.ici) > 60; // sans le jeu (outils photo) : direct aussi
+    S.ici.copy(d);
+    if (S.neuve) { S.neuve = false; S.face = -1; loin = 1e9; amorcer(); }
+    if (direct && loin > 150) { S.face = -1; S.pos.copy(d); photographier([0, 1, 2, 3, 4, 5]); filtrer(); S.k = 1; fondre(); return; }
+    if (loin > 150) S.vite = true; // en retard sur la voiture : on presse le pas, sans recommencer une prise en cours
+    if (saut && loin > 55 || S.face < 0 && S.k >= 1 && loin > 55) { S.face = 0; S.pos.copy(d); S.pause = 0; }
+    if (S.k < 1) { S.k = Math.min(1, S.k + dt * (S.vite ? 2 : 1)); fondre(); }
+    if (S.face >= 0 && --S.pause < 0) { if (S.face < 6) { S.pause = S.vite ? 1 : 11; photographier([S.face++]); } else if (S.k >= 1) { S.face = -1; S.vite = false; filtrer(); } } // jamais filtré pendant un fondu : le reflet sauterait
     if (!chercher) habillerAutos(S.mix.texture);
   }
 
@@ -504,7 +527,7 @@ const Rendu = env => {
       if (TH !== TH0) { TH0 = TH; amb = AMBIANCES[nomAmbiance(TH)]; neuf = true; sonde.neuve = true; } mode = env.mode ? env.mode() : 'suivre'; vitesse = calme ? 0 : Math.pow(speed, 1.25);
       const flou = mode === 'libre' ? (env.flou ? env.flou() : Rendu.flou) : 0; champ = mode === 'vitrine' || flou ? 1 : 0; uF.foc.value.set(typeof flou === 'number' && mode === 'libre' ? flou : 0, mode === 'vitrine' ? 7 : 80);
       const V = (u, a) => u.value.set(a[0], a[1], a[2]), q = niveau > 2; uF.ex.value = TH.expo * amb.expo; uF.film.value = amb.film; uF.vert.value = amb.vert;
-      { const d = TH.dir, l = Math.hypot(...d), v = amb.voile; Air.sol.set([d[0] / l, d[1] / l, d[2] / l, 1]); Air.teinte.set(v[0]); Air.nappe.set([v[1], v[2], v[3]]); } uF.vit.value = vitesse; uF.capot.value = mode === 'capot' ? 1 : 0; uF.cle.value = Math.log(amb.cle); uF.vign.value = amb.vign * (multi ? .6 : 1); uF.reflet.value = amb.reflet; uF.hal.value = TH.bloom[0] * amb.halo * (q ? 1 : 1.22); uTri.seuil.value = hdr ? TH.bloom[2] : Math.min(.85, TH.bloom[2]);
+      { const d = TH.dir, l = Math.hypot(...d), v = amb.voile; Air.sol.set([d[0] / l, d[1] / l, d[2] / l, 1]); Air.teinte.set(v[0]); Air.nappe.set([v[1], v[2], v[3]]); } uF.vit.value = vitesse; uF.capot.value = mode === 'capot' ? 1 : 0; uF.habit.value = mode === 'capot' ? (amb.habitacle || 1) - 1 : 0; uF.cle.value = Math.log(amb.cle); uF.vign.value = amb.vign * (multi ? .6 : 1); uF.reflet.value = amb.reflet; uF.hal.value = TH.bloom[0] * amb.halo * (q ? 1 : 1.22); uTri.seuil.value = hdr ? TH.bloom[2] : Math.min(.85, TH.bloom[2]);
       V(uF.ombre, amb.ombre); V(uF.clair, amb.clair); uF.cs.value.set(amb.contraste, amb.sat, amb.noir, amb.vif); uF.air.value.set(...amb.air[0]).multiplyScalar(amb.air[1]); uF.solC.value.set(...amb.soleil[0]).multiplyScalar(amb.soleil[1]);
       uF.chaleur.value = calme ? 0 : amb.chaleur; uF.sale.value = q ? amb.sale : 0; uF.etoile.value = amb.etoile;
       uAO.ray.value = amb.ao[1]; uAO.force.value = amb.ao[0]; V(uAO.teinte, amb.aoT);

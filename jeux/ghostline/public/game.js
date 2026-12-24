@@ -141,10 +141,17 @@
   const label = e => e.who === 'ia' ? `${e.by ? 'IA ' + de(Scores.name(e.by)) : 'IA'}, génération ${e.gen}` : Scores.name(e.who);
   // Chaque record de l'IA en cours d'entraînement entre dans le top 10 des IA
   function keep() { const r = T.record; if (!r || r === kept) return; kept = r; Scores.add(track.id, 'ia', { t: r.time, b: Sim.lap(track, r.w).bonus, gen: r.gen, w: b64(r.w) }); if (Menu.ecran === 'salon') Menu.maj(); }
-  const deBase = () => new Set(['boss', 'moi', 'live']);
+  const deBase = () => new Set(['but', 'boss', 'moi', 'live']);
+  // Fantôme de la prochaine médaille du premier pilote : il finit juste à temps pour la gagner. Au score, on prend le palier le plus proche que le pilote d'essai sait tenir.
+  const NOMF = ['de bronze', 'd\'argent', 'd\'or', 'de platine'], TEINTE = ['#e39a5f', '#dfe6ee', '#ffd84a', '#a8f5e6']; let fantome = { cle: '', e: null };
+  function fantomeBut() {
+    const m = Scores.seats[0] ? Profil.medaille(Scores.seats[0].id, track.id) : -1, cle = track.id + m; if (fantome.cle === cle) return fantome.e; fantome = { cle, e: null };
+    const f = Circuits.fiche(track.id, true); for (let k = m + 1; k < 4; k++) { const e = Race.fantome(track, f.medailles[Profil.NOMS[k]]); if (e) { fantome.e = { ...e, id: 'but' + k, rang: k }; break; } if (!track.points) break; } return fantome.e;
+  }
   // Adversaires choisis : « boss », « moi », « live » ou l'identifiant d'un temps du classement
   function rivals() {
     picked ||= deBase(); const out = [], seen = new Set(), put = (e, name, color, tag) => { if (seen.has(e.id)) return; seen.add(e.id); out.push({ name, color, entry: e, tag }); }, best = Scores.best(track.id);
+    const but = picked.has('but') && fantomeBut(); if (but) put(but, 'Fantôme ' + NOMF[but.rang], TEINTE[but.rang], 'but');
     if (picked.has('boss') && best) put(best, 'Boss : ' + label(best), BOSS, 'boss');
     if (picked.has('moi')) for (const p of Scores.seats) { const e = Scores.list(track.id, p.id)[0]; if (e) put(e, 'Record ' + de(p.name), '#8fb3c9', 'moi'); }
     if (picked.has('live')) { const same = T.record && Scores.list(track.id, 'ia').find(e => Math.abs(e.t - T.record.time) < .005); if (!same || !seen.has(same.id)) put({ id: same ? same.id : 'live', brain: T.champ || T.pop[0], gen: T.gen }, `IA du moment (gén. ${T.record ? T.record.gen : T.gen})`, AI, 'live'); }
@@ -191,18 +198,24 @@
     if (loading) return; if (!Scores.seats.length) { askName(0, () => startRace(o)); return; }
     if (o.mission !== undefined) mission = o.mission; keep();
     const coupe = mission?.type === 'coupe', act = coupe ? [Scores.seats[0]] : [...Scores.seats], dev = Input.assign(act), best = Scores.best(track.id), tr = track, f = Circuits.fiche(track.id, true);
-    if (coupe) mission.rivaux = Profil.rivauxManche(mission.coupe, mission.manche, f, act[0].id);
+    if (coupe) mission.rivaux = Profil.rivauxManche(mission.coupe, mission.manche, f, act[0].id, track);
     const riv = coupe ? mission.rivaux.filter(r => r.entree).map(r => ({ name: r.nom, color: r.c, entry: r.entree, tag: 'rival' })) : rivals();
     if (Scores.online) { loading = true; Menu.occupe('Chargement des adversaires'); await Scores.need(tr.id, [best, ...riv.map(x => x.entry)]); loading = false; Menu.occupe(''); if (track !== tr) return; }
     const ok = e => e.r || e.w || e.p || e.brain;
     race = new Race.Session(track, act.map((p, i) => ({ id: p.id, name: p.name, color: peinture(i), dot: PLACES[i], dev: dev[i], read: () => lire(dev[i]) })), riv.filter(x => ok(x.entry)), best && ok(best) ? Race.run(track, best) : null);
     race.boss = best; race.pas = o.vite ? .5 : .9; race.wait = race.pas * 3 - DT; res = replay = null; tPodium = 0; surPodium = false;
-    for (const h of race.humans) { const e = Scores.list(track.id, h.id)[0], m = Profil.medaille(h.id, track.id); h.rec0 = e && ok(e) ? e.id === best?.id ? race.ref : Race.run(track, e) : null; h.st = { vol: 0, sauts: 0, boue: 0, envol: 0, air: false, chaine: 0, avantCh: 0, mot: 0, cumul: 0, drift: 0, combo: 0, vmax: 0, k: 0, debut: 0, secs: [], etats: [], tour: 0, tourA: 0, pos: 0, sp: [], but: m < 3 ? m + 1 : 3 }; }
-    for (const r of race.rivals) r.st = { sp: [] };
+    for (const h of race.humans) { const e = Scores.list(track.id, h.id)[0], m = Profil.medaille(h.id, track.id); h.rec0 = e && ok(e) ? e.id === best?.id ? race.ref : Race.run(track, e) : null; h.st = { proches: new Map(), froles: 0, volRec: Profil.lire(h.id).vol || 0, vol: 0, sauts: 0, boue: 0, envol: 0, air: false, chaine: 0, avantCh: 0, mot: 0, cumul: 0, drift: 0, combo: 0, vmax: 0, k: 0, debut: 0, secs: [], etats: [], tour: 0, tourA: 0, pos: 0, sp: [], but: m < 3 ? m + 1 : 3 }; }
+    for (const r of race.rivals) r.st = { sp: [] }; for (const h of race.humans) h.vise = repereDe(h);
     document.activeElement?.blur?.(); Input.clear(); $('hud').hidden = false; monterVues(); world.clearFx(); snap = true; prevF = null; dernierCompte = 4;
     phase = 'course'; intro = null; Menu.fermer(); son('pause', false); son('musique', track.theme); if (!SON && REG.vol.musique && reveille) Music.set(true);
     if (o.intro && REG.intro && CINE?.intro && !calme()) { phase = 'intro'; intro = { t: 0 }; $('hud').hidden = true; Menu.aller('intro'); }
     commandes(); layout(); tourner();
+  }
+  // À qui on se compare en direct : l'adversaire choisi s'il est seul, sinon le fantôme de la médaille visée, son propre record, puis le boss
+  function repereDe(h) {
+    const R = race.rivals, seul = R.length === 1 && R[0], but = R.find(r => r.tag === 'but'), court = r => r.tag === 'but' ? ['sur le bronze', 'sur l\'argent', 'sur l\'or', 'sur le platine'][r.entry.rang] : r.tag === 'boss' ? 'sur le boss' : r.tag === 'moi' ? 'sur ton record' : r.tag === 'live' ? 'sur l\'IA' : 'sur ' + r.name.split(',')[0];
+    const de = r => { const run = r.entry.id === race.boss?.id && race.ref || Race.run(track, r.entry); return run.time ? { run, nom: court(r) } : null; };
+    return seul && de(seul) || but && de(but) || h.rec0?.time && { run: h.rec0, nom: 'sur ton record' } || race.ref?.time && { run: race.ref, nom: 'sur le boss' } || null;
   }
   function finIntro() { if (phase !== 'intro') return; phase = 'course'; intro = null; Menu.fermer(); $('hud').hidden = false; commandes(); snap = true; layout(); tourner(); }
   /* Téléphone tenu debout : on propose de le tourner avant de partir. La course attend, et on peut aussi jouer comme ça. */
@@ -213,8 +226,8 @@
   function monterVues() {
     $('vhs').innerHTML = ''; views = race.humans.map(h => {
       const el = $('vh').content.firstElementChild.cloneNode(true); $('vhs').append(el); const q = {}; for (const n of el.querySelectorAll('[data-e]')) q[n.dataset.e] = n;
-      q.who.textContent = race.humans.length > 1 ? h.name : ''; el.style.setProperty('--c', h.dot); el.classList.toggle('sansdrift', !track.drift || track.points); el.classList.toggle('aupoint', !!track.points); el.style.setProperty('--lim', track.limite || 0); el.classList.toggle('seul', race.all.length < 2); el.classList.toggle('sansref', !race.ref?.time && !h.rec0?.time);
-      const but = Circuits.fiche(track.id, true).medailles[Profil.NOMS[h.st.but]]; q.but.innerHTML = Menu.medaille(h.st.but) + `<b>${val(but)}</b>`; q.keys.textContent = `${h.dev === 'tout' ? 'Flèches ou ZQSD' : Input.NAMES[h.dev]}${track.drift && h.dev === 'tout' ? ', Espace pour le drift' : ''}, R recommencer, C caméra, Échap pause`;
+      q.who.textContent = race.humans.length > 1 ? h.name : ''; el.style.setProperty('--c', h.dot); el.classList.toggle('sansdrift', !track.drift || track.points); el.classList.toggle('aupoint', !!track.points); el.style.setProperty('--lim', track.limite || 0); el.classList.toggle('seul', race.all.length < 2); el.classList.toggle('sansref', !h.vise);
+      const but = Circuits.fiche(track.id, true).medailles[Profil.NOMS[h.st.but]]; q.but.innerHTML = Menu.medaille(h.st.but) + `<b>${val(but)}</b>`; q.obj.innerHTML = `<span>${Menu.medaille(h.st.but)}<b>${Profil.medaille(h.id, track.id) >= 3 ? 'Bats ton record' : 'Vise ' + ['le bronze', 'l\'argent', 'l\'or', 'le platine'][h.st.but]} : ${val(Profil.medaille(h.id, track.id) >= 3 && h.rec0?.time || but)}</b></span><small>${race.humans.length > 1 ? '' : esc(Circuits.fiche(track.id, true).objectif || '')}</small>`; q.keys.textContent = `${h.dev === 'tout' ? 'Flèches ou ZQSD' : Input.NAMES[h.dev]}${track.drift && h.dev === 'tout' ? ', Espace pour le drift' : ''}, R recommencer, C caméra, Échap pause`;
       return { h, el, q, last: 0, pop: 0, f: null, ann: [], annT: 0, rangs: new Map(), dernierDrift: 0 };
     });
   }
@@ -234,7 +247,7 @@
   // Ce qu'on retient pendant la course d'un joueur : secteurs, tours, drift, dépassements
   function suivre(h, v) {
     const c = h.c, st = h.st; st.vmax = Math.max(st.vmax, Math.abs(c.vf) * 3.6); if (Math.abs(c.slip) > .12) st.drift += DT; if (!track.points) st.combo = Math.max(st.combo, c.combo);
-    if (c.sol) st.boue += Math.abs(c.vf) * DT; if (track.sauts?.length) sauter(h, v); if (track.points) chaine(h, v);
+    if (c.sol) st.boue += Math.abs(c.vf) * DT; if (track.sauts?.length) sauter(h, v); if (track.obs?.length) froler(h, v); if (track.points) chaine(h, v);
     if (c.pad && !st.pad) { jouer('turbo'); vibrer(.5, 200, race.humans.indexOf(h)); } st.pad = c.pad;
     while (st.k < 3 && (c.done || c.s >= track.LR * (st.k + 1) / 3)) secteur(h, v);
     if (track.laps > 1 && !c.done) { const n = Math.floor(Math.max(0, c.s) / track.L); if (n > st.tour) { const t = c.t - c.bonus, d = t - st.tourA; st.tour = n; st.tourA = t; const der = n === track.laps - 1; annoncer(v, der ? 'Dernier tour' : `Tour ${n + 1}`, track.points ? `${Format.pts(c.pts)} après ${pluriel(n, 'tour')}` : `Tour ${n} en ${sec(d)}`, der ? 'der' : ''); jouer(der ? 'dernierTour' : 'tour'); } }
@@ -244,8 +257,18 @@
   }
   // Un saut : compteur en vol, durée et longueur à la réception, secousse dans la manette
   function sauter(h, v) {
-    const c = h.c, st = h.st, i = race.humans.indexOf(h); if (c.air) { if (!st.air) st.envol = 0; st.envol += Math.abs(c.vf) * DT; if (v && c.vol > .35) v.vol = { t: c.vol, d: st.envol, reste: .3 }; }
-    else if (st.air) { const fort = borne((c.choc || 0) / 12, 0, 1); if (c.vol > .35) { st.sauts++; st.vol = Math.max(st.vol, c.vol); if (v) v.vol = { t: c.vol, d: st.envol, reste: 2.2, fini: true }; } if (c.choc > 2) { vibrer(.25 + fort * .75, 90 + fort * 200, i); if (c.choc > 5) world.bump(fort * .7, i); } } st.air = c.air;
+    const c = h.c, st = h.st, i = race.humans.indexOf(h); if (c.air) { if (!st.air) st.envol = 0; st.envol += Math.abs(c.vf) * DT; if (v && c.vol > .35) v.vol = { nom: 'Saut', a: sec(c.vol) + ' s', b: Math.round(st.envol) + ' m', reste: .3 }; }
+    else if (st.air) { const fort = borne((c.choc || 0) / 12, 0, 1); if (c.vol > .35) { st.sauts++; st.vol = Math.max(st.vol, c.vol); if (v) v.vol = { nom: c.vol > Math.max(1, st.volRec) ? 'Record de saut' : c.vol > 1.6 ? 'Vol plané' : c.vol > 1 ? 'Gros saut' : 'Saut', a: sec(c.vol) + ' s', b: Math.round(st.envol) + ' m', reste: 2.2, fini: true }; st.volRec = Math.max(st.volRec, c.vol); if (c.vol > 1) jouer('driftGagne', { force: .5 }); } if (c.choc > 2) { vibrer(.25 + fort * .75, 90 + fort * 200, i); if (c.choc > 5) world.bump(fort * .7, i); } } st.air = c.air;
+  }
+  // Obstacle passé de justesse, sans le toucher : on annonce la distance, et la série tant qu'on ne cogne rien
+  const FROLE = 1.2;
+  function froler(h, v) {
+    const c = h.c, st = h.st, F = st.proches; if (c.hits > (st.touches || 0)) { st.touches = c.hits; st.cogne = c.s; st.serieF = 0; F.clear(); return; }
+    for (let k = track.obsA[c.idx]; k < track.obsB[c.idx]; k++) { const o = track.obs[k]; if (o.saut || c.alt > o.h) continue; const d = Math.hypot(o.x - c.x, o.y - c.y) - o.r - 1.15; if (d < FROLE && (F.get(o.o)?.d ?? 9) > d) F.set(o.o, { d, v: c.vf }); }
+    for (const [k, p] of F) {
+      const passe = track.S[c.idx] - track.objets[k].s; if (passe < 3 || passe > 30) { if (passe > 30) F.delete(k); continue; } F.delete(k); if (p.v < 14 || c.t < (st.froleT || 0) || c.s - (st.cogne ?? -99) < 15) continue;
+      st.froleT = c.t + .7; st.froles++; st.serieF = (st.serieF || 0) + 1; if (v && !(v.vol && !v.vol.frole)) v.vol = { nom: p.d < .4 ? 'Au millimètre' : 'Frôlé', a: Math.max(.05, p.d).toFixed(1).replace('.', ',') + ' m', b: st.serieF > 1 ? 'x' + st.serieF : '', reste: 1.3, fini: true, frole: true }; jouer('driftGagne', { force: .3 + Math.min(.6, st.serieF * .1) }); vibrer(.3, 90, race.humans.indexOf(h));
+    }
   }
   // Mode drift au score : ce que rapporte la glisse en cours, les mots qui claquent, et la chaîne perdue au choc
   const MOTS = [[800, 'Propre'], [2500, 'Superbe'], [7000, 'Énorme'], [16000, 'Légendaire']];
@@ -286,8 +309,8 @@
       const place = rows.findIndex(x => x.o === h) + 1, suivant = rows[place], devant = rows[place - 2]; let plus = null, manche = null, defi = null;
       if (coupe) { manche = Profil.mancheCoupe(h.id, mission.coupe, mission.manche, [h.res, ...mission.rivaux.map(r => r.t)]); if (manche.gain) plus = [`${mission.coupe.nom} : ${manche.rang}${manche.rang > 1 ? 'e' : 're'} place`, manche.gain]; }
       if (mission?.type === 'defi') { const ok = Profil.reussi(mission.defi, { t: h.res, bonus: h.bonus, propre: h.propre }), x = ok ? Profil.validerDefi(h.id) : 0; defi = { ok, xp: x }; if (x) plus = ['Défi du jour', x]; }
-      const p = Profil.course(h.id, { circuit: f, t: h.res, propre: h.propre, drift: h.st.drift, combo: h.st.combo, vmax: h.st.vmax, rivaux: rows.length - 1, place, vol: h.st.vol, sauts: h.st.sauts, boue: h.st.boue, chaine: Math.round(h.st.chaine), avance: !track.points && place === 1 && suivant?.t ? suivant.t - h.res : 0, bossBattu: h.trone, record: h.recordPerso, secteurs: h.st.secs, pilotes: hs.length, temps: h.c.t, plus });
-      res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, chaine: h.st.chaine, place, sur: rows.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi });
+      const p = Profil.course(h.id, { circuit: f, t: h.res, propre: h.propre, drift: h.st.drift, combo: h.st.combo, vmax: h.st.vmax, rivaux: rows.length - 1, place, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, boue: h.st.boue, chaine: Math.round(h.st.chaine), avance: !track.points && place === 1 && suivant?.t ? suivant.t - h.res : 0, bossBattu: h.trone, record: h.recordPerso, secteurs: h.st.secs, pilotes: hs.length, temps: h.c.t, plus });
+      res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, chaine: h.st.chaine, place, sur: rows.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi });
     }
     if (!coupe && race.boss == null) res.premier = true;
     const R = race; phase = 'fin'; setTimeout(() => { if (race !== R || phase !== 'fin') return; commandes(false); Input.clear(); surPodium = true; layout(); Menu.aller('resultats'); }, 1300);
@@ -331,17 +354,18 @@
     }
     if (lent) {
       // écart en direct avec le boss, sinon avec le record du pilote
-      const ref = race.ref?.time ? race.ref : h.rec0?.time ? h.rec0 : null; if (ref && m.s > 5) { const la = ref.split[Math.min(Math.floor(m.s), ref.split.length - 1)], d = m.done ? m.time - ref.time : track.points ? (la - m.pts) / 1000 : m.t - m.bonus - la; cl(q.gap, 'up', d <= 0); cl(q.gap, 'dn', d > 0); put(q.gap, signe(d)); put(q.gapN, race.ref?.time ? race.boss?.who === h.id ? 'sur ton record de boss' : 'sur le boss' : 'sur ton record'); } else { put(q.gap, ''); put(q.gapN, ''); }
+      const ref = h.vise?.run; if (ref && m.s > 5) { const la = ref.split[Math.min(Math.floor(m.s), ref.split.length - 1)], d = m.done ? m.time - ref.time : track.points ? (la - m.pts) / 1000 : m.t - m.bonus - la; cl(q.gap, 'up', d <= 0); cl(q.gap, 'dn', d > 0); put(q.gap, signe(d)); put(q.gapN, h.vise.nom); } else { put(q.gap, ''); put(q.gapN, ''); }
       put(q.pos, String(pos)); put(q.sur, '/' + race.all.length); const part = borne(m.s / track.LR, 0, 1); put(q.tour, track.laps > 1 ? `${Math.min(track.laps, Math.floor(Math.max(0, m.s) / track.L) + 1)}/${track.laps}` : Math.floor(part * 100) + '%'); put(q.tourN, track.laps > 1 ? 'Tour' : 'Course'); q.prog.style.setProperty('--r', part.toFixed(3));
       for (let k = 0; k < 3; k++) { const e = q.secs.children[k], s = h.st.etats[k] || (k === h.st.k && m.s > 0 ? 'cours' : ''); if (e.dataset.s !== s) e.dataset.s = s; }
       if (race.humans.length === 1 && race.all.length > 1) liste(v, ord, pos);
       // prochain virage
-      const s = m.s0, w = m.done ? null : tournants.find(t => t.s1 > s + 4) || (track.open ? null : tournants[0]); let d = w ? w.s0 - s : 1e9; if (d < -400) d += track.L; const vu = w && d < 60 + m.vf * 3.2; cl(q.vir, 'on', vu && m.t > 0 && !race.over); if (vu) { if (v.vir !== w) { v.vir = w; q.virF.innerHTML = fleche(w); q.vir.dataset.f = w.k > .05 ? 3 : w.k > .028 ? 2 : 1; } put(q.virD, d < 8 ? '' : Math.round(d / 10) * 10 + ' m'); }
-      prochain(v, m); if (v.vol) { v.vol.reste -= dt * 6; if (v.vol.reste <= 0) v.vol = null; } cl(q.vol, 'on', v.vol); v.el.classList.toggle('envol', !!m.air && m.vol > .1); if (v.vol) { put(q.volT, sec(v.vol.t) + ' s'); put(q.volD, Math.round(v.vol.d) + ' m'); cl(q.vol, 'fini', v.vol.fini); }
+      const s = m.s0, w = m.done ? null : tournants.find(t => t.s1 > s + 4) || (track.open ? null : tournants[0]); let d = w ? w.s0 - s : 1e9; if (d < -400) d += track.L; const vu = w && d < 60 + m.vf * 3.2 && d < track.LR - m.s; cl(q.vir, 'on', vu && m.t > 0 && !race.over); if (vu) { if (v.vir !== w) { v.vir = w; q.virF.innerHTML = fleche(w); q.vir.dataset.f = w.k > .05 ? 3 : w.k > .028 ? 2 : 1; } put(q.virD, d < 8 ? '' : Math.round(d / 10) * 10 + ' m'); }
+      prochain(v, m); if (v.vol) { v.vol.reste -= dt * 6; if (v.vol.reste <= 0) v.vol = null; } cl(q.vol, 'on', v.vol); v.el.classList.toggle('envol', !!m.air && m.vol > .1); if (v.vol) { put(q.volN, v.vol.nom); put(q.volT, v.vol.a); put(q.volD, v.vol.b); cl(q.vol, 'frole', v.vol.frole); cl(q.vol, 'fini', v.vol.fini); }
       q.keys.style.opacity = REG.touches && m.t < 6 && phase === 'course' ? 1 : 0;
     }
     // compte à rebours
     const n = race.wait > 0 ? Math.ceil(race.wait / race.pas) : 0, t = n ? String(n) : m.done && !h.res ? '' : m.done && race.humans.length > 1 && !race.over ? 'Arrivé' : ''; if (q.count.dataset.t !== t) { q.count.dataset.t = t; q.count.innerHTML = t ? `<b>${t}</b>` : ''; cl(q.count, 'done', m.done); q.feux.dataset.n = n ? 4 - n : 0; cl(q.feux, 'on', n > 0); }
+    cl(q.obj, 'on', phase === 'course' && m.t < 2.6 && !m.done);
     // annonces, une par une
     if (v.annT > 0) { v.annT -= dt; if (v.annT <= 0) q.ann.className = 'ann'; } if (v.annT <= 0 && v.ann.length && (!m.air || v.ann[0].cls === 'fin')) { const a = v.ann.shift(); q.annT.textContent = a.titre; q.annS.innerHTML = a.sous; q.ann.className = 'ann'; void q.ann.offsetWidth; q.ann.className = 'ann on ' + a.cls; v.annT = a.cls === 'go' ? .9 : a.cls === 'fin' ? 2.4 : 1.7; }
   }
@@ -349,7 +373,7 @@
   const SIGNES = { saut: ['Saut', 'M4 33H36L30 12Z'], bosses: ['Bosses', 'M3 31Q9 13 15 31Q21 13 27 31Q32 17 37 31Z'], obstacle: ['Obstacle', 'M5 15H35V24H5ZM9 24H13V34H9ZM27 24H31V34H27Z'], boue: ['Boue', 'M4 29Q8 21 13 25Q18 15 25 23Q34 19 36 29Q30 35 20 34Q8 35 4 29Z'], eau: ['Gué', 'M3 19Q9 13 15 19T27 19T38 17V22Q32 27 26 23T14 23T3 24ZM3 29Q9 23 15 29T27 29T38 27V32Q32 37 26 33T14 33T3 34Z'] };
   function prochain(v, m) {
     const q = v.q, s = m.s0; let r = null, d = 1e9; if (!m.done && m.t > 0) for (const x of reperes) { let e = x.s0 - s; if (x.s1 < s + 2) { if (track.open) continue; e += track.L; } if (e < d) { d = e; r = x; } }
-    const vu = r && d < 45 + m.vf * 2.6 && !race.over; cl(q.rep, 'on', vu); if (!vu) return; q.rep.dataset.t = r.type; put(q.repD, d < 8 ? '' : Math.round(d / 10) * 10 + ' m'); if (v.rep === r) return; v.rep = r;
+    const vu = r && d < 45 + m.vf * 2.6 && d < track.LR - m.s && !race.over; cl(q.rep, 'on', vu); if (!vu) return; q.rep.dataset.t = r.type; put(q.repD, d < 8 ? '' : Math.round(d / 10) * 10 + ' m'); if (v.rep === r) return; v.rep = r;
     const c = r.cote > 0 ? 'à gauche' : 'à droite', [nom, dessin] = SIGNES[r.type]; q.repT.textContent = !r.cote ? nom : r.type === 'saut' ? 'Saut ' + c : 'Passe ' + c; q.rep.dataset.c = r.cote && r.type !== 'saut' ? (r.cote > 0 ? 'g' : 'd') : '';
     q.repF.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="${dessin}" fill="currentColor"/></svg>${r.cote ? `<svg class="fl" viewBox="0 0 40 40" aria-hidden="true"><path ${r.cote > 0 ? 'transform="translate(40 0) scale(-1 1)"' : ''} d="M5 20H30M19 8L32 20L19 32" fill="none" stroke="currentColor" stroke-width="7"/></svg>` : ''}`;
   }
@@ -357,7 +381,7 @@
   function hudPoints(v, dt) {
     const m = v.h.c, q = v.q, st = v.h.st, on = m.chaine > 0 && !m.done; v.pts = (v.pts ?? 0) + (m.pts - (v.pts ?? 0)) * Math.min(1, dt * 14); if (m.pts - v.pts < 1) v.pts = m.pts; put(q.tm, nombre(v.pts));
     const r = Math.max(0, track.limite - m.t), rs = Math.ceil(r); put(q.reste, Math.floor(rs / 60) + ':' + String(rs % 60).padStart(2, '0')); cl(q.reste, 'peu', r < 15 && !m.done);
-    cl(q.dp, 'on', on || v.finCh?.rate); cl(q.dp, 'rate', v.finCh?.rate); cl(q.hc, 'monte', on);
+    cl(q.dp, 'on', on || v.finCh?.rate); cl(q.dp, 'rate', v.finCh?.rate); cl(q.hc, 'monte', on); cl(q.dp, 'perd', on && m.hold < .42 && v.h.st.gain > 100);
     const a = Math.abs(m.slip) * 57.3; v.ang = (v.ang || 0) + (a - (v.ang || 0)) * Math.min(1, dt * 12); put(q.deg, Math.round(v.ang) + '°'); q.arc.style.setProperty('--r', borne(v.ang / 60, 0, 1).toFixed(3)); q.aig.style.transform = `rotate(${(-Math.sign(m.slip) * Math.min(75, v.ang)).toFixed(1)}deg)`;
     if (on && !v.finCh?.rate) { const x = 'x' + String(m.mult).replace('.', ','); if (q.mulP.textContent !== x) { const plus = v.mul < m.mult; put(q.mulP, x); v.mul = m.mult; if (plus) { q.mulP.classList.remove('bat'); void q.mulP.offsetWidth; q.mulP.classList.add('bat'); } } q.dp.style.setProperty('--m', ((m.mult - 1) / 4).toFixed(3)); q.dp.dataset.n = Math.floor(m.mult); put(q.gain, '+' + nombre(v.gain || 0)); q.tient.style.setProperty('--r', borne(m.hold / .55, 0, 1).toFixed(3)); v.finCh = null; } else { v.mul = 1; q.tient.style.setProperty('--r', 0); }
     const f = v.finCh; if (f) { if (!f.vu) { f.vu = true; put(q.vole, (f.rate ? '' : '+') + nombre(f.g)); q.vole.className = 'vole'; void q.vole.offsetWidth; if (!f.rate) q.vole.className = 'vole part'; } if ((f.reste -= dt) <= 0) v.finCh = null; }
@@ -366,7 +390,7 @@
   // Liste des positions : chaque ligne glisse à sa nouvelle place
   function liste(v, ord, pos) {
     const q = v.q.liste, moi = v.h, n = innerHeight < 560 ? 3 : 6; let a = Math.max(0, Math.min(ord.length - n, pos - Math.ceil(n / 2))); q.style.height = Math.min(n, ord.length) * 2.1 + 'em';
-    ord.forEach((o, i) => { let e = v.rangs.get(o); if (!e) { e = document.createElement('div'); e.innerHTML = `<em></em><i style="background:${o.dot || o.color}"></i><span>${esc(o.human ? o.name : { boss: 'Boss', moi: 'Mon record', live: 'IA du moment' }[o.tag] || o.name.split(',')[0])}</span><b></b>`; cl(e, 'moi', o.human); q.append(e); v.rangs.set(o, e); } e.style.transform = `translateY(${(i - a) * 2.1}em)`; e.style.opacity = i >= a && i < a + n ? 1 : 0; put(e.firstChild, String(i + 1)); const d = o === moi ? 0 : ecart(o, moi); put(e.lastChild, o === moi ? (track.points ? nombre(o.c.pts) : o.res ? sec(o.res) : '') : moi.c.s > 12 && o.c.s > 12 ? signe(d, 1) : ''); cl(e.lastChild, 'dn', d < 0 && o !== moi); });
+    ord.forEach((o, i) => { let e = v.rangs.get(o); if (!e) { e = document.createElement('div'); e.innerHTML = `<em></em><i style="background:${o.dot || o.color}"></i><span>${esc(o.human ? o.name : { but: o.name, boss: 'Boss', moi: 'Mon record', live: 'IA du moment' }[o.tag] || o.name.split(',')[0])}</span><b></b>`; cl(e, 'moi', o.human); q.append(e); v.rangs.set(o, e); } e.style.transform = `translateY(${(i - a) * 2.1}em)`; e.style.opacity = i >= a && i < a + n ? 1 : 0; put(e.firstChild, String(i + 1)); const d = o === moi ? 0 : ecart(o, moi); put(e.lastChild, o === moi ? (track.points ? nombre(o.c.pts) : o.res ? sec(o.res) : '') : moi.c.s > 12 && o.c.s > 12 ? signe(d, 1) : ''); cl(e.lastChild, 'dn', d < 0 && o !== moi); });
   }
 
   /* ---------- son : tout passe par audio.js ---------- */
@@ -452,7 +476,7 @@
   // Plein écran, là où le navigateur le permet (pas sur iPhone) ; en course, on tente aussi de garder l'écran couché
   const plein = { possible: !!(document.fullscreenEnabled && document.documentElement.requestFullscreen), get actif() { return !!document.fullscreenElement; }, async basculer() { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } } catch { /* refusé : on reste comme ça */ } } };
   document.addEventListener('fullscreenchange', () => { layout(); if (Menu.ecran) Menu.maj(); });
-  $('bPause').onclick = pause;
+  $('bPause').onclick = pause; $('bRefaire').onclick = () => { if (phase === 'course' && race && (race.wait <= 0 || race.over)) startRace({ vite: true }); };
   // Boutons de manette qui servent pendant la course (les menus gèrent les leurs)
   function bouton(b) { reveiller(); if (phase === 'course') { if (b === 9) pause(); if (b === 3) nextCam(); if (b === 8) startRace({ vite: true }); } }
   addEventListener('pagehide', pack); document.addEventListener('visibilitychange', () => { if (document.hidden) { Equipe.pause(true); pack(); if (race?.wait <= 0) pause(); son('silence', true); } else { son('silence', false); last = performance.now(); if (Menu.ecran === 'salon') Scores.sync(track.id); } });
@@ -520,7 +544,7 @@
     return views[0].f;
   }
   function imageReplay(dt, dots, sons) {
-    acc = Math.min(acc + dt * replay.vite, .15); const S = replay.S; while (acc >= DT) { S.tick(); acc -= DT; replay.t += DT; } const a = acc / DT, R = S.rivals, moi = R[replay.cible]; let f = null;
+    acc = Math.min(acc + dt * replay.vite * (replay.mem?.ralenti ?? 1), .15); const S = replay.S; while (acc >= DT) { S.tick(); acc -= DT; replay.t += DT; } const a = acc / DT, R = S.rivals, moi = R[replay.cible]; let f = null;
     for (const o of R) { const p = pose(o.c, a); if (o === moi) f = p; else if (f && Math.hypot(p.x - f.x, p.y - f.y) < 1.2) continue; show(o.c, p, o.color, dt); sons.push([o.name, o === moi, o.c, p]); }
     if (moi.res && moi.c.t > moi.res + moi.c.bonus + 2.5 || moi.c.t > track.max) { const m = replay.cible; revoir(); if (replay) replay.cible = m; }
     return { f, cam: camTele({ ...moi.c, ...f, s: moi.c.s, s0: moi.c.s0, idx: moi.c.idx }) };
@@ -546,9 +570,9 @@
   /* ---------- démarrage ---------- */
   Menu.init({
     get track() { return track; }, get T() { return T; }, get race() { return race; }, get res() { return res; }, get phase() { return phase; }, get picked() { return picked ||= deBase(); }, set picked(v) { picked = v; }, get filter() { return filter; }, set filter(v) { filter = v; }, get qualite() { return String(auto); }, get replay() { return replay; }, get niveauQ() { return world.level; },
-    REG, PLACES, AI, BOSS, sec, tactile: () => tactile, plein, esc, de, pluriel, label, colorOf, deBase, rivals, rowsOf, son, jouer, askName, fermerNom, charger, startRace, openGrid, pause, reprendre, quitter, saison, labo, revoir, finRevoir, passer: () => { if (intro) { intro.passe = true; finIntro(); } }, setQ, appliquer, bouton, reveiller, orbite, garage: GAR,
+    fantomeBut, REG, PLACES, AI, BOSS, sec, tactile: () => tactile, plein, esc, de, pluriel, label, colorOf, deBase, rivals, rowsOf, son, jouer, askName, fermerNom, charger, startRace, openGrid, pause, reprendre, quitter, saison, labo, revoir, finRevoir, passer: () => { if (intro) { intro.passe = true; finIntro(); } }, setQ, appliquer, bouton, reveiller, orbite, garage: GAR,
   });
   let id0 = store.get('v') === 2 && store.get('last') || 'tokyo'; if (!Circuits.valable(id0)) id0 = 'tokyo'; store.set('v', 2); setQ(auto); Menu.chargement(id0, true);
   setTimeout(() => { load(id0); appliquer(); setSpeed(3); $('bCam').textContent = CAMS[camMode]; last = performance.now(); Menu.chargement(null); Menu.aller('titre'); (document.fonts?.ready || Promise.resolve()).then(() => { chartGen = -1; }); requestAnimationFrame(tick); Scores.flush(); window.__dbg.pret = true; }, 60);
-  window.__dbg = { get T() { return T; }, get race() { return race; }, get views() { return views; }, get reperes() { return reperes; }, commandes, get phase() { return phase; }, get res() { return res; }, get replay() { return replay; }, crunch, world, startRace, openGrid, pause, revoir, charger };
+  window.__dbg = { quitter, get T() { return T; }, get race() { return race; }, get views() { return views; }, get reperes() { return reperes; }, commandes, get phase() { return phase; }, get res() { return res; }, get replay() { return replay; }, crunch, world, startRace, openGrid, pause, revoir, charger };
 }

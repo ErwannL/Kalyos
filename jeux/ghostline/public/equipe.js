@@ -38,7 +38,8 @@ const Equipe = (() => {
     if (!m.w || m.w.length !== T.nw || !(m.fit > T.champFit)) return false; const saut = m.fit - T.champFit;
     T.champ = m.w; T.champFit = m.fit; if (m.hor) T.hor = Math.max(T.hor, m.hor);
     if (m.time && (!T.record || m.time < T.record.time)) { T.records.push({ gen: m.gen, time: m.time, w: m.w }); if (m.rap) T.rap = m.rap; if (T.records.length > 40) T.records.splice(1 + Math.floor(T.records.length / 2), 1); }
-    if (saut > 3) T.es = null;                        // le réglage fin repart autour du nouveau champion
+    if (T.v2) T.invite = { w: m.w, fit: m.fit, rap: m.rap }; // la lignée en cours finit d'explorer, puis l'adopte s'il est nettement meilleur (Trainer.relayer)
+    else if (saut > 3) T.es = null;                   // le réglage fin repart autour du nouveau champion
     return true;
   }
   if (typeof document === 'undefined') return { greffer };

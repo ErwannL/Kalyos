@@ -172,7 +172,7 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
     const pose = (u, off, h, e) => { const i = floor(u) % N, f = u - floor(u), x = T.X[i] + T.TX[i] * f - T.TY[i] * off, y = T.Y[i] + T.TY[i] * f + T.TX[i] * off, d = Sim.dist(T, x, y); if (abs(d - abs(off)) > .6) return; S.push(x, -y, h, e, d); };
     const murs = F.mur > 0, sources = [];
     // Les arbres du décor : ceux que d'autres morceaux ont demandés et ceux de la flore
-    const arbres = []; for (const q of ctx.S.trees) if (/sakura|erable|chene|peuplier/.test(q.kind)) arbres.push(q); grp.traverse(m => { const a = m.userData.arbres; if (a && /sakura|erable|chene|peuplier/.test(a[0])) for (const q of a[1]) arbres.push(q); });
+    const arbres = []; for (const q of ctx.S.trees) if (/sakura|erable|chene|peuplier|hetre/.test(q.kind)) arbres.push(q); grp.traverse(m => { const a = m.userData.arbres; if (a && /sakura|erable|chene|peuplier|hetre/.test(a[0])) for (const q of a[1]) arbres.push(q); });
     const vus = new Set(); for (const q of arbres) { const cle = floor(q.x * 2) + ',' + floor(q.y * 2); if (vus.has(cle)) continue; vus.add(cle); sources.push(q.x, (q.z || 0) + 4.2 * (q.sy || q.s || 1), -q.y, 2.6 * (q.s || 1)); }
     const coeur = k => F.rare ? max(0, bruit(k * 1.7, 4) - .4) * 2.2 : 1;
     for (let i = 0; i < N; i++) {

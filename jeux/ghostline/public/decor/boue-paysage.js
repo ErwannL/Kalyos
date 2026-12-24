@@ -19,6 +19,46 @@ const Boue = (() => {
   const borne = (v, a, b) => v < a ? a : v > b ? b : v;
   const doux = (a, b, v) => { const t = borne((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const mix = (a, b, t) => a + (b - a) * t, gauss = v => Math.exp(-v * v);
+  const hyp = (a, b, c = 0) => Math.sqrt(a * a + b * b + c * c); // bien plus rapide que Math.hypot
+
+  /* Même résultat que Decor.tint (kit.js) et Cars.merge, au bit près, sans tableaux intermédiaires : 4 à 8 fois plus rapide. */
+  function tint(liste, crease = .55) {
+    const L = []; let n = 0;
+    for (const [geo, coul, o = {}] of liste) { const G = Array.isArray(geo) ? geo : [geo]; let m = 0; for (const g of G) m += g.index ? g.index.count : g.attributes.position.count; L.push([G, m, coul, o]); n += m; }
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), A = new Float32Array(n * 4), I = new Float32Array(n * 4), W = new Float32Array(n), c = new THREE.Color(); let b = 0;
+    for (const [G, m, coul, o] of L) {
+      let e = b * 3; for (const g of G) { const a = g.attributes.position.array; if (g.index) { const ix = g.index.array; for (let i = 0; i < ix.length; i++) { const k = ix[i] * 3; P[e++] = a[k]; P[e++] = a[k + 1]; P[e++] = a[k + 2]; } } else { P.set(a, e); e += a.length; } }
+      lisser(P, N, b, m, o.crease ?? crease); c.set(coul).convertSRGBToLinear(); const em = o.em || 0, te = o.tint || 0, ru = o.rough ?? .8, me = o.metal || 0, w = o.wind || 0;
+      for (let i = b; i < b + m; i++) { C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b; A[i * 4] = em; A[i * 4 + 1] = te; A[i * 4 + 2] = ru; A[i * 4 + 3] = me; W[i] = w; if (o.lim) I.set(o.lim, i * 4); } b += m;
+    }
+    return geometrie({ position: [P, 3], normal: [N, 3], color: [C, 3], aux: [A, 4], lim: [I, 4], wind: [W, 1] });
+  }
+  // Cylindre plein de a (rayon r0) vers b (rayon r1), n pans : positions seules, tint() calcule les normales. Mêmes sommets que CylinderGeometry
+  const VA = new THREE.Vector3(), VB = new THREE.Vector3(), VQ = new THREE.Quaternion(), VM = new THREE.Matrix4(), HAUTV = new THREE.Vector3(0, 1, 0), anneaux = {};
+  function cylindre(a, b, r0, r1, n) {
+    const R = anneaux[n] || (anneaux[n] = Float64Array.from({ length: (n + 1) * 2 }, (_, i) => (i & 1 ? Math.cos : Math.sin)((i >> 1) / n * Math.PI * 2))), D = VA.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = D.length(), m = VM.makeRotationFromQuaternion(VQ.setFromUnitVectors(HAUTV, D.divideScalar(l || 1))).elements, P = new Float32Array(n * 36); let o = 0;
+    const ax = a[0], ay = a[1], az = a[2], bx = ax + m[4] * l, by = ay + m[5] * l, bz = az + m[6] * l;
+    const met = (h, i) => { const r = h ? r1 : r0, s = R[i * 2] * r, c = R[i * 2 + 1] * r; P[o++] = (h ? bx : ax) + m[0] * s + m[8] * c; P[o++] = (h ? by : ay) + m[1] * s + m[9] * c; P[o++] = (h ? bz : az) + m[2] * s + m[10] * c; };
+    for (let i = 0; i < n; i++) { met(1, i); met(0, i); met(1, i + 1); met(0, i); met(0, i + 1); met(1, i + 1); met(1, i); met(1, i + 1); P[o++] = bx; P[o++] = by; P[o++] = bz; met(0, i + 1); met(0, i); P[o++] = ax; P[o++] = ay; P[o++] = az; }
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(P, 3));
+  }
+  // Normales lissées des m sommets à partir de b (triangles sans index), sauf sur les arêtes vives
+  function lisser(P, N, b, m, crease) {
+    const nt = m / 3 | 0, F = new Float64Array(m), U = new Float64Array(m), id = new Int32Array(m), K = new Int32Array(m * 3), o = b * 3; let t2 = 64; while (t2 < m * 2) t2 *= 2; const table = new Int32Array(t2).fill(-1), nb = new Int32Array(m + 1); let u = 0;
+    for (let i = 0; i < m; i++) {
+      const x = Math.round(P[o + i * 3] * 500) | 0, y = Math.round(P[o + i * 3 + 1] * 500) | 0, z = Math.round(P[o + i * 3 + 2] * 500) | 0; let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791); h = (h ^ h >>> 13) & t2 - 1; let e;
+      while ((e = table[h]) >= 0 && (K[e * 3] !== x || K[e * 3 + 1] !== y || K[e * 3 + 2] !== z)) h = h + 1 & t2 - 1; if (e < 0) { e = table[h] = u++; K[e * 3] = x; K[e * 3 + 1] = y; K[e * 3 + 2] = z; } id[i] = e; nb[e + 1]++;
+    }
+    for (let i = 0; i < u; i++) nb[i + 1] += nb[i]; const ou = nb.slice(0, u), T = new Int32Array(m); for (let i = 0; i < nt * 3; i++) T[ou[id[i]]++] = (i / 3 | 0) * 3; // triangles qui touchent chaque point, dans l'ordre
+    for (let k = 0; k < nt * 3; k += 3) {
+      const i = o + k * 3, ax = P[i], ay = P[i + 1], az = P[i + 2], bx = P[i + 3] - ax, by = P[i + 4] - ay, bz = P[i + 5] - az, cx = P[i + 6] - ax, cy = P[i + 7] - ay, cz = P[i + 8] - az, x = by * cz - bz * cy, y = bz * cx - bx * cz, z = bx * cy - by * cx, l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+      F[k] = x; F[k + 1] = y; F[k + 2] = z; U[k] = x * l; U[k + 1] = y * l; U[k + 2] = z * l;
+    }
+    for (let i = 0; i < nt * 3; i++) {
+      const t = (i / 3 | 0) * 3, ux = U[t], uy = U[t + 1], uz = U[t + 2], e = id[i]; let x = 0, y = 0, z = 0; for (let q = nb[e]; q < nb[e + 1]; q++) { const v = T[q]; if (U[v] * ux + U[v + 1] * uy + U[v + 2] * uz > crease) { x += F[v]; y += F[v + 1]; z += F[v + 2]; } }
+      const l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1), j = o + i * 3; N[j] = x * l; N[j + 1] = y * l; N[j + 2] = z * l;
+    }
+  }
 
   /* ---------- bruit : table fixe, donc même paysage à chaque partie ---------- */
   const TAB = new Float32Array(65536);
@@ -63,7 +103,7 @@ const Boue = (() => {
   function outils() {
     if (tx) return tx;
     const N = 256, A = new Uint8Array(N * N * 4), roche = new Float32Array(N * N), tonR = new Float32Array(N * N), terre = new Float32Array(N * N), tonT = new Float32Array(N * N), feu = new Float32Array(N * N), tonF = new Float32Array(N * N);
-    const maille = (u, v, p, d) => { const x = u * p, y = v * p, i = x | 0, j = y | 0; let f = x - i, g = y - j; f *= f * (3 - 2 * f); g *= g * (3 - 2 * g); const t = (a, b) => TAB[((b % p + d) & 255) << 8 | (a % p + d * 3 & 255)]; return mix(mix(t(i, j), t(i + 1, j), f), mix(t(i, j + 1), t(i + 1, j + 1), f), g); };
+    const maille = (u, v, p, d) => { const x = u * p, y = v * p, i = x | 0, j = y | 0; let f = x - i, g = y - j; f *= f * (3 - 2 * f); g *= g * (3 - 2 * g); const a = (j % p + d & 255) << 8, b = ((j + 1) % p + d & 255) << 8, c = i % p + d * 3 & 255, e = (i + 1) % p + d * 3 & 255; return mix(mix(TAB[a | c], TAB[a | e], f), mix(TAB[b | c], TAB[b | e], f), g); };
     const somme = (u, v, p, d, n, arete) => { let r = 0, a = .5, s = 0; for (let k = 0; k < n; k++) { let b = maille(u, v, p << k, d + k * 17); if (arete) { b = 1 - Math.abs(b * 2 - 1); b *= b; } r += b * a; s += a; a *= .52; } return r / s; };
     const etire = v => borne((v - .5) * 1.75 + .5, 0, 1) * 255;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -184,7 +224,7 @@ const Boue = (() => {
       const s = i, ao = Math.abs(off), e = ao - HW, p = plat[i], x = off * .55, bx = br(i, 5.5, 7 + ((off + 40) / 2.3 | 0)); let h = 0, orn = 0;
       if (e > .3) { o.h = pont[i] ? 0 : profil(e) + (bruit(s / 3.1, x + 60) - .5) * .12 * doux(.3, 1.4, e); o.orn = 0; o.herbe = doux(.2, 1.3, e); o.zone = 0; return o; }
       for (const [c, a] of [[c1[i], a1[i]], [c2[i], a2[i]]]) if (a > .02) {
-        const d = off - c; for (const w of [-.84, .84]) { const u = d - w; const g = gauss(u / .27) * a; h -= .088 * g; h += .034 * a * (gauss((u - .5) / .2) + gauss((u + .5) / .2)); orn = Math.max(orn, g); }
+        const d = off - c; for (const w of [-.84, .84]) { const u = d - w; if (u > 1.8 || u < -1.8) continue; const g = gauss(u / .27) * a; h -= .088 * g; h += .034 * a * (gauss((u - .5) / .2) + gauss((u + .5) / .2)); orn = Math.max(orn, g); }
         h += .05 * a * gauss(d / .42);
       }
       // creux larges où l'eau s'installe, petites bosses
@@ -204,9 +244,10 @@ const Boue = (() => {
     let zm = 0; for (let i = 0; i < N; i++) zm += T.Z[i]; zm /= N; const ox = plan.graine % 97 * 3.1, oy = plan.graine % 61 * 2.7;
     // grille large : altitude moyenne du chemin, distance, montée ou descente
     const g = Math.max(12, Math.sqrt(LX * LY / 30000)), gw = Math.ceil(LX / g) + 2, gh = Math.ceil(LY / g) + 2, base = new Float32Array(gw * gh), dist = new Float32Array(gw * gh), pot = new Float32Array(gw * gh), saut = N > 3000 ? 12 : 8;
+    const ne = Math.ceil(N / saut), E = new Float64Array(ne * 7); for (let k = 0, e = 0; k < N; k += saut) { E[e++] = T.X[k]; E[e++] = T.Y[k]; E[e++] = T.TX[k]; E[e++] = T.TY[k]; E[e++] = T.Z[k]; E[e++] = plan.G[k]; E[e++] = plan.D[k]; }
     for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
       const x = x0 + i * g, y = y0 + j * g; let a = 0, b = 0, c = 0, m = 1e12;
-      for (let k = 0; k < N; k += saut) { const dx = x - T.X[k], dy = y - T.Y[k], d = dx * dx + dy * dy, w = 1 / ((d + 130) * (d + 130)), e = borne((T.TX[k] * dy - T.TY[k] * dx) / 9, -1, 1); a += T.Z[k] * w; c += (plan.G[k] * (1 + e) + plan.D[k] * (1 - e)) * .5 * w; b += w; if (d < m) m = d; }
+      for (let k = 0; k < ne * 7; k += 7) { const dx = x - E[k], dy = y - E[k + 1], d = dx * dx + dy * dy, w = 1 / ((d + 130) * (d + 130)), t = E[k + 2] * dy - E[k + 3] * dx, e = t < -9 ? -1 : t > 9 ? 1 : t / 9; a += E[k + 4] * w; c += (E[k + 5] * (1 + e) + E[k + 6] * (1 - e)) * .5 * w; b += w; if (d < m) m = d; }
       const d = Math.sqrt(m), q = j * gw + i; base[q] = mix(zm, a / b, doux(420, 90, d)); dist[q] = d; pot[q] = c / b;
     }
     const lire = (F, x, y) => { const u = borne((x - x0) / g, 0, gw - 1.001), v = borne((y - y0) / g, 0, gh - 1.001), i = u | 0, j = v | 0, f = u - i, h = v - j, k = j * gw + i; return (F[k] * (1 - f) + F[k + 1] * f) * (1 - h) + (F[k + gw] * (1 - f) + F[k + gw + 1] * f) * h; };
@@ -218,17 +259,17 @@ const Boue = (() => {
     function proche(x, y) {
       const c = Math.round((y - y0) / c5) * w5 + Math.round((x - x0) / c5); let k = prox[c]; if (!(k >= 0)) { A.i = -1; A.d = Math.max(RAY - 6, lire(dist, x, y)); return A; }
       for (let n = 0; n < 2; n++) { const e = Math.round((x - T.X[k]) * T.TX[k] + (y - T.Y[k]) * T.TY[k]); if (!e) break; let j = k + borne(e, -6, 6); if (T.open) { if (k <= T.coupe) j = Math.min(j, T.coupe); else j = Math.max(j, T.coupe + 1); } k = ((j % N) + N) % N; }
-      const dx = x - T.X[k], dy = y - T.Y[k], u = borne(dx * T.TX[k] + dy * T.TY[k], -1, 1); A.i = k; A.d = Math.hypot(dx, dy); A.cote = T.TX[k] * dy - T.TY[k] * dx;
+      const dx = x - T.X[k], dy = y - T.Y[k], u = borne(dx * T.TX[k] + dy * T.TY[k], -1, 1); A.i = k; A.d = hyp(dx, dy); A.cote = T.TX[k] * dy - T.TY[k] * dx;
       const v = T.open && (u > 0 ? k === T.coupe : k === T.coupe + 1) ? k : (k + (u > 0 ? 1 : N - 1)) % N; A.zr = T.Z[k] + (T.Z[v] - T.Z[k]) * Math.abs(u); return A;
     }
 
     /* ---------- lac : le plus grand creux libre, près du chemin ---------- */
-    let lac = null; { let best = 0; for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) { const x = x0 + i * g, y = y0 + j * g, d = dist[j * gw + i]; if (d < 74 || d > 135 || x < bx0 - 70 || x > bx1 + 70 || y < by0 - 70 || y > by1 + 70) continue; const v = d - Math.max(0, pot[j * gw + i]) * 40 + TAB[(i * 7 + j * 131 + plan.graine) & 65535] * 14; if (v > best) { best = v; lac = { x, y, r: Math.min(78, (d - 40) * 1.02) }; } } if (lac) { let m = 1e9; for (let k = 0; k < N; k += 4) if (Math.hypot(T.X[k] - lac.x, T.Y[k] - lac.y) < lac.r + 95) m = Math.min(m, T.Z[k]); lac.z = m - 4.2; } }
+    let lac = null; { let best = 0; for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) { const x = x0 + i * g, y = y0 + j * g, d = dist[j * gw + i]; if (d < 74 || d > 135 || x < bx0 - 70 || x > bx1 + 70 || y < by0 - 70 || y > by1 + 70) continue; const v = d - Math.max(0, pot[j * gw + i]) * 40 + TAB[(i * 7 + j * 131 + plan.graine) & 65535] * 14; if (v > best) { best = v; lac = { x, y, r: Math.min(78, (d - 40) * 1.02) }; } } if (lac) { let m = 1e9; for (let k = 0; k < N; k += 4) if (hyp(T.X[k] - lac.x, T.Y[k] - lac.y) < lac.r + 95) m = Math.min(m, T.Z[k]); lac.z = m - 4.2; } }
 
     /* ---------- places : sol aplani pour les lieux (village, scierie...), choisies le long du chemin ---------- */
     const places = []; {
       const fin = T.open ? T.fin : N, q = Sim.rng(plan.graine + 31), im = i => ((Math.round(i) % N) + N) % N, suite = car ? [['concasseur', 25], ['engins', 24], ['bivouac', 15], ['engins', 22], ['bureaux', 17]] : [['scierie', 25], ['bivouac', 16], ['village', 29], ['tour', 9], ['pompiers', 15], ['hameau', 20]];
-      const poser = (nom, r, s, cs) => { for (const c of cs) { const i = im(s), off = HW + 5.5 + r, x = T.X[i] - T.TY[i] * c * off, y = T.Y[i] + T.TX[i] * c * off; let m = 1e9; for (let k = 0; k < N; k += 3) m = Math.min(m, Math.hypot(T.X[k] - x, T.Y[k] - y)); if (m < HW + r + 4 || lac && Math.hypot(x - lac.x, y - lac.y) < lac.r + r + 6 || places.some(p => Math.hypot(p.x - x, p.y - y) < p.r + r + 16)) continue; const p = { nom, r, s: i, c, x, y, z: T.Z[i] - .12, h: Math.atan2(T.TY[i], T.TX[i]) }; places.push(p); return p; } return null; };
+      const poser = (nom, r, s, cs) => { for (const c of cs) { const i = im(s), off = HW + 5.5 + r, x = T.X[i] - T.TY[i] * c * off, y = T.Y[i] + T.TX[i] * c * off; let m = 1e9; for (let k = 0; k < N; k += 3) m = Math.min(m, hyp(T.X[k] - x, T.Y[k] - y)); if (m < HW + r + 4 || lac && hyp(x - lac.x, y - lac.y) < lac.r + r + 6 || places.some(p => hyp(p.x - x, p.y - y) < p.r + r + 16)) continue; const p = { nom, r, s: i, c, x, y, z: T.Z[i] - .12, h: Math.atan2(T.TY[i], T.TX[i]) }; places.push(p); return p; } return null; };
       poser('assistance', 21, 24, [1, -1]); poser('podium', 15, T.open ? T.fin + 26 : N - 24, [-1, 1]); if (T.open) poser('assistance', 20, T.fin + 34, [1, -1]);
       const nb = Math.max(4, Math.round(fin / 430)); for (let k = 0; k < nb; k++) for (let e = 0; e < 30; e++) { const s = 90 + (k + .2 + q() * .7) / nb * (fin - 170), [nom, r] = suite[(k + plan.graine) % suite.length], i = im(s); if (Math.abs(T.K[i]) > .02 || plan.O[i] < .3 && e < 18) continue; const c = q() < .5 ? 1 : -1; if (poser(nom, r, s, [c, -c])) break; }
       // le plan s'ouvre et s'aplanit autour des places
@@ -247,24 +288,24 @@ const Boue = (() => {
           const L = []; let x = T.X[s], y = T.Y[s], a = Math.atan2(T.TX[s] * sens, -T.TY[s] * sens), z = zw; const st = 2.5;
           for (let d = st; d < long; d += st) {
             if (d > 24) { // s'écarte du chemin, serpente
-              const e = 14, gx = lire(dist, x + e, y) - lire(dist, x - e, y), gy = lire(dist, x, y + e) - lire(dist, x, y - e), gl = Math.hypot(gx, gy), va = gl > 1 ? Math.atan2(gy, gx) : a; let da = Math.atan2(Math.sin(va - a), Math.cos(va - a)); const pres = doux(70, 30, lire(dist, x, y));
+              const e = 14, gx = lire(dist, x + e, y) - lire(dist, x - e, y), gy = lire(dist, x, y + e) - lire(dist, x, y - e), gl = hyp(gx, gy), va = gl > 1 ? Math.atan2(gy, gx) : a; let da = Math.atan2(Math.sin(va - a), Math.cos(va - a)); const pres = doux(70, 30, lire(dist, x, y));
               a += da * .09 * pres + (bruit(d / 17 + s, 3) - .5) * .22;
             } else a += (bruit(d / 9 + s, 3) - .5) * .05;
             x += Math.cos(a) * st; y += Math.sin(a) * st; if (x < x0 + 40 || y < y0 + 40 || x > x0 + LX - 40 || y > y0 + LY - 40) break;
-            proche(x, y); if (d > 30 && A.d < 24 || places.some(p => Math.hypot(p.x - x, p.y - y) < p.r + 11)) return null;
-            if (lac && sens !== cote && Math.hypot(x - lac.x, y - lac.y) < lac.r - 3) { L.push([x, y, lac.z]); break; }
+            proche(x, y); if (d > 30 && A.d < 24 || places.some(p => hyp(p.x - x, p.y - y) < p.r + 11)) return null;
+            if (lac && sens !== cote && hyp(x - lac.x, y - lac.y) < lac.r - 3) { L.push([x, y, lac.z]); break; }
             z += pente * st * (chute && d > chute + 4 ? .3 : 1); if (chute && d >= chute && d < chute + 2.5) z += 12; L.push([x, y, z]);
           }
           return L.length > 12 ? L : null;
         };
         const am = bras(cote, 96, .045, 42), av = bras(-cote, 190, -.03, 0); if (!am || !av) continue;
         // l'aval rejoint le lac sans remonter
-        if (lac && Math.hypot(av[av.length - 1][0] - lac.x, av[av.length - 1][1] - lac.y) < lac.r) { const zl = lac.z; if (zl > zw - .5) continue; av.forEach((p, i) => { p[2] = mix(zw, zl, i / (av.length - 1)); }); }
+        if (lac && hyp(av[av.length - 1][0] - lac.x, av[av.length - 1][1] - lac.y) < lac.r) { const zl = lac.z; if (zl > zw - .5) continue; av.forEach((p, i) => { p[2] = mix(zw, zl, i / (av.length - 1)); }); }
         const P = [...am.slice().reverse(), [T.X[s], T.Y[s], zw], ...av]; torrents.push({ s, P, chute: am.length - Math.ceil(42 / 2.5) - 1, cote }); ponts.push({ s, demi: 8, z: zw });
       }
       for (const t of torrents) t.P.forEach((p, i) => { PT.push(p); semer(p[0], p[1], 24, wi, PT.length - 1, wd); p.fin = i === 0 || i === t.P.length - 1; });
     }
-    const dEau = (x, y) => { const c = Math.round((y - y0) / c5) * w5 + Math.round((x - x0) / c5), k = wi[c]; if (!(k >= 0)) { dEau.z = 0; return 24; } let m = 1e9; for (let j = Math.max(0, k - 3); j <= Math.min(PT.length - 1, k + 3); j++) { const p = PT[j], q = PT[j + 1]; let d, z; if (q && !p.fin && Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) < 6 || q && p.fin && Math.hypot(q[0] - p[0], q[1] - p[1]) < 4) { const ux = q[0] - p[0], uy = q[1] - p[1], t = borne(((x - p[0]) * ux + (y - p[1]) * uy) / (ux * ux + uy * uy), 0, 1); d = Math.hypot(x - p[0] - ux * t, y - p[1] - uy * t); z = p[2] + (q[2] - p[2]) * (Math.abs(q[2] - p[2]) > 4 ? (t > .5 ? 1 : 0) : t); } else { d = Math.hypot(x - p[0], y - p[1]); z = p[2]; } if (d < m) { m = d; dEau.z = z; } } return Math.min(m, 24); };
+    const dEau = (x, y) => { const c = Math.round((y - y0) / c5) * w5 + Math.round((x - x0) / c5), k = wi[c]; if (!(k >= 0)) { dEau.z = 0; return 24; } let m = 1e9; for (let j = Math.max(0, k - 3); j <= Math.min(PT.length - 1, k + 3); j++) { const p = PT[j], q = PT[j + 1]; let d, z; if (q && !p.fin && Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) < 6 || q && p.fin && hyp(q[0] - p[0], q[1] - p[1]) < 4) { const ux = q[0] - p[0], uy = q[1] - p[1], t = borne(((x - p[0]) * ux + (y - p[1]) * uy) / (ux * ux + uy * uy), 0, 1); d = hyp(x - p[0] - ux * t, y - p[1] - uy * t); z = p[2] + (q[2] - p[2]) * (Math.abs(q[2] - p[2]) > 4 ? (t > .5 ? 1 : 0) : t); } else { d = hyp(x - p[0], y - p[1]); z = p[2]; } if (d < m) { m = d; dEau.z = z; } } return Math.min(m, 24); };
 
     // pas de falaise au bord d'un torrent
     for (const [c, W] of [[1, plan.FG], [-1, plan.FD]]) if (torrents.length) for (let i = 0; i < N; i++) if (W[i] > 0) W[i] *= doux(11, 21, Math.min(dEau(T.X[i] - T.TY[i] * c * (HW + 6), T.Y[i] + T.TX[i] * c * (HW + 6)), dEau(T.X[i] - T.TY[i] * c * (HW + 13), T.Y[i] + T.TX[i] * c * (HW + 13))));
@@ -282,14 +323,14 @@ const Boue = (() => {
           z += doux(4, 30, l) * (n1 - .45) * 15 + doux(3, 9, l) * (n2 - .5) * 1.1 + (bruit(x / 3.3, y / 3.3) - .5) * .3 * doux(4.5, 8, l);
         }
         // montagnes boisées autour du circuit
-        const w = doux(95, 470, d); z += w * (22 + 150 * fbm(x / 420 + oy, y / 420 + ox, 4)) * (car ? .7 : 1);
+        const w = doux(95, 470, d); if (w > 0) z += w * (22 + 150 * fbm(x / 420 + oy, y / 420 + ox, 4)) * (car ? .7 : 1);
         // falaise au bord du chemin : pied dégagé, puis le mur
         if (A.i >= 0) { const f = (A.cote > 0 ? plan.FG : plan.FD)[A.i]; if (f > .3) z = mix(z, Math.min(z, A.zr - .35 + .5 * n2), doux(.5, 2.5, f) * doux(FAL + 4.6, FAL + 2.4, l)) + f * doux(FAL + 2.8, FAL + 5, l) * doux(38, 22, l) * .85 + f * .15 * doux(FAL + 2.8, 20, l); }
         z = Math.max(z, mix(A.i >= 0 ? A.zr : b, b, .5) - 24);
       } else z += l < 1.6 ? -.7 : l < 2.6 ? mix(-.7, -.55, l - 1.6) : -.5;
-      if (l > 3) for (const p of places) { const e = Math.hypot(x - p.x, y - p.y); if (e < p.r + 17) z = mix(p.z + (bruit(x / 6, y / 6) - .5) * .22, z, doux(p.r + 1, p.r + 17, e)); }
+      if (l > 3) for (const p of places) { const e = hyp(x - p.x, y - p.y); if (e < p.r + 17) z = mix(p.z + (bruit(x / 6, y / 6) - .5) * .22, z, doux(p.r + 1, p.r + 17, e)); }
       if (l > 3 && l < 5) z = Math.min(z, mix(A.zr - .5, z, doux(3.2, 5, l)));
-      if (lac) { const r = Math.hypot(x - lac.x, y - lac.y) * (1 + (bruit(x / 24, y / 24 + 7) - .5) * .28); if (r < lac.r + 46) z = r < lac.r ? lac.z - .15 - 3.4 * (1 - (r / lac.r) ** 2) : mix(lac.z + (r - lac.r) * .12, z, doux(lac.r, lac.r + 46, r)); }
+      if (lac) { const r = hyp(x - lac.x, y - lac.y) * (1 + (bruit(x / 24, y / 24 + 7) - .5) * .28); if (r < lac.r + 46) z = r < lac.r ? lac.z - .15 - 3.4 * (1 - (r / lac.r) ** 2) : mix(lac.z + (r - lac.r) * .12, z, doux(lac.r, lac.r + 46, r)); }
       if (e < 24) { // lit et berges du torrent
         const berge = ze - .75 + Math.max(0, e - 2.3) * (.62 + .5 * bruit(x / 5, y / 5)); if (l < 5.5 && !pontIci(A.i) && A.i >= 0) creuse = doux(.5, 5.5, l); if (z > berge) z = mix(z, berge, creuse * doux(24, 15, e)); else if (e < 9 && l > 4) z = Math.max(z, mix(z, Math.min(berge, ze + .5), doux(9, 5, e)));
       }
@@ -306,7 +347,7 @@ const Boue = (() => {
     const grandir = (a, n) => { const b = new a.constructor(Math.max(a.length * 2, n)); b.set(a); return b; };
     return {
       ouvre(x, y, ns, ni) { const c = Math.floor((x - x0) / taille) + ',' + Math.floor((y - y0) / taille); let t = tas.get(c); if (!t) tas.set(c, t = neuf()); if ((t.n + ns) * 3 > t.P.length) { t.P = grandir(t.P, (t.n + ns) * 3); t.N = grandir(t.N, (t.n + ns) * 3); t.K = grandir(t.K, (t.n + ns) * 4); } if (t.q + ni > t.I.length) t.I = grandir(t.I, t.q + ni); return t; },
-      livre(ctx, mat, o) { const L = []; for (const t of tas.values()) { if (!t.q) continue; const g = geometrie({ position: [t.P.slice(0, t.n * 3), 3], normal: [t.N.slice(0, t.n * 3), 3], so: [t.K.slice(0, t.n * 4), 4] }, t.I.slice(0, t.q)), m = ctx.add(g, mat, o); m.frustumCulled = true; g.computeBoundingSphere(); L.push(m); } return L; },
+      livre(ctx, mat, o) { const L = []; for (const t of tas.values()) { if (!t.q) continue; const g = geometrie({ position: [t.P.slice(0, t.n * 3), 3], normal: [t.N.slice(0, t.n * 3), 3], so: [t.K.slice(0, t.n * 4), 4] }, t.I.slice(0, t.q)), m = ctx.add(g, mat, o); m.frustumCulled = true; g.computeBoundingSphere(); L.push(m); } tas.clear(); return L; },
     };
   }
 
@@ -329,13 +370,13 @@ const Boue = (() => {
       for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
         const k = t.n++, e = (j + 1) * w + i + 1, gx = (E[e + 1] - E[e - 1]) / (2 * c), gy = (E[e + w] - E[e - w]) / (2 * c), l = 1 / Math.sqrt(gx * gx + gy * gy + 1), x = X + i * c, y = Y + j * c;
         t.P[k * 3] = x; t.P[k * 3 + 1] = Z[j * W + i]; t.P[k * 3 + 2] = -y; t.N[k * 3] = -gx * l; t.N[k * 3 + 1] = l; t.N[k * 3 + 2] = gy * l;
-        const d = W4[e * 2]; let r = F.lac ? Math.hypot(x - F.lac.x, y - F.lac.y) - F.lac.r : 99; r = Math.min(r, W4[e * 2 + 1] - 1.5);
+        const d = W4[e * 2]; let r = F.lac ? hyp(x - F.lac.x, y - F.lac.y) - F.lac.r : 99; r = Math.min(r, W4[e * 2 + 1] - 1.5);
         t.K[k * 4] = d; t.K[k * 4 + 1] = borne(1 - r / 7, 0, 1); t.K[k * 4 + 2] = plan.carriere ? doux(190, 110, d + HW) : 0; t.K[k * 4 + 3] = ouvertA(d, x, y);
         if (i < n && j < n) { const a = n0 + j * W + i; t.I[t.q++] = a; t.I[t.q++] = a + 1; t.I[t.q++] = a + W; t.I[t.q++] = a + 1; t.I[t.q++] = a + W + 1; t.I[t.q++] = a + W; }
       }
     }
     // lumière : clairières et bords de chemin
-    function ouvertA(d, x, y) { if (d > 60) return 0; F.proche(x, y); const o = F.A.i < 0 ? 0 : plan.O[F.A.i] * doux(55, 25, d); for (const p of F.places) { const e = Math.hypot(x - p.x, y - p.y); if (e < p.r + 6) return Math.max(o, .9 + 1.1 * doux(p.r + 4, p.r - 4, e)); } return o; }
+    function ouvertA(d, x, y) { if (d > 60) return 0; F.proche(x, y); const o = F.A.i < 0 ? 0 : plan.O[F.A.i] * doux(55, 25, d); for (const p of F.places) { const e = hyp(x - p.x, y - p.y); if (e < p.r + 6) return Math.max(o, .9 + 1.1 * doux(p.r + 4, p.r - 4, e)); } return o; }
     const sol = (x, y) => { const u = (x - x0) / L, v = (y - y0) / L, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= nx || j >= ny) return F.zm; const n = L / maille[j * nx + i], W = n + 1, Z = H[j * nx + i], p = (u - i) * n, q = (v - j) * n, a = Math.min(n - 1, p | 0), b = Math.min(n - 1, q | 0), f = p - a, g = q - b, k = b * W + a, z1 = Z[k + 1], z2 = Z[k + W]; return f + g < 1 ? Z[k] + (z1 - Z[k]) * f + (z2 - Z[k]) * g : Z[k + W + 1] + (z2 - Z[k + W + 1]) * (1 - f) + (z1 - Z[k + W + 1]) * (1 - g); };
     return { C, sol };
   }
@@ -350,17 +391,17 @@ const Boue = (() => {
         for (let i = a; i <= b; i++) {
           const pt = o => [T.X[i] - T.TY[i] * c * (HW + o), T.Y[i] + T.TX[i] * c * (HW + o)], pied = pt(F.FAL), som = pt(F.FAL + 6.2), zb = T.Z[i] - .8, zh = Math.max(zb + 1.4, R.sol(...som) + .12), Ht = zh - zb;
           // rocher en colonnes : joints verticaux et gros blocs
-          const bl = i / 4.6 + bruit(i / 9, c * 7) * 2.4, bf = bl - Math.floor(bl), bloc = TAB[(Math.floor(bl) * 57 + (c > 0 ? 9 : 5000)) & 65535], joint = Math.min(bf, 1 - bf), n2 = bruit(i / 15 + 40, c * 3); let od = 2;
+          const bl = i / 4.6 + bruit(i / 9, c * 7) * 2.4, bf = bl - Math.floor(bl), bloc = TAB[(Math.floor(bl) * 57 + (c > 0 ? 9 : 5000)) & 65535], joint = Math.min(bf, 1 - bf), n2 = bruit(i / 15 + 40, c * 3), mou = borne((.35 - bruit(i / 11, 3.3)) * 2, 0, .7); let od = 2;
           for (let k = 0; k < nr; k++) {
             const v0 = k / nr; let o, z; if (k === nr - 1) { o = 6.2; z = zh; } else if (k === nr - 2) { o = Math.min(5.4, od + .7); z = zh - .02 + .2 * bruit(i / 3, 8); } else {
               const v = k / (nr - 3); z = zb + Ht * v; const bz = bancs.find(q => z - zb < q[0] + q[1]) || bancs[0], det = fbm(i / 3.2 + 9, z / 2.6 + c * 11, 2), bz2 = TAB[(Math.floor(bl) * 31 + (bz[0] * 17 | 0) * 77) & 65535];
               o = 1.9 + v * 1.3 - bz[2] * .75 - (bloc - .5) * 1.5 - (bz2 - .5) * .9 - (det - .5) * 1.3 + gauss(joint / .09) * .75 - (n2 - .5) * 1.2; if (v < .2) o -= (.2 - v) * 5 * (.4 + n2); if (v > .9) o += (v - .9) * 9; o = od = borne(o, .1, 2.5 + 2.2 * v);
             }
-            const bt = borne(Math.min(i - i0, i1 - 1 - i) / 7, 0, 1); if (k < nr - 1) o += (1 - bt) * (4.2 + 1.2 * v0 - o) * .9; const [x, y] = pt(F.FAL + o), q = t.n++; t.P.set([x, z, -y], q * 3); t.K.set([20, borne((.35 - bruit(i / 11, 3.3)) * 2, 0, .7), plan.carriere ? 1 : 0, 0], q * 4);
+            const bt = borne(Math.min(i - i0, i1 - 1 - i) / 7, 0, 1); if (k < nr - 1) o += (1 - bt) * (4.2 + 1.2 * v0 - o) * .9; const [x, y] = pt(F.FAL + o), q = t.n++; t.P[q * 3] = x; t.P[q * 3 + 1] = z; t.P[q * 3 + 2] = -y; t.K[q * 4] = 20; t.K[q * 4 + 1] = mou; t.K[q * 4 + 2] = plan.carriere ? 1 : 0; t.K[q * 4 + 3] = 0;
           }
         }
-        for (let i = 0; i < nc - 1; i++) { if (T.open && a + i === T.coupe) continue; for (let k = 0; k < nr - 1; k++) { const p = n0 + i * nr + k, s = p + nr; if (c > 0) t.I.set([p, s, p + 1, s, s + 1, p + 1], t.q); else t.I.set([p, p + 1, s, s, p + 1, s + 1], t.q); t.q += 6; } }
-        const P = t.P; for (let i = 0; i < nc; i++) for (let k = 0; k < nr; k++) { const o = (n0 + i * nr + k) * 3, l = (i ? -nr : 0) * 3, r = (i < nc - 1 ? nr : 0) * 3, u = k ? -3 : 0, v = k < nr - 1 ? 3 : 0, ax = P[o + r] - P[o + l], ay = P[o + r + 1] - P[o + l + 1], az = P[o + r + 2] - P[o + l + 2], bx = P[o + v] - P[o + u], by = P[o + v + 1] - P[o + u + 1], bz = P[o + v + 2] - P[o + u + 2]; let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; if (c < 0) { x = -x; y = -y; z = -z; } const e = 1 / (Math.hypot(x, y, z) || 1); t.N.set([x * e, y * e, z * e], o); }
+        for (let i = 0; i < nc - 1; i++) { if (T.open && a + i === T.coupe) continue; for (let k = 0; k < nr - 1; k++) { const p = n0 + i * nr + k, s = p + nr; const u = c > 0 ? s : p + 1, v = c > 0 ? p + 1 : s, I = t.I; I[t.q++] = p; I[t.q++] = u; I[t.q++] = v; I[t.q++] = s; if (c > 0) { I[t.q++] = s + 1; I[t.q++] = p + 1; } else { I[t.q++] = p + 1; I[t.q++] = s + 1; } } }
+        const P = t.P; for (let i = 0; i < nc; i++) for (let k = 0; k < nr; k++) { const o = (n0 + i * nr + k) * 3, l = (i ? -nr : 0) * 3, r = (i < nc - 1 ? nr : 0) * 3, u = k ? -3 : 0, v = k < nr - 1 ? 3 : 0, ax = P[o + r] - P[o + l], ay = P[o + r + 1] - P[o + l + 1], az = P[o + r + 2] - P[o + l + 2], bx = P[o + v] - P[o + u], by = P[o + v + 1] - P[o + u + 1], bz = P[o + v + 2] - P[o + u + 2]; let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; if (c < 0) { x = -x; y = -y; z = -z; } const e = 1 / (hyp(x, y, z) || 1); t.N[o] = x * e; t.N[o + 1] = y * e; t.N[o + 2] = z * e; }
       }
       i0 = i1;
     }
@@ -426,7 +467,11 @@ float dt0=trBord(P.xz);
           vec3 lueur=vec3(0.);float eau=0.;
           // flaques : le niveau suit les creux
           float niv=mix(-.125,-.012,smoothstep(.36,.66,a1.a*.62+texture2D(uBr,P.xz*.011).r*.42)),bo=vA.z+(texture2D(uTe,P.xz*.52).b-.4)*.045*pr+(a2.r-.5)*.022;
-          eau=smoothstep(.010,-.006,bo-niv)*(1.-vB.y)*(1.-dehors)*(1.-vB.z)*step(.001,1.-hk);float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,rive*.7);
+          eau=smoothstep(.010,-.006,bo-niv)*(1.-vB.y)*(1.-dehors)*(1.-vB.z)*step(.001,1.-hk);
+#ifndef NEIGE
+ eau*=1.-.85*flaqueFendue(P.xz);
+#endif
+float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,rive*.7);
           // pont de bois : planches en travers
           if(vB.z>.5){float pl=vA.y/.34,id=floor(pl),f=abs(fract(pl)-.5);vec4 gr=texture2D(uBr,vec2(off*.09+id*.37,id*.173+fract(pl)*.05)),g2=texture2D(uBr,vec2(off*.5+id*.7,fract(pl)*.35+id*.31));
             c=mix(vec3(.115,.082,.055),vec3(.30,.225,.155),gr.r*.6+fract(id*.618)*.4)*(.65+.6*g2.g);c=mix(c,vec3(.055,.075,.022),smoothstep(.58,.8,gr.a)*.55);c=mix(c,vec3(.085,.055,.035),smoothstep(2.4,.4,abs(ao-1.6))*.55*a2.r+.2*vA.w);
@@ -459,19 +504,19 @@ float dt0=trBord(P.xz);
     for (let i = 0; i < N; i++) for (let k = 0; k < nc; k++) { const q = orn.relief(i, COLS[k]), j = i * nc + k; H[j] = q.h; O[j * 3] = q.orn; O[j * 3 + 1] = q.herbe; O[j * 3 + 2] = q.zone; }
     // colonnes gardées au loin
     const larges = []; for (let k = 0; k < nc; k++) if (k < 8 ? k % 3 === 0 || k === 7 : k >= nc - 8 ? (nc - 1 - k) % 3 === 0 || k === nc - 8 : (k - 8) % 4 === 0) larges.push(k);
-    const index = (m, cols, pas, i0) => { const I = []; for (let e = 0; e < m; e += pas) { const f = Math.min(m, e + pas); if (T.open && i0 + e <= T.coupe && i0 + f > T.coupe) continue; for (let c = 0; c < cols.length - 1; c++) { const a = e * nc + cols[c], b = e * nc + cols[c + 1], d = f * nc + cols[c], g = f * nc + cols[c + 1]; I.push(a, d, b, b, d, g); } } return new THREE.BufferAttribute(new Uint16Array(I), 1); };
+    const dejaI = {}, index = (m, cols, pas, i0) => { const cle = m + '/' + pas; if (dejaI[cle] && !T.open) return new THREE.BufferAttribute(dejaI[cle], 1); const I = []; for (let e = 0; e < m; e += pas) { const f = Math.min(m, e + pas); if (T.open && i0 + e <= T.coupe && i0 + f > T.coupe) continue; for (let c = 0; c < cols.length - 1; c++) { const a = e * nc + cols[c], b = e * nc + cols[c + 1], d = f * nc + cols[c], g = f * nc + cols[c + 1]; I.push(a, d, b, b, d, g); } } return new THREE.BufferAttribute(dejaI[cle] = new Uint16Array(I), 1); };
     const toutes = COLS.map((_, k) => k);
     for (let i0 = 0, m; i0 < N; i0 += m) {
       m = Math.min(BLOC, N - i0); if (T.open && i0 <= T.coupe && i0 + m > T.coupe) m = T.coupe + 1 - i0; // un tronçon n'enjambe jamais la coupure
       const nv = (m + 1) * nc, P = new Float32Array(nv * 3), Q = new Float32Array(nv * 3), A = new Float32Array(nv * 4), B = new Float32Array(nv * 4);
       for (let e = 0; e <= m; e++) { const i = (i0 + e) % N, ia = T.open && i === T.coupe + 1 ? i : (i + N - 1) % N, ib = T.open && i === T.coupe ? i : (i + 1) % N, hx = -T.TY[i], hy = T.TX[i]; for (let k = 0; k < nc; k++) {
         const j = e * nc + k, h = i * nc + k, off = COLS[k], ka = Math.max(0, k - 1), kb = Math.min(nc - 1, k + 1), gt = (H[i * nc + kb] - H[i * nc + ka]) / (COLS[kb] - COLS[ka]), gs = (H[ib * nc + k] + T.Z[ib] - H[ia * nc + k] - T.Z[ia]) / 2;
-        P[j * 3] = T.X[i] + hx * off; P[j * 3 + 1] = T.Z[i] + H[h]; P[j * 3 + 2] = -(T.Y[i] + hy * off); const nX = -(gt * hx + gs * T.TX[i]), nY = -(gt * hy + gs * T.TY[i]), l = 1 / Math.hypot(nX, nY, 1); Q[j * 3] = nX * l; Q[j * 3 + 1] = l; Q[j * 3 + 2] = -nY * l;
+        P[j * 3] = T.X[i] + hx * off; P[j * 3 + 1] = T.Z[i] + H[h]; P[j * 3 + 2] = -(T.Y[i] + hy * off); const nX = -(gt * hx + gs * T.TX[i]), nY = -(gt * hy + gs * T.TY[i]), l = 1 / hyp(nX, nY, 1); Q[j * 3] = nX * l; Q[j * 3 + 1] = l; Q[j * 3 + 2] = -nY * l;
         A[j * 4] = off; A[j * 4 + 1] = i0 + e; A[j * 4 + 2] = H[h]; A[j * 4 + 3] = O[h * 3]; B[j * 4] = O[h * 3 + 1]; B[j * 4 + 1] = O[h * 3 + 2]; B[j * 4 + 2] = orn.pont[i]; B[j * 4 + 3] = plan.carriere ? 1 : 0; } }
       const g = geometrie({ position: [P, 3], normal: [Q, 3], va: [A, 4], vb: [B, 4] }), fin = index(m, toutes, 1, i0), gros = index(m, larges, 4, i0); g.setIndex(fin); g.computeBoundingSphere(); const q = add(g, mat); q.frustumCulled = true; if (Traces.brancher) Traces.brancher(q); q.name = 'chemin'; blocs.push({ q, g, fin, gros, x: g.boundingSphere.center.x, z: g.boundingSphere.center.z, etat: 1 });
     }
     // relief fin près des caméras, simple plus loin
-    let suiv = 0; const maj = () => { const D = [34, 48, 80, 110][ctx.level()], cams = ctx.cameras(); for (const b of blocs) { let d = 1e9; for (const c of cams) d = Math.min(d, Math.hypot(c.x - b.x, c.z - b.z)); const e = d < D + 48 ? 1 : 0; if (e !== b.etat) { b.etat = e; b.g.setIndex(e ? b.fin : b.gros); } b.q.visible = d < 1000; } };
+    let suiv = 0; const maj = () => { const D = [34, 48, 80, 110][ctx.level()], cams = ctx.cameras(); for (const b of blocs) { let d = 1e9; for (const c of cams) d = Math.min(d, hyp(c.x - b.x, c.z - b.z)); const e = d < D + 48 ? 1 : 0; if (e !== b.etat) { b.etat = e; b.g.setIndex(e ? b.fin : b.gros); } b.q.visible = d < 1000; } };
     ctx.tick(t => { if (t > suiv || t < suiv - 1) { suiv = t + .2; maj(); } }); ctx.S.boue.chemin = blocs;
   }
 
@@ -488,7 +533,7 @@ float dt0=trBord(P.xz);
     }
     for (const t of F.torrents) { // ruban d'eau vive ; la cascade est le même ruban, à la verticale
       const P = [], Nn = [], K = [], I = [], L = t.P, nl = 7, rangs = []; let s = 0;
-      for (let i = 0; i < L.length; i++) { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l; if (i) s += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]);
+      for (let i = 0; i < L.length; i++) { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = hyp(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l; if (i) s += hyp(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]);
         const suiv = L[i + 1]; rangs.push([L[i][0], L[i][1], L[i][2], nx, ny, s, 0]); if (suiv && L[i][2] - suiv[2] > 5) { const dz = L[i][2] - suiv[2], ux = (suiv[0] - L[i][0]), uy = (suiv[1] - L[i][1]); t.saut = { x: suiv[0], y: suiv[1], z: suiv[2], haut: dz, nx, ny }; for (let e = 0; e <= 9; e++) { const v = e / 9, q = .18 + .62 * Math.sqrt(v); rangs.push([L[i][0] + ux * q, L[i][1] + uy * q, L[i][2] - dz * v * v * .2 - dz * v * .8, nx, ny, s + dz * v * .55, 1]); } s += dz * .4; } }
       rangs.forEach(([x, y, z, nx, ny, s, c], i) => { for (let k = 0; k < nl; k++) { const u = k / (nl - 1) * 2 - 1, w = c ? 2.7 : 4.4 + bruit(s / 6, u * 2) * .8; P.push(x + nx * u * w, z + (c ? -.25 * u * u : (bruit(s * .7, u * 3) - .5) * .16) , -(y + ny * u * w)); Nn.push(0, 1, 0); K.push(u, s, c); if (i && k) { const a = (i - 1) * nl + k - 1, b = i * nl + k - 1; I.push(a, a + 1, b, b, a + 1, b + 1); } } });
       const m = add(geometrie({ position: [new Float32Array(P), 3], normal: [new Float32Array(Nn), 3], fx: [new Float32Array(K), 3] }, new Uint16Array(I)), nappe('torrent', `void main(){vec3 e=vW-cameraPosition;float d=length(e);vec3 v=e/d;float ch=step(.5,vF.z);vec2 q=vec2(vF.x*1.1,vF.y*.16-uT*(ch>.5?1.15:.42));
@@ -551,7 +596,7 @@ float dt0=trBord(P.xz);
     if (monts) return monts; const NA = 720, NR = 22, P = new Float32Array((NA + 1) * (NR + 1) * 3), N = new Float32Array(P.length), I = [], Z = new Float32Array((NA + 1) * (NR + 1)), ray = j => 1350 + 1650 * j / NR;
     const crete = (x, y, n) => { let v = 0, a = .55, s = 0, w = 1; for (let k = 0; k < n; k++) { let b = 1 - Math.abs(bruit(x, y) * 2 - 1); b *= b; v += a * b * w; s += a; w = Math.min(1, b * 1.7); a *= .5; const t = x * 1.6 + y * 1.2 + 11.7; y = y * 1.6 - x * 1.2 + 5.9; x = t; } return v / s; };
     for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) { const a = i % NA / NA * 6.283185, R = ray(j), x = Math.cos(a) * R / 620, y = Math.sin(a) * R / 620, u = j / NR; Z[j * (NA + 1) + i] = -30 + (60 + 120 * fbm(x * 1.4 + 9, y * 1.4, 4)) * doux(0, .3, u) + crete(x + 31, y + 17, 5) * 760 * u * doux(.15, 1, u); }
-    for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) { const k = j * (NA + 1) + i, a = i / NA * 6.283185, R = ray(j), c = Math.cos(a), s = Math.sin(a), dr = (Z[Math.min(NR, j + 1) * (NA + 1) + i] - Z[Math.max(0, j - 1) * (NA + 1) + i]) / (3300 / NR), da = (Z[j * (NA + 1) + (i + 1) % NA] - Z[j * (NA + 1) + (i + NA - 1) % NA]) / (R * 12.56637 / NA), x = -(dr * c - da * s), y = -(dr * s + da * c), l = 1 / Math.hypot(x, y, 1); P.set([c * R, Z[k], -s * R], k * 3); N.set([x * l, l, -y * l], k * 3); if (i < NA && j < NR) I.push(k, k + NA + 1, k + 1, k + 1, k + NA + 1, k + NA + 2); }
+    for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) { const k = j * (NA + 1) + i, a = i / NA * 6.283185, R = ray(j), c = Math.cos(a), s = Math.sin(a), dr = (Z[Math.min(NR, j + 1) * (NA + 1) + i] - Z[Math.max(0, j - 1) * (NA + 1) + i]) / (3300 / NR), da = (Z[j * (NA + 1) + (i + 1) % NA] - Z[j * (NA + 1) + (i + NA - 1) % NA]) / (R * 12.56637 / NA), x = -(dr * c - da * s), y = -(dr * s + da * c), l = 1 / hyp(x, y, 1); P.set([c * R, Z[k], -s * R], k * 3); N.set([x * l, l, -y * l], k * 3); if (i < NA && j < NR) I.push(k, k + NA + 1, k + 1, k + 1, k + NA + 1, k + NA + 2); }
     return monts = geometrie({ position: [P, 3], normal: [N, 3] }, Uint32Array.from(I));
   }
   Decor.part('boue', 'ciel', 30, ctx => {
@@ -585,14 +630,14 @@ float dt0=trBord(P.xz);
   function peindre(P, C) { // géométrie prête pour Decor.matter()
     const n = P.length / 3, g = new THREE.BufferGeometry(), A = new Float32Array(n * 4); for (let i = 0; i < n; i++) { A[i * 4 + 1] = 1; A[i * 4 + 2] = .9; } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
     // normales relevées : lumière douce de feuillage
-    const N = g.attributes.normal.array; for (let i = 0; i < N.length; i += 3) { const y = N[i + 1] + .35, l = 1 / Math.hypot(N[i], y, N[i + 2]); N[i] *= l; N[i + 1] = y * l; N[i + 2] *= l; }
+    const N = g.attributes.normal.array; for (let i = 0; i < N.length; i += 3) { const y = N[i + 1] + .35, l = 1 / hyp(N[i], y, N[i + 2]); N[i] *= l; N[i + 1] = y * l; N[i + 2] *= l; }
     g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aux', new THREE.BufferAttribute(A, 4)); g.setAttribute('lim', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); g.setAttribute('wind', new THREE.BufferAttribute(new Float32Array(n), 1)); return g;
   }
   Decor.part('boue', 'flore', 80, ctx => {
     const { T, HW, S, r, ground, libre, occupy, many } = ctx, B = S.boue, F = B.F, { foret, tapis, semer, nuance, TOUR } = Flore, loin = (x, y, d) => F.proche(x, y).d >= Math.min(d, 38), N = T.N, long = N / 2000, car = B.carriere, sais = ctx.saison;
     const cedre = [], sapin = [], hetre = [], buisson = [], petit = [];
     // ouverture de la vue vers le lac et les places dégagées
-    const versLac = (x, y) => B.lac && Math.hypot(x - B.lac.x, y - B.lac.y) < B.lac.r + 34;
+    const versLac = (x, y) => B.lac && hyp(x - B.lac.x, y - B.lac.y) < B.lac.r + 34;
     const leger = ctx.level() < 2, vise = (car ? 620 : leger ? 1650 : 2900) * long;
     for (let k = 0; k < vise * 7 && cedre.length + sapin.length + hetre.length < vise; k++) {
       const s = Math.floor(r() * N), c = r() < .5 ? 1 : -1, e = (car ? 30 : 4.6) + 62 * r() ** 1.45, x = T.X[s] - T.TY[s] * c * (HW + e) + (r() - .5) * 3, y = T.Y[s] + T.TX[s] * c * (HW + e) + (r() - .5) * 3, ouv = B.ouvert(s);
@@ -609,7 +654,7 @@ float dt0=trBord(P.xz);
     foret(ctx, 'cedre', cedre, { n1: 6, D1: 34, D2: 78, D3: 140, n2: 30, ombres: 12, balance: .09 }); foret(ctx, 'epicea', sapin, { n1: 5, D1: 30, D2: 70, D3: 140, n2: 26, ombres: 12, balance: .09 });
     foret(ctx, 'hetre', hetre, { n1: 5, D1: 36, D2: 88, D3: 160, n2: 26, ombres: 12, balance: .1 }); foret(ctx, 'buisson', buisson, { n1: 6, D1: 20, D2: 44, n2: 26, ombres: 0, balance: .4 });
     // versants éloignés
-    const L1 = [], L2 = [], nb = Math.min(9000, 5200 * Math.sqrt(long)) * (leger ? .35 : 1); for (let k = 0; k < nb * 3 && L1.length + L2.length < nb; k++) { const x = F.x0 + 20 + r() * (F.LX - 40), y = F.y0 + 20 + r() * (F.LY - 40), d = F.lire(F.dist, x, y); if (d < (car ? 118 : 58) + HW + r() * 14 || d > 430 && r() < .4 || B.lac && Math.hypot(x - B.lac.x, y - B.lac.y) < B.lac.r + 5 || B.dEau(x, y) < 7 || versLac(x, y) && r() < .5) continue; const u = bruit(x / 90 + 7, y / 90) + (r() - .5) * .35, t = .9 + r() * .7, v = .75 + r() * .5; (u > .56 ? L2 : L1).push({ x, y, z: ground(x, y) - .6, h: r() * TOUR, s: t * (u > .56 ? .9 : 1), sy: t * (.9 + r() * .35), c: new THREE.Color(v * (1 + (r() - .5) * .25), v, v * .95) }); }
+    const L1 = [], L2 = [], nb = Math.min(9000, 5200 * Math.sqrt(long)) * (leger ? .35 : 1); for (let k = 0; k < nb * 3 && L1.length + L2.length < nb; k++) { const x = F.x0 + 20 + r() * (F.LX - 40), y = F.y0 + 20 + r() * (F.LY - 40), d = F.lire(F.dist, x, y); if (d < (car ? 118 : 58) + HW + r() * 14 || d > 430 && r() < .4 || B.lac && hyp(x - B.lac.x, y - B.lac.y) < B.lac.r + 5 || B.dEau(x, y) < 7 || versLac(x, y) && r() < .5) continue; const u = bruit(x / 90 + 7, y / 90) + (r() - .5) * .35, t = .9 + r() * .7, v = .75 + r() * .5; (u > .56 ? L2 : L1).push({ x, y, z: ground(x, y) - .6, h: r() * TOUR, s: t * (u > .56 ? .9 : 1), sy: t * (.9 + r() * .35), c: new THREE.Color(v * (1 + (r() - .5) * .25), v, v * .95) }); }
     const f = Flore.garde, m = Decor.matter(); many(sapinLoin(), m, L1); if (sais === 'hiver') for (const q of L2) q.c.setRGB(.9, .62, .75); many(rondLoin(), m, L2);
     // sous-bois et herbes
     const sol = (x, y) => ground(x, y) - .03, vert = (e, r, x, y) => { const v = .8 + r() * .4, j = r() ** 2 * .6 + .12 * Math.sin(x * .1 + y * .07); return new THREE.Color(v * (1 + j), v, v * (.92 - j * .3)); };
@@ -625,5 +670,5 @@ float dt0=trBord(P.xz);
     tapis(ctx, 'herbeM', f.hM, { P, C }, 48, 1500);
   });
 
-  return { matiere, GLSL, TERRE, SOL, uniformes, ZONE, bruit, fbm, outils, matiereTerrain, panneaux, matBrume, geometrie, Carreaux };
+  return { tint, cylindre, matiere, GLSL, TERRE, SOL, uniformes, ZONE, bruit, fbm, outils, matiereTerrain, panneaux, matBrume, geometrie, Carreaux };
 })();

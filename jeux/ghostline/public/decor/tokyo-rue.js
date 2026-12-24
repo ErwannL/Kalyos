@@ -3925,8 +3925,8 @@
         lampes.push(matrice(a.x, a.y, 0, a.h));
         const p = at(i + d, c * (HW - 1.8)),
           t = at(i + d, c * (HW + 2.6));
-        tache(p.x, p.y, p.h, 17, 14, '#ffd9a0', 0.13);
-        tache(t.x, t.y, t.h, 10, 8, '#ffd9a0', 0.12);
+        tache(p.x, p.y, p.h, 17, 14, '#ffcf94', 0.2);
+        tache(t.x, t.y, t.h, 10, 8, '#ffcf94', 0.3);
         break;
       }
     }
@@ -4055,7 +4055,7 @@
             m.tige(K.acier, [-W / 2, y - H / 2 + 0.5, 0.02], [W / 2, y - H / 2 + 0.5, 0.02], 0.012, 4);
           });
           const t = P(0, 5);
-          tache(t.x, t.y, hf, 14, 11, '#7a5cff', 0.22);
+          tache(t.x, t.y, hf, 14, 11, '#cfe0f4', 0.2);
         }
       }
       if (b.H < 24 && b.H > 9 && !sousMetro(b) && r() < 0.5) {
@@ -4311,7 +4311,7 @@
       obj.push({ m: pPres, L: lp, de: 0, a: 70 }, { m: pLoin, L: lp, de: 70, a: 330 });
     }
     pose(meuble('lampadaire'), mat, lampes, { cast: true }).userData.reflet = false;
-    pose(meuble('feu'), mat, feux).userData.reflet = false;
+    pose(meuble('feu'), mat, feux); // rouge et vert se reflètent sur la chaussée
     pose(
       modele('guirlande' + HW, () => guirlande(HW)),
       mat,
@@ -4346,12 +4346,19 @@
     for (const c of simples) {
       const o = gros.nb;
       for (const k of ['p', 'n', 'c', 'a']) for (const v of c.loin[k]) gros[k].push(v);
-      c.index = c.loin.i.map((v) => v + o);
-      gros.i.push(...c.index);
+      c.index = Uint32Array.from(c.loin.i, (v) => v + o);
+      for (const i of c.index) gros.i.push(i);
+      c.loin = null;
     }
     let nSimple = 0,
       cleSimple = '';
     const simple = gros.nb ? new THREE.Mesh(gros.sortie(), mat) : null;
+    // les géométries ont leur copie : on rend la mémoire des tableaux de construction (une centaine de Mo)
+    for (const c of secteurs.values()) {
+      c.pres = { tri: c.pres.tri }; // seul le compte est relu, par les séances de photos
+      c.loin = null;
+    }
+    gros.p = gros.n = gros.c = gros.a = gros.i = null;
     if (simple) {
       simple.frustumCulled = false;
       simple.onBeforeRender = (R, s, cam) => {

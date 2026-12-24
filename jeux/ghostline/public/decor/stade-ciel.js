@@ -392,9 +392,9 @@
           for(int i=0;i<60;i++){
             if(t>t1||T<.02)break;vec3 p=ro+rd*t+.5;vec4 s=texture(vol,vec3(p.xy,(p.z+floor(vP.w+.5))/3.));
             if(s.r>.18){
-              float e=texture(gr,(p*vS+vec3(uT*.9,-uT*.5,0.))/62.).r-.5,d=clamp((s.r+e*.24-.34)*4.5,0.,1.);
+              float e=texture(gr,(p*vS+vec3(uT*.9,-uT*.5,0.))/62.).r-.5,d=clamp((s.r+e*.42-.32)*2.7,0.,1.); // bords effilochés
               if(d>.004){
-                float o=1.-exp(-d*dt*.055);float l=s.g*mix(1.,.72,1.-d);
+                float o=1.-exp(-d*dt*.042);float l=s.g*mix(1.,.72,1.-d);
                 vec3 c=clair*(l*.92+.08)+fond*(.42+.5*s.b);sum+=T*o*c;T*=1.-o;
               }
               t+=dt*.6;
@@ -622,7 +622,8 @@
           col=mix(col,dot(col,vec3(.35,.6,.05))*vec3(1.75,1.02,.32),uAutomne*(1.-roc)*.62*smoothstep(1.,14.,w.y+g0.r*9.));
           float neige=smoothstep(245.,345.,w.y+uNeige*420.+(g0.r-.5)*170.+(g0.g-.5)*60.)*smoothstep(mix(.56,.78,uNeige),mix(.4,.48,uNeige),raide+(mur.g-.5)*.34+(g0.g-.5)*.14);neige*=1.-uNeige*.85*smoothstep(.3,.6,vB+(g1.g-.5)*.5);neige*=1.-uNeige*.45*pave;col=mix(col,vec3(.86,.91,.98),neige);
           col=mix(col,vec3(.5,.42,.27)*(.8+.4*g2.b),smoothstep(-.4,-.6,vB+(g2.g-.5)*.12)); // plage du lac
-          float ombre=mix(.6,1.,smoothstep(.36,.52,texture2D(tb,(w.xz+vec2(-uT*3.,0.))/1500.).r)); // ombre des nuages
+          col=mix(col,dot(col,vec3(.3,.6,.1))*vec3(1.1,1.,.72),.42*(1.-roc)*(1.-neige))*mix(.74,1.,max(roc,neige)); // verts de montagne, plus sourds qu'au bord de piste
+          float ombre=mix(.5,1.,smoothstep(.36,.52,texture2D(tb,(w.xz+vec2(-uT*3.,0.))/1500.).r)); // ombre des nuages
           vec3 L=sunC*max(dot(n,sunD),0.)*ombre+mix(hemB,hemA,n.y*.5+.5);
           gl_FragColor=vec4(air(col*L,w),1.);
           #include <encodings_fragment>
@@ -798,6 +799,7 @@
           co=mix(co,(co.g*.8+.05)*mix(mix(vec3(2.5,.55,.16),vec3(2.7,1.35,.2),smoothstep(.35,.62,t1.r)),vec3(1.5,1.3,.3),smoothstep(.55,.75,t0.g)),uAutomne*feu);
           co=mix(co,co*vec3(1.25,1.3,.8)+smoothstep(.56,.66,t1.g)*vec3(.55,.38,.42),uPrintemps*feu);
           co=mix(co,mix(co*.6+vec3(.05,.045,.045)*feu,vec3(.74,.79,.87),smoothstep(.05,.62,n.y+(a.g-.5)*.9*k+.12-.1*feu)),uNeige);
+          co=mix(co,dot(co,vec3(.3,.6,.1))*vec3(1.05,1.,.74),.4*(1.-uNeige)*(1.-uAutomne))*mix(.72,1.,uNeige);f*=mix(.55,1.1,smoothstep(-.7,.6,n.y)); // dessous des houppiers dans l'ombre
           gl_FragColor=vec4(air(co*f*lumiere(n)*1.05,vW),1.);
         #include <encodings_fragment>
         }`

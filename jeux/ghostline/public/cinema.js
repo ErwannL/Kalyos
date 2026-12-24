@@ -8,6 +8,10 @@
    Cinema.podium(track, voiture, t)    tour de la voiture à l'arrivée
    Le champ `coupe` vaut vrai sur la première image d'un nouveau plan.
 
+   Circuits à sauts, gués, obstacles ou drift : la télé annonce ces moments et les filme de près (au ras du sol après un tremplin, au bord du
+   gué, contre l'obstacle, en marche arrière devant une voiture en travers).
+   mem.ralenti (1 = normal, 0,32 au plus fort) : vitesse conseillée du replay pendant le vol du plus gros saut.
+
    Règle de sécurité : une caméra est soit dans le couloir de la route (sous 4,8 m : sous les portiques, câbles et viaducs),
    soit à plus de 45 m à la verticale de l'axe. Elle ne peut donc jamais entrer dans un mur, un immeuble ou une falaise. */
 const Cinema = (() => {
@@ -31,6 +35,11 @@ const Cinema = (() => {
   }
   const sol = (T, x, y, i) => { const z = T.Z ? Sim.zAt(T, x, y) : 0; return z === null ? T.Z[i] : z; };
   const vue = (eye, look, fov) => ({ eye, look, fov });
+  // Hauteur de caméra en (x, y) : au ras du sol, mais au-dessus des tremplins et des objets posés
+  function degagerXY(T, x, y, i0) {
+    let i = i0, b = 1e9; for (let k = -10; k <= 14; k++) { const j = (i0 + k + T.N) % T.N, d = (T.X[j] - x) ** 2 + (T.Y[j] - y) ** 2; if (d < b) { b = d; i = j; } } const off = -(x - T.X[i]) * T.TY[i] + (y - T.Y[i]) * T.TX[i];
+    return sol(T, x, y, i) + (T.plus ? degager(T, i, off, .5)[1] : .5);
+  }
   const largeur = T => T.hw - .25; // écart maximal des caméras de bord de piste
 
   /* ---------- repérage, une fois par circuit ---------- */
@@ -45,6 +54,29 @@ const Cinema = (() => {
     f = { fin, forts: forts.length ? forts : [[0, fin * .4, 1]], droite: Math.round(droite) }; fiches.set(T, f); return f;
   }
 
+  /* ---------- moments à filmer ---------- */
+  // Tremplins, gués et obstacles, dans l'ordre du circuit, en indices : { genre, i, fin, off, cote } ; grand = le tremplin sur toute la largeur abordé le plus vite
+  const spectacles = new WeakMap();
+  function spectacle(T) {
+    let q = spectacles.get(T); if (q) return q; q = { liste: [], grand: null }; spectacles.set(T, q); if (!T.plus) return q;
+    const rang = s => { let i = Math.min(T.N - 1, Math.max(0, Math.round(s * T.N / T.L))); while (i < T.N - 1 && T.S[i] < s) i++; while (i > 0 && T.S[i] > s) i--; return i; };
+    let elan = -1; for (const j of T.sauts || []) { if (j.bosse) continue; const i = rang(j.s), e = { genre: 'saut', i, fin: i + j.len, off: j.off, cote: j.off ? -Math.sign(j.off) : i % 2 ? 1 : -1, h: j.h }; q.liste.push(e); let n = 0; while (n < 300 && (T.open ? i - n > 0 : true) && Math.abs(T.K[(i - n + T.N) % T.N]) < .012) n++; const k = n + j.h * 40 + (j.plein ? 200 : 0); if (k > elan) { elan = k; q.grand = e; } }
+    for (const z of T.zones || []) if (z.type === 'eau') { const i = rang(z.s); q.liste.push({ genre: 'gue', i, fin: i + z.len, off: z.off, cote: i % 2 ? 1 : -1 }); }
+    let avant = -99; for (const o of T.objets || []) if (!o.saut && o.i - avant > 45) { avant = o.i; const v = T.voie ? T.voie[o.i] : 0; q.liste.push({ genre: 'obstacle', i: o.i, fin: o.i + 1, off: o.off, cote: Math.sign(v - o.off) || (o.off > 0 ? -1 : 1) }); }
+    q.liste.sort((a, b) => a.i - b.i); return q;
+  }
+  // Mètres entre l'indice i et l'indice j, en avant
+  const devant = (T, i, j) => { const d = j - i; return T.open ? d : (d % T.N + T.N) % T.N; };
+  // Plan court sur ce que le circuit a de particulier : u de 0 à 1 ; null si le circuit est ordinaire
+  function moment(T, u, n = 0) {
+    const L = largeur(T), q = spectacle(T), genres = ['saut', 'gue', 'obstacle'].filter(g => q.liste.some(e => e.genre === g)), g = genres[n % Math.max(1, genres.length)], e = g === 'saut' ? q.grand : q.liste.find(e => e.genre === g);
+    if (e && g === 'saut') return vue(point(T, e.fin + mix(27, 15, u), e.cote * L * mix(.85, .35, doux(u)), mix(.4, .75, u)), point(T, e.fin - 2, e.off, mix(1.6, 2.6, u)), mix(54, 62, u)); // au ras du sol, face au tremplin
+    if (e && g === 'gue') return vue(point(T, mix(e.i - 9, e.fin - 3, u), e.off + e.cote * mix(2.4, .6, u), mix(1.1, .55, doux(u))), point(T, mix(e.i + 14, e.fin + 20, u), e.off, .5), 62); // la caméra rase l'eau
+    if (e) { const s = mix(e.i - 34, e.i + 7, u), v = s => T.voie ? T.voie[Math.floor(indice(T, s)) % T.N] : 0, lisse = s => (v(s - 6) + v(s - 3) + v(s) + v(s + 3) + v(s + 6)) / 5; return vue(point(T, s, lisse(s), 1.05), point(T, s + 15, mix(lisse(s + 15), e.off, .35), .8), 66); } // la caméra se faufile
+    if (T.points) { const [, m, c] = fiche(T).forts[n % fiche(T).forts.length]; return vue(point(T, mix(m - 20, m + 16, u), -c * L * mix(.9, .75, u), mix(1.5, .8, u)), point(T, mix(m - 2, m + 34, u), c * L * mix(0, .4, u), .9), 60); } // à l'extérieur du virage, là où passeront les roues arrière
+    return null;
+  }
+
   /* ---------- présentation avant le départ ---------- */
   let dernier = -1;
   function intro(T, t) {
@@ -54,7 +86,7 @@ const Cinema = (() => {
     } else if (n === 0) { // la grille vue de face, au ras du sol
       const u = t / 1.75, e = u * .75 + doux(u) * .25; r = vue(point(T, mix(25, 13, e), mix(4.2, 2.6, e), mix(.75, 1.35, e)), point(T, mix(-12, -7, e), mix(-1, .4, e), .9), mix(46, 38, e));
     } else if (n === 1) { // le moment fort, à bonne vitesse, de l'intérieur vers l'extérieur du virage
-      const u = (t - 1.75) / 1.8; r = vue(point(T, mix(m - 52, m - 8, u), mix(-c, c, doux(u)) * largeur(T) * .55, mix(4.6, 2.4, doux(u))), point(T, mix(m - 18, m + 22, u), 0, .8), mix(62, 54, u));
+      const u = (t - 1.75) / 1.8; r = moment(T, u) || vue(point(T, mix(m - 52, m - 8, u), mix(-c, c, doux(u)) * largeur(T) * .55, mix(4.6, 2.4, doux(u))), point(T, mix(m - 18, m + 22, u), 0, .8), mix(62, 54, u));
     } else { // plongée depuis le ciel jusque derrière la grille
       const u = Math.min(1, pose((t - 3.55) / 2.05)), v = 1 - (1 - u) ** 1.7; r = vue(point(T, mix(-46, -14.5, v), 0, mix(74, 2.9, v)), point(T, mix(34, 4, v), 0, mix(0, 1.1, v)), mix(44, 60, u));
     }
@@ -66,7 +98,21 @@ const Cinema = (() => {
   function visible(T, x, y, a, b) { const l = Math.hypot(x - a, y - b), n = Math.ceil(l / 5); for (let i = 1; i < n; i++) if (Sim.dist(T, x + (a - x) * i / n, y + (b - y) * i / n) > T.hw + 1.2) return false; return true; }
   const ORDRE = ['bas', 'moyen', 'embarque', 'grue', 'bas', 'helico', 'moyen', 'bas', 'flanc', 'grue', 'moyen', 'face'];
   const HAUTEUR = { bas: 1.15, moyen: 2.3, grue: 4.5 }, DUREE = { embarque: 2.6, flanc: 2.2, face: 1.9, helico: 4 };
+  // Un tremplin, un gué ou un obstacle arrive : caméra fixe posée juste après, tout près du sol. Vrai si le plan est lancé.
+  const POSTES = { saut: [21, .42], gue: [6, .55], obstacle: [10, .8] };
+  function guetter(T, v, m) {
+    const portee = borne(v.vf * 1.7, 26, 85);
+    for (const e of spectacle(T).liste) {
+      const d = devant(T, v.idx, e.i); if (d < 5 || d > portee || m.vu === e || v.vf < 7) continue; m.vu = e; const [loin, h] = POSTES[e.genre];
+      for (const [cote, k] of [[e.cote, 1], [-e.cote, 1], [e.cote, .7]]) { // d'abord du côté dégagé
+        const p = point(T, e.fin + loin * k, cote * largeur(T), h); if (p[1] - sol(T, p[0], -p[2], e.i) > 1.6 || !visible(T, v.x, v.y, p[0], -p[2])) continue; // un objet occupe la place
+        m.type = e.genre; m.eye = p; m.fin = m.t + 7; m.pres = 1e9; m.cache = 0; m.debut = m.t; return true;
+      }
+    } return false;
+  }
+  const travers = v => Math.atan2(v.vl || 0, Math.max(4, v.vf)); // angle entre le nez et la trajectoire
   function choisir(T, v, m) {
+    if (Math.abs(travers(v)) > .2 && v.vf > 8 && m.avantTravers !== true) { m.type = 'travers'; m.fin = m.t + 2.6; m.cap = undefined; m.avantTravers = true; return; } m.avantTravers = false;
     for (let essai = 0; essai < 4; essai++) {
       const type = ORDRE[m.n++ % ORDRE.length];
       if (DUREE[type]) { if (type === 'helico' || v.vf > 9) { m.type = type; m.fin = m.t + DUREE[type]; return; } continue; }
@@ -83,18 +129,25 @@ const Cinema = (() => {
     const t = v.t ?? performance.now() / 1000; if (m.t === undefined || t < m.t - .5) { m.n = m.n || 0; m.t = t; m.type = null; } const dt = Math.min(.1, Math.max(0, t - m.t)); m.t = t;
     const co = Math.cos(v.h), si = Math.sin(v.h), saut = m.x !== undefined && Math.hypot(v.x - m.x, v.y - m.y) > 25; m.x = v.x; m.y = v.y;
     if (m.type && m.eye) { // caméra fixe : on la garde tant que la voiture reste visible et proche
-      const d = Math.hypot(v.x - m.eye[0], v.y + m.eye[2]); m.pres = Math.min(m.pres, d); m.cache = visible(T, v.x, v.y, m.eye[0], -m.eye[2]) ? 0 : (m.cache || 0) + dt; if (d > m.pres + 38 || m.cache > .22) m.fin = Math.min(m.fin, t);
+      const d = Math.hypot(v.x - m.eye[0], v.y + m.eye[2]); m.pres = Math.min(m.pres, d); m.cache = visible(T, v.x, v.y, m.eye[0], -m.eye[2]) ? 0 : (m.cache || 0) + dt; if (d > m.pres + (POSTES[m.type] ? 17 : 38) || m.cache > .22) m.fin = Math.min(m.fin, t);
     }
-    let coupe = false; if (!m.type || t >= m.fin || saut) { m.eye = null; m.cache = 0; choisir(T, v, m); coupe = true; }
+    let coupe = false; if (T.plus && !saut && !(POSTES[m.type] && t < m.fin) && t - (m.debut ?? -9) > 1.1 && guetter(T, v, m)) coupe = true; // un moment fort passe devant tout le reste
+    // glisse franche sur un circuit de drift : on se rapproche sans attendre la fin du plan
+    else if (T.points && !POSTES[m.type] && m.type !== 'travers' && Math.abs(travers(v)) > .32 && v.vf > 10 && t - (m.debut ?? -9) > 3.6) { m.eye = null; m.avantTravers = false; choisir(T, v, m); m.debut = t; coupe = true; }
+    else if (!m.type || t >= m.fin || saut) { m.eye = null; m.cache = 0; choisir(T, v, m); m.debut = t; coupe = true; }
+    { const g = spectacle(T).grand, d = g ? devant(T, g.i, v.idx) : -1, vol = g && v.air && d >= 0 && d < 95, but = vol ? .32 : 1; m.ralenti = mix(m.ralenti ?? 1, but, 1 - Math.exp(-dt * (vol ? 26 : 9))); if (m.ralenti > .985) m.ralenti = 1; }
     const z = sol(T, v.x, v.y, v.idx) + (v.alt || 0) * .85;
     // point attaché à la voiture : a mètres devant, b à gauche, ramené dans la route
     const embarque = (a, b, h) => { let k = 1, x, y; do { x = v.x + (co * a - si * b) * k; y = v.y + (si * a + co * b) * k; k -= .12; } while (k > .4 && Sim.dist(T, x, y) > T.hw + .3); return [x, sol(T, x, y, v.idx) + h, -y]; };
     let r; if (m.type === 'embarque') r = vue(embarque(-4.6, 1.5, 1.05), embarque(12, -.6, .9), 72);
     else if (m.type === 'flanc') r = vue(embarque(-1.2, 2.5, .72), embarque(5, .2, .75), 66);
     else if (m.type === 'face') r = vue(embarque(5.4, -.9, .85), embarque(-2, .3, .75), 58);
-    else if (m.type === 'helico') { const u = 1 - (m.fin - t) / DUREE.helico; r = vue(point(T, v.idx - mix(20, 8, u), 0, HAUT + 4), point(T, v.idx + 9, 0, .5), mix(38, 26, doux(u))); }
+    else if (m.type === 'travers') { // recule devant la voiture, dans l'axe de sa trajectoire : du côté opposé au nez, on voit tout le flanc
+      const cap = v.h + travers(v), e = m.cap === undefined ? 0 : cap - m.cap; m.cap = m.cap === undefined ? cap : m.cap + (e - Math.round(e / 6.2832) * 6.2832) * (1 - Math.exp(-dt * 5)); const A = Math.cos(m.cap), B = Math.sin(m.cap), g = Math.sign(travers(v)) || 1; let k = 1, x, y;
+      do { x = v.x + (A * 5.4 - B * g * 2.1) * k; y = v.y + (B * 5.4 + A * g * 2.1) * k; k -= .08; } while (k > .6 && Sim.dist(T, x, y) > T.hw + .3); const p = degagerXY(T, x, y, v.idx); r = vue([x, p, -y], [v.x, z + .5, -v.y], 60);
+    } else if (m.type === 'helico') { const u = 1 - (m.fin - t) / DUREE.helico; r = vue(point(T, v.idx - mix(20, 8, u), 0, HAUT + 4), point(T, v.idx + 9, 0, .5), mix(38, 26, doux(u))); }
     else {
-      const e = m.eye, av = borne(v.vf * .05, 0, 2.6), look = [v.x + co * av, z + .65, -(v.y + si * av)], d = Math.hypot(v.x - e[0], v.y + e[2], z - e[1]), but = borne(2 * Math.atan((m.type === 'bas' ? 3.4 : 4.4) / Math.max(1, d)) * 57.3, 13, 64);
+      const e = m.eye, av = borne(v.vf * .05, 0, 2.6), look = [v.x + co * av, z + .65, -(v.y + si * av)], d = Math.hypot(v.x - e[0], v.y + e[2], z - e[1]), but = borne(2 * Math.atan((m.type === 'bas' ? 3.4 : m.type === 'saut' ? 6 : POSTES[m.type] ? 3.8 : 4.4) / Math.max(1, d)) * 57.3, m.type === 'saut' ? 27 : 13, 64);
       m.fov = coupe ? but * 1.12 : mix(m.fov, but, 1 - Math.exp(-dt * (but > m.fov ? 7 : 2.6))); // le cadreur zoome avec un léger retard
       const w = d * .0032; look[1] += Math.sin(t * 1.9) * w; look[0] += Math.sin(t * 1.3) * w; r = vue(e.slice(), look, m.fov);
     }
@@ -103,8 +156,9 @@ const Cinema = (() => {
 
   /* ---------- décor des menus ---------- */
   function menu(T, t) {
-    const F = fiche(T), n = Math.floor(t / PLAN), u = t / PLAN - n, k = n % 7, V = i => F.forts[i % F.forts.length], L = largeur(T); let r;
-    if (k === 0) r = vue(point(T, mix(-34, -20, u), mix(-3.4, -2.2, u), mix(1.1, 1.7, u)), point(T, 22, 1, 2.2), 52);
+    const F = fiche(T), n = Math.floor(t / PLAN), u = t / PLAN - n, plus = T.plus && moment(T, 0) ? 2 : 0, k = n % (7 + plus), V = i => F.forts[i % F.forts.length], L = largeur(T); let r;
+    if (k > 6) r = moment(T, u, k - 7);
+    else if (k === 0) r = vue(point(T, mix(-34, -20, u), mix(-3.4, -2.2, u), mix(1.1, 1.7, u)), point(T, 22, 1, 2.2), 52);
     else if (k === 1) { const s = V(0)[1]; r = vue(point(T, mix(s - 70, s - 34, u), 0, HAUT + 6), point(T, mix(s + 4, s + 16, u), 0, 0), 48); }
     else if (k === 2) r = vue(point(T, F.droite - 20, mix(-L, L, doux(u)) * .9, 1.4), point(T, F.droite + 45, 0, 3.2), 44);
     else if (k === 3) { const [, s, c] = V(1); r = vue(point(T, mix(s + 26, s + 17, u), -c * L * .7, mix(1.2, 3, u)), point(T, s - 14, 0, 1.6), 50); }

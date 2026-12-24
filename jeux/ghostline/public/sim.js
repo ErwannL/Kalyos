@@ -374,62 +374,194 @@ const Sim = (() => {
     a = w[p++]; for (let h = 0; h < NH; h++) a += w[p++] * H[h]; c.tgas = Math.tanh(a);
     if (w.length > NW) { a = w[p++]; for (let h = 0; h < NH; h++) a += w[p++] * H[h]; c.thb = a > .5; }
   }
+  /* Troisième génération : même forme de réseau que la deuxième (mêmes schémas, mêmes sauvegardes), mais d'autres capteurs. Une valeur repère,
+     à la place d'un poids sans effet (le biais de la direction s'annule par symétrie), dit quels capteurs brancher : les anciens cerveaux gardent les leurs. */
+  const REPERE3 = 4096, P3 = (NI2 + 1) * NH2, gen3 = w => w.length === NW2 && w[P3] === REPERE3;
+  // Notes de copilote, calculées une fois par circuit : virage moyen (sommes cumulées) et vitesse qui laisse encore le temps de freiner pour la suite
+  const NOTES = new WeakMap();
+  function notes(t) {
+    let n = NOTES.get(t); if (n) return n; const N = t.N, V = t.voie, C = new Float64Array(2 * N + 1), vit = new Float32Array(N), F = t.phy, adh = F ? F.grip * .88 : t.drift ? 22 : 24, fr = (F ? F.frein : BRAKE) * .55;
+    const k = i => t.K[i] + (V ? (V[(i + 6) % N] - 2 * V[i] + V[(i + N - 6) % N]) / 36 : 0);
+    for (let i = 0; i < 2 * N; i++) C[i + 1] = C[i] + k(i % N);
+    let v2 = 80 * 80; for (let i = 2 * N - 1; i >= 0; i--) { v2 = Math.min(6400, v2 + 2 * fr, adh / Math.max(Math.abs(C[Math.min(2 * N, i + 5)] - C[Math.max(0, i - 4)]) / 9, .002)); vit[i % N] = Math.sqrt(v2); }
+    NOTES.set(t, n = { C, vit }); return n;
+  }
+  function sense3(t, c) {
+    const I = c.inp, n = RAYS.length, N = t.N, v = c.vf, sl = v > 5 ? Math.atan2(c.vl, v) : 0, a = c.h + sl, { C, vit } = notes(t), p = c.idx, V = t.voie;
+    // virages à droite (0 à 2) et à gauche (8 à 6) : loin, à moyenne distance, tout près
+    const virage = (k, d0, d1) => { const m = (C[p + d1] - C[p + d0]) / (d1 - d0) * 25; I[k] = m < 0 ? -m : 0; I[n - 1 - k] = m > 0 ? m : 0; }, d1 = 6 + (v * .35 | 0), d2 = 14 + (v * .9 | 0), d3 = 26 + (v * 1.8 | 0);
+    virage(2, 0, d1); virage(1, d1, d2); virage(0, d2, d3);
+    for (const [k, q] of COTES) { let d = ray(t, c.x, c.y, a + q); if (t.obs && t.obs.length) d = rayObs(t, p, c.x, c.y, Math.cos(a + q), Math.sin(a + q), d); I[k] = Math.sqrt(d / RANGE); }
+    I[4] = vit[(p + 2) % N] / 40;
+    // direction de la route (ou de la voie libre entre les obstacles) par rapport à celle de la voiture, de près et de loin
+    const vers = d => { const i = (p + d) % N, o = V ? V[i] : 0; let e = Math.atan2(t.Y[i] + t.TX[i] * o - c.y, t.X[i] - t.TY[i] * o - c.x) - a; return e - Math.round(e / 2 / Math.PI) * 2 * Math.PI; };
+    let g = 1, s = c.s0 + 6 + v * .5; if (t.zones && t.zones.length) { if (s >= t.L) s -= t.L; const z = zoneAt(t, s, c.off); if (z) g = z.g; }
+    I[n] = sl * 2; I[n + 1] = c.r / 2; I[n + 2] = (c.off - (V ? V[p] : 0)) / t.hw; I[n + 3] = vers(8 + (v * .35 | 0)) * 3; I[n + 4] = vers(14 + (v * .9 | 0)) * 3;
+    I[n + 5] = v / 40; I[n + 6] = c.sol ? 1 - c.sol.g : 0; I[n + 7] = 1 - g; I[n + 8] = c.air ? 1 : 0;
+  }
+  const COTES = [[3, -.3], [5, .3]];
+  // Borne douce : contrairement à la tangente hyperbolique elle ne s'aplatit jamais tout à fait. Un cerveau qui demande toujours « à fond » peut donc encore apprendre à ralentir.
+  const mou = x => x / (1 + Math.abs(x));
+  // Même réseau symétrique que think2, calculé en une fois : partie paire et partie impaire des capteurs. `vif` remplace la tangente hyperbolique, bien plus lente.
+  const vif = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x), PAIR = new Float64Array(9), IMP = new Float64Array(9);
+  function think3(w, c) {
+    const I = c.inp, H = c.hid; for (let i = 0; i < 4; i++) { PAIR[i] = (I[i] + I[8 - i]) / 2; IMP[i] = (I[i] - I[8 - i]) / 2; IMP[4 + i] = I[9 + i]; PAIR[5 + i] = I[14 + i]; } PAIR[4] = I[4]; IMP[8] = I[13];
+    let x = 0, y = 0, z = 0; const q0 = P3 + 1, q1 = q0 + NH2 + NI2 + 1, q2 = q1 + NH2 + NI2 + 1, impair = p => (w[p] - w[p + 8]) * IMP[0] + (w[p + 1] - w[p + 7]) * IMP[1] + (w[p + 2] - w[p + 6]) * IMP[2] + (w[p + 3] - w[p + 5]) * IMP[3] + w[p + 9] * IMP[4] + w[p + 10] * IMP[5] + w[p + 11] * IMP[6] + w[p + 12] * IMP[7] + w[p + 13] * IMP[8],
+      pair = p => (w[p] + w[p + 8]) * PAIR[0] + (w[p + 1] + w[p + 7]) * PAIR[1] + (w[p + 2] + w[p + 6]) * PAIR[2] + (w[p + 3] + w[p + 5]) * PAIR[3] + w[p + 4] * PAIR[4] + w[p + 14] * PAIR[5] + w[p + 15] * PAIR[6] + w[p + 16] * PAIR[7] + w[p + 17] * PAIR[8];
+    for (let h = 0, p = 1; h < NH2; h++, p += NI2 + 1) { const e = w[p - 1] + pair(p), o = impair(p), a = vif(e + o), b = vif(e - o); H[h] = a; x += w[q0 + h] * (a - b); y += w[q1 + h] * (a + b); z += w[q2 + h] * (a - b); }
+    c.cap = (PP.so & 1 ? mou : vif)(x / 2 + impair(q0 + NH2)); y = y / 2 + w[q1 - 1] + pair(q1 + NH2); c.allure = 1 + mou(y); c.angle = (PP.so & 2 ? mou : vif)(z / 2 + impair(q2 + NH2)) * PP.amax;
+  }
   // Un pas de pilotage IA : capteurs -> réseau -> commandes, 20 décisions par seconde
-  function drive(t, c, w, solid) { if (c.dead) return; if (w.length === NW2) { if (c.tick % 3 === 0) { sense2(t, c); think2(w, c); } reflexe(t, c); return step(t, c, c.tst, c.tgas, solid, c.thb); } if (c.tick % 3 === 0) { sense(t, c); think(w, c); } step(t, c, c.tst, c.tgas, solid, c.thb); }
+  function drive(t, c, w, solid) { if (c.dead) return; if (w.length === NW2) { if (c.tick % 3 === 0) if (gen3(w)) { sense3(t, c); think3(w, c); } else { sense2(t, c); think2(w, c); } reflexe(t, c); return step(t, c, c.tst, c.tgas, solid, c.thb); } if (c.tick % 3 === 0) { sense(t, c); think(w, c); } step(t, c, c.tst, c.tgas, solid, c.thb); }
 
   /* ---------- évolution ---------- */
-  const PP = { s0: .3, nes: 40, lr: 1, away: 9, ini: .5, hz: 1.05, h0: 4 }; // réglages de l'apprentissage
+  // Réglages de l'apprentissage de la troisième génération
+  const PP = {
+    n: 40, s0: .3, lr: 1, sc: 1,        // réglage fin : essais par génération, bruit de départ, vitesse d'adaptation des bruits
+    ini: .5, nh: 4,                     // cerveau neuf : taille des poids, neurones utilisés (moins il y en a, plus il apprend vite)
+    h0: 8, so: 3, amax: 1, hz: 1.05,                    // durée des premiers essais (s) et allongement par génération
+    faute: 6, fmax: 12, fst: .15, maxf: 6, // une faute coûte `faute` secondes, davantage quand les progrès s'arrêtent ; pas plus de `maxf` par essai
+    stag: 160,                          // générations sans progrès avant de repartir du champion
+    nl: 1, age: 15, perdu: 160,         // lignées indépendantes, générations accordées à chacune après son premier tour, abandon sans tour bouclé
+    lam: .4, np: 3, ap: 26, hc: 24, hp: 1.1, sp: 60, inv: 40, // circuits au score : part du score « sans coupure » dans la note, lignées mises en concours, générations et durée d'essai (s) de chacune, allongement, stagnation ; âge où une lignée accepte un pilote venu d'ailleurs
+    ...(typeof process !== 'undefined' && process.env.PP ? JSON.parse(process.env.PP) : {}),
+  };
   const gauss = r => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+  const ETAT = ['x', 'y', 'h', 'vx', 'vy', 'vf', 'vl', 'r', 'st', 'gas', 'idx', 'off', 's', 's0', 'sr', 'alt', 'vz', 'air', 'vol', 'sol', 'cap', 'allure', 'angle', 'hb', 'slip', 'hold']; // ce qui décrit la voiture à un instant, sans son chrono ni ses points
   class Trainer {
     constructor(track, o = {}) {
-      const NW = this.nw = track.nw; this.v2 = NW === NW2; this.hor = o.hor || PP.h0; this.rap = o.rap || track.max;
+      const NW = this.nw = track.nw, v2 = this.v2 = NW === NW2, lisible = w => w && w.length === NW && (!v2 || gen3(w));
+      if (v2 && (o.champ && !gen3(o.champ) || o.pop && !o.pop.every(gen3))) o = { ...o, champ: null, champFit: undefined, pop: null, records: [], hist: [], gen: 1, hor: 0, rap: 0 }; // sauvegarde de la génération précédente : autres capteurs, on repart de zéro
+      this.hor = o.hor || PP.h0; this.rap = o.rap || track.max;
       this.track = track; this.n = o.n || 60; this.r = o.seed ? rng(o.seed) : Math.random; this.gen = o.gen || 1;
-      const neuf = () => { const w = new Float32Array(NW); for (let i = 0; i < NW; i++) w[i] = gauss(this.r) * (NW === NW2 ? PP.ini : .7); return w; };
       // `bases` : champions d'autres circuits. Les IA gardent leur expérience : deux tiers partent d'eux, un tiers de zéro.
-      const bases = (o.bases || []).filter(w => w.length === NW), cousin = i => { const b = bases[i % bases.length], w = b.slice(); if (i >= bases.length) { const sig = .02 * 12 ** this.r(); for (let k = 0; k < NW; k++) if (this.r() < .4) w[k] += gauss(this.r) * sig; } return w; };
-      this.pop = o.pop || Array.from({ length: this.n }, (_, i) => bases.length && i < this.n * .67 ? cousin(i) : neuf());
-      this.hist = o.hist || []; this.records = o.records || []; this.champ = o.champ || null; this.champFit = o.champFit ?? -1e9; this.spawn();
+      const bases = (o.bases || []).filter(lisible), cousin = i => { const b = bases[i % bases.length], w = b.slice(); if (i >= bases.length) { const sig = .02 * 12 ** this.r(); for (let k = 0; k < NW; k++) if (this.r() < .4) w[k] += gauss(this.r) * sig; } return w; };
+      this.pop = o.pop || Array.from({ length: this.n }, (_, i) => bases.length && i < this.n * .67 ? cousin(i) : this.neuf());
+      this.hist = o.hist || []; this.records = o.records || []; this.champ = o.champ || null; this.champFit = o.champFit ?? -1e9;
+      // Lignée en cours (troisième génération) : son champion, sa note, a-t-elle bouclé un tour, sa génération de départ
+      if (v2) { const fini = !!(this.champ && this.record); this.lg = { champ: this.champ, fit: this.champFit, fini, nee: this.gen, tour: this.gen, es: null, trace: null, pour: null }; this.finies = fini || bases.length ? null : []; this.concours = !!(track.points && this.finies && PP.np > 1); this.invite = null; }
+      this.spawn();
     }
     get record() { return this.records.length ? this.records[this.records.length - 1] : null; }
+    get es() { return this.v2 ? this.lg.es : null; }
+    set es(v) { if (this.v2) this.lg.es = v; }
+    neuf() { const w = new Float32Array(this.nw), s = this.v2 ? PP.ini : .7; for (let i = 0; i < w.length; i++) w[i] = gauss(this.r) * s; return w; }
     spawn() {
-    // Tant que personne n'a bouclé un tour, une génération sur deux part d'un endroit au hasard :
-    // les IA apprennent à piloter en général au lieu de rester bloquées sur un seul virage.
-    this.away = this.v2 ? this.gen % (this.record ? PP.away : 2) === 0 : !this.record && this.gen % 2 === 0; const at = this.away ? Math.floor(this.r() * (this.track.open ? this.track.fin - 80 : this.track.N)) : undefined;
-    this.cars = this.pop.map(() => newCar(this.track, at)); this.alive = this.n; this.t = 0; this.max = this.record && !this.track.points ? this.record.time * 1.35 + 2 : this.track.LR / 7;
-      // Deuxième génération : au début, les essais sont courts. Il faut aller loin en peu de temps, donc rouler vite avant de savoir finir. La durée s'allonge avec les progrès.
-      if (this.v2) this.max = Math.min(this.hor, this.track.points ? this.track.limite : this.record ? (this.record.w ? this.rap : 1e9) * 1.03 + 1 : this.track.max); }
-    step() {
-      let alive = 0;
-      for (let i = 0; i < this.n; i++) { const c = this.cars[i]; if (c.dead || c.done) continue; drive(this.track, c, this.pop[i], false); if (c.t - c.bestT > 2.5 || this.away && this.track.open && c.idx > this.track.fin) c.dead = true; if (!c.dead && !c.done) alive++; }
-      this.alive = alive; this.t += DT; if (!alive || this.t > this.max) { this.next(); return true; } return false;
+      // Tant que personne n'a bouclé un tour, une génération sur deux part d'un endroit au hasard :
+      // les IA apprennent à piloter en général au lieu de rester bloquées sur un seul virage.
+      const t = this.track; this.away = !(this.v2 ? this.lg.fini : this.record) && this.gen % 2 === 0; const at = this.away ? Math.floor(this.r() * (t.open ? t.fin - 80 : t.N)) : undefined;
+      if (this.v2) for (const w of this.pop) { w[P3] = REPERE3; for (let h = PP.nh; h < NH2; h++) for (let k = 0; k < 3; k++) w[P3 + 1 + h + k * (NH2 + NI2 + 1)] = 0; }
+      this.cars = this.pop.map(() => newCar(t, at)); this.alive = this.n; this.t = 0; this.max = this.record && !t.points ? this.record.time * 1.35 + 2 : t.LR / 7;
+      // Au début, les essais sont courts. Il faut aller loin en peu de temps, donc rouler vite avant de savoir finir. La durée s'allonge avec les progrès.
+      if (this.v2) this.max = Math.min(this.hor, t.points ? t.limite : this.lg.fini ? this.rap * 1.03 + 1 : t.max);
     }
+    step() {
+      let alive = 0; const suite = this.v2 && this.lg.trace && !this.away, t = this.track;
+      for (let i = 0; i < this.n; i++) {
+        const c = this.cars[i]; if (c.dead || c.done) continue; drive(t, c, this.pop[i], false);
+        if (t.points) { const d = c.chaine - (c.ch0 || 0); if (d > 0) c.base = (c.base || 0) + d; c.ch0 = c.chaine; }
+        if (c.t - c.bestT > 2.5 || this.away && t.open && c.idx > t.fin) c.dead = true;
+        if (c.dead && suite) this.relever(c); if (!c.dead && !c.done) alive++;
+      }
+      this.alive = alive; this.t += DT; if (!alive || this.t > this.max) { if (this.v2) this.suivante(); else this.next(); return true; } return false;
+    }
+    fit(c) { if (this.track.points) return c.s + c.pts * .5 + (c.done ? 500 : 0); return c.done ? this.track.LR + 2000 - c.time * 10 : c.s + c.bonus * (this.v2 ? 30 : 8); }
+
+    /* --- troisième génération --- */
+    // Une faute n'arrête plus l'essai une fois le circuit bouclé : la voiture repart un peu plus loin, dans l'état où le champion y passait, avec une pénalité.
+    // Un pilote rapide partout mais fragile à un endroit reste ainsi bien noté : l'évolution voit tout le tour, pas seulement le premier accident.
+    relever(c) {
+      const L = this.lg.trace; c.fautes = (c.fautes || 0) + 1; if (c.fautes > PP.maxf) return;
+      let k = c.kt || 0; while (k < L.length && L[k].s < c.s + 12) k++; if (k >= L.length) return;
+      for (const q of ETAT) c[q] = L[k][q]; c.kt = k; c.dead = false; c.best = c.s; c.bestT = c.t; c.combo = c.chaine = 0; c.mult = 1;
+    }
+    // États du champion le long de son tour, pour y remettre les voitures accidentées
+    tracer() {
+      const t = this.track, G = this.lg, c = newCar(t), L = []; G.pour = G.champ;
+      while (!c.done && !c.dead && c.t < t.max) { drive(t, c, G.champ, false); if (c.tick % 8 === 0) { const e = {}; for (const q of ETAT) e[q] = c[q]; L.push(e); } } G.trace = c.done ? L : null;
+    }
+    note(c) { // comme `fit`, moins les pénalités
+      let f = this.fit(c);
+      // Au score, une chaîne coupée divise les points par cinq : la note monte par falaises. On y mêle le score de la même glisse sans coupure, qui monte en pente douce vers le même but.
+      if (this.track.points) { f += PP.lam * .5 * (5 * (c.base || 0) - c.pts); return c.fautes ? f - c.fautes * .03 * Math.abs(this.lg.fit > -1e8 ? this.lg.fit : f) : f; }
+      if (!c.fautes) return f;
+      return f - c.fautes * 10 * (PP.faute + Math.min(PP.fmax, (this.lg.es ? this.lg.es.stag : 0) * PP.fst));
+    }
+    suivante() {
+      const G = this.lg, t = this.track, n = this.n, r = this.r, NW = this.nw; if (this.alive && this.hor < (this.concours ? PP.hc : t.max)) this.hor *= t.points ? PP.hp : PP.hz;
+      const F = this.cars.map(c => this.note(c)), ord = F.map((_, i) => i).sort((a, b) => F[b] - F[a]).filter((x, i, o) => !i || F[x] !== F[o[i - 1]]) /* sans clones */;
+      if (!this.away) {
+        const i = ord.find(i => !this.cars[i].fautes);
+        if (i !== undefined && F[i] > G.fit) { G.fit = F[i]; G.champ = this.pop[i].slice(); const c = this.cars[i]; G.reel = Math.max(G.reel ?? -1e9, this.fit(c)); if (c.done) { if (!G.fini) { G.fini = true; G.tour = this.gen; } this.rap = c.t; }
+          if (!t.points && F[i] > this.champFit) { this.champFit = F[i]; this.champ = G.champ; if (c.done) { this.records.push({ gen: this.gen, time: c.time, w: G.champ }); if (this.records.length > 40) this.records.splice(1 + Math.floor(this.records.length / 2), 1); } } }
+        // Au score, le champion montré et classé est celui qui marque vraiment le plus
+        if (t.points) { let b = -1, bf = this.champFit; this.cars.forEach((c, k) => { if (!c.fautes) { const f = this.fit(c); if (f > bf) { bf = f; b = k; } } });
+          if (b >= 0) { const c = this.cars[b]; this.champFit = bf; this.champ = this.pop[b].slice(); if (c.done && (!this.record || c.time < this.record.time)) { this.records.push({ gen: this.gen, time: c.time, w: this.champ }); if (this.records.length > 40) this.records.splice(1 + Math.floor(this.records.length / 2), 1); } } }
+        const c = this.cars[i ?? ord[0]]; this.hist.push([this.gen, Math.min(1, Math.max(0, c.s / t.LR)), c.done ? c.time : 0, this.cars.filter(c => c.done && !c.fautes).length]);
+        if (this.hist.length > 400) this.hist = this.hist.filter((_, i) => i % 2 || i > 390);
+      }
+      this.gen++; if (this.relayer()) return this.spawn();
+      const top = Math.min(ord.length, Math.floor(n * .22)), pick = () => this.pop[ord[Math.floor(r() * r() * top)]], out = [(G.champ || this.pop[ord[0]]).slice()];
+      for (let i = 0; i < Math.min(ord.length, 3); i++) out.push(this.pop[ord[i]].slice());
+      if (G.fini) { if (G.pour !== G.champ) this.tracer(); this.affiner(ord, out); out.push(G.es.m.slice()); }
+      while (out.length < n) {
+        if (!G.fini && out.length > n - 5) { out.push(this.neuf()); continue; }
+        const a = pick(), c = a.slice(); if (r() < .4) { const m = pick(), f = r() * 1.2; for (let i = 0; i < NW; i++) c[i] += (m[i] - a[i]) * f; }
+        const sig = Math.exp(Math.log(.008) + r() * Math.log(60)), dens = r() < .5 ? 1 : .15;
+        for (let i = 0; i < NW; i++) if (r() < dens) c[i] += gauss(r) * sig;
+        out.push(c);
+      }
+      this.pop = out; this.spawn();
+    }
+    // Plusieurs lignées partent de zéro l'une après l'autre : la première idée trouvée n'est pas toujours la bonne (glisse du mauvais côté, conduite trop sage).
+    // La meilleure continue seule. Une lignée qui n'arrive jamais au bout est abandonnée.
+    relayer() {
+      let G = this.lg; const v = this.invite;
+      // Un pilote d'une autre équipe : on l'adopte seulement quand la lignée a eu le temps de montrer ce qu'elle vaut
+      if (v && (G.fini ? this.gen - G.tour : this.gen - G.nee - 40) >= PP.inv) { this.invite = null; if (v.fit > this.fitLg() + (this.track.points ? .01 * Math.abs(v.fit) : 10)) { this.finies = null; this.concours = false; this.lg = { champ: v.w, fit: -1e9, fini: true, nee: this.gen, tour: this.gen, es: null, trace: null, pour: null }; this.rap = v.rap || this.rap; this.hor = Math.max(this.hor, this.rap * 1.2); this.autour(v.w); return true; } }
+      if (this.concours) { // au score : des lignées neuves, jugées sur des essais courts ; seule la meilleure continue
+        if (this.gen - G.nee < PP.ap) return false; G.rap = this.rap; G.hor = this.hor; this.finies.push(G); if (this.finies.length < PP.np) { this.lg = this.lignee(); return true; }
+        G = this.lg = this.finies.reduce((a, b) => b.fit > a.fit ? b : a); this.finies = null; this.concours = false; this.rap = G.rap; this.hor = G.hor; G.nee = G.tour = this.gen; if (G.champ) this.autour(G.champ); return true;
+      }
+      if (!G.fini && this.gen - G.nee > PP.perdu) { this.lg = this.lignee(); return true; }
+      if (!this.finies || !G.fini || this.gen - G.tour < PP.age) return false;
+      G.rap = this.rap; G.hor = this.hor; this.finies.push(G); if (this.finies.length < PP.nl) { this.lg = this.lignee(); return true; }
+      const B = this.finies.reduce((a, b) => b.fit > a.fit ? b : a); this.finies = null; if (B === G) return false;
+      this.lg = B; this.rap = B.rap; this.hor = B.hor; if (B.es) B.es.z = null; this.autour(B.champ); return true;
+    }
+    autour(w) { this.pop = this.pop.map((_, i) => { const x = w.slice(), s = .01 * 20 ** this.r(); if (i) for (let k = 0; k < x.length; k++) x[k] += gauss(this.r) * s; return x; }); }
+    fitLg() { return this.track.points ? this.lg.reel ?? -1e9 : this.lg.fit; } // vraie note de la lignée, comparable d'une équipe à l'autre
+    lignee() { this.hor = PP.h0; this.rap = this.track.max; this.pop = this.pop.map(() => this.neuf()); return { champ: null, fit: -1e9, fini: false, nee: this.gen, tour: 0, es: null, trace: null, pour: null }; }
     // Réglage fin (stratégie d'évolution, variance propre à chaque connexion) : une partie des essais entoure un pilote moyen qui se déplace vers les meilleurs
     affiner(ord, out) {
-      const D = this.nw, L = PP.nes, r = this.r; let E = this.es;
-      if (!E) E = this.es = { m: this.champ.slice(), s: PP.s0, C: new Float32Array(D).fill(1), pc: new Float32Array(D), ps: new Float32Array(D), z: null, base: 0, mieux: this.champFit, stag: 0 };
-      if (E.z && !this.away) {
+      const D = this.nw, L = PP.n, r = this.r, G = this.lg; let E = G.es;
+      if (E && E.z) {
         const rang = ord.filter(i => i >= E.i0 && i < E.i0 + L).slice(0, L >> 1), mu = rang.length;
         if (mu > 3) {
           let sw = 0, s2 = 0; const w = rang.map((_, k) => { const x = Math.log(L / 2 + .5) - Math.log(k + 1); sw += x; return x; }).map(x => x / sw); for (const x of w) s2 += x * x;
-          const me = 1 / s2, cs = (me + 2) / (D + me + 5), ds = 1 + cs, cc = 4 / (D + 4), c1 = Math.min(.3, 2 / ((D + 1.3) ** 2 + me) * (D + 2) / 3 * PP.lr), cm = Math.min(.5, 2 * (me - 2 + 1 / me) / ((D + 2) ** 2 + me) * (D + 2) / 3 * PP.lr), chi = Math.sqrt(D) * (1 - 1 / (4 * D)); let n2 = 0;
-          for (let j = 0; j < D; j++) { let y = 0; for (let k = 0; k < mu; k++) y += w[k] * E.z[rang[k] - E.i0][j]; const sd = Math.sqrt(E.C[j]); E.ps[j] = (1 - cs) * E.ps[j] + Math.sqrt(cs * (2 - cs) * me) * y; E.pc[j] = (1 - cc) * E.pc[j] + Math.sqrt(cc * (2 - cc) * me) * y * sd; let c = 0; for (let k = 0; k < mu; k++) c += w[k] * E.z[rang[k] - E.i0][j] ** 2; E.m[j] += E.s * sd * y; E.C[j] = E.C[j] * (1 - c1 - cm + cm * c) + c1 * E.pc[j] ** 2; n2 += E.ps[j] ** 2; }
+          const me = 1 / s2, De = D * PP.sc, cs = (me + 2) / (De + me + 5), ds = 1 + cs, cc = 4 / (De + 4), c1 = Math.min(.3, 2 / ((D + 1.3) ** 2 + me) * (D + 2) / 3 * PP.lr), cm = Math.min(.5, 2 * (me - 2 + 1 / me) / ((D + 2) ** 2 + me) * (D + 2) / 3 * PP.lr), chi = Math.sqrt(D) * (1 - 1 / (4 * D)); let n2 = 0;
+          for (let j = 0; j < D; j++) {
+            let y = 0, c = 0; for (let k = 0; k < mu; k++) { const z = E.z[rang[k] - E.i0][j]; y += w[k] * z; c += w[k] * z * z; } const sd = Math.sqrt(E.C[j]);
+            E.ps[j] = (1 - cs) * E.ps[j] + Math.sqrt(cs * (2 - cs) * me) * y; E.pc[j] = (1 - cc) * E.pc[j] + Math.sqrt(cc * (2 - cc) * me) * y * sd;
+            E.m[j] += E.s * sd * y; E.C[j] = E.C[j] * (1 - c1 - cm + cm * c) + c1 * E.pc[j] ** 2; n2 += E.ps[j] ** 2;
+          }
           E.s *= Math.exp(Math.max(-.3, Math.min(.3, cs / ds * (Math.sqrt(n2) / chi - 1)))); E.s = Math.max(.003, Math.min(1, E.s));
         }
-        if (this.champFit > E.mieux + .5) { E.mieux = this.champFit; E.stag = 0; } else if (++E.stag > 60) { this.es = null; }
+        if (G.fit > E.mieux + .5) { E.mieux = G.fit; E.stag = 0; } else if (++E.stag > (this.track.points ? PP.sp : PP.stag)) E = null;
       }
-      if (!this.es) return this.affiner(ord, out);
+      if (!E) E = G.es = { m: G.champ.slice(), s: PP.s0, C: new Float32Array(D).fill(1), pc: new Float32Array(D), ps: new Float32Array(D), z: null, i0: 0, mieux: G.fit, stag: 0 };
       E.i0 = out.length; E.z = []; for (let k = 0; k < L; k++) { const z = new Float32Array(D), x = new Float32Array(D); for (let j = 0; j < D; j++) { z[j] = gauss(r); x[j] = E.m[j] + E.s * Math.sqrt(E.C[j]) * z[j]; } E.z.push(z); out.push(x); }
     }
-    fit(c) { if (this.track.points) return c.s + c.pts * .5 + (c.done ? 500 : 0); return c.done ? this.track.LR + 2000 - c.time * 10 : c.s + c.bonus * (this.v2 ? 30 : 8); }
+
+    /* --- première génération : circuits sans dérapage --- */
     next() {
-      const NW = this.nw; if (this.v2 && this.alive && this.hor < this.track.max) this.hor *= PP.hz;
+      const NW = this.nw;
       const F = this.cars.map(c => this.fit(c)), ord = F.map((_, i) => i).sort((a, b) => F[b] - F[a]).filter((x, i, o) => !i || F[x] !== F[o[i - 1]]) /* sans clones */, b = ord[0], bc = this.cars[b];
       if (!this.away && F[b] > this.champFit) { this.champFit = F[b]; this.champ = this.pop[b].slice(); if (bc.done) this.records.push({ gen: this.gen, time: bc.time, w: this.champ }), this.rap = bc.t; if (this.records.length > 40) this.records.splice(1 + Math.floor(this.records.length / 2), 1); }
       if (!this.away) this.hist.push([this.gen, Math.min(1, Math.max(0, bc.s / this.track.LR)), bc.done ? bc.time : 0, this.cars.filter(c => c.done).length]);
       if (this.hist.length > 400) this.hist = this.hist.filter((_, i) => i % 2 || i > 390);
       const elite = 4, top = Math.min(ord.length, Math.floor(this.n * .22)), r = this.r, pick = () => this.pop[ord[Math.floor(r() * r() * top)]], out = [this.champ.slice()];
       for (let i = 0; i < Math.min(ord.length, elite - 1); i++) out.push(this.pop[ord[i]].slice());
-      if (this.v2 && this.record) this.affiner(ord, out);
       while (out.length < this.n) {
         if (!this.record && out.length > this.n - 5) { const w = new Float32Array(NW); for (let i = 0; i < NW; i++) w[i] = gauss(r) * .7; out.push(w); continue; }
         const a = pick(), c = a.slice(); if (r() < .4) { const m = pick(), f = r() * 1.2; for (let i = 0; i < NW; i++) c[i] += (m[i] - a[i]) * f; }
@@ -446,6 +578,6 @@ const Sim = (() => {
     while (!c.done && !c.dead && c.t < max) { drive(t, c, w, true); if (c.t - c.bestT > 4) break; while (m <= c.s) split[m++] = c.t - c.bonus; if (c.tick % 4 === 0) path.push(t.sauts ? [c.x, c.y, c.vf, c.gas, c.slip, c.alt] : [c.x, c.y, c.vf, c.gas, c.slip]); }
     return { path, split, time: c.done ? c.time : 0, s: c.s, hits: c.hits, bonus: c.bonus, raw: c.done ? c.time + c.bonus : 0 };
   }
-  return { tangage, rampe, zoneAt, OBJETS, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, step, sense, drive, ray, dist, lap, Trainer, rng };
+  return { gen3, REPERE3, PP, tangage, rampe, zoneAt, OBJETS, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, step, sense, drive, ray, dist, lap, Trainer, rng };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

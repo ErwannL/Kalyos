@@ -30,6 +30,15 @@ const Circuits = (() => {
   const NIVEAU = { stade: 1, vitesse: 2, epingles: 3, ligne: 2, prix: 3, traversee: 4, tokyo: 3, neons: 4, port: 4, touge: 4, montee: 4, descente: 5, canyon: 4, mesa: 3, desert: 3, chicanes: 2, tremplins: 2, barrages: 3, cascade: 4, derive: 3, derivecol: 4, derivemesa: 3, fondrieres: 2, foret: 4, carriere: 3 };
   const TOUS = MONDES.flatMap(m => m.ids), fiches = {};
   const valable = id => TOUS.includes(id) || /^[rncb][1-9]\d{0,3}$/.test(id);
+  /* Médailles et rivaux des circuits à obstacles, à sauts, de boue et de drift au score : la référence de sim.js y est trop lente ou trop forte.
+     Réglé pour que le platine soit entre 7 et 21 % du meilleur tour propre connu (IA entraînées, ou pilote d'essai bien réglé), comme sur les premiers circuits ; au score, à environ 75 % de leur score. */
+  const JUSTE = { chicanes: .87, barrages: .88, cascade: .94, fondrieres: 1.04, foret: 1.045, carriere: 1.07, derive: .88, derivecol: 1.28, derivemesa: .8 };
+  // Ce qu'il faut réussir sur chaque nouveau circuit, en une phrase
+  const OBJECTIFS = {
+    chicanes: 'Slalome entre les obstacles sans lever le pied. Les flèches montrent le bon côté.', barrages: 'La rue est barrée : choisis ta file de loin et garde ta vitesse.', tremplins: 'Prends chaque tremplin bien droit : une réception propre garde l\'élan.',
+    cascade: 'Saute les épaves, puis évite celles qui restent au milieu.', derive: 'Enchaîne les virages en glisse : le multiplicateur monte jusqu\'à 5.', derivecol: 'En descente, relie les épingles sans jamais te redresser.', derivemesa: 'Longs virages : une seule glisse peut tenir jusqu\'au suivant.',
+    fondrieres: 'La boue freine. Vise les bords secs et passe les gués bien droit.', foret: 'D\'un bout à l\'autre de la forêt : économise ton élan dans la boue et les bosses.', carriere: 'Deux tours entre les troncs et les trous. Le chemin sec est le plus rapide.',
+  };
   // Construit le circuit une seule fois, en garde l'essentiel et libère le reste
   function fiche(id, garder) {
     if (fiches[id]) return fiches[id];
@@ -38,7 +47,8 @@ const Circuits = (() => {
     let virages = 0, dedans = false;
     for (let i = 0; i < fin; i++) { const v = Math.abs(t.K[i]) > .012; if (v && !dedans) virages++; dedans = v; }
     const f = { id, nom: t.name, monde: t.theme, drift: t.drift, tours: t.laps, ouvert: t.open, long: t.LR, virages: virages * t.laps, pts, medailles: Sim.medailles(t), repere: Sim.repere(t),
-      points: !!t.points, limite: t.points ? t.limite : 0, obstacles: (t.objets || []).filter(o => !o.saut).length, sauts: (t.sauts || []).filter(j => !j.bosse).length, boue: (t.zones || []).length };
+      points: !!t.points, limite: t.points ? t.limite : 0, obstacles: (t.objets || []).filter(o => !o.saut).length, sauts: (t.sauts || []).filter(j => !j.bosse).length, boue: (t.zones || []).length, objectif: OBJECTIFS[id] || (t.points ? 'Le plus gros score gagne. Reste en travers.' : t.theme === 'boue' ? 'Évite la boue, garde ton élan dans les bosses.' : '') };
+    const juste = JUSTE[id] || 1, ajuste = t => f.points ? Sim.cleDe(Sim.ptsDe(t) * juste) : t * juste; f.repere = ajuste(f.repere); f.medailles = Object.fromEntries(Object.entries(f.medailles).map(([k, t]) => [k, ajuste(t)]));
     if (f.points) for (const k in f.medailles) f.medailles[k] = Sim.cleDe(Math.max(100, Math.round(Sim.ptsDe(f.medailles[k]) / 100) * 100)); // des scores ronds, faciles à retenir
     // Type d'épreuve : un circuit peut entrer dans plusieurs filtres
     f.genres = [f.points && 'drift', (f.obstacles || f.sauts) && 'cascade', f.monde === 'boue' && 'terrain'].filter(Boolean); if (!f.genres.length) f.genres.push('course');
@@ -55,7 +65,7 @@ const Circuits = (() => {
 const Profil = (() => {
   const store = Scores.backend, cache = {}, MAXI = 50;
   const neuf = () => ({ v: 1, xp: 0, courses: 0, km: 0, temps: 0, drift: 0, combo: 0, victoires: 0, boss: 0, propres: 0, vmax: 0, med: {}, succes: {}, secteurs: {}, mondes: {}, bossMondes: {}, coupes: {}, coupe: null, defi: { serie: 0, max: 0, total: 0, dernier: '' }, style: {}, vus: {},
-    vol: 0, sauts: 0, boue: 0, chaine: 0, points: 0 }); // plus long saut (s), nombre de sauts, boue parcourue (m), plus grosse chaîne et total de points de drift
+    froles: 0, vol: 0, sauts: 0, boue: 0, chaine: 0, points: 0 }); // plus long saut (s), nombre de sauts, boue parcourue (m), plus grosse chaîne et total de points de drift
   function lire(id) { return cache[id] ||= Object.assign(neuf(), store.get('profil:' + id) || {}); }
   const garder = id => store.set('profil:' + id, lire(id));
 
@@ -120,6 +130,7 @@ const Profil = (() => {
     ['ch2', 'Légendaire', 'Marque 25 000 points dans une seule chaîne', d => d.chaine >= 25000],
     ['pts', 'Millionnaire', 'Marque 1 000 000 points de drift en tout', d => d.points >= 1e6],
     ['cascade', 'Pas une égratignure', 'Finis un circuit à obstacles sans rien toucher', (d, b, c) => c.propre && c.circuit?.obstacles > 0],
+    ['frole', 'Au cheveu près', 'Frôle 5 obstacles dans la même course', (d, b, c) => c.froles >= 5],
     ['long', 'Endurance', 'Termine une course de plus de 100 s', (d, b, c) => c.temps > 100],
     ['s3', 'Sans faute', 'Bats tes trois secteurs dans la même course', (d, b, c) => c.secteursBattus === 3],
     ['photo', 'Photo-finish', 'Gagne avec moins de 0,1 s d\'avance', (d, b, c) => c.avance > 0 && c.avance < .1],
@@ -174,12 +185,12 @@ const Profil = (() => {
   function course(id, c) {
     const d = lire(id), f = c.circuit, avant = { xp: d.xp, niveau: niveau(d.xp) }, libres = ouverts(id), gains = [], dit = (nom, xp) => { xp = Math.round(xp); if (xp > 0) { gains.push([nom, xp]); d.xp += xp; } };
     const m0 = medaille(id, f.id), rang = Circuits.rang(f, c.t);
-    d.courses++; d.km += f.long / 1000; d.temps += c.temps || c.t; d.drift += c.drift || 0; d.combo = Math.max(d.combo, c.combo || 0); d.vol = Math.max(d.vol, c.vol || 0); d.sauts += c.sauts || 0; d.boue += c.boue || 0; d.chaine = Math.max(d.chaine, c.chaine || 0); if (f.points) d.points += Sim.ptsDe(c.t);
+    d.courses++; d.km += f.long / 1000; d.temps += c.temps || c.t; d.drift += c.drift || 0; d.combo = Math.max(d.combo, c.combo || 0); d.vol = Math.max(d.vol, c.vol || 0); d.sauts += c.sauts || 0; d.froles += c.froles || 0; d.boue += c.boue || 0; d.chaine = Math.max(d.chaine, c.chaine || 0); if (f.points) d.points += Sim.ptsDe(c.t);
     d.vmax = Math.max(d.vmax, Math.round(c.vmax || 0)); d.mondes[f.monde] = (d.mondes[f.monde] || 0) + 1;
     dit('Course terminée', 60 + f.long / 1000 * 70);
     if (c.propre) { d.propres++; dit(f.obstacles ? 'Sans rien toucher' : 'Sans toucher un mur', 60 + f.long / 1000 * 15); }
     if (f.points) dit('Points de drift', Math.min(320, 160 * Sim.ptsDe(c.t) / Math.max(1, Sim.ptsDe(f.medailles.or)))); else if (f.drift && c.drift > 1) dit('Drift', Math.min(200, c.drift * 7));
-    if (c.sauts) dit(c.sauts > 1 ? c.sauts + ' sauts' : 'Saut', Math.min(120, c.sauts * 15)); if (c.boue > 60) dit('Boue traversée', Math.min(100, c.boue / 8));
+    if (c.sauts) dit(c.sauts > 1 ? c.sauts + ' sauts' : 'Saut', Math.min(120, c.sauts * 15)); if (c.froles) dit(c.froles > 1 ? c.froles + ' obstacles frôlés' : 'Obstacle frôlé', Math.min(120, c.froles * 12)); if (c.boue > 60) dit('Boue traversée', Math.min(100, c.boue / 8));
     if (c.record) dit('Record personnel', 120);
     let battus = 0; const S = d.secteurs[f.id] ||= []; (c.secteurs || []).forEach((s, i) => { if (s && (!S[i] || s < S[i])) { if (S[i]) battus++; S[i] = s; } }); if (battus) dit(battus > 1 ? battus + ' secteurs records' : 'Secteur record', battus * 30);
     if (c.rivaux) dit('Adversaires battus', (c.rivaux + 1 - c.place) * 25); if (c.rivaux && c.place === 1) d.victoires++;
@@ -199,18 +210,20 @@ const Profil = (() => {
     { id: 'drift', monde: 'tokyo', nom: 'Championnat de Drift', force: 1.02, circuits: ['derive', 'derivemesa', 'derivecol'], mot: 'Pas de chrono : le plus gros score gagne. Reste en travers.' },
     { id: 'cascade', monde: 'canyon', nom: 'Coupe des Cascadeurs', force: 1.03, circuits: ['tremplins', 'chicanes', 'barrages', 'cascade'], mot: 'Tremplins, épaves et chicanes. Garde les yeux loin devant.' },
     { id: 'terrain', monde: 'boue', nom: 'Championnat Tout-terrain', force: 1.03, circuits: ['fondrieres', 'b4', 'carriere', 'foret'], mot: 'En 4x4 dans la boue, les gués et les bosses.' },
-    { id: 'monde', monde: 'canyon', nom: 'Grand Tour Ghostline', force: .98, circuits: ['ligne', 'port', 'descente', 'desert', 'prix', 'mesa'], mot: 'Six longues courses sur quatre mondes. La plus dure.' },
+    { id: 'monde', monde: 'canyon', nom: 'Grand Tour Ghostline', force: .98, circuits: ['ligne', 'port', 'descente', 'foret', 'desert', 'mesa'], mot: 'Six longues courses dans les cinq mondes. La plus dure.' },
   ];
   const POINTS = [15, 12, 10, 8, 6, 4];
   const RIVAUX = [{ nom: 'Nova', f: 1, c: '#ff5fa8' }, { nom: 'Kaze', f: 1.045, c: '#19d3ff' }, { nom: 'Volt', f: 1.09, c: '#c8f03a' }, { nom: 'Brume', f: 1.15, c: '#b9c4ff' }, { nom: 'Sable', f: 1.22, c: '#ffb45c' }];
   const graine = s => { let h = 7; for (const x of String(s)) h = (h * 31 + x.charCodeAt(0)) >>> 0; return h; };
   // Les cinq rivaux d'une manche : un vrai temps du classement s'il y en a un proche de leur niveau, sinon un temps de référence
-  function rivauxManche(coupe, k, f, moi) {
+  // `piste` : le circuit chargé. Il sert à mettre en piste un pilote d'essai au rythme voulu quand aucun vrai temps ne convient.
+  function rivauxManche(coupe, k, f, moi, piste) {
     const r = Sim.rng(graine(coupe.id + k + f.id)), dispo = Scores.all(f.id).filter(e => e.who !== moi), pris = new Set();
     return RIVAUX.map(v => {
       // Au score, le niveau se lit dans l'autre sens : le meilleur rival marque à peu près le score de la médaille d'or
       const niv = v.f * coupe.force * (.965 + r() * .07), but = f.points ? Sim.cleDe(Sim.ptsDe(f.repere) * 2.6 / niv ** 7) : Math.round(f.repere * niv * 100) / 100, proche = x => f.points ? Math.abs(Sim.ptsDe(x.t) / Sim.ptsDe(but) - 1) < .15 : Math.abs(x.t / but - 1) < .05;
-      const e = dispo.filter(x => !pris.has(x) && proche(x)).sort((a, b) => Math.abs(a.t - but) - Math.abs(b.t - but))[0]; if (e) pris.add(e); return { nom: v.nom, c: v.c, t: e ? e.t : but, entree: e || null };
+      const e = dispo.filter(x => !pris.has(x) && proche(x)).sort((a, b) => Math.abs(a.t - but) - Math.abs(b.t - but))[0]; if (e) pris.add(e); let x = e; if (!x && piste) { const g = Race.fantome(piste, but, pris); if (g) { pris.add(g.r); x = { ...g, id: 'rival:' + v.nom }; } }
+      return { nom: v.nom, c: v.c, t: x ? x.t : but, entree: x || null };
     });
   }
   function ouvrirCoupe(id, coupe) { const d = lire(id); if (!d.coupe || d.coupe.id !== coupe.id) d.coupe = { id: coupe.id, res: [] }; garder(id); return d.coupe; }

@@ -69,8 +69,8 @@
   /* ---------- morceaux de shader communs ---------- */
   const TETE = Saison.GLSL_GOUT + 'uniform float uNeige_,uPrintemps;'+'uniform sampler2D uBruit,uRoche,uSable,uStrate,uOmbre;uniform float uT;uniform vec3 uSol;uniform vec4 uBoite;\n' + PLI + `
     // Perspective aérienne : poussière dorée face au soleil, mauve de l'autre côté
-    vec3 teinteAir(vec3 v){float m=max(0.,dot(normalize(v.xz),normalize(uSol.xz)));return gout(mix(mix(vec3(.40,.29,.37),vec3(.80,.46,.30),smoothstep(-.1,.75,m)),vec3(1.02,.56,.27),pow(m,5.)));}
-    vec3 brume(vec3 c,vec3 w){vec3 e=w-cameraPosition;float d=length(e);float a=1.-exp(-max(0.,d-60.)/2100.);a*=mix(1.,.75,smoothstep(0.,260.,w.y));return mix(c,teinteAir(e),a);}
+    vec3 teinteAir(vec3 v){float m=max(0.,dot(normalize(v.xz),normalize(uSol.xz)));return gout(mix(mix(vec3(.43,.35,.40),vec3(.79,.53,.39),smoothstep(-.1,.75,m)),vec3(1.02,.64,.37),pow(m,5.)));}
+    vec3 brume(vec3 c,vec3 w){vec3 e=w-cameraPosition;float d=length(e);float a=1.-exp(-max(0.,d-40.)/1500.);a*=mix(1.,.75,smoothstep(0.,260.,w.y));return mix(c,teinteAir(e),a);}
     // ombre portée des falaises, calculée une fois pour tout le paysage ; y = occlusion du fond des gorges
     vec2 ombreSol(vec3 p,vec3 n){vec2 uv=(p.xz+n.xz*5.-uBoite.xy)*uBoite.zw;if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.)return vec2(1.);
       vec4 t=texture2D(uOmbre,uv);float h=t.r*300.-130.;return vec2(smoothstep(-2.2,2.6,p.y+1.2+n.y-h),clamp(1.-(t.g*300.-130.-p.y)*.016,.42,1.));}\n`;
@@ -113,7 +113,12 @@
           cRoche*=mix(vec3(.86,.80,.78),vec3(1.12,1.08,1.02),grand.r)*(.55+.75*rc.b+.35*rg.b)*mix(1.,.62+.75*rf.b,pres);
           // vernis du désert : coulures sombres verticales, et fissures
           vec2 cu=vec2((axe>.5?P.z:P.x)*.085,P.y*.0075+grand.a);float coul=texture2D(uBruit,cu).g*.65+texture2D(uBruit,cu*vec2(3.1,1.6)+.4).g*.35;
-          cRoche=mix(cRoche,cRoche*vec3(.36,.30,.33),smoothstep(.42,.78,coul)*.72*smoothstep(.35,.8,st.a+.25));
+          cRoche=mix(cRoche,cRoche*vec3(.46,.42,.44),smoothstep(.45,.85,coul)*.62*smoothstep(.35,.8,st.a+.25));
+          // fentes verticales qui découpent les bancs durs, grain du grès de tout près, traînées de poussière claire sous les replats
+          float lf=(axe>.5?P.z:P.x)+P.y*.12+(rg.r-.5)*2.2,fente=abs(texture2D(uBruit,vec2(lf*.026,.37+za*.004)).a-.5);cRoche*=mix(.38,1.,smoothstep(.0,.03+.02*rc.b,fente+(1.-st.a)*.05));
+          vec4 gr=mix(texture2D(uRoche,P.xy*1.9),texture2D(uRoche,P.zy*1.9),axe);float tout=smoothstep(26.,5.,dCam);cRoche*=mix(1.,.66+.72*gr.b,tout);
+          cRoche=mix(cRoche,vec3(.50,.33,.22)*(.6+.5*rc.b),smoothstep(.55,.85,texture2D(uBruit,cu*vec2(1.7,1.2)+.71).r)*.34);
+          cRoche=mix(vec3(dot(cRoche,vec3(.3,.6,.1)))*vec3(1.12,1.,.88),cRoche,.8);
           cRoche*=1.-.45*smoothstep(.16,.0,rf.b)*pres;
           float falaise=smoothstep(.17,.36,1.-N0.y+(moyen.a-.5)*.14+(rc.b-.45)*.12)*(1.-gravier);
           // sable, cailloutis, croûte d'argile
@@ -135,7 +140,7 @@
           diffuseColor.rgb=mix(cSable,cRoche,falaise)*(1.-.5*clamp(creux,-.25,1.));`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.96,.80,falaise*(1.-dep));')
         .replace('#include <normal_fragment_maps>', `
-          vec2 h2=(rc.xy*2.-1.)*1.25+(rg.xy*2.-1.)*.8+(rf.xy*2.-1.)*pres*.9;h2*=mix(1.,.55,loin);
+          vec2 h2=(rc.xy*2.-1.)*1.25+(rg.xy*2.-1.)*.8+(rf.xy*2.-1.)*pres*.9+(gr.xy*2.-1.)*tout*.7;h2*=mix(1.,.55,loin);
           vec3 pente=mix(mix(vec3(h2.x,h2.y,0.),vec3(0.,h2.y,h2.x),axe),vec3(h2.x,0.,h2.y),plat)*falaise;
           vec2 s2=(sa.xy*2.-1.)*.55*mix(1.,.15,loin)+(sb.xy*2.-1.)*.5+(texture2D(uRoche,P.xz*.6).xy*2.-1.)*caill*pres*.8+(gb.xy*2.-1.)*gravier*pres*1.1;
           pente+=vec3(s2.x,0.,s2.y)*(1.-falaise);
@@ -499,7 +504,7 @@
           float neuf=step(.42,h1)*clamp(.5-d1/(wo+ws),0.,1.);col=mix(col,vec3(.062,.056,.055)*(.6+.8*g1.b)*(.8+.4*mc2.r),neuf*.82);
           float goudron=step(.42,h1)*bande(d1,.05,wo+ws)*.85;
           // serpents de goudron sur les fissures, joints de coulée
-          goudron=max(goudron,fi.g*(1.-neuf));goudron=max(goudron,bande(off-.06*(mc3.g-.5)-.02,.025,wo)*.5);
+          goudron=max(goudron,fi.g*.62*(1.-neuf));goudron=max(goudron,bande(off-.06*(mc3.g-.5)-.02,.025,wo)*.5);
           goudron=max(goudron,bande(mod(s+7.+.25*sin(off*1.1),47.)-23.,.045,ws)*.9);
           col*=1.-.75*fi.r*(1.-neuf);col=mix(col,vec3(.014,.012,.012),goudron*.9);rugo=mix(rugo,.72,goudron);pente*=1.-.7*goudron;
           col*=1.-.42*fi.b*smoothstep(.35,.6,mc2.b);
@@ -516,7 +521,7 @@
           // sable : mord les bords en langues, s'étale au milieu par plaques, serpente avec le vent
           float lg=texture2D(uBruit,vec2(s*.021,off*.05)).r*.7+mc3.r*.35+mc2.b*.25,bordS=smoothstep(uHW-1.5*lg*lg-.05,uHW+.05,ao);
           float voile=smoothstep(.62,.86,mc1.b*.7+mc2.r*.4)*.34*(1.-.7*gomme);
-          vec2 vent=vec2(P.x*.055+P.y*.02-uT*.55,P.y*.33-P.x*.12);float serp=smoothstep(.60,.90,texture2D(uBruit,vent).r*.75+texture2D(uBruit,vent*2.1+.3).g*.4)*.20*smoothstep(160.,30.,loin);
+          vec2 vent=vec2(P.x*.055+P.y*.02-uT*.55,P.y*.33-P.x*.12);float serp=smoothstep(.60,.90,texture2D(uBruit,vent).r*.75+texture2D(uBruit,vent*2.1+.3).g*.4)*.26*smoothstep(190.,30.,loin);
           float sab=clamp(max(bordS,voile)*(.45+1.1*g2.b*.6+.5*mc3.a)+serp,0.,.96);
           vec4 gs=texture2D(uSable,P*.21);col=mix(col,mix(vec3(.38,.19,.11),vec3(.50,.29,.17),mc2.g)*(.75+.4*gs.b),sab);pente=mix(pente,vec3(gs.x-.5,0.,gs.y-.5)*1.1,sab*.8);rugo=mix(rugo,.95,sab);
           // mirage : au ras du bitume chaud, très loin, la route reflète le ciel
@@ -593,11 +598,11 @@
           float d=texture2D(uBruit,vec2(q.x*.75,q.y*1.9)+vec2(uT*.0009,0.)).a*.5+texture2D(uBruit,vec2(q.x*2.1,q.y*5.2)+.3).r*.34+texture2D(uBruit,vec2(q.x*6.,q.y*14.)+.6).g*.17;
           return (d-.36+(base-.52)*1.5-h*.55)*smoothstep(.02,.055,q.y+.02*d)-smoothstep(.22,.40,q.y)*.5;}
         void main(){vec3 d=normalize(vD);float h=max(d.y,-.05),m=max(0.,dot(d,uSol)),mh=max(0.,dot(normalize(d.xz),normalize(uSol.xz)));
-          vec3 c=mix(vec3(.40,.27,.42),vec3(.95,.47,.26),smoothstep(-.3,.8,mh+.2));c=mix(c,vec3(1.25,.72,.36),pow(mh,5.)*.85);
-          vec3 mi=mix(vec3(.26,.22,.42),vec3(.62,.30,.30),smoothstep(0.,.9,mh));
-          c=mix(c,mi,smoothstep(.03,.24,h));c=mix(c,vec3(.060,.105,.27),smoothstep(.13,.52,h));c=mix(c,vec3(.022,.042,.14),smoothstep(.55,1.,h));
+          vec3 c=mix(vec3(.43,.34,.40),vec3(.93,.53,.33),smoothstep(-.3,.8,mh+.2));c=mix(c,vec3(1.25,.72,.36),pow(mh,5.)*.85);
+          vec3 mi=mix(vec3(.25,.27,.40),vec3(.60,.38,.33),smoothstep(0.,.9,mh));
+          c=mix(c,mi,smoothstep(.03,.24,h));c=mix(c,vec3(.075,.135,.26),smoothstep(.13,.52,h));c=mix(c,vec3(.028,.056,.13),smoothstep(.55,1.,h));
           // ceinture de Vénus à l'opposé du soleil
-          c+=vec3(.20,.06,.10)*exp(-pow((h-.16)/.07,2.))*smoothstep(.3,0.,mh);
+          c+=vec3(.15,.06,.07)*exp(-pow((h-.16)/.07,2.))*smoothstep(.3,0.,mh);
           c+=vec3(1.1,.48,.18)*pow(m,10.)*.35+vec3(1.4,.85,.40)*pow(m,60.)*.45;
           // disque du soleil, énorme, aplati et rayé par la brume
           vec3 ux=normalize(cross(vec3(0.,1.,0.),uSol)),uy=cross(uSol,ux);vec2 so=vec2(dot(d,ux),dot(d,uy)*1.08);float ds=length(so),dis=smoothstep(.0545,.0520,ds)*step(0.,dot(d,uSol));
