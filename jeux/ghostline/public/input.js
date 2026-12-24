@@ -111,7 +111,19 @@ const Input = (() => {
     return { o, lire, lacher, brancher, appuye, ecart, courseMax: k => COURSE * o.mm * k / o.sens, lisseur, lisser, PRES, incliner: v => { pente = v; }, set surAppui(f) { surAppui = f; }, get volant() { return o.mode === 'glisse' ? volant : o.mode === 'incline' ? pente : montee; } };
   })();
 
+  /* Vibration d'un choc contre un tas : un motif par genre. feuilles : frôlement léger ; bonhomme : un coup mou puis des miettes ; pneus : coup sec et rebonds qui s'éteignent.
+     dev : périphérique du joueur ; doigt : vrai si le téléphone doit vibrer. Rend la durée en ms (la vibration continue de la route doit attendre). */
+  const MOTIFS = { feuilles: [[0, 150, 0, .5], [170, 110, 0, .28]], bonhomme: [[0, 120, .75, .35], [150, 70, .3, .15], [260, 60, .18, .1]], pneus: [[0, 90, 1, .8], [130, 70, .6, .3], [250, 60, .4, .2], [370, 50, .22, .1]] }; // [départ, durée, moteur fort, moteur fin]
+  const TELEPHONE = { feuilles: [14, 26, 10, 26, 8, 30, 6], bonhomme: [55, 50, 16, 60, 10], pneus: [70, 45, 34, 65, 20, 85, 12] };
+  let suite = []; const pulser = (n, ms, F, f) => { try { pads()[n]?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: F, weakMagnitude: f })?.catch?.(() => {}); } catch { /* manette sans vibration */ } };
+  function heurter(genre, force = .5, dev = 'tout', doigt = false) {
+    const M = MOTIFS[genre] || MOTIFS.feuilles, k = .4 + .6 * Math.max(0, Math.min(1, +force || 0)), n = dev.startsWith('pad') ? +dev[3] : 0; if (!Tactile.o.vib) return 0;
+    if (doigt) try { navigator.vibrate?.((TELEPHONE[genre] || TELEPHONE.feuilles).map((v, i) => i % 2 ? v : Math.max(6, Math.round(v * k)))); } catch { /* interdit dans ce cadre */ }
+    if ((dev === 'tout' || dev.startsWith('pad')) && pads()[n]) { suite = suite.filter(q => q.n !== n || (clearTimeout(q.t), false)); for (const [t, ms, F, f] of M) if (t) suite.push({ n, t: setTimeout(pulser, t, n, ms, F * k, f * k) }); else pulser(n, ms, F * k, f * k); }
+    const [t, ms] = M[M.length - 1]; return t + ms;
+  }
+
   // Périphérique de chaque joueur actif, sans conflit
   function assign(players) { if (players.length === 1) return [players[0].dev === 'auto' ? 'tout' : players[0].dev]; const used = new Set(players.map(p => p.dev).filter(d => d !== 'auto')), np = pads().length, pool = ['zqsd', 'fleches', 'pad0', 'pad1', 'pad2', 'pad3'].filter(d => !used.has(d)); return players.map(p => p.dev !== 'auto' ? p.dev : pool.shift() || 'zqsd'); }
-  return { down, read, assign, NAMES, Tactile, uses: c => USED.has(c), pads, clear() { for (const k in down) down[k] = false; for (const k in bref) bref[k] = 0; Tactile.lacher(); } };
+  return { down, read, assign, heurter, NAMES, Tactile, uses: c => USED.has(c), pads, clear() { for (const k in down) down[k] = false; for (const k in bref) bref[k] = 0; Tactile.lacher(); } };
 })();

@@ -31,7 +31,7 @@ const Regard = (() => {
 
   /* ---------- commandes du regard, une par joueur ---------- */
   // u, q : lacet et hauteur demandés ; du, dq : part posée à la souris ou au doigt ; zoom : distance ; libre : secondes avant le retour
-  const joueurs = [0, 1, 2, 3].map(() => ({ u: 0, q: 0, du: 0, dq: 0, zoom: 1, repos: 9, tenu: 0, derriere: false }));
+  const joueurs = [0, 1, 2, 3].map(() => ({ u: 0, q: 0, du: 0, dq: 0, zoom: 1, repos: 9, tenu: 0, derriere: false, hT: 9, hR: 0, hS: 0, hC: 0 }));
   const touches = {}, GAUCHE = { zqsd: 'KeyQ', fleches: 'Delete' }, DROITE = { zqsd: 'KeyE', fleches: 'PageDown' }, ARRIERE = { zqsd: 'KeyX', fleches: 'End' };
   const TOUCHES = new Set([GAUCHE, DROITE, ARRIERE].flatMap(Object.values)), COTE = 1.15;
   const presse = (K, dev) => ['zqsd', 'fleches'].some(k => (dev === k || dev === 'tout') && touches[K[k]]);
@@ -47,7 +47,13 @@ const Regard = (() => {
   const bouger = (i, dx, dy) => { const j = joueurs[i]; if (!j || o.regard === 'verrou') return; j.du = borne(j.du - dx, -3.1, 3.1); j.dq = borne(j.dq + dy * (o.inverse ? -1 : 1), -.35, 1.1); j.repos = 0; };
   const zoomer = (i, k) => { const j = joueurs[i]; if (j) j.zoom = borne(j.zoom * k, .62, 1.9); };
   const centrer = i => { const j = joueurs[i]; if (j) { j.du = j.dq = 0; j.zoom = 1; } }, relacher = () => { for (const k in touches) touches[k] = false; for (const j of joueurs) { j.tenu = 0; j.derriere = false; } };
-  const remettre = () => { relacher(); for (const j of joueurs) Object.assign(j, { u: 0, q: 0, du: 0, dq: 0 }); };
+  const remettre = () => { relacher(); for (const j of joueurs) Object.assign(j, { u: 0, q: 0, du: 0, dq: 0, hT: 9 }); };
+  /* Choc contre un tas : la caméra recule un instant, le champ s'ouvre, l'image tremble brièvement. Rien ne ralentit la course. i : rang du joueur ; cote -1..1 : décalage du choc. */
+  const HEURTS = { feuilles: [.35, .3], bonhomme: [.7, .75], pneus: [1, 1] };
+  function heurter(i, force = .5, genre = 'feuilles', cote = 0) {
+    const j = joueurs[i]; if (!j) return; const [r, s] = HEURTS[genre] || HEURTS.feuilles, f = .35 + .65 * (Number.isFinite(force) ? borne(force, 0, 1) : .5), calme = typeof document !== 'undefined' && document.body.classList.contains('calme') || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
+    j.hT = 0; j.hR = r * f * (calme ? .25 : 1); j.hS = calme ? 0 : s * f * o.secousses; j.hC = Number.isFinite(cote) ? borne(cote, -1, 1) : 0;
+  }
   /* Souris et doigts sur l'image nue du jeu : le volant et les pédales sont d'autres éléments, ils gardent leurs doigts.
      actif() : vrai pendant la conduite ; vue(x, y) : rang du joueur dont l'écran est touché. */
   function brancher(toile, actif, vue) {
@@ -140,7 +146,10 @@ const Regard = (() => {
     const n1 = plusLoin(T, i, 20 + v * .25), n2 = plusLoin(T, i, 46 + v * .6), fort = Math.min(1, Math.abs(e.d) * 2.4 + (e.haut || 0) * .4); // Corde du prochain virage : bord intérieur, là où la route tourne le plus. C'est elle que les voitures de devant ne doivent pas cacher
     let kc = 0, nc = -1; for (let q = 12; q < 34 + v * 1.1; q += 3) { const r = plusLoin(T, i, q), c = Math.abs(T.K[r]); if (c > kc * 1.05) { kc = c; nc = r; } else if (kc > .012 && c < kc * .5) break; } if (kc < .008) nc = n1; const bc = kc < .008 ? 0 : Math.sign(T.K[nc]) * T.hw * .85, C = [T.X[nc] - T.TY[nc] * bc, T.Y[nc] + T.TX[nc] * bc, altitude(T, nc) + .4]; e.c = neuf || !e.c ? C : e.c.map((q, k) => vers(q, C[k], 5, dt)); e.vir = vers(neuf ? 0 : e.vir || 0, Math.max(fort, Math.min(1, kc * 40)) * endroit, 6, dt);
     v0.axe = { force: o.transp, vir: e.vir, corde: e.c, moi: f, z: env.z, a: [T.X[n1], T.Y[n1], altitude(T, n1) + .5], b: [T.X[n2], T.Y[n2], altitude(T, n2) + .5] };
-    return { p: P, t: [P[0] + cos(A) * ct * 10, P[1] + sin(A) * ct * 10, P[2] + sin(e.pt) * 10], fov: borne(e.fov, 30, 100) };
+    // Choc contre un tas : recul bref (plus fort à 0,1 s, fini en une demi-seconde) et tremblement amorti
+    let ouvre = 0, incl = 0; if (j.hT < .8) { if (neuf) j.hT = 9; else { const t = j.hT += dt, r = j.hR * t / .1 * Math.exp(1 - t / .1), s = j.hS * Math.exp(-9 * t), bord = mode === 'capot' || mode === 'avant'; ouvre = r * 2.6; incl = s * .0075 * sin(t * 84); A += s * (.006 * sin(t * 61) - .008 * j.hC * Math.exp(-6 * t)); if (!bord && mode !== 'helico') { P[0] -= cos(A) * r * .75; P[1] -= sin(A) * r * .75; P[2] += r * .1; } } }
+    const cp = incl ? cos(e.pt + incl) : ct, sp = sin(e.pt + incl);
+    return { p: P, t: [P[0] + cos(A) * cp * 10, P[1] + sin(A) * cp * 10, P[2] + sp * 10], fov: borne(e.fov + ouvre, 30, 100) };
   }
 
   /* ---------- voitures transparentes ----------
@@ -184,6 +193,6 @@ const Regard = (() => {
   const NOTES = [[.055, 1, 'Épingle'], [.04, 2, 'Très serré'], [.028, 3, 'Serré'], [.02, 4, 'Moyen'], [.014, 5, 'Rapide'], [0, 6, 'À fond']];
   const note = v => { const n = NOTES.find(q => v.k >= q[0]); return v.angle > 2.1 && n[1] > 1 && v.k > .035 ? NOTES[0] : n; };
 
-  return { o, DEFAUT, regler, cadrer, get cadre() { return cadre; }, VUES, suivre, lire, brancher, centrer, remettre, relacher, joueurs, tramer, viser, uni, note, TOUCHES, estVue: m => m !== 'circuit' && m in VUES };
+  return { o, DEFAUT, regler, cadrer, get cadre() { return cadre; }, VUES, suivre, lire, brancher, heurter, centrer, remettre, relacher, joueurs, tramer, viser, uni, note, TOUCHES, estVue: m => m !== 'circuit' && m in VUES };
 })();
 if (typeof module !== 'undefined') module.exports = Regard;

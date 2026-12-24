@@ -85,8 +85,10 @@ const Mobile = (() => {
     return true;
   }
   const merite = c => secours.voiture !== c || secours.seul <= secours.pas * SEUL;
+  // Sur les circuits à tas : un petit geste nuance la voie conseillée, un geste franc mène jusqu'au bord de la route, donc au tas
+  const ecart = (x, large) => { const u = Math.abs(x), k = borne((u - .4) / .5, 0, 1); return Math.sign(x) * (2 * u + (large * 1.4 - 2 * u) * k * k); };
   const LEVE = { marge: .85, dec: 10, fort: 1.05, g: -.8 };
-  function guider([x, g, h], c, T, R) {
+  function guider([x, g, h], c, T, R, vise, pres, choc) { // vise : le tas que le joueur a choisi de prendre (Pilotage.choisirTas), ou null ; pres : le prochain tas debout, choisi ou non ; choc : un tas vient d'éclater, on aide un peu plus
     secours.frein = secours.cote = 0; if (!c || c.done || c.air) return [x, g, h]; const attend = attendre(x, g, h, c, T, R);
     // Coincé contre un mur : en Facile, la voiture recule toute seule en se remettant face à la route
     if (R.guidage > .5) {
@@ -98,11 +100,16 @@ const Mobile = (() => {
     if (R.guidage) {
       const large = Math.max(.5, T.hw - 2.6), d = 6 + v * .42, j = (c.idx + Math.round(d)) % N, voie = V ? V[j] : 0;
       // un doigt en retard pousse souvent vers l'extérieur du virage qui arrive : plus la voiture va vite, moins on l'écoute de ce côté-là
-      let q = 0; for (let n = 4; n < d * 1.5; n += 4) { const w = T.K[(c.idx + n) % N]; if (Math.abs(w) > Math.abs(q)) q = w; } if (x * q < 0) x *= 1 - R.guidage * borne(v * v * Math.abs(q) / adh * 2.5, 0, 1);
-      const cible = borne(voie + x * (V ? 2.2 : large), -large, large), e = tourAngle(Math.atan2(T.Y[j] + T.TX[j] * cible - c.y, T.X[j] - T.TY[j] * cible - c.x) - Math.atan2(c.vy, c.vx));
+      let q = 0; for (let n = 4; n < d * 1.5; n += 4) { const w = T.K[(c.idx + n) % N]; if (Math.abs(w) > Math.abs(q)) q = w; } if (x * q < 0 && !vise) x *= 1 - R.guidage * borne(v * v * Math.abs(q) / adh * 2.5, 0, 1);
+      let cible = borne(voie + (T.tas ? ecart(x, large) : x * (V ? 2.2 : large)), -large, large), jx = j, dv = d;
+      // Tas : le pouce tenu vers lui y mène. Une fois choisi, on le prend au milieu même si le pouce se relâche
+      const p = vise || (T.tas ? pres : null), va = p && x * (p.q.off - T.voie[p.q.i]) > 0 && Math.abs(x) > .45; if (vise || va) { cible = p.q.off; if (va || Math.abs(x) > .45) { const o = T.voie[p.q.i] + ecart(x, large); for (const q of p.mur) if (Math.abs(q.off - o) < Math.abs(cible - o)) cible = q.off; } } // plusieurs tas de front : le pouce choisit lequel
+      else if (p && p.m < d + 6) cible = borne(T.voie[p.q.i] + ecart(x, large), -large, large);
+      if (p && p.m < d + 6) { dv = Math.max(5, Math.min(d, vise ? p.m : Math.max(13, p.m + 8))); jx = (c.idx + Math.round(dv)) % N; }
+      const e = tourAngle(Math.atan2(T.Y[jx] + T.TX[jx] * cible - c.y, T.X[jx] - T.TY[jx] * cible - c.x) - Math.atan2(c.vy, c.vx));
       // rotation nécessaire, en part de ce que les pneus acceptent, ramenée au volant attendu par pilotage.js
-      const max = Math.min(v / (8.5 + v * v / F.ks), adh * .93 / v), a = borne(2 * v * Math.sin(borne(e, -1.4, 1.4)) / d / max, -1, 1), p = 1.1 + .4 * borne((v - 10) / 45, 0, 1), route = Math.sign(a) * Math.abs(a) ** (1 / p);
-      x = borne(route * R.guidage + x * (1 - R.guidage), -1, 1);
+      const max = Math.min(v / (8.5 + v * v / F.ks), adh * .93 / v), a = borne(2 * v * Math.sin(borne(e, -1.4, 1.4)) / dv / max, -1, 1), puis = 1.1 + .4 * borne((v - 10) / 45, 0, 1), route = Math.sign(a) * Math.abs(a) ** (1 / puis);
+      const G = choc ? Math.max(R.guidage, .7) : R.guidage; x = borne(route * G + x * (1 - G), -1, 1);
     }
     /* Adhérence qu'il faudra pour ne pas toucher le bord vers lequel la voiture glisse : 1 = tout ce que les pneus peuvent donner. */
     const i = c.idx, lat = -c.vx * T.TY[i] + c.vy * T.TX[i], cote = Math.sign(lat), besoin = (lat * lat / 2 / Math.max(.4, T.hw - 1.5 - c.off * cote) - v * v * T.K[i] * cote) / adh;
@@ -117,9 +124,9 @@ const Mobile = (() => {
     }
     if (R.frein && g > 0) {
       const fort = R.frein > 1, marge = fort ? .65 : 1.15, dec = (F.frein || 32) * (fort ? .55 : .8); let trop = 0;
-      for (let d = 0; d < 120; d += 3) { const i = (c.idx + d) % N, k = Math.abs(T.K[i]) + (V ? Math.abs(V[(i + 6) % N] - 2 * V[i] + V[(i + N - 6) % N]) / 36 : 0); if (k < .004) continue; const m = adh * marge * (T.points ? 1.05 : 1) / k + 2 * dec * d; if (v * v > m) trop = Math.max(trop, v * v / m); }
+      for (let d = 0; d < 120; d += 3) { const i = (c.idx + d) % N, k = Math.abs(T.K[i]) + (V && !vise /* pas de frein devant un tas choisi */ ? Math.abs(V[(i + 6) % N] - 2 * V[i] + V[(i + N - 6) % N]) / 36 : 0); if (k < .004) continue; const m = adh * marge * (T.points ? 1.05 : 1) / k + 2 * dec * d; if (v * v > m) trop = Math.max(trop, v * v / m); }
       if (trop && h) { if (trop > 1.3) { h = 0; g = -.7; } else g = .06; secours.frein = .5; } // en glisse : un filet de gaz, car gaz coupé serre le frein à main
-      else if (trop || besoin > .85 && lat * lat > 4) { g = trop < 1 && besoin < 1.3 ? 0 : trop < 1 ? -.5 : trop > 1.12 ? -.8 : 0; secours.frein = g < 0 ? 1 : .5; }
+      else if (trop || !vise && besoin > .85 && lat * lat > 4) { g = trop < 1 && besoin < 1.3 ? 0 : trop < 1 ? -.5 : trop > 1.12 ? -.8 : 0; secours.frein = g < 0 ? 1 : .5; }
     }
     /* Sans aide au freinage, le pouce qui tient Drift ne peut pas aussi tenir Frein, et le gaz automatique pousserait la voiture dans le mur extérieur.
        Le gaz étant tenu par le jeu, c'est au jeu de le lâcher : il lève, puis freine un peu, si la glisse arrive trop vite pour le virage. */
@@ -133,8 +140,8 @@ const Mobile = (() => {
   // Du doigt aux commandes de la voiture : coup de main, puis filtre commun. Un état du filtre par voiture.
   const etats = new WeakMap(); let vuFrein = 0;
   function piloter(brut, c, T) {
-    const R = REG().doigt, v = guider(brut, c, T, R); if (typeof Pilotage === 'undefined' || !c) return v;
-    let e = etats.get(c); if (!e) etats.set(c, e = Pilotage.etat());
+    const R = REG().doigt; if (typeof Pilotage === 'undefined' || !c) return guider(brut, c, T, R);
+    let e = etats.get(c); if (!e) etats.set(c, e = Pilotage.etat()); const vise = Pilotage.choisirTas(brut[0], c, T, e, Sim.DT), v = guider(brut, c, T, R, vise, e.pres, e.choc > 0);
     if (v[2] && secours.cote && e.sens && e.sens !== secours.cote) v[2] = 0; // glisse du mauvais côté : on la termine avant de repartir dans le virage
     const s = Pilotage.filtrer(v, c, T, Sim.DT, { aide: R.aide, sens: 1, source: 'tactile' }, e);
     if (R.guidage > .5 && T.points && s[2] && c.vf < 18 && Math.abs(Math.atan2(c.vl, c.vf)) > .3) s[2] = 0; // déjà bien en travers et lente : serrer encore le frein à main l'arrêterait

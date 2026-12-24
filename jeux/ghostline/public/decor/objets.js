@@ -505,7 +505,7 @@ const Objets = (() => {
   const simple = (m, tol) => m['s' + tol] || (m['s' + tol] = typeof Allege === 'undefined' ? m.fin : Allege.simplifier(m.fin, tol));
 
   function* obstacles(ctx) {
-    const { T, th, TH } = ctx, r = ctx.r, hw = T.hw, leger = ctx.level() < 2, zT = (x, y) => ctx.zT(x, y) || 0, mat = Decor.matter(); if (!T.objets.length) return; nuit = th === 'tokyo' || TH.night ? 1 : th === 'boue' ? .6 : .22;
+    const { T, th, TH } = ctx, r = ctx.r, hw = T.hw, leger = ctx.level() < 2, zT = (x, y) => ctx.zT(x, y) || 0, mat = Decor.matter(); if (!T.objets.length) { if (T.tas) voieLibre(ctx); return; } nuit = th === 'tokyo' || TH.night ? 1 : th === 'boue' ? .6 : .22;
     // repère posé sur la route en (x, y), cap h, incliné comme elle
     const repere = (x, y, h, e = 1.2) => { const c = Math.cos(h), s = Math.sin(h), z = (a, b) => zT(x + c * a - s * b, y + s * a + c * b), X = new V(c * 2 * e, z(e, 0) - z(-e, 0), -s * 2 * e).normalize(), G = new V(-s * 2 * e, z(0, e) - z(0, -e), -c * 2 * e).normalize(), Y = new V().crossVectors(G, X).negate().normalize(); if (Y.y < 0) Y.negate(); return new THREE.Matrix4().makeBasis(X, Y, new V().crossVectors(X, Y)).setPosition(x, (z(e, 0) + z(-e, 0)) / 2, -y); };
     const acc = (cle, f) => garder('acc' + nuit + cle, () => teindre(f())), feux = [], suivis = [], decal = (x, y, z, h = 0) => new THREE.Matrix4().makeRotationY(h).setPosition(x, y, z), lampe = (M, x, y, z, s = 1) => feux.push(M.clone().multiply(new THREE.Matrix4().makeScale(s, s, s).setPosition(x, y, z)));
@@ -543,6 +543,7 @@ const Objets = (() => {
   let peinture = null;
   function voieLibre(ctx) {
     const { T } = ctx, PAS = 4.5, S = new Set(), P = [], U = [], z = (x, y) => (ctx.zT(x, y) || 0) + .045; for (const o of T.objets) if (!o.saut) for (let k = Math.ceil((o.s - 50) / PAS); k <= (o.s + 1) / PAS; k++) if (k * PAS > 6) S.add(k);
+    for (const q of T.tas || []) for (let k = Math.ceil((q.s - 32) / PAS); k <= (q.s + 1) / PAS; k++) if (k * PAS > 6) S.add(k); // tas : le contournement, plus court
     if (!S.size) return; const point = (s, off) => { const k = ((s % T.N) + T.N) % T.N, i = Math.floor(k), f = k - i, j = (i + 1) % T.N, x = mel(T.X[i], T.X[j], f) - T.TY[i] * off, y = mel(T.Y[i], T.Y[j], f) + T.TX[i] * off; return [x, z(x, y), -y]; }, v = s => T.voie[((Math.round(s) % T.N) + T.N) % T.N];
     for (const k of S) { const s = k * PAS, c = v(s), p = (v(s + 4) - v(s - 4)) / 8, q = (a, b) => point(s + a - p * b, c + b + p * a), F = (E, W, a0, b0, e) => { for (const d of [-1, 1]) { const A = [q(a0, 0), q(a0 + e, 0), q(b0 + e, d * W), q(b0, d * W)], t = d > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (const i of t) { P.push(A[i][0], A[i][1] + E * .008, A[i][2]); U.push(k, E); } } }; F(0, 1.12, .5, -.9, .84); F(1, 1.0, .6, -.68, .58); }
     const g = brute(P); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeBoundingSphere();

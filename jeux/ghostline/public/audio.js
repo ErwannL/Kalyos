@@ -13,6 +13,7 @@
               game.js doit garder le plus grand depuis l'image précédente (sinon il est estimé d'après la durée du vol)
        pts, mult (1..5), chaine, hold (s avant de perdre la chaîne) : mode drift au score
        fini   course terminée pour cette voiture
+   Son.tas(genre, peau, force 0..1, pan -1..1, distance en m) : tas percuté ; distance 0 : la voiture du joueur. Peaux : Son.peaux.
    Son.leger(true | false | 'auto') : version téléphone. Son.leger() dit si elle est active. */
 const Son = (() => {
   let x = null, O = null;                       // contexte audio, outils de Music
@@ -294,6 +295,27 @@ const Son = (() => {
     sonnaille: () => { const r = O.hasard(450), a = O.partiels(72, .7, [[1, 1, 8], [1.51, .8, 10, 1], [2.32, .6, 14, 2], [3.44, .5, 19], [5.1, .35, 30, 1], [7.3, .25, 45]], .0006), b = O.filtre('haut', 2600); for (let i = 0; i < a.length; i++) a[i] = Math.tanh(a[i] * 1.2 + b(r() * 2 - 1) * Math.exp(-i / O.sr * 130)); return O.tampon(O.finir(a)); },
     pivert: () => coup(460, .75, () => { const a = O.filtre('bande', 1150, 6), b = O.filtre('bande', 540, 5); return (t, n) => { const u = t * 19 % 1 / 19, e = t < .62 ? Math.exp(-u * 160) * (.5 + .5 * Math.sin(Math.PI * t / .62)) : 0; return a(n * e) * 3 + b(n * e) * 2; }; }),
   });
+  // Tas qui éclatent (Son.tas) : grains secs, neige, carton, gomme
+  const grains = (r, parSec, vite, n = 3) => { const G = new Float32Array(n), sr = O.sr; let k = 0; return u => { if (r() < parSec * u / sr) { G[k] = .15 + .85 * r() ** 3; k = (k + 1) % n; } let e = 0; for (let i = 0; i < n; i++) { e += G[i]; G[i] *= 1 - vite / sr; } return e; }; }; // u : densité du moment
+  // feuilles sèches : une nappe de frottements très courts, dense puis clairsemée, plus deux ou trois craquements de brindilles
+  const froisser = (g, d, bas, haut, dens) => () => coup(g, d, r => { const a = O.filtre('bande', bas, .8), b = O.filtre('bande', haut, .9), c = O.filtre('haut', 900), k = grains(r, dens, 420), m = grains(r, 9, 900, 2), v = lente(r, 14, d); return (t, n) => { const e = Math.min(1, t / .018) * Math.exp(-t * 2.9 / d) * (.55 + .7 * v(t)), q = n * k(e); return Math.tanh(1.5 * c(a(q) * 1.5 + b(q) * 1.1 + n * .1 * e) + b(n * m(e)) * .9); }; });
+  // choc mou : un poids qui s'enfonce, sans claquement
+  const pouf = (g, d, f, chute, bas) => () => coup(g, d, () => { const l = O.filtre('bas', bas, .7), h = O.filtre('haut', 40); let ph = 0; return (t, n) => { ph += (f + chute * Math.exp(-t * 22)) / O.sr; const a = Math.min(1, t / .006); return h(Math.tanh(a * (1.5 * Math.sin(TAU * ph) * Math.exp(-t * 5.2 / d) + l(n) * 2.4 * Math.exp(-t * 6.5 / d)))); }; });
+  // gomme pleine : creux et sourd, l'air du pneu résonne puis la carcasse rebondit
+  const pneu = (g, f, creux) => () => coup(g, .42, () => { const a = O.filtre('bande', creux, 5), b = O.filtre('bande', creux * 2.7, 3), l = O.filtre('bas', 1500, .7); let ph = 0; return (t, n) => { ph += (f + f * .9 * Math.exp(-t * 34)) / O.sr; const c = n * Math.exp(-t * 55); return l(Math.tanh(1.5 * (1.1 * Math.sin(TAU * ph) * Math.exp(-t * 12) + a(c) * 3.2 + b(c) * 2.4))); }; });
+  const carton = (g, f) => () => coup(g, .5, r => { const A = [[f, 3], [f * 2.3, 2.5], [f * 4.9, 1.6]].map(([q, w]) => O.filtre('bande', q, w)), h = O.filtre('haut', 1700), k = grains(r, 85, 330), v = lente(r, 9, .5); return (t, n) => { const e = n * (1.7 * Math.exp(-t * 42) + (t > .07 ? .9 * Math.exp(-(t - .07) * 26) : 0) + 1.1 * k(Math.exp(-t * 4.5)) * (.4 + v(t))); let s = 0; for (const q of A) s += q(e); return Math.tanh(s * 1.8 + h(e) * .35); }; });
+  Object.assign(FRAPPES, {
+    tasFeuilles0: froisser(500, 1.1, 2300, 5200, 520), tasFeuilles1: froisser(501, .95, 2700, 6100, 460), tasFoin0: froisser(502, .8, 3300, 7400, 210), tasFoin1: froisser(503, .7, 2900, 6700, 240),
+    tasPouf0: pouf(510, .55, 52, 60, 420), tasPouf1: pouf(511, .5, 60, 70, 520), tasBloc0: pouf(512, .2, 88, 70, 900), tasBloc1: pouf(513, .17, 112, 80, 1200),
+    // neige tassée : paquets de grains serrés, avec le petit couinement froid
+    tasCrisse: () => coup(514, .6, r => { const a = O.filtre('bande', 1250, 1.3), b = O.filtre('bande', 2600, 2), k = grains(r, 260, 300), v = lente(r, 16, .6); let ph = 0; return (t, n) => { const e = Math.min(1, t / .03) * Math.exp(-t * 5.5), g = k(e) * v(t); ph += (640 + 260 * v(t)) / O.sr; return Math.tanh(2 * (a(n * g) * 1.8 + b(n * g)) + .1 * Math.sin(TAU * ph) * g); }; }),
+    tasCarton0: carton(520, 170), tasCarton1: carton(521, 215),
+    // toile gonflée : la gomme accroche et couine en montant, puis l'air s'échappe en battant
+    tasGonfle: () => coup(530, 1.1, () => { const a = O.filtre('bande', 1500, 2.4), b = O.filtre('bande', 2600, .8); let ph = 0; return (t, n) => { const u = Math.min(1, t / .26), f = 520 + 620 * u * u + 46 * Math.sin(TAU * 27 * t); ph = (ph + f / O.sr) % 1; const c = t < .3 ? Math.sin(Math.PI * t / .3) ** .5 : 0, w = Math.max(0, t - .12), e = Math.min(1, w / .05) * Math.exp(-w * 4); return Math.tanh(a(O.scie(ph, .02)) * .9 * c + b(n) * 1.5 * e * (.6 + .4 * Math.sin(TAU * (30 - 13 * w) * w))); }; }),
+    tasPneu0: pneu(540, 66, 205), tasPneu1: pneu(541, 78, 250), tasPneu2: pneu(542, 92, 310),
+    // corde de la pile qui lâche : sifflement bref puis claquement sec
+    tasCorde: () => coup(550, .2, () => { const h = O.filtre('haut', 1900), b = O.filtre('bande', 2700, 2.5); return (t, n) => Math.tanh(t < .035 ? b(n) * 1.3 * (t / .035) ** 3 : h(n) * 2 * Math.exp(-(t - .035) * 110) + b(n) * 1.6 * Math.exp(-(t - .035) * 60)); }),
+  });
   const frapper = nom => O.cher('s:' + nom, () => ['clameur', 'applaudir', 'explosion'].includes(nom) ? O.alleger(FRAPPES[nom]) : FRAPPES[nom]());
 
   /* ---------- briques d'effets ---------- */
@@ -366,6 +388,37 @@ const Son = (() => {
     deblocage(t) { creuser(.35, 1.8); jouerTampon(frapper('levier'), { t, v: .4, taux: .8 }); jouerTampon(frapper('chocLeger1'), { t: t + .12, v: .16, taux: .8 }); souffle({ t: t + .15, f: 300, f2: 5000, a: .3, d: .1, v: .14 }); const r = racine(60), u = t + .5; accordI('choeur', [r, r + 7, r + 11, r + 14], { t: u, d: 1.1, v: .1, a: .05, r: .5 }); accordI('vibra', [r + 12, r + 14, r + 19, r + 23, r + 26], { t: u, d: .7, v: .16, roule: .07 }); accordI('scies', [r - 12, r + 4], { t: u, d: .9, v: .07, r: .4 }); jouerTampon(frapper('scintille'), { t: u, v: .16 }); jouerTampon(O.frappe('kElec'), { t: u, v: .5, taux: .8 }); },
     depassement(t, { pan = .6 }) { const s = x.createStereoPanner(), g = gain(1, s); s.connect(N.jeu); s.pan.setValueAtTime(-pan, t); s.pan.linearRampToValueAtTime(pan, t + .35); souffle({ t, f: 700, f2: 2600, q: .8, a: .13, d: .25, v: .2, dst: g }); noteI('vibra', gamme(7), { t: t + .06, d: .12, v: .2, dst: N.jeu }); noteI('vibra', gamme(10), { t: t + .13, d: .2, v: .22, dst: N.jeu }); foule(.35); },
   };
+  /* ---------- tas qui éclatent ----------
+     v : force du son (déjà réduite par la distance), f : force du choc, br : brillance 0..1, j(nom, retard, volume, hauteur, écart de place) joue une frappe un peu différente à chaque fois. */
+  const h2 = () => Math.random() < .5 ? '0' : '1', auHasard = (a, b) => a + Math.random() * (b - a);
+  const TAS = {
+    feuilles(t, f, S, j) { j('tasFeuilles' + h2(), 0, .5 + .4 * f, auHasard(.88, 1.14)); if (f > .3) j('tasFeuilles' + h2(), auHasard(.09, .2), .28 * f, auHasard(1.1, 1.35), .35); j('tasPouf1', 0, .16 + .2 * f, 1.25); S(t, 480, 1700, .8, .07, .28 + .15 * f, .1 + .16 * f); },
+    petales(t, f, S, j) { j('tasFeuilles1', 0, .3 + .25 * f, auHasard(1.3, 1.5)); S(t, 900, 2800, .7, .06, .32, .1 + .13 * f); },
+    herbe(t, f, S, j) { j('tasFeuilles0', 0, .4 + .3 * f, auHasard(.72, .84)); j('tasPouf1', 0, .2 + .2 * f, 1.1); S(t, 380, 1200, .8, .06, .3, .1 + .14 * f); },
+    foin(t, f, S, j) { j('tasPouf1', 0, .3 + .32 * f, auHasard(.95, 1.12)); j('tasFoin' + h2(), 0, .42 + .36 * f, auHasard(.88, 1.12)); if (f > .35) j('tasFoin' + h2(), auHasard(.1, .19), .26 * f, auHasard(1.05, 1.25), .3); S(t, 700, 2300, .7, .05, .22, .06 + .1 * f); },
+    poudreuse(t, f, S, j) { j('tasPouf0', 0, .5 + .42 * f, auHasard(.92, 1.1) * (1.12 - .2 * f)); j('tasCrisse', .02, .55 + .4 * f, auHasard(.9, 1.15)); S(t + .02, 1500, 420, .6, .05, .34 + .2 * f, .13 + .2 * f); },
+    cartons(t, f, S, j) { const n = 2 + Math.round(f * 3); for (let k = 0; k < n; k++) j('tasCarton' + h2(), k ? k * .07 + auHasard(0, .05) : 0, (k ? .34 : .62) * (.55 + .45 * f), auHasard(.82, 1.22) * (k ? 1.1 : 1), (k % 3 - 1) * .3); j('tasPouf1', 0, .24 + .26 * f, 1.35); },
+    neige(t, f, S, j, moi) { j('tasPouf0', 0, .62 + .38 * f, auHasard(1, 1.14) * (1.08 - .16 * f)); j('tasCrisse', 0, .5 + .4 * f, auHasard(.78, .95)); const n = 3 + Math.round(f * 3); let d = .15; for (let k = 0; k < n; k++) { j('tasBloc' + h2(), d, (.36 - k * .04) * (.5 + .5 * f), auHasard(.85, 1.25), auHasard(-.4, .4)); d += auHasard(.06, .15); } if (moi) S.note(t + .1, f); },
+    epouvantail(t, f, S, j, moi) { j('tasFoin' + h2(), 0, .46 + .3 * f, auHasard(.85, 1)); j('chocBois' + h2(), 0, .12 + .22 * f, auHasard(1.25, 1.45)); j('tasPouf1', 0, .34 + .3 * f, 1.05); j('tasBloc0', auHasard(.24, .36), .2, 1.1, .3); if (moi) S.note(t + .1, f * .7); },
+    gonflable(t, f, S, j) { j('tasPouf1', 0, .3 + .3 * f, 1.4); j('tasGonfle', .01, .34 + .24 * f, auHasard(.88, 1.16)); if (f > .5) j('tasPouf1', auHasard(.22, .3), .22 * f, 1.7, .3); S(t + .12, 2300, 800, .8, .06, .5, .05 + .09 * f); },
+    pneus(t, f, S, j) { j('tasPneu0', 0, .7 + .4 * f, auHasard(.9, 1.06) * (1.06 - .14 * f)); j('tasPouf0', 0, .26 + .4 * f, .92); j('tasCorde', auHasard(.03, .07), .3 + .35 * f, auHasard(.88, 1.15), .2); const n = 3 + Math.round(f * 4); let d = .12, v = .5; for (let k = 0; k < n; k++) { j('tasPneu' + (Math.random() * 3 | 0), d, v * (.45 + .55 * f), auHasard(.92, 1.3), auHasard(-.5, .5)); d += auHasard(.07, .17); v *= .78; } },
+  };
+  const TAS_DEFAUT = { feuilles: 'feuilles', bonhomme: 'neige', pneus: 'pneus' }; let tTas = -9, tTasAutre = -9, tTasFoule = -9;
+  function tas(genre, peau, force = .5, pan = 0, distance = 0) {
+    if (!x || cache || !horsLigne && x.state !== 'running' && performance.now() - tReveil > 1500) return false;
+    const F = Number.isFinite(force) ? borne(force) : .5, P = Number.isFinite(pan) ? borne(pan, -1, 1) : 0, d = Number.isFinite(distance) ? Math.max(0, distance) : 0, moi = d < .5, t = maintenant() + .004, k = Object.hasOwn(TAS, peau) ? peau : TAS_DEFAUT[genre] || 'feuilles';
+    // deux chocs du joueur sont toujours séparés ; les autres voitures ne peuvent pas s'empiler
+    if (d > 95 || (moi ? t - tTas < .12 : t - tTasAutre < .16)) return false; if (moi) tTas = t; else tTasAutre = t;
+    const loin = moi ? 1 : .62 / (1 + (d / 13) ** 1.5), v = loin * (.42 + .58 * F) * .95, fc = Math.min(15000, (1500 + 11500 * F ** 1.3) * (moi ? 1 : 1 / (1 + d / 45))), place = q => borne(P + q * (moi ? .8 : .3), -1, 1), lourd = !moi && d > 45;
+    const j = (nom, retard, vol, taux, ecart = 0) => { if (lourd && retard > .1 || vol * v < .004) return; jouerTampon(frapper(nom), { t: t + retard, v: vol * v, taux: borne(taux, .3, 3), fc, pan: place(ecart), dst: N.jeu }); };
+    const S = (q, f, f2, Q, a, D, vol) => { if (!lourd) souffle({ t: q, f, f2, q: Q, a, d: D, v: vol * v, pan: P, dst: N.jeu }); };
+    // petite note comique, discrète : un « ou-ip » de sifflet à coulisse, dans la gamme du morceau
+    S.note = (q, f) => { const m = O.hz(gamme(2 + (Math.random() * 3 | 0), 72)), b = .035 + .025 * f; ton({ t: q, f: m * .75, f2: m * 1.12, df: .13, d: .1, tenue: .08, v: b * v, type: 'triangle', a: .03, dst: N.jeu }); ton({ t: q + .2, f: m * 1.12, f2: m * .7, df: .16, d: .12, tenue: .05, v: b * .8 * v, type: 'triangle', a: .02, dst: N.jeu }); };
+    TAS[k](t, F, S, j, moi);
+    if (moi) { if (F > .35) creuser(genre === 'pneus' ? .62 : .78, .1 + .1 * F); if (t - tTasFoule > 2.2) { tTasFoule = t; foule((genre === 'feuilles' ? .3 : .45) + .4 * F, genre !== 'feuilles' && F > .75); } }
+    return true;
+  }
+
   const ECART = { palier: .1, banque: .3, cassure: .3, gue: .25, plouf: .25, reception: .12, frole: .16, envol: .3, survol: .035, xp: .03, choc: .13, turbo: .7, depassement: .4, feuArtifice: .05 };
   const LIMITES = { force: [0, 1], pan: [-1, 1], n: [0, 20], rang: [0, 3], gros: [0, 1] };
   function jouer(nom, options) {
@@ -588,7 +641,7 @@ const Son = (() => {
       if (!x) {
         if (ctx && typeof ctx.createGain !== 'function') ctx = null; horsLigne = !!ctx; tReveil = performance.now(); allege.oui = allege.choix === 'auto' ? !horsLigne && telephone() : allege.choix; NR = allege.oui ? 5 : 7;
         if (!horsLigne) seance(); x = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: allege.oui ? 'balanced' : 'interactive' }); O = Music.outils; const file = attente; attente = null;
-        N = {}; voix = []; theme = null; amb = conduite = tens = null; elan = 0; tBanque = tFoule = -9; palier = 0; acc = 0; avant.clear(); suivis.clear(); recus.clear(); for (const k in dernierSon) delete dernierSon[k];
+        N = {}; voix = []; theme = null; amb = conduite = tens = null; elan = 0; tBanque = tFoule = tTas = tTasAutre = tTasFoule = -9; palier = 0; acc = 0; avant.clear(); suivis.clear(); recus.clear(); for (const k in dernierSon) delete dernierSon[k];
         const e = gain(1); Music.brancher(x, e, !horsLigne, allege.oui); construire(); e.connect(N.musique); // Music fournit les outils, il faut donc le brancher avant de construire
         if (!horsLigne) { const c = x; c.onstatechange = () => { if (c === x && c.state !== 'running' && !cache) armer(); }; clearInterval(minuterie); minuterie = setInterval(veiller, 200); prechauffer(); }
         if (pause) Son.pause(true); if (file) Music.jouer(file);
@@ -604,7 +657,7 @@ const Son = (() => {
   let attente = null; // musique demandée avant le premier geste
 
   return {
-    reveiller, image, jouer, volumes, leger, silencieux(oui) { if (oui !== undefined) { forcer = !!oui; seance(); } return forcer; }, get iphone() { return typeof navigator !== 'undefined' && !!navigator.audioSession; },
+    reveiller, image, jouer, tas, peaux: Object.keys(TAS), volumes, leger, silencieux(oui) { if (oui !== undefined) { forcer = !!oui; seance(); } return forcer; }, get iphone() { return typeof navigator !== 'undefined' && !!navigator.audioSession; },
     volume(quoi, v) { if (!(quoi in volumes) || !Number.isFinite(+v)) return; volumes[quoi] = borne(+v); if (x) appliquer(quoi); },
     musique(nom) { if (!x) { attente = nom; return; } Music.jouer(nom || null); },
     get tension() { return Music.tension; }, set tension(v) { Music.tension = v; },

@@ -63,15 +63,17 @@ const Cinema = (() => {
     let elan = -1; for (const j of T.sauts || []) { if (j.bosse) continue; const i = rang(j.s), e = { genre: 'saut', i, fin: i + j.len, off: j.off, cote: j.off ? -Math.sign(j.off) : i % 2 ? 1 : -1, h: j.h }; q.liste.push(e); let n = 0; while (n < 300 && (T.open ? i - n > 0 : true) && Math.abs(T.K[(i - n + T.N) % T.N]) < .012) n++; const k = n + j.h * 40 + (j.plein ? 200 : 0); if (k > elan) { elan = k; q.grand = e; } }
     for (const z of T.zones || []) if (z.type === 'eau') { const i = rang(z.s); q.liste.push({ genre: 'gue', i, fin: i + z.len, off: z.off, cote: i % 2 ? 1 : -1 }); }
     let avant = -99; for (const o of T.objets || []) if (!o.saut && o.i - avant > 45) { avant = o.i; const v = T.voie ? T.voie[o.i] : 0; q.liste.push({ genre: 'obstacle', i: o.i, fin: o.i + 1, off: o.off, cote: Math.sign(v - o.off) || (o.off > 0 ? -1 : 1) }); }
+    for (const o of T.tas || []) q.liste.push({ genre: 'tas', i: o.i, fin: o.i + 1, off: o.off, cote: Math.sign((T.voie ? T.voie[o.i] : 0) - o.off) || (o.off > 0 ? -1 : 1) }); // un tas : posté du côté du contournement
     q.liste.sort((a, b) => a.i - b.i); return q;
   }
   // Mètres entre l'indice i et l'indice j, en avant
   const devant = (T, i, j) => { const d = j - i; return T.open ? d : (d % T.N + T.N) % T.N; };
   // Plan court sur ce que le circuit a de particulier : u de 0 à 1 ; null si le circuit est ordinaire
   function moment(T, u, n = 0) {
-    const L = largeur(T), q = spectacle(T), genres = ['saut', 'gue', 'obstacle'].filter(g => q.liste.some(e => e.genre === g)), g = genres[n % Math.max(1, genres.length)], e = g === 'saut' ? q.grand : q.liste.find(e => e.genre === g);
+    const L = largeur(T), q = spectacle(T), genres = ['tas', 'saut', 'gue', 'obstacle'].filter(g => q.liste.some(e => e.genre === g)), g = genres[n % Math.max(1, genres.length)], e = g === 'saut' ? q.grand : q.liste.find(e => e.genre === g);
     if (e && g === 'saut') return vue(point(T, e.fin + mix(27, 15, u), e.cote * L * mix(.85, .35, doux(u)), mix(.4, .75, u)), point(T, e.fin - 2, e.off, mix(1.6, 2.6, u)), mix(54, 62, u)); // au ras du sol, face au tremplin
     if (e && g === 'gue') return vue(point(T, mix(e.i - 9, e.fin - 3, u), e.off + e.cote * mix(2.4, .6, u), mix(1.1, .55, doux(u))), point(T, mix(e.i + 14, e.fin + 20, u), e.off, .5), 62); // la caméra rase l'eau
+    if (e && g === 'tas') return vue(point(T, e.i - mix(26, 9, doux(u)), e.off + e.cote * mix(1.2, 2.6, u), mix(1, 1.5, u)), point(T, e.i, e.off, .8), mix(56, 48, u)); // droit sur le tas, puis on s'écarte
     if (e) { const s = mix(e.i - 34, e.i + 7, u), v = s => T.voie ? T.voie[Math.floor(indice(T, s)) % T.N] : 0, lisse = s => (v(s - 6) + v(s - 3) + v(s) + v(s + 3) + v(s + 6)) / 5; return vue(point(T, s, lisse(s), 1.05), point(T, s + 15, mix(lisse(s + 15), e.off, .35), .8), 66); } // la caméra se faufile
     if (T.points) { const [, m, c] = fiche(T).forts[n % fiche(T).forts.length]; return vue(point(T, mix(m - 20, m + 16, u), -c * L * mix(.9, .75, u), mix(1.5, .8, u)), point(T, mix(m - 2, m + 34, u), c * L * mix(0, .4, u), .9), 60); } // à l'extérieur du virage, là où passeront les roues arrière
     return null;
@@ -99,7 +101,7 @@ const Cinema = (() => {
   const ORDRE = ['bas', 'moyen', 'embarque', 'grue', 'drone', 'bas', 'helico', 'moyen', 'bas', 'flanc', 'grue', 'drone', 'moyen', 'face'];
   const HAUTEUR = { bas: 1.15, moyen: 2.3, grue: 4.5 }, DUREE = { embarque: 2.6, flanc: 2.2, face: 1.9, helico: 4, drone: 3.4, grille: 1.7 };
   // Un tremplin, un gué ou un obstacle arrive : caméra fixe posée juste après, tout près du sol. Vrai si le plan est lancé.
-  const POSTES = { saut: [21, .42], gue: [6, .55], obstacle: [10, .8] };
+  const POSTES = { saut: [21, .42], gue: [6, .55], obstacle: [10, .8], tas: [13, .9] };
   function guetter(T, v, m) {
     const portee = borne(v.vf * 1.7, 26, 85);
     for (const e of spectacle(T).liste) {

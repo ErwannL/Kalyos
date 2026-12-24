@@ -71,6 +71,19 @@ const Sim = (() => {
     carriere: { name: 'La Carrière', theme: 'boue', drift: true, hw: 9, ks: 1.7, laps: 2, boue: 5, bosses: 2, sauts: 4, obs: 5, z: [[0,10],[.14,10],[.34,26],[.5,24],[.7,6],[.9,10],[1,10]], pts: [[0,0],[110,0],[220,0],[310,20],[344,90],[306,154],[220,168],[130,170],[60,196],[50,262],[106,310],[200,316],[290,330],[320,396],[270,452],[170,460],[60,456],[-50,450],[-130,410],[-160,330],[-150,230],[-160,130],[-150,50],[-90,4]] },
     mesa: { name: 'Anneau de la Mesa', theme: 'canyon', drift: true, hw: 7, ks: 2.2, laps: 3, z: [[0,20],[.12,20],[.34,38],[.5,36],[.72,14],[.92,20],[1,20]],
       pts: [[0,0],[90,0],[189,0],[262,15],[289,62],[261,105],[197,115],[164,148],[180,194],[236,218],[251,267],[210,305],[139,305],[82,279],[49,230],[0,205],[-57,210],[-107,180],[-112,123],[-74,87],[-74,49],[-115,30],[-107,2],[-57,0]] },
+    /* Tas qui éclatent, « à double tranchant » (8.5). `tas` : [genre, mètre du circuit, décalage] ; `flaques` : [mètre, longueur, décalage, demi-largeur, type]. */
+    //TAS-DEBUT
+    casse: { name: 'La Grande Casse', hw: 9, pts: [[0,0],[120,0],[240,0],[330,30],[350,110],[290,165],[200,160],[130,185],[120,260],[185,310],[280,315],[350,360],[345,445],[265,490],[160,480],[80,430],[10,380],[-70,390],[-140,350],[-150,260],[-90,200],[-70,130],[-130,70],[-115,14],[-60,0]],
+      tas: [['feuilles',180,0],['pneus',424,6.6],['feuilles',592,-6.8],['bonhomme',592,-2.2],['bonhomme',592,2.4],['bonhomme',748,-6.8],['feuilles',748,-2.5],['feuilles',748,1.8],['pneus',1016,6.6],['feuilles',1104,6.8],['bonhomme',1104,2.5],['feuilles',1104,-1.8],['feuilles',1310,2.4],['pneus',1484,-6.8],['feuilles',1484,-2.3],['pneus',1484,2.2],['pneus',1885,-6.4]] },
+    marche: { name: 'Marché de Minuit', theme: 'tokyo', drift: true, hw: 8.5, laps: 2, pts: [[0,0],[79,0],[158,0],[211,16],[222,70],[188,107],[123,111],[88,141],[93,195],[141,216],[208,220],[243,255],[231,304],[172,320],[97,317],[26,317],[-30,296],[-44,243],[-25,185],[-53,139],[-113,123],[-132,74],[-113,21],[-62,2]],
+      tas: [['feuilles',150,-2],['feuilles',290,6.3],['bonhomme',290,2.3],['pneus',290,-1.7],['bonhomme',427,-6.3],['feuilles',427,-2.5],['feuilles',427,1.3],['pneus',488,-6.3],['bonhomme',708,6.3],['bonhomme',708,2.5],['feuilles',708,-1.3],['feuilles',860,-4],['pneus',988,6.3],['feuilles',988,2.5],['feuilles',988,-1.3],['bonhomme',1112,-6.3],['feuilles',1112,-2.7],['pneus',1328,6.3]] },
+    bonshommes: { name: 'La Vallée des Bonshommes', theme: 'touge', drift: true, hw: 8.5, ks: 1.8, fin: 29, z: [[0,120],[.02,119],[.52,8],[.6,0],[.68,2],[.97,120],[1,120]], pts: [[0,0],[110,0],[220,8],[300,50],[310,130],[240,176],[140,176],[60,200],[50,280],[120,326],[220,320],[310,340],[350,410],[310,480],[220,496],[130,520],[110,600],[170,656],[270,656],[370,640],[450,680],[460,770],[390,830],[290,840],[220,890],[230,970],[310,1010],[420,1010],[530,1010],[640,1010],[750,1010],[850,990],[910,900],[920,700],[890,420],[840,120],[740,-80],[560,-170],[320,-180],[90,-150],[-70,-100],[-130,-50],[-90,-6]],
+      tas: [['feuilles',190,0],['bonhomme',312,6.3],['bonhomme',312,2.3],['pneus',312,-1.7],['bonhomme',664,-6.3],['bonhomme',664,-2.5],['feuilles',664,1.3],['pneus',748,-6],['bonhomme',928,2.4],['feuilles',1200,6.3],['bonhomme',1200,2.2],['bonhomme',1200,-1.9],['bonhomme',1848,6.3],['feuilles',1848,2.2],['bonhomme',1848,-1.9],['bonhomme',2140,-6.3],['feuilles',2140,-2.5],['feuilles',2140,1.3]] },
+    convoi: { name: 'Le Convoi Perdu', theme: 'canyon', drift: true, hw: 9, ks: 2.2, fin: 22, z: [[0,34],[.04,34],[.16,14],[.3,36],[.44,18],[.58,18],[.95,34],[1,34]], pts: [[0,0],[160,0],[320,0],[460,30],[520,130],[490,250],[540,350],[660,380],[790,350],[890,270],[1010,240],[1110,300],[1130,420],[1070,530],[1100,640],[1210,700],[1340,680],[1450,610],[1580,590],[1700,630],[1800,700],[1930,710],[2080,710],[2220,710],[2360,710],[2490,740],[2530,860],[2440,960],[2200,1000],[1600,1010],[900,960],[300,840],[-120,640],[-260,380],[-220,130],[-110,12]],
+      tas: [['feuilles',250,0],['pneus',460,5.6],['feuilles',592,6.8],['bonhomme',592,2.3],['pneus',592,-2.2],['bonhomme',700,-6.8],['feuilles',700,-2.5],['feuilles',700,1.8],['pneus',824,-6.8],['pneus',960,4.6],['pneus',960,-4.6],['pneus',1332,6.8],['bonhomme',1332,2.5],['feuilles',1332,-1.8],['bonhomme',1592,6.8],['feuilles',1592,2.2],['bonhomme',1592,-2.4],['pneus',1700,-6]] },
+    scierie: { name: 'La Scierie du Loup', theme: 'boue', drift: true, hw: 8.5, ks: 1.7, flaques: [[1180,28,-5,3.4,'boue'],[862,24,-5.3,3.1,'boue']], z: [[0,10],[.1,10],[.32,26],[.46,24],[.66,6],[.86,8],[.95,10],[1,10]], pts: [[0,0],[120,0],[240,0],[330,24],[366,100],[320,166],[230,184],[170,236],[196,316],[284,340],[370,370],[396,450],[340,520],[240,528],[150,500],[90,430],[10,400],[-70,430],[-150,410],[-180,330],[-130,262],[-60,220],[-60,140],[-130,90],[-140,30],[-80,2]],
+      tas: [['feuilles',170,0],['bonhomme',332,6.3],['feuilles',332,2.5],['feuilles',332,-1.3],['pneus',424,6.3],['feuilles',676,-6.3],['bonhomme',676,-2.3],['pneus',676,1.7],['pneus',768,-6],['bonhomme',948,6.3],['feuilles',948,2.7],['bonhomme',1300,6.3],['bonhomme',1300,2.5],['feuilles',1300,-1.3],['pneus',1508,-6],['feuilles',1672,6.3],['bonhomme',1672,2.5],['feuilles',1672,-1.3]] },
+    //TAS-FIN
   };
 
   function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -134,6 +147,43 @@ const Sim = (() => {
     for (const j of t.sauts) if (!j.plein) { const v = j.off > 0 ? (j.off - j.w - HW) / 2 : (j.off + j.w + HW) / 2, a = Math.round(j.s); for (let k = -4; k < j.len + 24; k++) but[(a + k + N) % N] = v; }
     for (let it = 0; it < 260; it++) for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N; V[i] = isNaN(but[i]) ? (V[a] + V[b]) / 2 * .9995 : but[i]; }
   }
+  /* ---------- tas ----------
+     Trois genres. r, haut : rayon et hauteur (m) ; perte : part de vitesse perdue en plein centre ; nez : angle maximal de déviation (rad) ;
+     adh, dure : adhérence après le choc et sa durée (s) ; vol : petite envolée (m/s vers le haut) au-delà de 26 m/s. */
+  const TAS = {
+    feuilles: { r: 2.1, haut: 1.3, perte: .07, nez: .08, adh: .76, dure: .45, vol: 0 },
+    bonhomme: { r: 1.5, haut: 2.3, perte: .11, nez: .14, adh: .88, dure: .35, vol: 0 },
+    pneus: { r: 1.7, haut: 1.5, perte: .17, nez: .21, adh: .9, dure: .35, vol: 1.3 },
+  }, FLANC = .95; // demi-largeur de la voiture au contact
+  function semer(t, o) { // pose les tas, puis trace la voie conseillée qui les contourne tous
+    const N = t.N, HW = t.hw; t.tas = o.tas.map(([genre, i, off]) => ({ genre, i, off })).sort((a, b) => a.i - b.i);
+    t.tas.forEach((q, k) => { const g = TAS[q.genre], i = q.i; q.k = k; q.x = t.X[i] - t.TY[i] * q.off; q.y = t.Y[i] + t.TX[i] * q.off; q.h = ATAN2(t.TY[i], t.TX[i]); q.r = g.r; q.haut = g.haut; q.s = t.S[i]; });
+    for (const [i, len, off, w, type] of o.flaques || []) t.zones.push({ s: t.S[i], len, off, w, g: type === 'eau' ? .8 : .55, d: type === 'eau' ? .55 : .38, type }); t.zones.sort((a, b) => a.s - b.s);
+    const V = t.voie, but = new Float32Array(N).fill(NaN);
+    for (const q of t.tas) { // le plus large passage libre à cet endroit, au plus près du milieu de la route
+      const L = t.tas.filter(p => Math.abs(p.i - q.i) < 9).map(p => [p.off - p.r, p.off + p.r]).sort((a, b) => a[0] - b[0]); let bas = -HW, best = [0, 0]; for (const [a, b] of [...L, [HW, HW]]) { if (a - bas > best[1] - best[0]) best = [bas, a]; bas = Math.max(bas, b); }
+      q.libre = best[1] - best[0]; const bord = b => Math.abs(b) >= HW ? Math.min(1.9, q.libre / 2) : Math.min(3.2, Math.max(-best[0], best[1]) >= HW ? q.libre - 1.9 : q.libre / 2), v = Math.max(best[0] + bord(best[0]), Math.min(best[1] - bord(best[1]), 0)); for (let j = -14; j <= 20; j++) { const n = (q.i + j + N) % N; if (t.tas.every(p => { let d = Math.abs(p.i - n); d = Math.min(d, N - d); return p.i === q.i || d >= Math.abs(j); })) but[n] = v; } // tenue avant et après le tas : un pilote qui vise loin devant ne coupe pas dedans
+    }
+    for (let it = 0; it < 260; it++) for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N; V[i] = isNaN(but[i]) ? (V[a] + V[b]) / 2 * .9995 : but[i]; }
+  }
+  const tourDe = (t, c) => Math.floor(c.s / t.L); // numéro du tour en cours, à comparer à c.tasTour[k]
+  /* Un tas percuté. Bien centré : on perd de la vitesse, mais on file droit. Sur le bord : on en perd moins, mais le nez part du côté opposé au tas et la route se rapproche du mur.
+     Uniquement des opérations exactes par norme : même résultat partout. c.tasE > 0 : le tas était du côté des décalages positifs (off), la voiture part vers les négatifs. */
+  function percuter(t, c) {
+    const tour = tourDe(t, c), N = t.N;
+    for (const q of t.tas) {
+      let d = q.i - c.idx; if (d > N / 2) d -= N; else if (d < -N / 2) d += N; if (d > 7 || d < -7 || c.tasTour[q.k] === tour || c.alt > q.haut) continue;
+      const dx = q.x - c.x, dy = q.y - c.y, R = q.r + FLANC; if (dx * dx + dy * dy > R * R) continue;
+      const g = TAS[q.genre], v = HYP(c.vx, c.vy); c.tasTour[q.k] = tour; if (v < .5) continue;
+      const ux = c.vx / v, uy = c.vy / v, e = Math.max(-1, Math.min(1, (ux * dy - uy * dx) / R)), b = Math.abs(e), force = Math.min(1, v / 40);
+      const f = 1 - g.perte * (1 - .7 * b) * (.55 + .45 * Math.min(1, v / 30)), a = -(e < 0 ? -1 : 1) * g.nez * Math.max(0, b - .12) / .88 * Math.min(1, (1 - b) / .1) * (.4 + .6 * force);
+      const co = COS(a * .6), si = SIN(a * .6), vx = c.vx * f, vy = c.vy * f; c.vx = vx * co - vy * si; c.vy = vx * si + vy * co; c.h += a;
+      const ch = cosi(c, c.h), sh = sinu(c, c.h); c.vf = c.vx * ch + c.vy * sh; c.vl = -c.vx * sh + c.vy * ch;
+      c.tasG = g.dure; c.tasA = g.adh; c.tasN++; c.tasK = q.k; c.tasE = e; c.tasF = force * (1 - .6 * b);
+      if (g.vol && v > 26 && b < .75 && !c.air) { c.air = true; c.vol = 0; c.alt += .04; c.vz = g.vol * force; }
+      return; // un seul tas par pas de calcul : tasN, tasK et tasE décrivent toujours un seul choc
+    }
+  }
   const REGLAGES = { base: { grip: GRIP, glisse: GRIP, eng: ENGINE, frein: BRAKE, vmax: VMAX }, drift: { grip: DGRIP, glisse: SLIDE, eng: ENGINE, frein: BRAKE, vmax: VMAX }, boue: { grip: 20, glisse: 16.5, eng: 15, frein: 25, vmax: 52 } };
   function buildTrack(id, name, pts, o = {}) {
     const HW = o.hw || Sim_HW;
@@ -170,13 +220,13 @@ const Sim = (() => {
         if (d < D[g]) { D[g] = d; I[g] = i; }
       }
     }
-    const t = { id, name, hw: HW, theme: o.theme || 'stade', drift: !!o.drift, ks: o.ks || 2.2, nw: o.drift || o.obs || o.sauts || o.boue ? NW2 : NW, X, Y, TX, TY, K, S, N, L: S[N], laps: o.laps || 1, open: false, fin: 0, coupe, LR: S[N] * (o.laps || 1), D, I, W, H, x0, y0, box: [x0, y0, x1, y1] };
+    const t = { id, name, hw: HW, theme: o.theme || 'stade', drift: !!o.drift, ks: o.ks || 2.2, nw: o.drift || o.obs || o.sauts || o.boue || o.tas ? NW2 : NW, X, Y, TX, TY, K, S, N, L: S[N], laps: o.laps || 1, open: false, fin: 0, coupe, LR: S[N] * (o.laps || 1), D, I, W, H, x0, y0, box: [x0, y0, x1, y1] };
     if (o.fin) { t.open = true; t.fin = fin; t.LR = S[fin]; }
     t.max = Math.max(200, t.LR / 7); // durée maximale d'une course (s)
     if (Z) { t.Z = Z; t.G = G; }
-    if (o.points || o.obs || o.sauts || o.boue || o.bosses || o.theme === 'boue') { // conduite étendue (voir pas2)
+    if (o.points || o.obs || o.sauts || o.boue || o.bosses || o.tas || o.theme === 'boue') { // conduite étendue (voir pas2)
       t.plus = true; t.points = !!o.points; t.bonus = o.points || o.theme === 'boue' ? 0 : BONUS; t.limite = t.LR / 13; t.phy = { ...REGLAGES[o.theme === 'boue' ? 'boue' : o.drift ? 'drift' : 'base'], ks: o.drift ? 25 * t.ks : GRIP * 1.22 };
-      t.obs = []; t.objets = []; t.sauts = []; t.zones = []; garnir(t, o);
+      t.obs = []; t.objets = []; t.sauts = []; t.zones = []; garnir(t, o); if (o.tas) semer(t, o);
     }
     // Accélérateurs : milieu des deux plus longues lignes droites (hors départ)
     const flat = []; let run = 0;
@@ -247,7 +297,7 @@ const Sim = (() => {
   /* ---------- voiture ---------- */
   function newCar(t, at) {
     const i = at ?? t.N - 6, h = Math.atan2(t.TY[i], t.TX[i]);
-    return { x: t.X[i], y: t.Y[i], h, vx: 0, vy: 0, vf: 0, vl: 0, r: 0, st: 0, gas: 0, tst: 0, idx: i, i0: i, off: 0, s: at == null ? t.S[i] - t.L : 0, t: 0, tick: 0, dead: false, done: false, time: 0, best: -9, s0: t.S[i], hb: 0, slip: 0, bonus: 0, combo: 0, bestT: 0, hits: 0, pad: false, inp: new Float32Array(NI2), hid: new Float32Array(Math.max(NH, NH2)), alt: 0, vz: 0, air: false, vol: 0, sol: null, pts: 0, mult: 1, chaine: 0, perdu: 0, dep: 0, fixe: 0 };
+    return { x: t.X[i], y: t.Y[i], h, vx: 0, vy: 0, vf: 0, vl: 0, r: 0, st: 0, gas: 0, tst: 0, idx: i, i0: i, off: 0, s: at == null ? t.S[i] - t.L : 0, t: 0, tick: 0, dead: false, done: false, time: 0, best: -9, s0: t.S[i], hb: 0, slip: 0, bonus: 0, combo: 0, bestT: 0, hits: 0, pad: false, inp: new Float32Array(NI2), hid: new Float32Array(Math.max(NH, NH2)), alt: 0, vz: 0, air: false, vol: 0, sol: null, pts: 0, mult: 1, chaine: 0, perdu: 0, dep: 0, fixe: 0, tasN: 0, tasK: -1, tasF: 0, tasE: 0, tasG: 0, tasA: 1, tasTour: t.tas ? new Array(t.tas.length).fill(-9) : [] };
   }
   /* Qualité du départ, décidée pendant le compte à rebours : 2 parfait, 1 bon, 0 normal, -1 moteur noyé.
      `lancer` la pose une fois, sur une voiture arrêtée. L'effet dure moins d'une seconde, et seulement pied au plancher.
@@ -321,7 +371,7 @@ const Sim = (() => {
     c.bump = Math.max(c.bump, vn, 0); if (vn > 1.5) { c.combo = 0; c.mult = 1; c.chaine = 0; }
   }
   function pas2(t, c, steer, gas, solid, hb) {
-    const HW = t.hw, F = t.phy, z = c.air ? null : t.zones.length ? zoneAt(t, c.s0, c.off) : null, adh = z ? z.g : 1; c.sol = z; c.bump = 0; c.choc = 0;
+    const HW = t.hw, F = t.phy, z = c.air ? null : t.zones.length ? zoneAt(t, c.s0, c.off) : null, adh = (z ? z.g : 1) * (c.tasG > 0 ? c.tasA : 1); c.sol = z; if (c.tasG > 0) c.tasG -= DT; c.bump = 0; c.choc = 0;
     c.st += Math.max(-7 * DT, Math.min(7 * DT, steer - c.st)); c.gas = gas; hb = t.drift && hb ? 1 : 0; c.hb = hb;
     const v = c.vf, sl = t.drift && v > 5 ? at2(c, c.vl, v) : 0, sliding = Math.abs(sl) > .13;
     if (!c.air) { let rt = v * c.st / (8.5 + v * v / F.ks); if (t.drift) { rt *= hb ? 1.6 : sliding ? 1.15 : 1; if (rt * sl < 0 && Math.abs(sl) > .75) rt *= Math.max(0, 1 - (Math.abs(sl) - .75) * 4); } c.r += (rt - c.r) * Math.min(1, DT * 11); } else c.r *= 1 - DT * .5;
@@ -344,20 +394,20 @@ const Sim = (() => {
     let bd = 1e9, bi = c.idx; for (let j = -3; j <= 4; j++) { const q = (c.idx + j + t.N) % t.N, dx = c.x - t.X[q], dy = c.y - t.Y[q], m = dx * dx + dy * dy; if (m < bd) { bd = m; bi = q; } }
     c.idx = bi; let dx = c.x - t.X[bi], dy = c.y - t.Y[bi], off = -dx * t.TY[bi] + dy * t.TX[bi], s = t.S[bi] + dx * t.TX[bi] + dy * t.TY[bi], s0 = s < 0 ? s + t.L : s >= t.L ? s - t.L : s;
     // hauteur : la voiture suit le tremplin, puis vole jusqu'à retomber
-    if (t.sauts.length) {
+    if (t.sauts.length || t.tas) {
       let h = rampe(t, s0, off, c.fixe);
       if (h - c.alt > .5 && !c.air || c.air && h - c.alt > .9) { if (!solid) { c.dead = true; return; } c.x = px; c.y = py; c.vx *= -.25; c.vy *= -.25; c.vf *= -.25; c.vl *= -.25; c.bump = Math.max(c.bump, Math.abs(v)); c.hits++; h = c.alt; s = c.sr ?? s; s0 = c.s0; off = c.off; } // flanc ou dos d'un tremplin
       const vz = c.vz - 9.81 * DT, alt = c.alt + vz * DT;
       if (alt > h + .03) { if (!c.air) { c.air = true; c.vol = 0; } c.vol += DT; c.alt = alt; c.vz = vz; }
       else { if (c.air) { c.air = false; c.choc = Math.max(0, -vz); const f = 1 - Math.min(.22, Math.max(0, c.choc - 3) * .02); c.vx *= f; c.vy *= f; c.vf *= f; c.vl *= f; } c.vz = Math.min(12, (h - c.alt) / DT); c.alt = h; }
     }
-    c.off = off; c.s0 = s0; let ds = s - (c.sr ?? t.S[c.i0 ?? bi]); ds -= Math.round(ds / t.L) * t.L; const prev = c.s; c.s += ds; c.sr = s;
+    c.off = off; c.s0 = s0; if (t.tas) percuter(t, c); let ds = s - (c.sr ?? t.S[c.i0 ?? bi]); ds -= Math.round(ds / t.L) * t.L; const prev = c.s; c.s += ds; c.sr = s;
     if (t.drift && !c.done && !c.air) {
       const q = Math.abs(c.slip);
       if (t.points) { // le score monte avec l'angle, la vitesse et la distance parcourue ; la chaîne multiplie jusqu'à 5
         if (q > .14 && vf > 9 && !c.bump) { const p = Math.max(0, ds) * Math.min(1, (q - .1) / .45) * (.35 + vf / 28) * 10; c.chaine += p; c.mult = Math.min(5, 1 + Math.floor(c.chaine / 700) * .5); c.pts += p * c.mult; c.combo = c.chaine; c.hold = .55; }
         else if ((c.hold -= DT) <= 0) { c.chaine = 0; c.mult = 1; c.combo = 0; }
-      } else if (t.bonus) { if (q > .12 && vf > 9) { const b = t.bonus * Math.min(1, (q - .08) / .4) * DT; c.bonus += b; c.combo += b; c.hold = .45; } else if ((c.hold -= DT) <= 0) c.combo = 0; }
+      } else if (t.bonus) { if (q > .12 && vf > 9 && !(c.tasG > 0)) { const b = t.bonus * Math.min(1, (q - .08) / .4) * DT; c.bonus += b; c.combo += b; c.hold = .45; } else if ((c.hold -= DT) <= 0) c.combo = 0; }
     }
     if (!c.done && (c.s >= t.LR || t.points && c.t >= t.limite)) { c.done = true; c.time = t.points ? cleDe(c.pts) : c.t - DT * (c.s - t.LR) / Math.max(1e-6, c.s - prev) - c.bonus; }
     if (c.s > c.best + 5) { c.best = c.s; c.bestT = c.t; }
@@ -611,6 +661,6 @@ const Sim = (() => {
     while (!c.done && !c.dead && c.t < max) { drive(t, c, w, true); if (c.t - c.bestT > 4) break; while (m <= c.s) split[m++] = c.t - c.bonus; if (c.tick % 4 === 0) path.push(t.sauts ? [c.x, c.y, c.vf, c.gas, c.slip, c.alt] : [c.x, c.y, c.vf, c.gas, c.slip]); }
     return { path, split, time: c.done ? c.time : 0, s: c.s, hits: c.hits, bonus: c.bonus, raw: c.done ? c.time + c.bonus : 0 };
   }
-  return { gen3, REPERE3, PP, tangage, rampe, zoneAt, OBJETS, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, fixer, lancer, step, sense, drive, ray, dist, lap, Trainer, rng };
+  return { gen3, REPERE3, PP, tangage, rampe, zoneAt, OBJETS, TAS, tourDe, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, fixer, lancer, step, sense, drive, ray, dist, lap, Trainer, rng };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
