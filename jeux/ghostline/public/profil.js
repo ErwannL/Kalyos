@@ -21,24 +21,27 @@ const Format = (() => {
 /* ---------- fiches des circuits (longueur, tracé, médailles) ---------- */
 const Circuits = (() => {
   const MONDES = [
-    { id: 'stade', nom: 'Stade', genre: 'r', ids: ['stade', 'vitesse', 'epingles', 'chicanes', 'tremplins', 'ligne', 'prix', 'traversee'] },
-    { id: 'tokyo', nom: 'Tokyo', genre: 'n', ids: ['tokyo', 'derive', 'barrages', 'neons', 'port'] },
-    { id: 'touge', nom: 'Col', genre: '', ids: ['touge', 'derivecol', 'montee', 'descente'] },
-    { id: 'canyon', nom: 'Canyon', genre: 'c', ids: ['canyon', 'derivemesa', 'cascade', 'mesa', 'desert'] },
-    { id: 'boue', nom: 'Forêt', genre: 'b', ids: ['fondrieres', 'foret', 'carriere'] },
-  ];
-  const NIVEAU = { stade: 1, vitesse: 2, epingles: 3, ligne: 2, prix: 3, traversee: 4, tokyo: 3, neons: 4, port: 4, touge: 4, montee: 4, descente: 5, canyon: 4, mesa: 3, desert: 3, chicanes: 2, tremplins: 2, barrages: 3, cascade: 4, derive: 3, derivecol: 4, derivemesa: 3, fondrieres: 2, foret: 4, carriere: 3 };
+    { id: 'stade', nom: 'Stade', genre: 'r', ids: ['stade', 'vitesse', 'epingles', 'chicanes', 'tremplins', 'casse', 'ligne', 'prix', 'traversee'] },
+    { id: 'tokyo', nom: 'Tokyo', genre: 'n', ids: ['tokyo', 'derive', 'barrages', 'marche', 'neons', 'port'] },
+    { id: 'touge', nom: 'Col', genre: '', ids: ['touge', 'derivecol', 'bonshommes', 'montee', 'descente'] },
+    { id: 'canyon', nom: 'Canyon', genre: 'c', ids: ['canyon', 'derivemesa', 'cascade', 'convoi', 'mesa', 'desert'] },
+    { id: 'boue', nom: 'Forêt', genre: 'b', ids: ['fondrieres', 'scierie', 'foret', 'carriere'] },
+  ].map(m => ({ ...m, ids: m.ids.filter(id => Sim.TRACKS[id]) }));
+  const TAS = ['casse', 'marche', 'scierie', 'bonshommes', 'convoi'].filter(id => Sim.TRACKS[id]); // circuits à tas, « à double tranchant » (8.5)
+  const NIVEAU = { stade: 1, vitesse: 2, epingles: 3, ligne: 2, prix: 3, traversee: 4, tokyo: 3, neons: 4, port: 4, touge: 4, montee: 4, descente: 5, canyon: 4, mesa: 3, desert: 3, chicanes: 2, tremplins: 2, barrages: 3, cascade: 4, derive: 3, derivecol: 4, derivemesa: 3, fondrieres: 2, foret: 4, carriere: 3, casse: 2, marche: 3, scierie: 3, bonshommes: 4, convoi: 3 };
   const TOUS = MONDES.flatMap(m => m.ids), fiches = {};
   const valable = id => TOUS.includes(id) || /^[rncb][1-9]\d{0,3}$/.test(id);
   /* Médailles et rivaux des circuits à obstacles, à sauts, de boue et de drift au score : la référence de sim.js y est trop lente ou trop forte.
      Vitesse, ligne, port et prix : les meilleurs tours connus étaient à moins de 3 % du platine, on desserre un peu.
      Réglé pour que le platine soit entre 7 et 21 % du meilleur tour propre connu (IA entraînées, ou pilote d'essai bien réglé), comme sur les premiers circuits ; au score, à environ 75 % de leur score. */
-  const JUSTE = { chicanes: .87, barrages: .88, cascade: .94, fondrieres: 1.04, foret: 1.045, carriere: 1.07, vitesse: 1.04, ligne: 1.04, port: 1.03, prix: 1.02, derive: .88, derivecol: 1.28, derivemesa: .8 };
+  const JUSTE = { chicanes: .87, barrages: .88, cascade: .94, fondrieres: 1.04, foret: 1.045, carriere: 1.07, vitesse: 1.04, ligne: 1.04, port: 1.03, prix: 1.02, derive: .88, derivecol: 1.28, derivemesa: .8, casse: .829, marche: .868, bonshommes: .849, convoi: .84, scierie: .883 };
   // Ce qu'il faut réussir sur chaque nouveau circuit, en une phrase
   const OBJECTIFS = {
     chicanes: 'Slalome entre les obstacles sans lever le pied. Les flèches montrent le bon côté.', barrages: 'La rue est barrée : choisis ta file de loin et garde ta vitesse.', tremplins: 'Prends chaque tremplin bien droit : une réception propre garde l\'élan.',
     cascade: 'Saute les épaves, puis évite celles qui restent au milieu.', derive: 'Enchaîne les virages en glisse : le multiplicateur monte jusqu\'à 5.', derivecol: 'En descente, relie les épingles sans jamais te redresser.', derivemesa: 'Longs virages : une seule glisse peut tenir jusqu\'au suivant.',
     fondrieres: 'La boue freine. Vise les bords secs et passe les gués bien droit.', foret: 'D\'un bout à l\'autre de la forêt : économise ton élan dans la boue et les bosses.', carriere: 'Deux tours entre les troncs et les trous. Le chemin sec est le plus rapide.',
+    casse: 'Contourne les tas, ou fonce au milieu.', marche: 'Le marché déborde : au milieu, ou autour.', scierie: 'Au milieu des tas, jamais de travers.',
+    bonshommes: 'Ils gardent la corde. Vise le milieu.', convoi: 'Bien visé, un tas raccourcit la route.',
   };
   // Construit le circuit une seule fois, en garde l'essentiel et libère le reste
   function fiche(id, garder) {
@@ -48,25 +51,25 @@ const Circuits = (() => {
     let virages = 0, dedans = false;
     for (let i = 0; i < fin; i++) { const v = Math.abs(t.K[i]) > .012; if (v && !dedans) virages++; dedans = v; }
     const f = { id, nom: t.name, monde: t.theme, drift: t.drift, tours: t.laps, ouvert: t.open, long: t.LR, virages: virages * t.laps, pts, medailles: Sim.medailles(t), repere: Sim.repere(t),
-      points: !!t.points, limite: t.points ? t.limite : 0, obstacles: (t.objets || []).filter(o => !o.saut).length, sauts: (t.sauts || []).filter(j => !j.bosse).length, boue: (t.zones || []).length, objectif: OBJECTIFS[id] || (t.points ? 'Le plus gros score gagne. Reste en travers.' : t.theme === 'boue' ? 'Évite la boue, garde ton élan dans les bosses.' : '') };
+      points: !!t.points, limite: t.points ? t.limite : 0, obstacles: (t.objets || []).filter(o => !o.saut).length, tas: (t.tas || []).length, sauts: (t.sauts || []).filter(j => !j.bosse).length, boue: (t.zones || []).length, objectif: OBJECTIFS[id] || (t.points ? 'Le plus gros score gagne. Reste en travers.' : t.theme === 'boue' ? 'Évite la boue, garde ton élan dans les bosses.' : '') };
     const juste = JUSTE[id] || 1, ajuste = t => f.points ? Sim.cleDe(Sim.ptsDe(t) * juste) : t * juste; f.repere = ajuste(f.repere); f.medailles = Object.fromEntries(Object.entries(f.medailles).map(([k, t]) => [k, ajuste(t)]));
     if (f.points) for (const k in f.medailles) f.medailles[k] = Sim.cleDe(Math.max(100, Math.round(Sim.ptsDe(f.medailles[k]) / 100) * 100)); // des scores ronds, faciles à retenir
     // Type d'épreuve : un circuit peut entrer dans plusieurs filtres
-    f.genres = [f.points && 'drift', (f.obstacles || f.sauts) && 'cascade', f.monde === 'boue' && 'terrain'].filter(Boolean); if (!f.genres.length) f.genres.push('course');
-    f.etiquettes = [f.points && 'Drift au score', f.obstacles && 'Obstacles', f.sauts && 'Sauts', f.boue && 'Boue'].filter(Boolean);
+    f.genres = [f.points && 'drift', (f.obstacles || f.sauts) && 'cascade', f.tas && 'tas', f.monde === 'boue' && 'terrain'].filter(Boolean); if (!f.genres.length) f.genres.push('course');
+    f.etiquettes = [f.tas && 'Double tranchant', f.points && 'Drift au score', f.obstacles && 'Obstacles', f.sauts && 'Sauts', f.boue && 'Boue'].filter(Boolean);
     f.niveau = NIVEAU[id] || Math.max(1, Math.min(5, Math.round(virages / f.long * 1000 / 2.6)));
     f.type = t.open ? 'Départ et arrivée séparés' : t.laps > 1 ? t.laps + ' tours' : 'Boucle';
     if (!garder) Sim.forget(id);
     return fiches[id] = f;
   }
   const rang = (f, t) => { const m = f.medailles; return !t ? -1 : t <= m.platine ? 3 : t <= m.or ? 2 : t <= m.argent ? 1 : t <= m.bronze ? 0 : -1; };
-  return { MONDES, TOUS, valable, fiche, connue: id => fiches[id] || null, rang, monde: id => MONDES.find(m => m.id === id) };
+  return { MONDES, TOUS, TAS, valable, fiche, connue: id => fiches[id] || null, rang, monde: id => MONDES.find(m => m.id === id) };
 })();
 
 const Profil = (() => {
   const store = Scores.backend, cache = {}, MAXI = 50;
   const neuf = () => ({ v: 1, xp: 0, courses: 0, km: 0, temps: 0, drift: 0, combo: 0, victoires: 0, boss: 0, propres: 0, vmax: 0, med: {}, succes: {}, secteurs: {}, mondes: {}, bossMondes: {}, coupes: {}, coupe: null, defi: { serie: 0, max: 0, total: 0, dernier: '' }, style: {}, vus: {},
-    froles: 0, vol: 0, sauts: 0, boue: 0, chaine: 0, points: 0 }); // plus long saut (s), nombre de sauts, boue parcourue (m), plus grosse chaîne et total de points de drift
+    froles: 0, vol: 0, sauts: 0, boue: 0, chaine: 0, points: 0, tas: 0, tasPlein: 0 }); // tas percutés, dont en plein centre. // plus long saut (s), nombre de sauts, boue parcourue (m), plus grosse chaîne et total de points de drift
   // niv : niveau des adversaires. Un nouveau pilote commence en Détente ; un pilote d'avant ce réglage, en Normal. serieN : défaites larges (négatif) ou victoires faciles (positif) de suite
   function lire(id) { if (cache[id]) return cache[id]; const s = store.get('profil:' + id); return cache[id] = Object.assign(neuf(), { niv: s?.courses ? 'normal' : 'detente', serieN: 0 }, s || {}); }
   const garder = id => store.set('profil:' + id, lire(id));
@@ -87,7 +90,7 @@ const Profil = (() => {
   const medaille = (id, circuit) => lire(id).med[circuit] ?? -1;
   function bilan(id) {
     const d = lire(id), R = Object.values(d.med), n = k => R.filter(r => r >= k).length;
-    return { niveau: niveau(d.xp).n, bronze: n(0), argent: n(1), or: n(2), platine: n(3), detail: [0, 1, 2, 3].map(k => R.filter(r => r === k).length), coupes: Object.values(d.coupes).filter(c => c.rang === 1).length, podiums: Object.values(d.coupes).filter(c => c.rang <= 3).length, succes: Object.keys(d.succes).length };
+    return { niveau: niveau(d.xp).n, bronze: n(0), argent: n(1), or: n(2), platine: n(3), detail: [0, 1, 2, 3].map(k => R.filter(r => r === k).length), coupes: Object.values(d.coupes).filter(c => c.rang === 1).length, podiums: Object.values(d.coupes).filter(c => c.rang <= 3).length, tas: d.tas || 0, tranchant: d.coupes.tranchant?.rang === 1 ? 1 : 0, succes: Object.keys(d.succes).length };
   }
 
   /* ---------- succès ---------- */
@@ -133,6 +136,9 @@ const Profil = (() => {
     ['pts', 'Millionnaire', 'Marque 1 000 000 points de drift en tout', d => d.points >= 1e6],
     ['cascade', 'Pas une égratignure', 'Finis un circuit à obstacles sans rien toucher', (d, b, c) => c.propre && c.circuit?.obstacles > 0],
     ['frole', 'Au cheveu près', 'Frôle 5 obstacles dans la même course', (d, b, c) => c.froles >= 5],
+    ['tas1', 'Boum', 'Traverse ton premier tas', d => d.tas >= 1],
+    ['tasplein', 'Dans le mille', 'Traverse 20 tas en plein centre', d => d.tasPlein >= 20],
+    ['pari', 'Pari gagné', 'Gagne 0,3 s en fonçant dans un tas', (d, b, c) => c.tasGain >= .3],
     ['long', 'Endurance', 'Termine une course de plus de 100 s', (d, b, c) => c.temps > 100],
     ['s3', 'Sans faute', 'Bats tes trois secteurs dans la même course', (d, b, c) => c.secteursBattus === 3],
     ['photo', 'Photo-finish', 'Gagne avec moins de 0,1 s d\'avance', (d, b, c) => c.avance > 0 && c.avance < .1],
@@ -154,9 +160,11 @@ const Profil = (() => {
 
   /* ---------- garage : ce qui se débloque, et quand ---------- */
   const PALETTE = [['rouge', 'Rouge signal', '#f0401a'], ['orange', 'Orange vif', '#ff8a1f'], ['jaune', 'Jaune piste', '#ffd21f'], ['vert', 'Vert citron', '#8ddc2f'], ['bleu', 'Bleu course', '#1573f0'], ['blanc', 'Blanc nacré', '#f3f5f7'], ['noir', 'Noir profond', '#111318'], ['gris', 'Gris acier', '#8b949e'], ['rose', 'Rose néon', '#ff4f9a'], ['cyan', 'Cyan glacé', '#19d3ff'], ['violet', 'Prune', '#7a3bd1'], ['bronze', 'Bronze', '#a8672e']].map(([id, nom, hex]) => ({ id, nom, hex }));
-  const G = typeof Garage !== 'undefined' ? Garage : null, CATS = ['palette', 'finition', 'motif', 'jantes', 'neon', 'aileron'];
-  const OPTIONS = Object.fromEntries(CATS.map(c => [c, G?.options?.[c] || (c === 'palette' ? PALETTE : [])]));
-  const LIBRES = { palette: 8, finition: 1, motif: 1, jantes: 1, neon: 1, aileron: 1 };
+  const G = typeof Garage !== 'undefined' ? Garage : null, CATS = ['palette', 'finition', 'motif', 'jantes', 'neon', 'aileron', 'chapeau'];
+  // Récompenses des circuits à tas, posées sur le toit (chapeaux.js)
+  const TOITS = [['aucun', 'Rien'], ['bonhomme', 'Chapeau du bonhomme'], ['pneu', 'Pneu porte-bonheur'], ['feuilles', 'Couronne de feuilles']].map(([id, nom]) => ({ id, nom }));
+  const OPTIONS = Object.fromEntries(CATS.map(c => [c, G?.options?.[c] || (c === 'palette' ? PALETTE : c === 'chapeau' && Circuits.TAS.length ? TOITS : [])]));
+  const LIBRES = { palette: 8, finition: 1, motif: 1, jantes: 1, neon: 1, aileron: 1, chapeau: 1 };
   // Conditions dans l'ordre des options payantes de chaque catégorie. n : niveau, o : médailles d'or, p : platine, c : coupes gagnées, s : succès, m : médailles
   const PALIERS = {
     palette: ['n2', 'n4', 'n6', 'n9', 'n11', 'n14', 'n17', 'o4', 'n21', 'n26', 's20', 'p3', 'n34', 'n42', 'p8', 'n50'],
@@ -165,17 +173,18 @@ const Profil = (() => {
     jantes: ['m2', 'n7', 'o2', 'n15', 's15', 'n23', 'n30', 'p4', 'n40'],
     neon: ['n4', 'm6', 'n10', 's8', 'n18', 'c2', 'n28', 'p5', 'n38'],
     aileron: ['m3', 'n6', 'o1', 'n13', 'c3', 'n20', 'n33', 'p10'],
+    chapeau: ['t5', 't30', 'x1'],
   };
   const THEMES = Circuits.MONDES.map(m => m.id);
   const defauts = G ? THEMES.map(t => { try { return G.defaut(t) || {}; } catch { return {}; } }) : [];
   const deBase = (cat, o) => defauts.some(s => cat === 'palette' ? [s.peinture, s.accent].includes(o.hex) : s[cat] === o.id);
   const CONDS = Object.fromEntries(CATS.map(cat => { let k = 0, libres = LIBRES[cat]; const L = {}; for (const o of OPTIONS[cat]) { if (deBase(cat, o)) L[o.id] = ''; else if (libres > 0) { libres--; L[o.id] = ''; } else L[o.id] = PALIERS[cat][k++] || 'n' + Math.min(50, 40 + k); } return [cat, L]; }));
-  const TEXTE = { n: v => 'Niveau ' + v, m: v => v + ' médailles', o: v => v > 1 ? v + ' médailles d\'or' : 'Une médaille d\'or', p: v => v + ' médailles de platine', c: v => v > 1 ? v + ' coupes gagnées' : 'Gagne une coupe', s: v => v + ' succès' };
-  const COURT = { n: v => 'Niv. ' + v, m: v => v + ' méd.', o: v => v + ' or', p: v => v + ' plat.', c: v => v + (v > 1 ? ' coupes' : ' coupe'), s: v => v + ' succ.' };
-  const CHAMP = { n: 'niveau', m: 'bronze', o: 'or', p: 'platine', c: 'coupes', s: 'succes' };
+  const TEXTE = { n: v => 'Niveau ' + v, m: v => v + ' médailles', o: v => v > 1 ? v + ' médailles d\'or' : 'Une médaille d\'or', p: v => v + ' médailles de platine', c: v => v > 1 ? v + ' coupes gagnées' : 'Gagne une coupe', s: v => v + ' succès', t: v => v + ' tas traversés', x: () => 'Gagne la Coupe Double Tranchant' };
+  const COURT = { n: v => 'Niv. ' + v, m: v => v + ' méd.', o: v => v + ' or', p: v => v + ' plat.', c: v => v + (v > 1 ? ' coupes' : ' coupe'), s: v => v + ' succ.', t: v => v + ' tas', x: () => 'Coupe' };
+  const CHAMP = { n: 'niveau', m: 'bronze', o: 'or', p: 'platine', c: 'coupes', s: 'succes', t: 'tas', x: 'tranchant' };
   function acces(id, cat, opt, b = bilan(id)) { const c = CONDS[cat]?.[opt]; if (!c) return { ok: true, texte: '' }; const v = +c.slice(1), a = b[CHAMP[c[0]]]; return { ok: a >= v, texte: TEXTE[c[0]](v), court: COURT[c[0]](v), reste: v - a, part: Math.min(1, a / v), type: c[0] }; }
   const ouverts = id => { const b = bilan(id), S = new Set(); for (const c of CATS) for (const o of OPTIONS[c]) if (acces(id, c, o.id, b).ok) S.add(c + ':' + o.id); return S; };
-  const NOMCAT = { palette: 'Peinture', finition: 'Finition', motif: 'Motif', jantes: 'Jantes', neon: 'Néon', aileron: 'Aileron' };
+  const NOMCAT = { palette: 'Peinture', finition: 'Finition', motif: 'Motif', jantes: 'Jantes', neon: 'Néon', aileron: 'Aileron', chapeau: 'Chapeau' };
   const nouveaux = (id, avant) => CATS.flatMap(c => OPTIONS[c].filter(o => !avant.has(c + ':' + o.id) && acces(id, c, o.id).ok).map(o => ({ cat: c, id: o.id, nom: o.nom, hex: o.hex, texte: NOMCAT[c] + ' : ' + o.nom })));
   // Prochain déblocage de niveau, pour donner envie
   function prochain(id) { const b = bilan(id); let m = null; for (const c of CATS) for (const o of OPTIONS[c]) { const a = acces(id, c, o.id, b); if (!a.ok && a.type === 'n' && (!m || a.reste < m.reste)) m = { ...a, nom: NOMCAT[c] + ' ' + o.nom, hex: o.hex }; } if (!m) for (const c of CATS) for (const o of OPTIONS[c]) { const a = acces(id, c, o.id, b); if (!a.ok && (!m || a.part > m.part)) m = { ...a, nom: NOMCAT[c] + ' ' + o.nom, hex: o.hex }; }
@@ -188,12 +197,12 @@ const Profil = (() => {
   function course(id, c) {
     const d = lire(id), f = c.circuit, avant = { xp: d.xp, niveau: niveau(d.xp) }, libres = ouverts(id), gains = [], dit = (nom, xp) => { xp = Math.round(xp); if (xp > 0) { gains.push([nom, xp]); d.xp += xp; } };
     const m0 = medaille(id, f.id), rang = Circuits.rang(f, c.t);
-    d.courses++; d.km += f.long / 1000; d.temps += c.temps || c.t; d.drift += c.drift || 0; d.combo = Math.max(d.combo, c.combo || 0); d.vol = Math.max(d.vol, c.vol || 0); d.sauts += c.sauts || 0; d.froles += c.froles || 0; d.boue += c.boue || 0; d.chaine = Math.max(d.chaine, c.chaine || 0); if (f.points) d.points += Sim.ptsDe(c.t);
+    d.courses++; d.km += f.long / 1000; d.temps += c.temps || c.t; d.drift += c.drift || 0; d.combo = Math.max(d.combo, c.combo || 0); d.vol = Math.max(d.vol, c.vol || 0); d.sauts += c.sauts || 0; d.froles += c.froles || 0; d.tas = (d.tas || 0) + (c.tas || 0); d.tasPlein = (d.tasPlein || 0) + (c.tasPlein || 0); d.boue += c.boue || 0; d.chaine = Math.max(d.chaine, c.chaine || 0); if (f.points) d.points += Sim.ptsDe(c.t);
     d.vmax = Math.max(d.vmax, Math.round(c.vmax || 0)); d.mondes[f.monde] = (d.mondes[f.monde] || 0) + 1;
     dit('Course terminée', 60 + f.long / 1000 * 70);
     if (c.propre) { d.propres++; dit(f.obstacles ? 'Sans rien toucher' : 'Sans toucher un mur', 60 + f.long / 1000 * 15); }
     if (f.points) dit('Points de drift', Math.min(320, 160 * Sim.ptsDe(c.t) / Math.max(1, Sim.ptsDe(f.medailles.or)))); else if (f.drift && c.drift > 1) dit('Drift', Math.min(200, c.drift * 7));
-    if (c.sauts) dit(c.sauts > 1 ? c.sauts + ' sauts' : 'Saut', Math.min(120, c.sauts * 15)); if (c.froles) dit(c.froles > 1 ? c.froles + ' obstacles frôlés' : 'Obstacle frôlé', Math.min(120, c.froles * 12)); if (c.boue > 60) dit('Boue traversée', Math.min(100, c.boue / 8));
+    if (c.sauts) dit(c.sauts > 1 ? c.sauts + ' sauts' : 'Saut', Math.min(120, c.sauts * 15)); if (c.froles) dit(c.froles > 1 ? c.froles + ' obstacles frôlés' : 'Obstacle frôlé', Math.min(120, c.froles * 12)); if (c.tas) dit(c.tas > 1 ? c.tas + ' tas traversés' : 'Tas traversé', Math.min(80, c.tas * 8)); if (c.boue > 60) dit('Boue traversée', Math.min(100, c.boue / 8));
     if (c.record) dit('Record personnel', 120);
     let battus = 0; const S = d.secteurs[f.id] ||= []; (c.secteurs || []).forEach((s, i) => { if (s && (!S[i] || s < S[i])) { if (S[i]) battus++; S[i] = s; } }); if (battus) dit(battus > 1 ? battus + ' secteurs records' : 'Secteur record', battus * 30);
     if (c.rivaux) dit(c.rivaux + 1 - c.place > 1 ? 'Adversaires battus' : 'Adversaire battu', (c.rivaux + 1 - c.place) * 25); if (c.rivaux && c.place === 1) d.victoires++;
@@ -213,8 +222,9 @@ const Profil = (() => {
     { id: 'drift', monde: 'tokyo', nom: 'Championnat de Drift', force: 1.02, circuits: ['derive', 'derivemesa', 'derivecol'], mot: 'Pas de chrono : le plus gros score gagne. Reste en travers.' },
     { id: 'cascade', monde: 'canyon', nom: 'Coupe des Cascadeurs', force: 1.03, circuits: ['tremplins', 'chicanes', 'barrages', 'cascade'], mot: 'Tremplins, épaves et chicanes. Garde les yeux loin devant.' },
     { id: 'terrain', monde: 'boue', nom: 'Championnat Tout-terrain', force: 1.03, circuits: ['fondrieres', 'b4', 'carriere', 'foret'], mot: 'En 4x4 dans la boue, les gués et les bosses.' },
+    { id: 'tranchant', monde: 'touge', nom: 'Coupe Double Tranchant', force: 1.04, circuits: ['casse', 'marche', 'scierie', 'bonshommes', 'convoi'], mot: 'Des tas plein la route. Contourne pour assurer, fonce pour tenter.' },
     { id: 'monde', monde: 'canyon', nom: 'Grand Tour Ghostline', force: .98, circuits: ['ligne', 'port', 'descente', 'foret', 'desert', 'mesa'], mot: 'Six longues courses dans les cinq mondes. La plus dure.' },
-  ];
+  ].filter(c => c.circuits.every(Circuits.valable));
   const POINTS = [15, 12, 10, 8, 6, 4];
   /* ---------- niveau des adversaires ----------
      Trois vrais pilotes en piste, choisis pour leur rythme : jamais d'aide ni de frein caché. `x` : leur temps par rapport au repère du circuit ; `p` : leur score par rapport au score repère.
@@ -244,7 +254,7 @@ const Profil = (() => {
     const n = d.serieN <= -2 ? ORDREN[i - 1] : d.serieN >= 3 ? ORDREN[i + 1] : null; if (n || Math.abs(d.serieN) > 3) d.serieN = 0; garder(id); return n || null;
   }
   // Ordre conseillé pour découvrir le jeu : on change de monde souvent, la difficulté monte doucement
-  const PARCOURS = ['stade', 'tokyo', 'fondrieres', 'tremplins', 'desert', 'vitesse', 'derive', 'touge', 'chicanes', 'canyon', 'ligne', 'epingles', 'barrages', 'port', 'derivemesa', 'montee', 'carriere', 'traversee', 'cascade', 'mesa', 'prix', 'derivecol', 'descente', 'neons', 'foret'];
+  const PARCOURS = ['stade', 'tokyo', 'fondrieres', 'casse', 'tremplins', 'desert', 'vitesse', 'derive', 'marche', 'touge', 'chicanes', 'canyon', 'scierie', 'ligne', 'epingles', 'barrages', 'port', 'derivemesa', 'convoi', 'montee', 'carriere', 'traversee', 'cascade', 'bonshommes', 'mesa', 'prix', 'derivecol', 'descente', 'neons', 'foret'].filter(id => Sim.TRACKS[id]);
   // Circuit suivant : le premier du parcours encore sans médaille ni temps, puis le premier où il manque la médaille la plus basse
   function suivant(id, ici) { const L = PARCOURS.filter(c => c !== ici), vierge = L.find(c => !Scores.list(c, id)[0] && medaille(id, c) < 0); if (vierge) return vierge; const i = PARCOURS.indexOf(ici), T = [...PARCOURS.slice(i + 1), ...PARCOURS.slice(0, Math.max(0, i))], bas = Math.min(...T.map(c => medaille(id, c))); return T.find(c => medaille(id, c) === bas); }
   const RIVAUX = [{ nom: 'Nova', f: 1, c: '#ff5fa8' }, { nom: 'Kaze', f: 1.045, c: '#19d3ff' }, { nom: 'Volt', f: 1.09, c: '#c8f03a' }, { nom: 'Brume', f: 1.15, c: '#b9c4ff' }, { nom: 'Sable', f: 1.22, c: '#ffb45c' }];
@@ -277,8 +287,10 @@ const Profil = (() => {
   /* ---------- défi du jour ---------- */
   const jour = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const veille = j => { const [a, m, d] = j.split('-').map(Number); return jour(new Date(a, m - 1, d - 1)); };
+  // Les circuits à tas n'entrent dans le tirage qu'à partir du 25 décembre 2026 : les défis d'avant ne changent pas
+  const ANCIENS = Circuits.TOUS.filter(id => !Circuits.TAS.includes(id));
   function defi(j = jour()) {
-    const r = Sim.rng(graine('defi' + j)), hasard = r() < .3, id = hasard ? 'rncb'[Math.floor(r() * 4)] + (1 + Math.floor(r() * 999)) : Circuits.TOUS[Math.floor(r() * Circuits.TOUS.length)], f = Circuits.fiche(id), m = f.medailles, k = r();
+    const TOUS = j < '2026-12-25' ? ANCIENS : [...ANCIENS, ...Circuits.TAS], r = Sim.rng(graine('defi' + j)), hasard = r() < .3, id = hasard ? 'rncb'[Math.floor(r() * 4)] + (1 + Math.floor(r() * 999)) : TOUS[Math.floor(r() * TOUS.length)], f = Circuits.fiche(id), m = f.medailles, k = r();
     const o = f.points ? { type: k < .3 ? 'propre' : 'temps', but: k < .3 ? m.bronze : k < .75 ? m.argent : Sim.cleDe((Sim.ptsDe(m.or) + Sim.ptsDe(m.argent)) / 2) } : f.drift && f.monde !== 'boue' && k < .34 ? { type: 'drift', but: Math.round(f.long / 1000 * 10) / 10 } : k < .6 ? { type: 'propre', but: m.bronze } : { type: 'temps', but: k < .8 ? m.argent : (m.or + m.argent) / 2 };
     return { jour: j, circuit: id, fiche: f, ...o };
   }

@@ -414,7 +414,7 @@ const Effets = env => {
   const etat = c => {
     let e = etats.get(c);
     if (!e) {
-      e = { c, x: undefined, y: 0, z: undefined, zl: 0, vz: 0, cz: 0, co: 1, si: 0, hh: 0, v: 0, n: 0, dc: 0, frein: 0, r: [0, 1, 2, 3].map(() => ({ x: 0, y: 0, m: 0, f: 0, i: -1, ok: false, b: new Float32Array(6) })), a: new Float32Array(16), sol: 0, air: false, chute: 0, tv: 0, zone: null, charge: 0, marque: 0, voile: 0, gaz: 0, combo: 0, choc: -9, feu: -9, rap: 0, pad: false, elan: 0, eau: 0, gerbe: -9, bas: 0, h: new Float32Array(PAS * 6), hn: 0, th: 0, aile: 0 };
+      e = { c, x: undefined, y: 0, z: undefined, zl: 0, vz: 0, cz: 0, co: 1, si: 0, hh: 0, v: 0, n: 0, dc: 0, frein: 0, r: [0, 1, 2, 3].map(() => ({ x: 0, y: 0, m: 0, f: 0, i: -1, ok: false, b: new Float32Array(6) })), a: new Float32Array(18), tasT: 0, tasD: 1, tasF: 0, tasP: null, ecT: -9, ecF: 0, sol: 0, air: false, chute: 0, tv: 0, zone: null, charge: 0, marque: 0, voile: 0, gaz: 0, combo: 0, choc: -9, feu: -9, rap: 0, pad: false, elan: 0, eau: 0, gerbe: -9, bas: 0, h: new Float32Array(PAS * 6), hn: 0, th: 0, aile: 0 };
       etats.set(c, e);
     }
     return e;
@@ -446,6 +446,7 @@ const Effets = env => {
     const hiver = Traces.mode === 'neige', mouillee = Traces.mode === 'eau' && !air, sable = th === 'canyon' && bord && v > 5 && !hiver, boueux = th === 'boue', zone = !air && c.sol ? c.sol.type : null;
     traces4(e, c, p, n, v, zone, { glisse, sable, hiver, boueux, many, th });
     if (loin) { e.gaz = c.gas; e.zone = zone; e.tv = 0; return; }
+    if (e.tasT > 0) trainer(e, c, v, dt, many);
     if (glisse || v > 9 || air) demande++;
     const pas = Math.min(saut, 4), pair = heure * 60 | 0, ch = Math.sign(c.vl || 0), vx = c.vx, vy = c.vy; // la fumée part à l'opposé de la glisse
     // vol et réception
@@ -802,6 +803,84 @@ const Effets = env => {
     if (Rendu.actif && c && vo.dc < 13 && nYeux === 1) Rendu.actif.secousse(k);
   }
 
+
+  /* ---------- tas qui éclatent (feuilles, bonhomme de neige, pneus...) : voir decor/tas.js pour les gros débris ----------
+     tas(genre, peau, c, force, decalage, moi, x, y) : c est l'état de la voiture ; force 0..1 ; decalage -1..1 ; moi : voiture d'un joueur (écran et secousse).
+     x, y : centre du tas (facultatif, sinon juste devant la voiture). La matière part sur les côtés et reste basse dans l'axe : la caméra la traverse en moins d'un quart de seconde.
+     Peau : k (0 lamelles, 1 morceaux), forme et taille des lamelles, teintes, nuage [teinte, opacité, rayon], brille, ec (teinte de l'écran), g (0 rond, 1 lamelle : trace collée). */
+  const KRAFT = ['#b98a55', '#a37443', '#cda06c', '#8d6238'].map(teinte), JOUET = ['#ff3d6e', '#ffd21f', '#1fb6ff', '#ffffff'].map(teinte), TISSU = ['#8d2f2a', '#36557a', '#c9a45c', '#dcc083'].map(teinte), SOMBRE = [GOMME, [.05, .05, .055], [.10, .095, .09]];
+  const peauTas = (k, forme, t0, t1, teintes, nuage, op, brille, ec) => ({ k, forme, t0, t1, teintes, nuage, op, brille, ec });
+  const PEAUX = {
+    feuilles: peauTas(0, 1, .07, .15, ERABLE, TERRE, .16, .2, ERABLE[0]), petales: peauTas(0, 3, .05, .09, PETALE, BLANC, .1, .2, PETALE[0]), herbe: peauTas(0, 2, .09, .19, HERBE, TERRE, .12, .1, HERBE[1]), foin: peauTas(0, 2, .12, .26, PAILLE, PAILLE[0], .22, .1, PAILLE[0]),
+    cartons: peauTas(0, 0, .07, .19, KRAFT, TERRE, .14, .05, KRAFT[0]), poudreuse: peauTas(1, 0, .025, .09, [POUDRE], POUDRE, .34, .1, POUDRE), neige: peauTas(1, 0, .035, .15, [POUDRE, NEIGE], POUDRE, .3, .1, POUDRE),
+    epouvantail: peauTas(0, 2, .1, .22, TISSU, PAILLE[0], .16, .1, PAILLE[0]), gonflable: peauTas(0, 0, .07, .15, JOUET, BLANC, .14, 1.2, JOUET[0]), pneus: peauTas(1, 0, .03, .1, SOMBRE, CENDRE, .26, .25, SOMBRE[2]),
+  };
+  const DEFAUT_TAS = { feuilles: 'feuilles', bonhomme: 'neige', pneus: 'pneus' }, peauDe = (genre, peau) => PEAUX[peau] || PEAUX[DEFAUT_TAS[genre]] || PEAUX.feuilles;
+  const repos = () => calme || typeof document !== 'undefined' && document.body.classList.contains('calme'); // « mouvements réduits », du système ou du jeu
+  // Plafond de matière vivante par qualité, partagé par toutes les voitures ; il se recharge en une seconde environ
+  const tasMax = () => [40, 120, 240, 340][env.level()] * (small ? .6 : 1); let tasBudget = 200, tasDernier = 0;
+  function depenser(n) { const max = tasMax(); tasBudget = Math.min(max, tasBudget + (heure - tasDernier) * max); tasDernier = heure; n = Math.max(0, Math.min(n, tasBudget)) | 0; tasBudget -= n; return n; }
+  function grain(P, x, y, z, vx, vy, vz, vie, sol) {
+    const g = Math.random(), t = P.t0 + (P.t1 - P.t0) * g * g, c = P.teintes[Math.random() * P.teintes.length | 0];
+    if (P.k) eclat(x, y, z, vx, vy, vz, vie, sol, t, c, alea(1, 2.4), P.brille); else feuille(x, y, z, vx, vy, vz, vie, sol, P.forme, t, c, alea(1.5, 2.3), alea(3, 5.5), .3, P.brille);
+  }
+  function tas(genre, peau, c, force = .5, decalage = 0, moi = false, x, y) {
+    if (!c) return; const P = peauDe(genre, peau), f = Number.isFinite(force) ? borne(force, .08, 1) : .5, d = Number.isFinite(decalage) ? borne(decalage, -1, 1) : 0, e = etats.get(c); if (!e || e.x === undefined || e.dc > 110) return;
+    const co = e.co, si = e.si, v = Math.min(60, Math.hypot(c.vx || 0, c.vy || 0)), fin = repos() ? .5 : 1; if (!Number.isFinite(x) || !Number.isFinite(y)) { x = e.x + co * 1.6; y = e.y + si * 1.6; }
+    const sol = zT(x, y), haut = genre === 'bonhomme' ? 1.5 : genre === 'pneus' ? .9 : .7; auteur = e.num || 0;
+    for (let n = depenser([24, 76, 140, 190][env.level()] * (small ? .6 : 1) * (.45 + .55 * f) * (moi ? 1 : e.dc > 45 ? .35 : .7) * fin * (genre === 'pneus' ? .5 : 1)); n > 0; n--) {
+      const s = Math.random() < .5 + d * .3 ? -1 : 1, u = Math.random(), l = s * (.5 + u * 1.3), w = s * (1.2 + 5.5 * u) * (.5 + .7 * f), a = v * alea(.04, .5), h = alea(.08, haut) * (.45 + .55 * u);
+      grain(P, x - si * l + co * alea(-.7, .7), y + co * l + si * alea(-.7, .7), sol + h, co * a - si * w, si * a + co * w, alea(.6, 2.4) + 3 * u * f, P.k ? alea(.7, 1.6) : alea(1, 2.3), sol);
+    }
+    // nuage bref, rejeté des deux côtés, rien au milieu ; il avance avec la voiture et meurt avant que la caméra (7 m derrière) ne l'atteigne
+    for (let i = depenser([3, 4, 6, 8][env.level()] * (.5 + .5 * f) * fin); i > 0; i--) { const s = i & 1 ? 1 : -1, w = s * alea(3.5, 7.5) * (.6 + .5 * f), a = v * alea(.45, .75), l = s * alea(1.25, 1.9); bouffee(x - si * l, y + co * l, sol + alea(.1, .4), co * a - si * w, si * a + co * w, alea(.2, 1), alea(.2, .36), .15, alea(.55, .95) * (.7 + .4 * f), P.op, sol, P.nuage, .6); }
+    e.tasT = e.tasD = (.45 + .5 * f) * fin; e.tasF = f; e.tasP = P; if (e.dc < 45 && !e.air) salir(e, P, f);
+    if (moi) { if (fin === 1) { e.ecT = heure; e.ecF = f * (genre === 'pneus' ? .45 : 1); e.ecG = Math.random() * 50; } if (Rendu.actif && fin === 1 && e.dc < 16 && nYeux === 1) Rendu.actif.secousse((genre === 'pneus' ? .6 : genre === 'bonhomme' ? .42 : .2) * (.4 + .6 * f)); }
+  }
+  // Courte traînée : ce qui s'était accroché s'envole au ras du sol, de part et d'autre des roues arrière
+  function trainer(e, c, v, dt, many) {
+    e.tasT -= dt; if (v < 3 || e.dc > 70 || !e.tasP) return; const P = e.tasP, k = Math.max(0, e.tasT / e.tasD);
+    for (let n = compte(e, 16, dt * k * [18, 34, 60, 80][env.level()] * (.4 + .6 * e.tasF) * (many ? .5 : 1) * (P.k ? .7 : 1)); n > 0 && depenser(1); n--) { const s = signe(), l = s * alea(.6, 1.05), w = s * alea(.3, 2), a = alea(.15, .6); grain(P, e.x - e.co * 1.9 - e.si * l, e.y - e.si * 1.9 + e.co * l, e.z + alea(.08, .45), c.vx * a - e.si * w, c.vy * a + e.co * w, alea(.2, 1.4), alea(.5, 1.1), e.sol); }
+  }
+  /* Traces sur la carrosserie : quelques lamelles ou paquets posés sur le capot, le toit et le coffre, emportés en une à trois secondes. La hauteur de la tôle est lue une fois par modèle. */
+  const NM = small ? 16 : 40, PLACES = [[1.55, .34], [1.25, -.42], [1.8, -.12], [.98, .16], [.05, .28], [-.3, -.3], [-1.55, .42], [-1.75, -.28]], tole = PLACES.map(() => [0, 0, 1, 0]);
+  const colles = Array.from({ length: NM }, () => ({ e: null, p: 0, t: 0, d: 1, r: .1, a: 0, g: 0, c: POUDRE })), ca = new Float32Array(NM * 12), cbuf = new THREE.InstancedInterleavedBuffer(ca, 12, 1).setUsage(THREE.DynamicDrawUsage), cg = new THREE.InstancedBufferGeometry(); let nCol = 0, toleDe = null;
+  cg.index = carre.index; cg.setAttribute('position', carre.attributes.position); ['iP', 'iN', 'iC'].forEach((k, i) => cg.setAttribute(k, new THREE.InterleavedBufferAttribute(cbuf, 4, i * 4))); cg.instanceCount = 0;
+  const colle = new THREE.Mesh(cg, matiere(`attribute vec4 iP,iN,iC;varying vec3 vP,vN,vC;varying vec3 vK;
+    void main(){vec3 n=normalize(iN.xyz),a=normalize(cross(n,vec3(sin(iN.w),.01,cos(iN.w)))),b=cross(a,n);vec2 q=position.xy;float g=step(.5,iC.w);
+      vK=vec3(q,iC.w);vP=iP.xyz+(a*q.x+b*q.y*mix(1.,.55,g))*iP.w+n*.012;vN=n;vC=iC.rgb;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, BROUILLARD + LUM + PLEIN + `varying vec3 vP,vN,vC;varying vec3 vK;
+    void main(){float r=length(vK.xy),w=1.;if(vK.z<.5)w=.8+.2*sin(atan(vK.y,vK.x)*3.+vC.x*9.);else if(vK.z<1.5)w=1.;if(vK.z>1.5?abs(vK.y)>.3:r>w)discard;
+      vec3 e=cameraPosition-vP,V=normalize(e),N=normalize(vN+(vK.z<.5?vec3(vK.x,0.,vK.y)*.5:vec3(0.)));gl_FragColor=vec4(mix(eclaire(vP,N,V,vC,.1),uFogC,brume(length(e))),1.);}`, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  colle.frustumCulled = false; colle.visible = false; scene.add(colle);
+  function lireTole() {
+    const d = env.model(); if (d === toleDe) return; toleDe = d; for (const q of tole) { q[0] = 0; q[1] = 0; q[2] = 1; q[3] = 0; }
+    for (const b of d.body || []) { const g = b[0], P = g && g.attributes && g.attributes.position; if (!P || !P.array) continue; const a = P.array, st = P.isInterleavedBufferAttribute ? P.data.stride : P.itemSize, o0 = P.offset || 0, I = g.index ? g.index.array : null, n = I ? I.length : P.count;
+      for (let i = 0; i + 2 < n; i += 3) { const A = (I ? I[i] : i) * st + o0, B = (I ? I[i + 1] : i + 1) * st + o0, C = (I ? I[i + 2] : i + 2) * st + o0, ax = a[A], az = a[A + 2], bx = a[B] - ax, bz = a[B + 2] - az, cx = a[C] - ax, cz = a[C + 2] - az, D = bx * cz - bz * cx; if (Math.abs(D) < 1e-7) continue;
+        for (let k = 0; k < PLACES.length; k++) { const px = PLACES[k][0] - ax, pz = PLACES[k][1] - az, u = (px * cz - pz * cx) / D, w = (bx * pz - bz * px) / D; if (u < 0 || w < 0 || u + w > 1) continue; const by = a[B + 1] - a[A + 1], cy = a[C + 1] - a[A + 1], h = a[A + 1] + u * by + w * cy, q = tole[k]; if (h <= q[0] || h > 2.6) continue; let nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx; const l = (Math.hypot(nx, ny, nz) || 1) * (ny < 0 ? -1 : 1); q[0] = h; q[1] = nx / l; q[2] = ny / l; q[3] = nz / l; } } }
+  }
+  function salir(e, P, f) {
+    lireTole(); const n = Math.min(PLACES.length, Math.round((env.level() < 1 ? 2 : 3) + 4 * f)); let k = Math.random() * PLACES.length | 0;
+    for (let i = 0; i < n; i++, k = (k + 3) % PLACES.length) { if (tole[k][0] < .25 || tole[k][2] < .5) continue; const m = colles[nCol = (nCol + 1) % NM]; m.e = e; m.p = k; m.t = heure; m.d = alea(.9, 1.7) + (k < 4 ? .3 : .9) * Math.random(); m.g = P.k ? 0 : P.forme === 2 ? 2 : 1; m.r = P.k ? alea(.05, .12) * (P === PEAUX.pneus ? .6 : 1) : alea(.07, .11); m.a = Math.random() * 6.28; m.c = P.teintes[Math.random() * P.teintes.length | 0]; }
+  }
+  function coller() {
+    let n = 0; for (let i = 0; i < NM; i++) {
+      const m = colles[i], e = m.e; if (!e) continue; const u = (heure - m.t) / m.d; if (u >= 1 || e.dc > 60) { m.e = null; continue; }
+      const T = tole[m.p], x = PLACES[m.p][0] - u * u * .3, z = PLACES[m.p][1], y = T[0] + (T[2] > .3 ? T[1] / T[2] * u * u * .3 : 0), o = n++ * 12; // glisse le long de la tôle, poussée par le vent
+      ca[o] = e.x + e.co * x + e.si * z; ca[o + 1] = e.z + y; ca[o + 2] = -(e.y + e.si * x - e.co * z); ca[o + 3] = m.r * Math.min(1, (1 - u) * 2.5) * Math.min(1, u * 20);
+      ca[o + 4] = T[1] * e.co + T[3] * e.si; ca[o + 5] = T[2]; ca[o + 6] = -(T[1] * e.si - T[3] * e.co); ca[o + 7] = m.a + e.hh; ca[o + 8] = m.c[0]; ca[o + 9] = m.c[1]; ca[o + 10] = m.c[2]; ca[o + 11] = m.g;
+    }
+    cg.instanceCount = n || (chauffe > 0 ? 1 : 0); if (!n && chauffe > 0) ca.fill(0); if (colle.visible = n > 0 || chauffe > 0) cbuf.needsUpdate = true;
+    ecran.visible = chauffe > 0 || ecranVivant();
+  }
+  /* Traces sur l'écran : une douzaine de taches translucides, uniquement sur les bords gauche et droit ; une seconde au plus. uEc : âge, force, graine, format de l'image. */
+  const uEc = { value: new THREE.Vector4() }, uEcC = v3(), eg = new THREE.InstancedBufferGeometry(); eg.index = carre.index; eg.setAttribute('position', carre.attributes.position); eg.setAttribute('n', new THREE.InstancedBufferAttribute(Float32Array.from({ length: 12 }, (_, i) => i), 1)); eg.instanceCount = 12;
+  const ecranVivant = () => { for (const e of anciennes) if (heure - e.ecT < 1) return true; return false; };
+  const ecran = new THREE.Mesh(eg, new THREE.ShaderMaterial({ ...PREMUL, depthTest: false, uniforms: Object.assign({}, U, { uEc, uEcC }), vertexShader: `attribute float n;uniform vec4 uEc;varying vec3 v;varying float r;float h(float a){return fract(sin(a*12.9898+uEc.z*7.13)*43758.547);}
+    void main(){float f=1.-smoothstep(.25+.5*h(n+3.),.55+.45*h(n+3.),uEc.x);v=vec3(position.xy,f*uEc.y*step(n,2.+uEc.y*9.));r=h(n+9.);if(v.z<.01){${MORT}return;}
+      float s=mod(n,2.)<.5?-1.:1.,t=.03+.05*h(n+1.);vec2 p=vec2(s*(.7+.27*h(n)),-.45+1.35*h(n+5.)-uEc.x*uEc.x*.12);gl_Position=vec4(p+position.xy*t*vec2(1./max(.5,uEc.w),1.+uEc.x*.5)*1.6,0.,1.);}`,
+    fragmentShader: ('uniform vec3 uEcC,uHaut,uSolC;varying vec3 v;varying float r;void main(){float a=atan(v.y,v.x),d=length(v.xy)/(.72+.16*sin(a*3.+r*20.)+.1*sin(a*5.+r*50.)),o=(1.-smoothstep(.45,1.,d))*.5*v.z;gl_FragColor=vec4(uEcC*(uHaut*1.1+uSolC*.22)*o,o);}').replace(/}\s*$/, FIN) }));
+  ecran.frustumCulled = false; ecran.renderOrder = 60; ecran.visible = false; scene.add(ecran);
+
   /* ---------- flashs du public : un éclair au-dessus d'une vraie tête, prise dans les personnages du décor ---------- */
   let gens = null; // lots d'instances du morceau « gens » ; leur nombre visible change avec la caméra, on relit donc sur place
   function flash(force) {
@@ -880,7 +959,7 @@ const Effets = env => {
     const pres = vues.length > 1 ? vues.sort(parDistance) : vues;
     // phares et feux qui éclairent la fumée
     for (let i = 0; i < PHARES; i++) { const e = nuit ? pres[i] : null, a = U.uPh.value[i], b = U.uPhD.value[i]; if (e && e.dc < 120) { a.set(e.x, e.z + .65, -e.y, 1); b.set(e.co, 0, -e.si, e.frein); } else a.set(0, -500, 0, 0); }
-    faiblir(dt); flammes(dt); trainees(dt, pres); anciennes.length = 0; for (let i = 0; i < pres.length && i < 8; i++) anciennes.push(pres[i]); vues.length = 0; public_(dt);
+    faiblir(dt); flammes(dt); trainees(dt, pres); coller(); anciennes.length = 0; for (let i = 0; i < pres.length && i < 8; i++) anciennes.push(pres[i]); vues.length = 0; public_(dt);
     for (const r of reserves) r.image();
     tracesRecues();
     if (tHi >= 0) { for (const [a, s] of [[attP, 12], [attK, 16]]) { a.updateRange.offset = tLo * s; a.updateRange.count = (tHi - tLo + 1) * s; a.needsUpdate = true; } tg.setDrawRange(0, tMax * 6); tEnvoi = true; }
@@ -928,7 +1007,7 @@ const Effets = env => {
   }
 
   function clearFx() {
-    for (const r of reserves) r.vide(); tMax = 0; nt = 0; tLo = NT; tHi = -1; tEnvoi = false; tg.setDrawRange(0, 0); feux.length = agenda.length = vues.length = anciennes.length = 0; allumer(0, 0, 0, null); eclair.k = 0; etats = new WeakMap(); heure = 1; chauffe = 4; modele = null; Traces.vider(); gens = null; prochain = 1.5; salves = 0;
+    for (const r of reserves) r.vide(); tMax = 0; nt = 0; tLo = NT; tHi = -1; tEnvoi = false; tg.setDrawRange(0, 0); feux.length = agenda.length = vues.length = anciennes.length = 0; allumer(0, 0, 0, null); eclair.k = 0; etats = new WeakMap(); for (const m of colles) { m.e = null; } tasBudget = tasMax(); tasDernier = 0; heure = 1; chauffe = 4; modele = null; Traces.vider(); gens = null; prochain = 1.5; salves = 0;
   }
   function setTheme(TH) {
     nuit = TH.night; const th = env.theme(), c = new THREE.Color(TH.sun[0]).convertSRGBToLinear(), met = (u, r, g, b) => u.value.set(r, g, b); U.uSol.value.set(...TH.dir).normalize(); mouille.value = Traces.modeDe(th) === 'eau' ? 1 : 0; U.uNeon.value = th === 'tokyo' ? .62 : 0; soir = th === 'canyon' ? 1 : 0;
@@ -942,13 +1021,13 @@ const Effets = env => {
   // avant le rendu de chaque vue (h, hauteur en pixels, ne sert plus : tout est en mètres)
   // axe (camera.js) : { force, moi, a, b }, la ligne du regard à dégager ; absent en replay et dans les menus
   function view(cam, h, axe) {
-    U.uDa.value.w = axe ? axe.force : 0; if (axe) { U.uDa.value.set(axe.a[0], axe.a[2], -axe.a[1], axe.force); let n = -1, p = 9; for (const e of anciennes) { const q = (e.x - axe.moi.x) ** 2 + (e.y - axe.moi.y) ** 2; if (q < p) { p = q; n = e.num; } } U.uDb.value.set(axe.b[0], axe.b[2], -axe.b[1], n); }
+    uEc.value.y = 0; U.uDa.value.w = axe ? axe.force : 0; if (axe) { U.uDa.value.set(axe.a[0], axe.a[2], -axe.a[1], axe.force); let n = -1, p = 9; for (const e of anciennes) { const q = (e.x - axe.moi.x) ** 2 + (e.y - axe.moi.y) ** 2; if (q < p) { p = q; n = e.num; if (heure - e.ecT < 1.1) uEc.value.set(heure - e.ecT, e.ecF, e.ecG, cam.aspect || 1.7); else uEc.value.y = 0; if (e.tasP) uEcC.value.set(e.tasP.ec[0], e.tasP.ec[1], e.tasP.ec[2]); } } U.uDb.value.set(axe.b[0], axe.b[2], -axe.b[1], n); }
     oeil.copy(cam.position); cam.getWorldDirection(regard); const f = scene.fog; if (f) { U.uFogC.value.copy(f.color); U.uFog.value.set(f.near, f.far); }
     if (neufs) { neufs = false; nYeux = 0; } if (nYeux < 4) yeux[nYeux++].copy(oeil);
     // volume de la voiture la plus proche de cette caméra : la fumée ne la recouvre jamais tout à fait
     let b = null, d = 40; for (const e of anciennes) { const q = Math.hypot(e.x - oeil.x, -e.y - oeil.z); if (q < d) { d = q; b = e; } }
     if (b) { const f1 = env.theme() === 'stade'; U.uBo.value.set(b.x, b.z + (f1 ? .4 : .62), -b.y, 1); U.uBoD.value.set(b.co, -b.si, 0, 0); U.uBoT.value.set(1.95, f1 ? .3 : .45, f1 ? .42 : .78); } else U.uBo.value.w = 0;
   }
-  Effets.actif = { patiner, fouetter, allumer }; // appelé directement par depart.js
-  return { slide, fx, clear: clearFx, choc, fete, boost, setTheme, view };
+  Effets.actif = { patiner, fouetter, allumer, tas }; Effets.tas = tas; // appelés directement par depart.js et par le jeu
+  return { slide, fx, clear: clearFx, choc, tas, fete, boost, setTheme, view };
 };

@@ -1,7 +1,8 @@
 /* École de conduite : trois leçons jouables tout de suite, sur les circuits du jeu et avec la vraie course (Race.Session, sans adversaire).
      1. tourner et freiner : trois virages propres ;
      2. dérapage : trois glisses tenues au frein à main ;
-     3. départ : deux fois, l'aiguille dans le vert au feu vert.
+     3. départ : deux fois, l'aiguille dans le vert au feu vert ;
+     4. (facultative, à part) double tranchant : contourner un tas, puis foncer au milieu d'un autre.
    Rien n'est enregistré : une leçon n'a pas d'arrivée, et la voiture est remise en place avant la ligne.
    Appelée par :
      menu.js : Ecole.init(J), Ecole.html(b), Ecole.lancer(n), Ecole.dejaVue()
@@ -11,7 +12,8 @@ const Ecole = (() => {
   const LECONS = [
     { nom: 'Tourner et freiner', mot: 'Trois virages sans mur', circuit: 'stade', but: 3, depart: 105, reussi: 'Tu sais freiner avant de tourner' },
     { nom: 'Dérapage', mot: 'Trois belles glisses', circuit: 'tokyo', but: 3, depart: 70, reussi: 'Tu sais glisser' },
-    { nom: 'Départ parfait', mot: 'Deux bons départs', circuit: null, but: 2, reussi: 'Tu sais partir fort' }];
+    { nom: 'Départ parfait', mot: 'Deux bons départs', circuit: null, but: 2, reussi: 'Tu sais partir fort' },
+    ...(Sim.TRACKS.casse ? [{ nom: 'Double tranchant', mot: 'Contourne un tas, puis fonce dedans', circuit: 'casse', but: 2, reussi: 'À toi de choisir : sûr ou risqué' }] : [])], BASE = 3; // les trois premières s'enchaînent, la dernière se choisit au menu
   let J = null, el = null, e = null, origine = null, occupe = false, garde = 0; // e : la leçon en cours
 
   /* ---------- progression : retenue par le navigateur, à part du profil et des temps ---------- */
@@ -47,7 +49,7 @@ body.lecon .vh :is(.hc,.hg,.hd,.drf,.obj,.keys,.vir),body.lecon :is(#map,#bVue){
   function dire(txt, L = [], cls = '', vite) {
     const T = TOUCHES[appareil(e.h)], cle = txt + L.map(k => T[k]) + cls; if (cle === e.dit || !vite && e.t - e.tDit < .35) return; e.dit = cle; e.tDit = e.t;
     const K = el.querySelectorAll('.c kbd'); K.forEach((k, i) => { k.textContent = L[i] ? T[L[i]] : ''; }); el.querySelector('.c span').textContent = txt; el.className = cls; designer(L);
-    const b = el.querySelector('button'), p = e.n < LECONS.length - 1 ? 'Passer' : 'Finir'; b.innerHTML = p + (T.passer ? `<kbd>${T.passer}</kbd>` : ''); b.setAttribute('aria-label', p + ' la leçon');
+    const b = el.querySelector('button'), p = e.n < BASE - 1 ? 'Passer' : 'Finir'; b.innerHTML = p + (T.passer ? `<kbd>${T.passer}</kbd>` : ''); b.setAttribute('aria-label', p + ' la leçon');
   }
   function pips(part = 0) {
     const cle = e.ok + '|' + Math.round(part * 10); if (cle === e.pips) return; e.pips = cle;
@@ -64,8 +66,8 @@ body.lecon .vh :is(.hc,.hg,.hd,.drf,.obj,.keys,.vir),body.lecon :is(#map,#bVue){
   function poser(h, T, i) { const c = Sim.fixer(T, Sim.newCar(T, i % T.N)); h.c = c; h.res = 0; h.st.k = 3; h.chocs = 0; e.v = null; e.fuite = 0; return true; }
   function debut(race, mission) {
     if (mission?.type !== 'ecole') { fermer(); return; } monter(); const n = mission.n, h = race.humans[0], T = race.track;
-    e = { n, h, T, t: 0, tDit: -9, dit: '', ok: garde, freine: 0, v: null, rate: 0, glisse: 0, fin: 0, fuite: 0, L: n < 2 ? virages(T) : [] }; h.st.k = 3; document.body.classList.add('lecon'); el.hidden = false;
-    el.querySelector('.n').textContent = `Leçon ${n + 1} : ${LECONS[n].nom}`; garde = 0; pips(); if (n < 2) { race.wait = 0; race.parti = true; poser(h, T, LECONS[n].depart); dire(LECONS[n].mot, [], '', true); e.tDit = 1.3; } else dire(LECONS[n].mot, ['gaz'], '', true);
+    e = { n, h, T, t: 0, tDit: -9, dit: '', ok: garde, freine: 0, v: null, rate: 0, glisse: 0, fin: 0, fuite: 0, L: n < 2 ? virages(T) : [], c0: n > 2 ? departTas(T) : LECONS[n].depart || 0, tasN: 0, tas: null }; h.st.k = 3; document.body.classList.add('lecon'); el.hidden = false;
+    el.querySelector('.n').textContent = n < BASE ? `Leçon ${n + 1} : ${LECONS[n].nom}` : LECONS[n].nom; garde = 0; pips(); if (n !== 2) { race.wait = 0; race.parti = true; poser(h, T, e.c0); dire(LECONS[n].mot, [], '', true); e.tDit = 1.3; } else dire(LECONS[n].mot, ['gaz'], '', true);
   }
   function gagner(mot) { e.ok = LECONS[e.n].but; pips(); e.fin = 2; noter(e.n); if (!e.n && J.tactile() && !J.REG.guide) { J.REG.guide = true; J.appliquer(); } /* la leçon vaut le petit guide des gestes */ J.jouer('departBon'); J.jouer('fouet', { force: .8 }); dire(mot || LECONS[e.n].reussi, [], 'gagne', true); }
   function point(mot) { e.ok++; J.jouer('valider'); if (e.ok >= LECONS[e.n].but) gagner(); else { dire(mot, [], 'bien', true); e.tDit = e.t + .5; } }
@@ -73,11 +75,12 @@ body.lecon .vh :is(.hc,.hg,.hd,.drf,.obj,.keys,.vir),body.lecon :is(#map,#bVue){
   // Un pas de course, après la simulation. Vrai si la voiture vient d'être replacée.
   function pas(race) {
     if (!e || race.humans[0] !== e.h) return false; e.t += DT; const h = e.h, c = h.c, T = e.T;
-    if (e.fin) { if ((e.fin -= DT) <= 0) { e.fin = 1e9; suite(); } if (c.idx > T.N - 60) return poser(h, T, LECONS[e.n].depart || 0); return false; }
+    if (e.fin) { if ((e.fin -= DT) <= 0) { e.fin = 1e9; suite(); } if (c.idx > T.N - 60) return poser(h, T, e.c0); return false; }
     if (e.n === 2) return depart(race);
     // à l'envers, coincé contre un mur, ou bientôt sur la ligne : on repart du début
     const face = Math.cos(c.h) * T.TX[c.idx] + Math.sin(c.h) * T.TY[c.idx]; e.fuite = face < -.2 || c.bump > 0 && Math.abs(c.vf) < 3 ? e.fuite + DT : Math.max(0, e.fuite - DT * .5);
-    if (e.fuite > 1.6 || c.idx > T.N - 60) { const mal = e.fuite > 1.6; poser(h, T, LECONS[e.n].depart); if (mal) { dire('On reprend au début', [], 'mal', true); e.tDit = e.t + .8; } return true; }
+    if (e.fuite > 1.6 || c.idx > T.N - 60) { const mal = e.fuite > 1.6; poser(h, T, e.c0); e.tasN = 0; e.tas = null; if (mal) { dire('On reprend au début', [], 'mal', true); e.tDit = e.t + .8; } return true; }
+    if (e.n === 3) { trancher(c, T, Math.max(0, c.vf)); return false; }
     const v = Math.max(0, c.vf), w = e.L.find(q => q.b > c.idx); if (!w) { dire('Accélère', ['gaz']); return false; } const cote = w.s > 0 ? 'g' : 'd', dist = w.a - c.idx, dans = dist <= 0; if (c.gas < 0 && v > 8) e.freine += DT;
     if (w !== e.v) { e.v = w; e.rate = 0; e.glisse = 0; e.vu = false; e.lent = 0; } if (c.bump > 1.5 && dist < 25) { if (e.rate !== 1) e.heurt = e.t; e.rate = 1; } if (dans && !e.vu) { e.vu = true; if (c.idx > w.a + 12) e.rate = 2; }
     const trop = e.trop = v > w.v * (e.trop ? .98 : dans ? 1.2 : 1.06) && dist < Math.max(0, v * v - w.v * w.v) / 52 + v * .6; // il faut commencer à freiner
@@ -98,6 +101,14 @@ body.lecon .vh :is(.hc,.hg,.hd,.drf,.obj,.keys,.vir),body.lecon :is(#map,#bVue){
     if (v < 13) { dire('Accélère', ['gaz']); return; }
     if (a > .2 && dans) dire('Garde les deux touches', ['main', cote], 'bien'); else if (trop) dire('Freine un peu', ['frein']); else if (dans && c.idx < w.b - 18 || !dans && dist < v * .26) dire(w.s > 0 ? 'Tiens les deux : glisse à gauche' : 'Tiens les deux : glisse à droite', ['main', cote], '', true); else if (dist < v * 1.1 && v > 12) dire(w.s > 0 ? 'Glisse à gauche dans un instant' : 'Glisse à droite dans un instant', ['main', cote]); else dire('Accélère', ['gaz']);
   }
+  /* Double tranchant : d'abord passer à côté d'un tas, puis en traverser un par le milieu */
+  const departTas = T => { const q = T.tas?.[0]; return q ? Math.max(4, q.i - 95) : 4; };
+  function trancher(c, T, v) {
+    if (c.tasN > e.tasN) { e.tasN = c.tasN; const b = Math.abs(c.tasE); e.tas = T.tas[c.tasK]; if (!e.ok) { dire('Touché : passe plus large', [], 'mal', true); e.tDit = e.t + 1; } else if (b < .4) point(); else { dire('De travers : vise bien le milieu', [], 'mal', true); e.tDit = e.t + 1.1; } return; }
+    const q = T.tas.find(q => q.i > c.idx - 7); if (e.vise && e.vise !== q && c.idx > e.vise.i) { const p = e.vise; e.vise = null; if (e.tas !== p) { if (!e.ok) { point('Bien contourné. Au prochain, fonce au milieu'); e.tDit = e.t + 1.4; return; } dire('Raté : au prochain, vise le tas', [], 'mal', true); e.tDit = e.t + .9; return; } }
+    if (!q) { dire('Continue, un tas arrive', ['gaz']); return; } e.vise = q; const d = q.i - c.idx, but = e.ok ? q.off : T.voie[q.i], ec = but - c.off; pips(borne(1 - d / 90, 0, .9)); // off > 0 : à gauche
+    if (d > 80 + v) dire(e.ok ? 'Un tas arrive : prépare-toi à foncer' : 'Un tas arrive : prépare-toi à le contourner', ['gaz']); else if (Math.abs(ec) > (e.ok ? .7 : 1.1)) dire(e.ok ? 'Vise le milieu du tas' : ec > 0 ? 'Contourne par la gauche' : 'Contourne par la droite', [ec > 0 ? 'g' : 'd']); else dire(e.ok ? 'Tout droit, dedans !' : 'C\'est bon, garde ce côté', ['gaz'], 'bien');
+  }
   function depart(race) {
     const D = e.h.dep; if (race.wait > 0) {
       if (D.noye > 0) dire('Moteur noyé : relâche et attends', [], 'mal', true); else if (D.regime > Race.Allumage.ROUGE) dire('Trop haut : relâche un peu', [], 'mal', true); else if (D.niveau() > 0) dire('Garde-la dans le vert', ['gaz'], 'bien', true); else dire('Appuie : monte l\'aiguille dans le vert', ['gaz']); return false; }
@@ -107,7 +118,7 @@ body.lecon .vh :is(.hc,.hg,.hd,.drf,.obj,.keys,.vir),body.lecon :is(#map,#bVue){
 
   /* ---------- enchaînement ---------- */
   function fermer() { if (!e) return; designer([]); e = null; if (el) el.hidden = true; document.body.classList.remove('lecon'); }
-  const suite = () => { const n = e.n; setTimeout(() => { if (e?.n === n) n < LECONS.length - 1 ? lancer(n + 1) : finir(); }, 0); };
+  const suite = () => { const n = e.n; setTimeout(() => { if (e?.n === n) n < BASE - 1 ? lancer(n + 1) : finir(); }, 0); };
   function passer() { if (!e || e.t < .4 || occupe || e.fin > 1e8) return; J.jouer('valider'); e.fin = 1e9; suite(); }
   async function lancer(n, vite) {
     if (occupe) return; occupe = true; try {
@@ -121,8 +132,8 @@ body.lecon .vh :is(.hc,.hg,.hd,.drf,.obj,.keys,.vir),body.lecon :is(#map,#bVue){
 
   // Écran de l'école ; b : le bouton de menu.js
   function html(b, nouveau) {
-    const n = LECONS.findIndex((_, i) => !fait(i)), tout = n < 0;
-    return `<section class="col g large"><h1>École de conduite</h1><p class="mot">${tout ? 'Les trois leçons sont réussies. À toi de jouer.' : 'Trois leçons courtes, une minute et demie en tout. Tu peux passer quand tu veux.'}</p><nav class="pile">${LECONS.map((l, i) => b(`${i + 1}. ${l.nom}${fait(i) ? ' ✓' : ''}`, 'lecon:' + i, { s: l.mot, d: i === n, c: i === n ? 'fort' : '' })).join('')}</nav>${nouveau ? b('Ta première course', 'va:premiere', { c: tout ? 'fort' : 'fin', d: tout }) : b('Course rapide', 'rapide', { c: tout ? 'fort' : 'fin', d: tout })}</section>`;
+    const n = LECONS.findIndex((_, i) => i < BASE && !fait(i)), tout = n < 0;
+    return `<section class="col g large"><h1>École de conduite</h1><p class="mot">${tout ? 'Les trois leçons sont réussies. À toi de jouer.' : 'Trois leçons courtes, une minute et demie en tout. Tu peux passer quand tu veux.'}</p><nav class="pile">${LECONS.map((l, i) => b(`${i < BASE ? i + 1 + '. ' : ''}${l.nom}${fait(i) ? ' ✓' : ''}`, 'lecon:' + i, { s: (i < BASE ? '' : 'En plus : ') + (i < BASE ? l.mot : l.mot.toLowerCase()), d: i === n, c: i === n ? 'fort' : '' })).join('')}</nav>${nouveau ? b('Ta première course', 'va:premiere', { c: tout ? 'fort' : 'fin', d: tout }) : b('Course rapide', 'rapide', { c: tout ? 'fort' : 'fin', d: tout })}</section>`;
   }
-  return { init(j) { J = j; }, html, lancer, debut, pas, passer, fermer, rendre, dejaVue: () => LECONS.every((_, i) => fait(i)), get actif() { return !!e; }, get etat() { return e; } };
+  return { init(j) { J = j; }, html, lancer, debut, pas, passer, fermer, rendre, dejaVue: () => LECONS.every((_, i) => i >= BASE || fait(i)), get actif() { return !!e; }, get etat() { return e; } };
 })();

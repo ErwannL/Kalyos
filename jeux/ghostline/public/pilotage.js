@@ -26,10 +26,34 @@ const Pilotage = (() => {
      doseP, serreP : elle suit la courbe avec moins de coups de frein à main ; freinP : freiner en glisse ne casse pas la chaîne, sauf si la voiture va manquer le virage (rateP).
      traversF : à quel point le volant donne vite l'angle pris en freinant dans le virage (FORCE.travers). */
   const REGL = { bas: 7.5, haut: 5.5, saut: .2, lache: 20, frein: .8, nez: .35, nezG: .35, tient: 4, revient: 1.2, seuil: .55, angleP: .95, pauseP: -.3, repriseP: .2, pBas: 1, pHaut: 1.2, main: 30, avance: .3, sautG: .5, revientG: .15, tientS: 8, sortie: 2.6, predS: .15, lanceP: .3, doseP: .6, serreP: 2.8, freinP: .1, viseP: .8, rateP: .9, traversF: 2 };
-  const etat = () => ({ w: 0, st: 0, g: 0, hb: 0, sens: 0, avantHb: 0, pose: 0, limite: 0, sort: 0, glisse: 0, repos: 0, pause: 0, doses: 0, coup: 0, contre: 0, tenue: 0 });
+  const etat = () => ({ w: 0, st: 0, g: 0, hb: 0, sens: 0, avantHb: 0, pose: 0, limite: 0, sort: 0, glisse: 0, repos: 0, pause: 0, doses: 0, coup: 0, contre: 0, tenue: 0, tas: -1, envie: 0, refus: 0, tasN: 0, choc: 0 });
   // Mêmes nombres que la simulation
   function voiture(T) { return T.phy || (T.drift ? { grip: 25, glisse: 22, eng: 17, frein: 32, vmax: 82, ks: 25 * T.ks } : { grip: 27, glisse: 27, eng: 17, frein: 32, vmax: 82, ks: 27 * 1.22 }); }
   const usage = a => Math.sqrt(1 - Math.min(.9, Math.abs(a) / 36) ** 2);
+
+  /* ---------- tas (pneus, feuilles, bonhomme de neige) ----------
+     La voie conseillée les contourne ; foncer dedans est un choix du joueur. On devine ce choix : il braque vers le tas ET la voiture y va. Dès lors, l'aide vise
+     le tas avec lui, sans redresser ni freiner, jusqu'au choc ou jusqu'à ce qu'il braque de l'autre côté. */
+  const TAS = { vue: 1.6, envie: .1, marge: 1, lache: 2.4, refus: .1, calme: .55 };
+  // Prochain tas encore debout, à moins de `loin` mètres : { k, q, m, mur } ou null. S'ils sont plusieurs de front (`mur`), celui vers lequel la voiture se dirige
+  function prochainTas(c, T, loin) {
+    let bon = null; const mur = [], tour = Math.floor(Math.max(0, c.s) / T.L);
+    for (let k = 0; k < T.tas.length; k++) { const q = T.tas[k], m = (q.i - c.idx + T.N) % T.N; if (m < loin && (!bon || m < bon.m) && !(c.tasTour && c.tasTour[k] === tour)) bon = { k, q, m }; }
+    if (!bon) return null; let proche = 1e9; for (let k = 0; k < T.tas.length; k++) { const q = T.tas[k]; if (Math.abs(q.i - bon.q.i) > 6 || c.tasTour && c.tasTour[k] === tour) continue; mur.push(q); const d = Math.abs(ecartTas(c, q)); if (d < proche) { proche = d; bon.k = k; bon.q = q; } }
+    bon.mur = mur; return bon;
+  }
+  // De combien la voiture passerait à côté du centre du tas si elle continuait comme maintenant (m, + : le tas reste à gauche)
+  function ecartTas(c, q) { const v = Math.max(5, Math.hypot(c.vx, c.vy)), a = c.vx / v, b = c.vy / v, dx = q.x - c.x, dy = q.y - c.y, u = Math.max(0, dx * a + dy * b); return dy * a - dx * b - c.r / v * u * u / 2; }
+  // Rend le tas que le joueur a choisi de prendre, sinon null. x : son volant brut. À appeler une fois par pas
+  function choisirTas(x, c, T, e, dt) {
+    if (!T.tas || !T.tas.length) return null; if ((c.tasN || 0) !== e.tasN) { if (c.tasN > e.tasN) e.choc = TAS.calme; e.tasN = c.tasN || 0; e.tas = -1; } e.choc = Math.max(0, e.choc - dt);
+    const p = c.vf > 5 && !c.air ? prochainTas(c, T, 12 + c.vf * TAS.vue) : null; e.pres = p; if (!p) { e.tas = -1; e.envie = 0; return null; }
+    const { q, k } = p, cote = Math.sign(q.off - (T.voie ? T.voie[q.i] : 0)) || 1, passe = Math.abs(ecartTas(c, q)); e.passe = passe;
+    if (e.tas >= 0 && e.tas !== k && p.mur.includes(T.tas[e.tas])) e.tas = k; // même mur, tas voisin
+    if (e.tas === k) { e.refus = x * cote < -.25 ? e.refus + dt : 0; if (e.refus > TAS.refus || passe > q.r + TAS.lache && x * cote < .2) { e.tas = -1; e.envie = 0; } }
+    else { e.refus = 0; e.envie = x * cote > .2 ? e.envie + dt : Math.max(0, e.envie - dt * .5); if (e.envie > TAS.envie && passe < q.r + TAS.marge) e.tas = k; }
+    return e.tas === k ? p : null;
+  }
 
   // Le volant du joueur, de -1 à 1, où 1 = tout ce que les pneus acceptent
   function volant(x, v, sens, source, e, dt, saut) {
@@ -45,7 +69,7 @@ const Pilotage = (() => {
 
   function filtrer(brut, c, T, dt, R, e) {
     const F0 = FORCE[R?.aide || 'normale']; let [x, gaz, main] = brut; if (!F0 || !c || !e) return brut; if (main && !T.drift) { gaz = -1; main = 0; } // hors des circuits de glisse, le frein à main freine
-    main = main ? 1 : 0; const source = x ? e.source = R.source || 'manette' : e.source || R.source || 'manette', v = c.vf; c.pilote = e;
+    main = main ? 1 : 0; if (R.source !== 'tactile') choisirTas(x, c, T, e, dt); /* au doigt, mobile.js l'a déjà fait avec le geste brut */ const source = x ? e.source = R.source || 'manette' : e.source || R.source || 'manette', v = c.vf; c.pilote = e;
     const F = voiture(T), sens = R.sens || 1, w = volant(x, v, sens, source, e, dt, T.drift ? REGL.sautG : REGL.saut), appui = main && !e.avantHb; e.avantHb = main;
     if (v < 4 || c.air || c.done) { e.sens = 0; e.glisse = 0; e.limite = 0; return rendre(e, v < 4 ? w : w * .6, gaz, T.drift && !(v < 3 && gaz && !c.air && !c.done) ? main : 0, w); /* presque à l'arrêt, gaz ou marche arrière l'emportent sur le frein à main : on ressort d'un mur même en le tenant */ }
     const adh = c.sol ? c.sol.g : 1, gl = T.drift && v > 5 ? Math.atan2(c.vl, v) : 0, plein = v / (8.5 + v * v / F.ks); // plein : rotation à fond de volant
@@ -85,17 +109,18 @@ const Pilotage = (() => {
       const a = g > 0 ? g * F.eng * (1 - v / F.vmax) : g * F.frein, pneus = (derape ? F.glisse * Math.cos(gl) : F.grip * usage(a)) * adh / v + Math.max(0, a) * Math.sin(Math.max(0, angle)) / v, max = Math.min(plein, pneus);
       // En butée tenue, le nez entre un peu plus que la trajectoire : la voiture tourne mieux, sans jamais partir
       const vise = travers ? F0.travers * Math.min(1, fort * REGL.traversF) : (T.drift ? REGL.nezG * borne((fort - REGL.seuil) / (1 - REGL.seuil), 0, 1) : REGL.nez * borne((fort - REGL.seuil) / (1 - REGL.seuil), 0, 1)) * borne((e.tenue - .1) / .12, 0, 1);
+      if (e.choc && T.drift && Math.abs(gl) > .06) e.sort = 1; // un tas vient de dévier la voiture : on la remet droite comme en fin de dérapage
       if (e.sort && Math.abs(gl) < .05) e.sort = 0; // sort : la voiture finit un dérapage
       const rev = e.sort ? REGL.sortie : T.drift && !x ? REGL.revientG : REGL.revient; but = w * max + s * borne((vise - angle - (e.sort ? c.r * s * REGL.predS : 0)) * (e.sort ? REGL.tientS : REGL.tient), -rev, e.sort ? rev : 2); e.limite = pneus < plein ? fort : 0; facteur = derape ? 1.15 : 1;
       // Rien sous les doigts : la voiture se remet doucement dans le sens de la route
       e.repos = x ? 0 : e.repos + dt; const calme = (F0.virage ? 1 : Math.min(1, e.repos / .15)) * (1 - fort); e.seule = 0;
-      if (calme > 0 && v > 8) but += e.seule = calme * suivre(c, T, v, F0, max);
+      if (calme > 0 && v > 8) but += e.seule = calme * suivre(c, T, v, F0, max, e);
       if (F0.mur && fort > 0) but *= 1 - F0.mur * danger(c, T, v, w); // il pousse vers le bord : on adoucit
       if (F0.frein && g > 0) g = Math.min(g, prudent(c, T, v, F));
       but = borne(but, -plein * 1.15, plein * 1.15);
     }
     // Volant à donner pour obtenir cette rotation : on compense le retard de la voiture (un onzième de seconde)
-    return rendre(e, borne((but + (but - c.r) * REGL.avance) / (plein * facteur), -1, 1), g, hb, w);
+    return rendre(e, borne((but + (but - c.r) * (e.choc ? REGL.avance * 1.8 : REGL.avance)) / (plein * facteur), -1, 1), g, hb, w);
   }
 
   // Rotation qui ramène le nez dans l'axe de la trajectoire, sans le dépasser malgré l'inertie
@@ -103,11 +128,17 @@ const Pilotage = (() => {
   // Courbure moyenne de la route sur les `d` mètres à venir (+ : à gauche)
   function courbure(T, i, d) { let k = 0, n = 0; for (let j = 0; j <= d; j += 3) { k += T.K[(i + j) % T.N]; n++; } return k / n; }
   // Rotation que la voiture prend seule quand on ne touche à rien. Normale : un léger redressement ; Arcade : elle suit la route dans sa file
-  function suivre(c, T, v, F, max) {
-    const N = T.N, cap = Math.atan2(c.vy, c.vx); if (!F.virage) { const i = (c.idx + Math.round(3 + v * .3)) % N, e = tourne(Math.atan2(T.TY[i], T.TX[i]) - cap); return Math.abs(e) > 1 ? 0 : borne(e * F.route, -F.routeMax, F.routeMax); }
+  function suivre(c, T, v, F, max, e0) {
+    const N = T.N, cap = Math.atan2(c.vy, c.vx), p = T.tas ? e0.pres : null, choisi = p && e0.tas === p.k;
+    if (choisi) return vers(c, p.q.x, p.q.y, cap, v, F.virage ? .8 : .4, max * .85); // le joueur l'a choisi : on l'aide à le prendre au milieu
+    if (p && T.voie && (F.virage ? p.m < 6 + v * .55 : e0.passe < p.q.r + 1.6)) { // rien n'est demandé et un tas arrive : la voiture passe par la voie, à côté
+      const o = T.voie[p.q.i]; return vers(c, T.X[p.q.i] - T.TY[p.q.i] * o, T.Y[p.q.i] + T.TX[p.q.i] * o, cap, v, F.virage || .8, F.virage ? max * .85 : Math.min(max, .8)); }
+    if (!F.virage) { const i = (c.idx + Math.round(3 + v * .3)) % N, e = tourne(Math.atan2(T.TY[i], T.TX[i]) - cap); return Math.abs(e) > 1 ? 0 : borne(e * F.route, -F.routeMax, F.routeMax); }
     const i = (c.idx + Math.round(6 + v * .55)) % N, voie = T.voie ? T.voie[i] : 0, o = voie || borne(c.off, -T.hw * .4, T.hw * .4), x = T.X[i] - T.TY[i] * o - c.x, y = T.Y[i] + T.TX[i] * o - c.y, e = tourne(Math.atan2(y, x) - cap);
     return Math.abs(e) > 1.2 ? 0 : borne(2 * Math.sin(e) / Math.max(4, Math.hypot(x, y)) * v * F.virage, -max * .85, max * .85);
   }
+  // Rotation qui mène vers un point
+  function vers(c, x, y, cap, v, part, max) { const e = tourne(Math.atan2(y - c.y, x - c.x) - cap); return Math.abs(e) > 1.2 ? 0 : borne(2 * Math.sin(e) / Math.max(4, Math.hypot(x - c.x, y - c.y)) * v * part, -max, max); }
   // Le joueur braque vers un bord que la voiture va toucher dans une demi-seconde ? (0 : non, 1 : tout de suite)
   function danger(c, T, v, w) {
     const i = c.idx, lat = -c.vx * T.TY[i] + c.vy * T.TX[i], futur = c.off + lat * .5 - T.K[i] * v * v * .125; return futur * w > 0 && lat * w > 0 ? borne((Math.abs(futur) - T.hw + 2.6) / 3, 0, .75) : 0;
@@ -133,6 +164,6 @@ const Pilotage = (() => {
   }
   // Pneus au bord de l'adhérence, de 0 à 1 : son, vibration
   function limite(c) { const e = c.pilote; if (!e || c.done || c.air || c.vf < 9) return 0; e.lim = (e.lim || 0) + (borne((e.limite - .72) / .28, 0, 1) - (e.lim || 0)) * .12; return e.lim; }
-  return { filtrer, etat, corps, limite, AIDES, SENS, REGL, FORCE };
+  return { filtrer, etat, corps, limite, choisirTas, AIDES, SENS, REGL, FORCE, TAS };
 })();
 if (typeof module !== 'undefined') module.exports = Pilotage;
