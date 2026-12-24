@@ -13,7 +13,7 @@ import { games, pages, releases } from "@/db/schema";
 import type { Lang } from "@/i18n/config";
 import { externalGameUrl } from "@/lib/content/game-links";
 import { listPublishedGames } from "@/lib/content/games";
-import { getPressPublic, TO_COMPLETE } from "@/lib/content/press";
+import { getPressPublic, isContactToComplete } from "@/lib/content/press";
 import { retentionDays } from "../core/quotas";
 import { helpEntries } from "./help";
 import { isGithubUrl, markdownToPlain, stripGithubUrls } from "./text";
@@ -53,11 +53,6 @@ export function publicGameUrl(externalUrl: string | null | undefined): string | 
   const url = externalGameUrl(externalUrl);
   return url && !isGithubUrl(url) ? url : null;
 }
-
-export const isContactToComplete = (contact: string) => {
-  const c = contact.trim();
-  return c === "" || c.localeCompare(TO_COMPLETE, "fr", { sensitivity: "base" }) === 0;
-};
 
 export async function loadDocuments(db: Db, now = new Date()): Promise<KnowledgeDoc[]> {
   void now;

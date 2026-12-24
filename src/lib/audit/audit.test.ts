@@ -107,9 +107,10 @@ describe("seed des mentions légales", () => {
   const mentions = SEED_PAGES.find((p) => p.slug === "mentions-legales")!;
   const conf = SEED_PAGES.find((p) => p.slug === "confidentialite")!;
 
-  it("cite l'éditeur et laisse adresse, contact et hébergeur à compléter", () => {
+  it("cite l'éditeur, laisse adresse et hébergeur à compléter, et dit qu'il n'y a pas de contact", () => {
     expect(mentions.body).toContain("Éditeur et directeur de la publication** : Erwann Laplante");
-    for (const k of ["Adresse", "Contact", "Hébergeur"]) expect(mentions.body).toMatch(new RegExp(`${k}\\*\\* : À compléter`));
+    for (const k of ["Adresse", "Hébergeur"]) expect(mentions.body).toMatch(new RegExp(`${k}\\*\\* : À compléter`));
+    expect(mentions.body).toContain("Contact** : Pas encore d'adresse de contact.");
   });
 
   it("la politique de confidentialité cite le même responsable", () => {

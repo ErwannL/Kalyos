@@ -7,6 +7,12 @@ import type { PressInput } from "./validation";
 export const PRESS_ID = "main";
 export const TO_COMPLETE = "À compléter";
 
+/** Aucun contact presse saisi : champ vide, ou « À compléter » posé par le seed. */
+export const isContactToComplete = (contact: string) => {
+  const c = contact.trim();
+  return c === "" || c.localeCompare(TO_COMPLETE, "fr", { sensitivity: "base" }) === 0;
+};
+
 export interface PressAdminView {
   settings: PressSettings;
   kitMediaIds: string[];

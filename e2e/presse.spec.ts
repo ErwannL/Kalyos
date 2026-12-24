@@ -33,10 +33,10 @@ test("l'admin crée puis modifie l'espace presse ; la page publique le reflète 
     });
   });
 
-  // État initial : contact « À compléter » issu du seed, aucun kit.
+  // État initial : aucun contact saisi (« À compléter » issu du seed), aucun kit.
   await page.goto("/presse");
   await expect(page.getByRole("heading", { level: 1, name: "Presse" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Contact presse" })).toContainText("À compléter");
+  await expect(page.getByRole("region", { name: "Contact presse" })).toContainText("Pas encore d'adresse de contact");
   await expect(page.getByRole("region", { name: "Kit de presse" })).toContainText("pas encore disponible");
 
   // L'editor téléverse une image puis édite l'espace presse.

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { GAME_STATUSES } from "@/db/schema";
 import { listPublishedGames } from "@/lib/content/games";
-import { getPressSettings } from "@/lib/content/press";
-import { isContactToComplete, publicGameUrl } from "../../knowledge/documents";
+import { getPressSettings, isContactToComplete } from "@/lib/content/press";
+import { publicGameUrl } from "../../knowledge/documents";
 import { searchKnowledge as searchPassages } from "../../knowledge/search";
 import { markdownToPlain, truncateText } from "../../knowledge/text";
 import type { Source } from "../../core/protocol";

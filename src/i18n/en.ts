@@ -91,6 +91,7 @@ export const en: Dictionary = {
     noKit: "The press kit is not available yet.",
     download: (filename: string) => `Download ${filename}`,
     contact: "Press contact",
+    noContact: "No contact address yet.",
     toComplete: "To be completed",
   },
   newsletter: {
