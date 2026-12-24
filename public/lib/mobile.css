@@ -1,0 +1,71 @@
+/* Retouches pour téléphone, propres au serveur : import.mjs ajoute cette feuille à chaque version reprise de l'artifact. */
+
+/* Sur tous les écrans : la jauge d'angle du drift restait affichée derrière les résultats et le podium */
+#hud.fini .ang { opacity: 0 }
+
+/* Lien « Données et confidentialité » : une vraie cible pour le doigt, jamais posée sur les réglages */
+#conf { display: none; align-items: center; min-height: 44px; bottom: env(safe-area-inset-bottom); left: max(1.6rem, env(safe-area-inset-left)) }
+body:is([data-ecran=titre], [data-ecran=reglages]) #conf { display: flex }
+@media (max-height: 480px) { body[data-ecran=reglages] #conf { left: auto; right: max(1.6rem, env(safe-area-inset-right)); padding: 0 1rem; background: #0a0c12 } }
+@media (max-width: 760px) and (min-height: 481px) {
+  body[data-ecran=reglages] #conf { left: 0; right: 0; bottom: 0; padding: 0 1.2rem env(safe-area-inset-bottom); background: #0a0c12 }
+  #ecran.e-reglages { bottom: calc(44px + env(safe-area-inset-bottom)) }
+}
+
+/* Le code du profil se lisait mal sur le décor */
+.e-profil .page > .mot { background: var(--bande); padding: .4rem .8rem; align-self: flex-start }
+.e-profil .page > .mot .sel { white-space: nowrap }
+
+/* Téléphone debout : valeurs entières, titres d'écran entiers */
+@media (max-width: 760px) and (min-height: 481px) { .e-reglages .choix .v { flex: none } }
+@media (max-width: 400px) and (min-height: 481px) { #fiche .qui { width: 3.4rem } }
+
+/* Téléphone couché */
+@media (max-height: 480px) {
+  /* rien sous l'encoche */
+  #ecran { left: env(safe-area-inset-left); right: env(safe-area-inset-right) }
+
+  /* Circuits : « Courir ici » passait sous les cartes. Il monte à droite des mondes, toujours visible. */
+  .e-circuits .detail { clip-path: none; background: none; isolation: isolate }
+  .e-circuits .detail::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--bande); clip-path: polygon(0 0, 100% 0, calc(100% - 4rem) 100%, 0 100%) }
+  .e-circuits .detail > .b.fort { position: absolute; left: 27.4rem; top: -3.6rem; width: calc(100vw - 30.6rem - env(safe-area-inset-left) - env(safe-area-inset-right)); min-height: 44px; white-space: nowrap }
+  .e-circuits .detail:has(.code) .faits { display: none }
+}
+/* Couché avec la barre d'adresse du navigateur */
+@media (max-height: 345px) {
+  /* accueil : Garage, Profil et Réglages passaient sous le bord ; ils prennent la case libre à côté du laboratoire */
+  .pile.grand .rang { grid-column: auto }
+  .pile.grand .rang .b { min-height: 48px; padding: 0 .5rem }
+  .e-circuits .detail .puces { display: none }
+  .e-circuits .carte { height: 6.4rem; padding-top: .4rem; padding-bottom: .4rem }
+  .e-circuits .bande { padding-top: .8rem; padding-bottom: .2rem }
+  .e-circuits .filtre { gap: .2rem }
+  #ecran.e-resultats .bilan .puces { display: none }
+}
+/* Tablette debout : les filtres couvraient les mondes « Canyon » et « Forêt » */
+@media (min-width: 761px) and (max-width: 1060px) and (min-height: 481px) {
+  #ecran .filtre { left: 30.4rem; top: 8.4rem; justify-items: stretch }
+  #ecran .filtre .onglets { overflow-x: auto; scrollbar-width: none }
+  #ecran .filtre .ong { flex: none }
+  .filtre .choix { width: auto }
+}
+
+/* Première course, téléphone couché : le bouton « En piste » couvrait l'aide du frein */
+@media (max-height: 480px) {
+  #ecran.e-premiere .col.g { top: .8rem; max-height: none; gap: .5rem }
+  .e-premiere .cmds { grid-template-columns: repeat(3, 1fr) }
+}
+
+/* École de conduite, téléphone debout : le titre passait sous le bandeau du haut, et le bandeau des leçons sur « Pause » et « Recommencer » */
+@media (max-width: 760px) and (min-height: 481px) {
+  #ecran.e-ecole > .g { margin-top: 28vh }
+  .tactile #ecole { left: .5rem; right: calc(4.6rem + env(safe-area-inset-right)); width: auto; transform: none }
+  .tactile #ecole .c { font-size: 1.2rem; padding: .4rem .7rem }
+  .tactile #ecole .c kbd { flex: none; white-space: nowrap; font-size: 1.05rem; padding: .3rem .5rem }
+  /* petit écran : « Quitter la course » sortait par le bas du menu Pause */
+  #ecran > .pause { margin-top: 8vh }
+}
+.tactile #ecole .t button { min-height: 44px }
+
+/* Tablette debout : le bouton « Prêt » de la grille de départ ne faisait que 42 px de large */
+@media (min-width: 761px) and (max-width: 1060px) and (min-height: 481px) { #ecran.e-salon > .pret { width: 22rem } }
