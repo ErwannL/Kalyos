@@ -617,7 +617,7 @@
   // En ville on attend, au col on encourage un peu
   const CALMES = { tokyo: [0, 11, 10, 7, 9, 7], touge: [0, 11, 10, 9, 4, 13, 3, 7], canyon: [3, 13, 4, 2, 15, 9, 14], boue: [3, 13, 4, 2, 11, 15, 14, 9] };
 
-  function foule(ctx) {
+  function* foule(ctx) {
     const { T, HW, S, r, grp, clear, libre, level, cameras, tick, th } = ctx, choix = L => L[Math.floor(r() * L.length)], V = VETEMENTS[th];
     if (!S.people.length) return; nuit.value = ctx.TH.night ? 1 : 0;
     const code = hex => typeof hex === 'number' ? hex : new THREE.Color(hex).getHex(), teinte = (hex, d = .07) => { const c = new THREE.Color(hex); c.offsetHSL((r() - .5) * .03, (r() - .5) * .1, (r() - .5) * d); return c.getHex(); };
@@ -643,7 +643,7 @@
     }
 
     // Promeneurs : chacun va et vient sur un tronçon de trottoir libre, à distance constante de l'axe
-    const promeneurs = [], plan = th === 'tokyo' ? Tokyo.plan(ctx) : null;
+    if (Decor.souffle()) yield; const promeneurs = [], plan = th === 'tokyo' ? Tokyo.plan(ctx) : null;
     const place = (q, s) => { const N = T.N, f = ((s % N) + N) % N, i = Math.floor(f), j = (i + 1) % N, k = f - i, m = (a, b) => a + (b - a) * k, tx = m(T.TX[i], T.TX[j]), ty = m(T.TY[i], T.TY[j]), l = 1 / Math.hypot(tx, ty); q.x = m(T.X[i], T.X[j]) - ty * l * q.off; q.y = m(T.Y[i], T.Y[j]) + tx * l * q.off; q.cap = Math.atan2(ty, tx); q.serre = Math.max(.3, 1 - m(T.K[i], T.K[j]) * q.off); };
     function promene(q) {
       let s0 = 0, best = 1e9; for (let i = 0; i < T.N; i++) { const d = (T.X[i] - q.x) ** 2 + (T.Y[i] - q.y) ** 2; if (d < best) { best = d; s0 = i; } }
@@ -658,20 +658,20 @@
     // la place réservée par quelqu'un qui part se promener redevient libre
     const partent = th === 'tokyo' ? P.filter(q => q.kind === 'passant' && !(q.z > .5) && r() < .85) : [], partants = partent.map(q => [q.x, q.y]); partent.forEach(promene);
     // d'autres promeneurs, répartis tout le long de la rue
-    if (th === 'tokyo') for (let k = 0, n = 0; k < 400 && promeneurs.length < 90; k++) {
+    if (Decor.souffle()) yield; if (th === 'tokyo') for (let k = 0, n = 0; k < 400 && promeneurs.length < 90; k++) {
       const s = (k * 61.8) % (T.open ? plan.fin : T.N), i = Math.floor(s), c = r() < .5 ? 1 : -1, o = c * (HW + 5.9), x = T.X[i] - T.TY[i] * o, y = T.Y[i] + T.TX[i] * o; if (promeneurs.some(q => (q.x - x) ** 2 + (q.y - y) ** 2 < 5)) continue;
       n = promeneurs.length; const q = habille({ x, y, z: 0, h: 0, kind: 'passant' }); promene(q); if (promeneurs.length > n) P.push(q);
     }
 
     /* Dessin : un maillage proche et un lointain par modèle, plus une silhouette d'ombre commune */
-    const MAX_PRES = th === 'tokyo' ? 18 : 40, noms = [...new Set(P.map(q => q.nom))], nombre = {}; for (const q of P) nombre[q.nom] = (nombre[q.nom] || 0) + 1;
+    if (Decor.souffle()) yield; const MAX_PRES = th === 'tokyo' ? 18 : 40, noms = [...new Set(P.map(q => q.nom))], nombre = {}; for (const q of P) nombre[q.nom] = (nombre[q.nom] || 0) + 1;
     // À Tokyo, les silhouettes lointaines se partagent quatre modèles, les plus portés : autant d'appels de dessin en moins
     const types = th === 'tokyo' ? noms.slice().sort((a, b) => nombre[b] - nombre[a]).slice(0, 4) : noms, deLoin = {}, nLoin = {}; noms.forEach((n, i) => { deLoin[n] = types.includes(n) ? n : types[i % types.length]; }); for (const n of noms) nLoin[deLoin[n]] = (nLoin[deLoin[n]] || 0) + nombre[n];
     const maillage = (g, m, n) => {
       const G = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color', 'os', 'aux']) G.setAttribute(k, g[k]); G.setIndex(g.index); const a = {}; for (const k of ['iCol', 'iAct', 'iExt']) { a[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); G.setAttribute(k, a[k]); }
       const q = new THREE.InstancedMesh(G, m, n); q.count = 0; q.visible = false; q.frustumCulled = false; q.receiveShadow = true; a.iAct.setUsage(THREE.DynamicDrawUsage); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); grp.add(q); return { q, ...a, ids: [], sale: false };
     };
-    const pres = {}, loin = {}; for (const n of noms) { pres[n] = maillage(modele(n, 1), matiere(1), Math.min(MAX_PRES, nombre[n])); } for (const n of types) { loin[n] = maillage(modele(n, 0), matiere(0), nLoin[n]); loin[n].q.userData.loin = 20; }
+    const pres = {}, loin = {}; for (const n of noms) { if (Decor.souffle()) yield; pres[n] = maillage(modele(n, 1), matiere(1), Math.min(MAX_PRES, nombre[n])); } if (Decor.souffle()) yield; for (const n of types) { loin[n] = maillage(modele(n, 0), matiere(0), nLoin[n]); loin[n].q.userData.loin = 20; }
     const om = matiereOmbre(), ombre = maillage(modele('gradin1', 0), om.vu, Math.min(MAX_PRES, P.length)); ombre.q.customDepthMaterial = om.prof; ombre.q.castShadow = true; ombre.q.receiveShadow = false;
 
     const matrice = (B, i, q) => { const c = Math.cos(q.h || 0) * q.taille, s = Math.sin(q.h || 0) * q.taille; B.q.instanceMatrix.array.set([c, 0, -s, 0, 0, q.taille, 0, 0, s, 0, c, 0, q.x, q.z || 0, -q.y, 1], i * 16); B.iAct.array.set([geste(q.jambes, q.bras), q.phase, q.jambes === MARCHE ? q.allure : q.vif, q.jambes === MARCHE ? q.pas : q.ola], i * 4); };
@@ -696,7 +696,7 @@
       for (const B of mobiles) { let bouge = false; for (let i = 0; i < B.ids.length; i++) { const q = P[B.ids[i]]; if (q.jambes === MARCHE) { matrice(B, i, q); bouge = true; } } if (bouge) B.q.instanceMatrix.needsUpdate = B.iAct.needsUpdate = true; }
     }
     tick((t, dt) => { if (promeneurs.length) avance(Math.min(dt, .1)); if (t > prochain || t < prochain - 1) { prochain = t + .15; espace(); trie(); } });
-    trie(); if (World.log) window.gensEssai = P; if (World.log) console.warn('gens :', P.length, 'personnes,', promeneurs.length, 'promeneurs sur', partent.length, promeneurs.length ? 'tronçon moyen ' + (promeneurs.reduce((s, q) => s + q.b - q.a, 0) / promeneurs.length | 0) + ' m,' : '', noms.map(n => n + ' ' + modele(n, 1).triangles + '/' + modele(n, 0).triangles).join(', '));
+    trie(); if (Decor.souffle()) yield; if (World.log) window.gensEssai = P; if (World.log) console.warn('gens :', P.length, 'personnes,', promeneurs.length, 'promeneurs sur', partent.length, promeneurs.length ? 'tronçon moyen ' + (promeneurs.reduce((s, q) => s + q.b - q.a, 0) / promeneurs.length | 0) + ' m,' : '', noms.map(n => n + ' ' + modele(n, 1).triangles + '/' + modele(n, 0).triangles).join(', '));
   }
   for (const th of ['stade', 'tokyo', 'touge', 'canyon', 'boue']) Decor.part(th, 'gens', 90, foule);
 })();

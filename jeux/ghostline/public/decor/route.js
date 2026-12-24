@@ -44,15 +44,21 @@ const RouteKit = (() => {
   }
   // R, G = pente ; B = hauteur ; A = teinte de chaque grain
   function empreinte(n, haut, teinte, k) {
-    const d = new Uint8Array(n * n * 4), m = n - 1;
+    return donnees(n, graver(n, haut, teinte, k));
+  }
+  function graver(n, haut, teinte, k) {
+    const borne = (v, a, b) => Math.max(a, Math.min(b, v)), d = new Uint8Array(n * n * 4), m = n - 1;
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       const i = y * n + x, dx = (haut[y * n + (x - 1 & m)] - haut[y * n + (x + 1 & m)]) * k, dy = (haut[(y - 1 & m) * n + x] - haut[(y + 1 & m) * n + x]) * k, l = 127 / Math.hypot(dx, dy, 1);
       d[i * 4] = 128 + dx * l; d[i * 4 + 1] = 128 + dy * l; d[i * 4 + 2] = borne(haut[i], 0, 1) * 255; d[i * 4 + 3] = borne(teinte[i], 0, 1) * 255;
     }
-    return donnees(n, d);
+    return d;
   }
+  // Texture calculée dans l'atelier si possible ; f : fonction pure (Sim.rng et graver y sont connus) qui rend les octets
+  const NOYAUX = { grain: () => dessinGrain, herbe: () => dessinHerbe, macro: () => dessinMacro }; for (const k in NOYAUX) Decor.noyau('route-' + k, () => `(()=>{const Sim={rng:${Sim.rng}},graver=${graver};return ${NOYAUX[k]()}})()`);
+  function surMesure(nom, n) { const t = donnees(n, null); t.needsUpdate = false; Decor.tache('route-' + nom, [], NOYAUX[nom](), d => { t.image.data = d; t.needsUpdate = true; }); return t; }
   // Gravillons serrés les uns contre les autres, pris dans le bitume
-  const texGrain = () => garde('grain', () => {
+  const texGrain = () => garde('grain', () => surMesure('grain', 512)); const dessinGrain = () => {
     const n = 512, m = n - 1, h = new Float32Array(n * n), t = new Float32Array(n * n).fill(.4), r = Sim.rng(71);
     for (let q = 0; q < 15000; q++) {
       const R = 1.5 + r() * r() * 3.6, cx = r() * n, cy = r() * n, a = r() * 3.14, e = .65 + r() * .35, c = Math.cos(a), s = Math.sin(a), top = .5 + r() * .5, ton = r(), k = Math.ceil(R);
@@ -61,19 +67,19 @@ const RouteKit = (() => {
         const i = ((cy + y | 0) & m) * n + ((cx + x | 0) & m), z = top * Math.min(1, (1 - d) * 2.2); if (z > h[i]) { h[i] = z; t[i] = ton; }
       }
     }
-    return empreinte(n, h, t, 1.5);
-  });
+    return graver(n, h, t, 1.5);
+  };
   // Brins d'herbe tondus, couchés en tous sens
-  const texHerbe = () => garde('herbe', () => {
+  const texHerbe = () => garde('herbe', () => surMesure('herbe', 512)); const dessinHerbe = () => {
     const n = 512, m = n - 1, h = new Float32Array(n * n), t = new Float32Array(n * n).fill(.2), r = Sim.rng(72);
     for (let q = 0; q < 15000; q++) {
       let x = r() * n, y = r() * n; const a = -1.57 + (r() - .5) * 2.2, l = 9 + r() * 17, ton = r(), top = .35 + r() * .65;
       for (let k = 0; k < l; k++) { const z = top * (.35 + .65 * k / l); for (let w = 0; w < 2; w++) { const i = ((y | 0) & m) * n + ((x + w | 0) & m); if (z > h[i]) { h[i] = z * (w ? .8 : 1); t[i] = ton * .6 + .4 * k / l; } } x += Math.cos(a); y += Math.sin(a); }
     }
-    return empreinte(n, h, t, 1.2);
-  });
+    return graver(n, h, t, 1.2);
+  };
   // Quatre bruits doux indépendants, pour casser la répétition à grande échelle
-  const texMacro = () => garde('macro', () => {
+  const texMacro = () => garde('macro', () => surMesure('macro', 256)); const dessinMacro = () => {
     const n = 256, d = new Uint8Array(n * n * 4), r = Sim.rng(73), S = new Float32Array(n * n);
     for (let c = 0; c < 4; c++) {
       S.fill(0);
@@ -81,10 +87,10 @@ const RouteKit = (() => {
         const G = Array.from({ length: p * p }, () => r()), q = n / p;
         for (let y = 0; y < n; y++) { let v = y / q; const j = v | 0; v -= j; v = v * v * (3 - 2 * v); const a = j * p, b = (j + 1) % p * p; for (let x = 0; x < n; x++) { let u = x / q; const i = u | 0; u -= i; u = u * u * (3 - 2 * u); const e = (i + 1) % p; S[y * n + x] += w * ((G[a + i] * (1 - u) + G[a + e] * u) * (1 - v) + (G[b + i] * (1 - u) + G[b + e] * u) * v); } }
       }
-      for (let i = 0; i < n * n; i++) d[i * 4 + c] = borne((S[i] - .5) * 2 + .5, 0, 1) * 255;
+      for (let i = 0; i < n * n; i++) d[i * 4 + c] = Math.max(0, Math.min(1, (S[i] - .5) * 2 + .5)) * 255;
     }
-    return donnees(n, d);
-  });
+    return d;
+  };
   // R = fissures, G = coulures de goudron sur les fissures, B = taches d'huile et traces de freinage
   const texFissures = () => garde('fissures', () => {
     const n = 1024, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), r = Sim.rng(74);
@@ -266,7 +272,7 @@ const RouteKit = (() => {
           #endif`;
   // Même calcul que le shader, en JavaScript : y a-t-il une flaque ici ? (repère du circuit) Les gerbes s'en servent.
   function flaque(th, x, y, off, hw) {
-    const d = texMacro().image.data, n = 256, lire = (u, v, c) => { u = u * n - .5; v = v * n - .5; const i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, q = (a, b) => d[((b & 255) * n + (a & 255)) * 4 + c]; return ((q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g) / 255; };
+    const mac = texMacro(); if (!mac.image.data) { mac.image.data = dessinMacro(); mac.needsUpdate = true; } const d = mac.image.data, n = 256, lire = (u, v, c) => { u = u * n - .5; v = v * n - .5; const i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, q = (a, b) => d[((b & 255) * n + (a & 255)) * 4 + c]; return ((q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g) / 255; };
     const X = x, Z = -y, t = borne((Math.abs(off) - hw + 1.5) / 1.3, 0, 1), v = lire(X * .061 + .37, Z * .061 + .37, 0) * .62 + lire(X * .0113, Z * .0113, 2) * .42 - .025, bord = t * t * (3 - 2 * t);
     return th === 'tokyo' ? v + .2 * bord > .56 : v + .13 * bord > .59;
   }
@@ -410,7 +416,9 @@ const RouteKit = (() => {
   function Chantier(ctx, secteurs = 6) {
     const { T, HW } = ctx, N = T.N, tas = {}, _p = {};
     // position exacte (interpolée) au mètre u
-    const pos = u => { const v = ((u % N) + N) % N, i = v | 0, f = i === T.coupe ? 0 : v - i, j = (i + 1) % N, tx = T.TX[i] + (T.TX[j] - T.TX[i]) * f, ty = T.TY[i] + (T.TY[j] - T.TY[i]) * f, l = 1 / Math.hypot(tx, ty); _p.x = T.X[i] + (T.X[j] - T.X[i]) * f; _p.y = T.Y[i] + (T.Y[j] - T.Y[i]) * f; _p.z = T.Z ? T.Z[i] + (T.Z[j] - T.Z[i]) * f : 0; _p.tx = tx * l; _p.ty = ty * l; return _p; };
+    const memo = new Float64Array(N * 5), su = new Uint8Array(N), calcule = u => { const v = ((u % N) + N) % N, i = v | 0, f = i === T.coupe ? 0 : v - i, j = (i + 1) % N, tx = T.TX[i] + (T.TX[j] - T.TX[i]) * f, ty = T.TY[i] + (T.TY[j] - T.TY[i]) * f, l = 1 / Math.hypot(tx, ty); _p.x = T.X[i] + (T.X[j] - T.X[i]) * f; _p.y = T.Y[i] + (T.Y[j] - T.Y[i]) * f; _p.z = T.Z ? T.Z[i] + (T.Z[j] - T.Z[i]) * f : 0; _p.tx = tx * l; _p.ty = ty * l; return _p; };
+    // les mètres entiers resservent à chaque profil : calculés une seule fois
+    const pos = u => { if (!(u >= 0 && u < N && u === (u | 0))) return calcule(u); const o = u * 5; if (!su[u]) { calcule(u); su[u] = 1; memo[o] = _p.x; memo[o + 1] = _p.y; memo[o + 2] = _p.z; memo[o + 3] = _p.tx; memo[o + 4] = _p.ty; } else { _p.x = memo[o]; _p.y = memo[o + 1]; _p.z = memo[o + 2]; _p.tx = memo[o + 3]; _p.ty = memo[o + 4]; } return _p; };
     const place = (u, off, dy = 0) => { const p = pos(u); return { x: p.x - p.ty * off, y: p.y + p.tx * off, z: p.z + dy, h: Math.atan2(p.ty, p.tx), i: Math.floor(((u % N) + N) % N) }; };
     const neuf = () => ({ P: new Float32Array(6e4), N: new Float32Array(6e4), C: new Float32Array(6e4), A: new Float32Array(8e4), I: [], n: 0 });
     function reserve(t, k) { const besoin = (t.n + k) * 3; if (besoin <= t.P.length) return; for (const c of ['P', 'N', 'C', 'A']) { const b = new Float32Array(Math.max(t[c].length * 2, (t.n + k) * 4)); b.set(t[c]); t[c] = b; } }
@@ -569,11 +577,11 @@ const RouteKit = (() => {
 })();
 
 /* ================================ STADE ================================ */
-Decor.part('stade', 'route', 0, ctx => {
+Decor.part('stade', 'route', 0, function* (ctx) {
   const { T, HW, r, at, clear, curve, add, many, lin, box, occupy, tick } = ctx, { tint, lod } = Decor, K = RouteKit, N = T.N, mat = K.brute('stade'), CH = K.Chantier(ctx);
   add(new THREE.PlaneGeometry(5000, 5000, 60, 60).rotateX(-Math.PI / 2).translate(0, -.12, 0), K.solHerbe());
-  K.chaussee(ctx, 'stade');
-  const rouge = lin('#a82a1c'), bleu = lin('#23527f'), craie = lin('#b9b8b1'), blanc = lin('#cfcabd'), chaud = i => Math.abs(curve(((i % N) + N) % N)) > .012;
+  if (Decor.souffle()) yield; K.chaussee(ctx, 'stade');
+  if (Decor.souffle()) yield; const rouge = lin('#a82a1c'), bleu = lin('#23527f'), craie = lin('#b9b8b1'), blanc = lin('#cfcabd'), chaud = i => Math.abs(curve(((i % N) + N) % N)) > .012;
 
   // Vibreurs : rampe inclinée à dents, un mètre par modèle
   const dents = (() => {
@@ -586,7 +594,7 @@ Decor.part('stade', 'route', 0, ctx => {
   for (const s of [1, -1]) for (let i = 0; i < N; i++) if (chaud(i)) { let e = 0; while (e < 4 && chaud(i - e - 1) && chaud(i + e + 1)) e++; CH.pose(dents, i + .5, s * HW, s, { c: Math.floor(i / 2) % 2 ? rouge : craie, sy: .35 + e * .1625 }); }
 
   // Murets : blocs de béton préfabriqués de 2 m, pied brut et haut peint, chanfreins et joints ouverts
-  const bloc = tint([
+  if (Decor.souffle()) yield; const bloc = tint([
     [K.prisme([[0, 0], [0, .15], [.07, .25], [.42, .25], [.49, .15], [.49, 0]], 1.97, .018), '#aeaba3', { rough: .95 }],
     [K.prisme([[.07, .24], [.1, .97], [.14, 1], [.35, 1], [.39, .97], [.42, .24]], 1.97, .022), '#ffffff', { tint: 1, rough: .74 }],
     [[box(.28, .09, .012, -.5, .06, .002), box(.28, .09, .012, .5, .06, .002)], '#17181a', { rough: .9 }],
@@ -597,24 +605,24 @@ Decor.part('stade', 'route', 0, ctx => {
     for (const d of [-.55, .55]) crochets.push(CH.place(u + d, s * (HW + .345), 1));
   }
   // Crochets de levage en acier, pattes boulonnées : seulement près des caméras
-  const crochet = tint([[new THREE.TorusGeometry(.055, .012, 6, 12, Math.PI), '#8b9096', { rough: .4, metal: .8 }], [[box(.05, .012, .05, -.055, .005, 0), box(.05, .012, .05, .055, .005, 0)], '#6e7278', { rough: .5, metal: .7 }], [[new THREE.CylinderGeometry(.09, .1, .006, 14).translate(0, .003, 0)], '#777b7f', { rough: .9 }]]);
+  if (Decor.souffle()) yield; const crochet = tint([[new THREE.TorusGeometry(.055, .012, 6, 12, Math.PI), '#8b9096', { rough: .4, metal: .8 }], [[box(.05, .012, .05, -.055, .005, 0), box(.05, .012, .05, .055, .005, 0)], '#6e7278', { rough: .5, metal: .7 }], [[new THREE.CylinderGeometry(.09, .1, .006, 14).translate(0, .003, 0)], '#777b7f', { rough: .9 }]]);
   lod(ctx, crochets, [[crochet, mat]], [], 38, 90);
 
   // Assise des murs, puis bande de service bétonnée derrière
-  for (const s of [1, -1]) CH.profil([[0, 0], [.2, 0]], { cote: s, pas: 2, col: () => lin('#8f8c85'), aux: [0, 0, .92, 0] });
+  if (Decor.souffle()) yield; for (const s of [1, -1]) CH.profil([[0, 0], [.2, 0]], { cote: s, pas: 2, col: () => lin('#8f8c85'), aux: [0, 0, .92, 0] });
   for (const s of [1, -1]) CH.profil([[.5, .01], [.98, .01], [1.02, -.02], [1.02, -.16]], { cote: s, pas: 2, col: () => lin('#a19e96'), aux: [0, 0, .92, 0] });
 
   // Bacs à gravier : à l'extérieur des virages, sillons ratissés et bords affaissés
-  const sable = [lin('#94835f'), lin('#8a7a5b'), lin('#9d8c69')], cailloux = [], large = 8.4;
+  if (Decor.souffle()) yield; const sable = [lin('#94835f'), lin('#8a7a5b'), lin('#9d8c69')], cailloux = [], large = 8.4;
   for (const s of [1, -1]) {
-    const bac = new Uint8Array(N); for (let i = 0; i < N; i++) { let v = 0; for (let q = -14; q <= 8; q += 2) if (-s * curve(((i + q) % N + N) % N) > .018) v = 1; const a = at(i, s * (HW + large)); bac[i] = v && clear(a.x, a.y, HW + large - .7) ? 1 : 0; }
+    if (Decor.souffle()) yield; const bac = new Uint8Array(N); for (let i = 0; i < N; i++) { let v = 0; for (let q = -14; q <= 8; q += 2) if (-s * curve(((i + q) % N + N) % N) > .018) v = 1; const a = at(i, s * (HW + large)); bac[i] = v && clear(a.x, a.y, HW + large - .7) ? 1 : 0; }
     for (let i = 0; i < N; i++) if (bac[i] && !bac[(i + N - 1) % N]) { let n = 0; while (n < N && bac[(i + n) % N]) n++; if (n < 14) for (let q = 0; q < n; q++) bac[(i + q) % N] = 0; }
     const bord = i => { let e = 0; while (e < 5 && bac[(i - e - 1 + N) % N] && bac[(i + e + 1) % N]) e++; return e / 5; };
     const P = [[1.02, -.02]]; for (let k = 1; k <= 14; k++) P.push([1.02 + (large - 1.02) * k / 14, k === 14 ? -.17 : 0]);
     CH.profil(P, { cote: s, doux: 1, si: i => bac[i], col: (i, k, e) => sable[(i * 7 + (k + e) * 5) % 3], aux: [0, 0, 1, 0], dy: (u, k) => k === 14 ? 0 : -.13 * (1 - bord(Math.min(N - 1, u | 0))) + (k % 2 ? .05 : -.05) + Math.sin(u * .7 + k) * .015 });
     for (let i = 0; i < N; i++) if (bac[i]) for (let k = 0; k < 3; k++) { const a = CH.place(i + r(), s * (HW + 1.5 + r() * 6), -.01); cailloux.push({ ...a, h: r() * 6.28, s: .7 + r() * .7 }); }
   }
-  const galets = []; for (let k = 0; k < 16; k++) { const q = .03 + r() * .045; galets.push(new THREE.IcosahedronGeometry(q, 0).scale(1, .7, 1.2).rotateY(r() * 6).translate((r() - .5) * 1.3, q * .3, (r() - .5) * 1.3)); }
+  if (Decor.souffle()) yield; const galets = []; for (let k = 0; k < 16; k++) { const q = .03 + r() * .045; galets.push(new THREE.IcosahedronGeometry(q, 0).scale(1, .7, 1.2).rotateY(r() * 6).translate((r() - .5) * 1.3, q * .3, (r() - .5) * 1.3)); }
   if (cailloux.length) lod(ctx, cailloux, [[tint([[galets.slice(0, 9), '#a39473', { rough: .95 }], [galets.slice(9), '#8d8069', { rough: .95 }]]), mat, { cast: 1 }]], [], 34, 110);
 
   // Avaloirs dans le caniveau, hors vibreurs
@@ -624,19 +632,19 @@ Decor.part('stade', 'route', 0, ctx => {
   // Chevrons fixés sur le haut des murs, à l'extérieur des virages
   K.chevrons(ctx, { off: .34, y: 1, pas: 8, pied: .12, h: .36, l: .46, em: .12, fond: '#d42a14', motif: '#ffffff', cadre: '#e8ebed' });
   K.accelerateurs(ctx, CH);
-  K.neigeBords(ctx, CH, [{ P: [[-.62, -.01], [-.4, .05], [-.16, .10], [.03, .17], [.115, .2]], force: .05 }, { P: [[.105, .93], [.075, .985], [.11, 1.05], [.24, 1.08], [.37, 1.05], [.42, .98], [.38, .93]], force: .022 }]);
-  CH.livre(mat, { murs: { cast: true } });
+  if (Decor.souffle()) yield; K.neigeBords(ctx, CH, [{ P: [[-.62, -.01], [-.4, .05], [-.16, .10], [.03, .17], [.115, .2]], force: .05 }, { P: [[.105, .93], [.075, .985], [.11, 1.05], [.24, 1.08], [.37, 1.05], [.42, .98], [.38, .93]], force: .022 }]);
+  if (Decor.souffle()) yield; CH.livre(mat, { murs: { cast: true } });
 });
 
 /* ================================ TOKYO ================================ */
-Decor.part('tokyo', 'route', 10, ctx => {
+Decor.part('tokyo', 'route', 10, function* (ctx) {
   const { T, HW, r, S, at, clear, curve, add, many, lin, box, tick, level } = ctx, { tint, lod } = Decor, K = RouteKit, N = T.N, mat = K.brute('tokyo'), CH = K.Chantier(ctx);
   const aplat = (...a) => { const L = lod(...a); for (const m of [...L.near, ...L.far]) m.userData.reflet = false; };
   const sol = add(new THREE.PlaneGeometry(5000, 5000, 60, 60).rotateX(-Math.PI / 2).translate(0, -.12, 0), K.solVille());
 
   // Passages piétons dans les lignes droites
   const passages = S.passages = []; for (let i = 40, d = 999; i < N - 45; i++, d++) { let q = 0; for (let k = -14; k <= 14; k += 2) q = Math.max(q, Math.abs(curve((i + k + N) % N))); if (d > 170 && q < .012) { passages.push(i); d = 0; } }
-  const { mesh } = K.chaussee(ctx, 'tokyo', { passages }), passe = new Uint8Array(N); for (const p of passages) for (let k = -3; k < 3; k++) passe[(p + k + N) % N] = 1;
+  const { mesh } = K.chaussee(ctx, 'tokyo', { passages }), passe = new Uint8Array(N); if (Decor.souffle()) yield; for (const p of passages) for (let k = -3; k < 3; k++) passe[(p + k + N) % N] = 1;
   K.miroir(ctx, mesh, [sol]);
 
   // Trois sortes de bordures : muret, garde-corps en tube, bornes devant les passages
@@ -649,7 +657,7 @@ Decor.part('tokyo', 'route', 10, ctx => {
   const poteau = tint([[new THREE.CylinderGeometry(.045, .045, 1.02, 12).translate(0, .51, .37), '#d5d9e2', { rough: .35, metal: .5 }], [new THREE.SphereGeometry(.052, 12, 6).translate(0, 1.03, .37), '#ffb020', { rough: .4, em: .8 }], [[box(.17, .02, .17, 0, .02, .37), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => new THREE.CylinderGeometry(.013, .013, .04, 6).translate(a * .06, .04, .37 + b * .06))], '#8b909c', { rough: .4, metal: .7 }]]);
   const teintes = [0, .06, .12, .2].map(k => mel(lin('#ffffff'), lin('#70737f'), k * 2));
   for (const s of [1, -1]) {
-    for (let i = 0; i < N; i++) CH.pose(granit, i + .5, s * HW, s, { nom: 'bord', c: teintes[(i * 7) % 4] });
+    if (Decor.souffle()) yield; for (let i = 0; i < N; i++) CH.pose(granit, i + .5, s * HW, s, { nom: 'bord', c: teintes[(i * 7) % 4] });
     for (let i = 0; i < N - 1; i += 2) { const g = genre(i + 1, s); if (g === 0) CH.pose(chape, i + 1, s * HW, s, { nom: 'bord' }); else if (g === 1) CH.pose(poteau, i + 1, s * HW, s, { nom: 'bord' }); }
     for (const eteint of [0, 1]) CH.profil([[.215, .1], [.215, .4], [.215, .68], [.215, .78]], { nom: 'bord', cote: s, si: i => genre(i, s) === 0 && (lum(i, s) === 3) === !!eteint, aux: [eteint ? 0 : .4, 0, .85, 0], col: (i, k, e) => halo[lum(i, s)][k + e] });
     CH.profil([[.49, .8], [.49, 0]], { nom: 'bord', cote: s, si: i => genre(i, s) === 0, col: () => beton });
@@ -659,7 +667,7 @@ Decor.part('tokyo', 'route', 10, ctx => {
   }
   // Colliers des tubes néon et bornes lumineuses des passages
   // (une matière partagée entre objets instanciés demande que tous aient une couleur)
-  const blancPur = lin('#ffffff'), col = [], bornes = []; for (const s of [1, -1]) { for (let i = 1; i < N; i += 2) if (genre(i, s) !== 2) col.push(CH.place(i, s * (HW + .13), .66)); for (const p of passages) for (const d of [-2.2, -1.1, 0, 1.1, 2.2]) bornes.push(CH.place(p + d, s * (HW + .37))); }
+  if (Decor.souffle()) yield; const blancPur = lin('#ffffff'), col = [], bornes = []; for (const s of [1, -1]) { for (let i = 1; i < N; i += 2) if (genre(i, s) !== 2) col.push(CH.place(i, s * (HW + .13), .66)); for (const p of passages) for (const d of [-2.2, -1.1, 0, 1.1, 2.2]) bornes.push(CH.place(p + d, s * (HW + .37))); }
   aplat(ctx, col, [[tint([[[new THREE.CylinderGeometry(.036, .036, .035, 10).rotateZ(Math.PI / 2), box(.03, .03, .16, 0, 0, 0)], '#2a2d36', { rough: .4, metal: .6 }]]), mat]], [], 36, 50);
   many(tint([[new THREE.CylinderGeometry(.07, .085, .82, 16).translate(0, .41, 0), '#30343f', { rough: .4, metal: .5 }], [new THREE.SphereGeometry(.07, 16, 6, 0, 6.3, 0, 1.57).translate(0, .82, 0), '#30343f', { rough: .4, metal: .5 }], [new THREE.CylinderGeometry(.076, .076, .05, 16).translate(0, .7, 0), '#ffb648', { em: 3.2 }], [new THREE.CylinderGeometry(.11, .12, .03, 16).translate(0, .015, 0), '#6d7280', { rough: .5, metal: .6 }]]), mat, bornes.map(q => ({ ...q, c: blancPur })), { cast: 1 });
 
@@ -670,7 +678,7 @@ Decor.part('tokyo', 'route', 10, ctx => {
     for (let k = 0; k <= max; k++) { const tac = k === 2, d = k % 2 && !tac ? .5 : 0; CH.dalle(i + d, i + 1 + d, s * (HW + RG[k][0]), s * (HW + RG[k][1]), tac ? .014 : r() * .006 + .004, .03, tac ? jaune : dal[Math.floor(r() * 4)], [0, 0, tac ? .6 : .72, 0]); }
     if (max >= 2) (passe[i] ? plots : barres).push(CH.place(i + .5, s * (HW + 2.525), .012));
   }
-  const barre = K.prisme([[-.018, 0], [-.01, .013], [.01, .013], [.018, 0]], .29, .008), jm = '#dca326';
+  if (Decor.souffle()) yield; const barre = K.prisme([[-.018, 0], [-.01, .013], [.01, .013], [.018, 0]], .29, .008), jm = '#dca326';
   const nerfs = []; for (const x of [-.33, 0, .33]) for (const z of [-.15, -.05, .05, .15]) nerfs.push(barre.clone().translate(x, 0, z)); aplat(ctx, barres, [[tint([[nerfs, jm, { rough: .5 }]]), mat]], [], 30, 60);
   const dom = []; for (let a = 0; a < 9; a++) for (let b = 0; b < 4; b++) dom.push(new THREE.CylinderGeometry(.018, .03, .014, 8).translate(-.44 + a * .11, .006, -.165 + b * .11)); if (plots.length) aplat(ctx, plots, [[tint([[dom, jm, { rough: .5 }]]), mat]], [], 30, 24);
 
@@ -682,38 +690,38 @@ Decor.part('tokyo', 'route', 10, ctx => {
 
   K.chevrons(ctx, { off: .72, pied: .85, h: .5, l: .6, em: .85, fond: '#e01838', motif: '#ffffff' });
   K.neigeBords(ctx, CH, [{ P: [[-.42, -.01], [-.26, .04], [-.1, .075], [.02, .11]], force: .06 }, { P: [[.16, .845], [.17, .885], [.27, .92], [.42, .92], [.54, .885], [.55, .84]], force: .02, si: (i, s) => genre(i, s) === 0 }, { P: [[.52, .015], [.6, .09], [.85, .14], [1.2, .09], [1.6, .015]], force: .08, si: i => !passe[i] }]);
-  CH.livre(mat, { bord: { cast: true }, dalles: { detail: true, plat: true }, neige: { plat: true } });
+  if (Decor.souffle()) yield; CH.livre(mat, { bord: { cast: true }, dalles: { detail: true, plat: true }, neige: { plat: true } });
 });
 
 /* ================================ COL ================================ */
-Decor.part('touge', 'route', 10, ctx => {
+Decor.part('touge', 'route', 10, function* (ctx) {
   const { T, HW, r, at, clear, curve, add, many, lin, box, tick, ground } = ctx, { tint, lod } = Decor, K = RouteKit, N = T.N, mat = K.brute('touge'), CH = K.Chantier(ctx);
   const calme = i => { let q = 0; for (let k = -10; k <= 10; k += 2) q = Math.max(q, Math.abs(curve(((i + k) % N + N) % N))); return q < .02; };
   // Bandes rugueuses avant les virages serrés
   const rug = []; for (let i = 30, d = 99; i < N - 20; i++, d++) if (d > 110 && calme(i - 10) && Math.abs(curve((i + 16) % N)) > .04) { rug.push(i); d = 0; }
-  K.chaussee(ctx, 'touge', { rugueux: rug });
+  if (Decor.souffle()) yield; K.chaussee(ctx, 'touge', { rugueux: rug });
 
   // Bordurette en béton, puis bas-côté de terre bosselé qui descend jusqu'au terrain
-  const beton = [lin('#8d8f90'), lin('#7f8284'), lin('#979899')], terre = [lin('#4a4032'), lin('#54493a'), lin('#40382c'), lin('#464a34')], alea = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5; return v - Math.floor(v); };
+  if (Decor.souffle()) yield; const beton = [lin('#8d8f90'), lin('#7f8284'), lin('#979899')], terre = [lin('#4a4032'), lin('#54493a'), lin('#40382c'), lin('#464a34')], alea = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5; return v - Math.floor(v); };
   for (const s of [1, -1]) {
-    CH.profil([[-.012, 0], [.0, .07], [.02, .09], [.13, .09], [.15, .07], [.15, -.1]], { cote: s, col: i => beton[Math.floor(i / 2) % 3], aux: [0, 0, .9, 0] });
+    if (Decor.souffle()) yield; CH.profil([[-.012, 0], [.0, .07], [.02, .09], [.13, .09], [.15, .07], [.15, -.1]], { cote: s, col: i => beton[Math.floor(i / 2) % 3], aux: [0, 0, .9, 0] });
     CH.profil([[.14, .01], [.45, .02], [.8, -.02], [1.15, -.05], [1.6, -.14], [2.3, -.6], [3.2, -1.4], [4.5, -2.7]], { cote: s, doux: 1, col: (i, k) => terre[Math.floor(alea(i >> 1, k + s * 9) * 4)], aux: [0, 0, 1, 0], dy: (u, k) => k ? (alea(Math.round(u) % N, k + s * 5) - .5) * [0, .05, .08, .1, .16, .3, .35, .3][k] : 0 });
   }
-  const motte = []; for (let k = 0; k < 14; k++) { const q = .025 + r() * r() * .09; motte.push(new THREE.IcosahedronGeometry(q, 0).scale(1, .65, 1.3).rotateY(r() * 6).translate((r() - .5) * 1.8, q * .25, (r() - .5) * .9)); }
+  if (Decor.souffle()) yield; const motte = []; for (let k = 0; k < 14; k++) { const q = .025 + r() * r() * .09; motte.push(new THREE.IcosahedronGeometry(q, 0).scale(1, .65, 1.3).rotateY(r() * 6).translate((r() - .5) * 1.8, q * .25, (r() - .5) * .9)); }
   const tas = []; for (let i = 0; i < N; i += 2) for (const s of [1, -1]) tas.push({ ...CH.place(i + r(), s * (HW + .85 + r() * .4), -.01), h: r() * 6.28 });
   lod(ctx, tas, [[tint([[motte.slice(0, 8), '#6d675c', { rough: .95 }], [motte.slice(8), '#8b867b', { rough: .95 }]]), mat]], [], 34, 60);
 
   // Glissières : vrai profil en W, avec des coupures dans les lignes droites terminées par des embouts
-  const onde = [[.115, .4], [.1, .425], [.045, .445], [.03, .465], [.03, .495], [.045, .52], [.1, .55], [.115, .58], [.1, .61], [.045, .64], [.03, .665], [.03, .695], [.045, .715], [.1, .735], [.115, .76]];
+  if (Decor.souffle()) yield; const onde = [[.115, .4], [.1, .425], [.045, .445], [.03, .465], [.03, .495], [.045, .52], [.1, .55], [.115, .58], [.1, .61], [.045, .64], [.03, .665], [.03, .695], [.045, .715], [.1, .735], [.115, .76]];
   const coupe = {}, bouts = { a: [], b: [] }, balise = [];
   for (const s of [1, -1]) { coupe[s] = new Uint8Array(N); for (let i = 60 + (s > 0 ? 0 : 70), d = 999; i < N - 30; i++, d++) if (d > 230 && calme(i) && calme(i + 4)) { for (let k = 0; k < 4; k++) coupe[s][i + k] = 1; bouts.a.push([i, s]); bouts.b.push([i + 4, s]); balise.push(CH.place(i + 2, s * (HW + .3))); d = 0; } }
   const zinc = lin('#aeb6be'), piliers = [], joints = [], catadioptres = [];
   for (const s of [1, -1]) {
-    CH.profil(onde, { nom: 'rail', cote: s, doux: 1, si: i => !coupe[s][i], col: () => zinc, aux: [0, 0, .36, .72] });
+    if (Decor.souffle()) yield; CH.profil(onde, { nom: 'rail', cote: s, doux: 1, si: i => !coupe[s][i], col: () => zinc, aux: [0, 0, .36, .72] });
     for (let i = 0; i < N; i += 2) { if (coupe[s][i] || coupe[s][(i + N - 1) % N]) continue; const a = CH.place(i, s * HW), h = a.h + (s > 0 ? Math.PI : 0); piliers.push({ ...a, h }); if (i % 4 === 0) joints.push({ ...a, h }); if (i % 8 === 0) catadioptres.push({ ...a, h, c: lin(s > 0 ? '#ff9a1c' : '#ffffff') }); }
   }
   // Modèles en repère local : la route est du côté -z
-  const ecrou = (x, y, z) => new THREE.CylinderGeometry(.017, .017, .02, 6).rotateX(Math.PI / 2).translate(x, y, z), gris = '#a3abb3';
+  if (Decor.souffle()) yield; const ecrou = (x, y, z) => new THREE.CylinderGeometry(.017, .017, .02, 6).rotateX(Math.PI / 2).translate(x, y, z), gris = '#a3abb3';
   const ipn = [box(.1, .012 * 60, .012, 0, .36, .2), box(.1, .72, .012, 0, .36, .32), box(.012, .72, .12, 0, .36, .26), box(.1, .3, .012, 0, .58, .125), box(.1, .3, .012, 0, .58, .185), box(.012, .3, .06, 0, .58, .155), box(.24, .02, .3, 0, .04, .26)];
   const pilier = tint([[ipn, gris, { rough: .45, metal: .65 }], [[ecrou(0, .48, .02), ecrou(0, .68, .02), ecrou(0, .48, .335), ecrou(0, .66, .335), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => new THREE.CylinderGeometry(.016, .016, .04, 6).translate(a * .09, .065, .26 + b * .11))], '#d5dade', { rough: .3, metal: .85 }]]);
   lod(ctx, piliers, [[pilier, mat, { cast: 1 }]], [[tint([[box(.1, .72, .12, 0, .36, .26), gris, { rough: .5, metal: .6 }]]), mat, { cast: 1 }]], 45, 60);
@@ -722,8 +730,8 @@ Decor.part('touge', 'route', 10, ctx => {
   many(cata, mat, catadioptres);
   // Embouts : la tôle s'enroule vers l'extérieur ; balises rayées dans les ouvertures
   const arc = d => { const P = []; for (let k = 0; k <= 12; k++) { const a = k / 12 * 3.3, R = .2; P.push([d * R * Math.sin(a), R * (1 - Math.cos(a)), a * d]); } return P; };
-  for (const [d, L] of [[1, bouts.a], [-1, bouts.b]]) { const g = tint([[K.nappe(onde, arc(d)), '#d9a514', { rough: .4, metal: .3 }]]); for (const [i, s] of L) CH.pose(g, i, s * HW, s, { nom: 'rail' }); }
-  const by = [.12, .32, .52, .72, .92]; many(tint([[new THREE.CylinderGeometry(.06, .06, 1.15, 14).translate(0, .57, 0), '#e8ecef', { rough: .5 }], [new THREE.CylinderGeometry(.13, .15, .05, 14).translate(0, .025, 0), '#33363a', { rough: .8 }], [by.map(y => new THREE.CylinderGeometry(.0625, .0625, .09, 14).translate(0, y + .05, 0)), '#ff5a14', { rough: .4, em: .7 }], [new THREE.SphereGeometry(.06, 12, 6, 0, 6.3, 0, 1.57).translate(0, 1.15, 0), '#ff8a1c', { em: 2.6 }]]), mat, balise.map(q => ({ ...q, c: lin('#ffffff') })), { cast: 1 });
+  for (const [d, L] of [[1, bouts.a], [-1, bouts.b]]) { if (Decor.souffle()) yield; const g = tint([[K.nappe(onde, arc(d)), '#d9a514', { rough: .4, metal: .3 }]]); for (const [i, s] of L) CH.pose(g, i, s * HW, s, { nom: 'rail' }); }
+  if (Decor.souffle()) yield; const by = [.12, .32, .52, .72, .92]; many(tint([[new THREE.CylinderGeometry(.06, .06, 1.15, 14).translate(0, .57, 0), '#e8ecef', { rough: .5 }], [new THREE.CylinderGeometry(.13, .15, .05, 14).translate(0, .025, 0), '#33363a', { rough: .8 }], [by.map(y => new THREE.CylinderGeometry(.0625, .0625, .09, 14).translate(0, y + .05, 0)), '#ff5a14', { rough: .4, em: .7 }], [new THREE.SphereGeometry(.06, 12, 6, 0, 6.3, 0, 1.57).translate(0, 1.15, 0), '#ff8a1c', { em: 2.6 }]]), mat, balise.map(q => ({ ...q, c: lin('#ffffff') })), { cast: 1 });
 
   // Plots lumineux encastrés : ambre au milieu dans les virages, blancs au bord
   const plots = []; for (let i = 0; i < N; i += 6) { const c = Math.abs(curve(i)); if (c > .018) plots.push({ ...CH.place(i, 0), c: lin('#ffb020') }); if (i % 12 === 0) for (const s of [1, -1]) plots.push({ ...CH.place(i + 3, s * (HW - .82)), c: lin(s > 0 ? '#dfeaff' : '#ff5a3c') }); }
@@ -733,5 +741,5 @@ Decor.part('touge', 'route', 10, ctx => {
 
   K.chevrons(ctx, { off: .8, pied: 1, h: .46, l: .56, em: .5, fond: '#c81a1a', motif: '#ffffff' });
   K.neigeBords(ctx, CH, [{ P: [[-.55, -.01], [-.34, .045], [-.1, .1], [.1, .17], [.34, .2], [.62, .14], [1, .06], [1.5, -.05], [2.1, -.42]], force: .06 }]);
-  CH.livre(mat, { rail: { cast: true } });
+  if (Decor.souffle()) yield; CH.livre(mat, { rail: { cast: true } });
 });

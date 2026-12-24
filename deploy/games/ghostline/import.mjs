@@ -77,7 +77,9 @@ if (/<[^>]+\son[a-z]+=/i.test(html.replace(/<style[\s\S]*?<\/style>/g, ""))) fai
 if (/<script(?![^>]*\ssrc=)[^>]*>/i.test(html)) fail("script écrit dans la page, refusé par la CSP");
 // Relu à la main (23 déc. 2026) : equipe.js entraîne les IA dans un worker ouvert sur son propre fichier, qui charge sim.js.
 // La CSP accepte les deux, puisqu'ils viennent du même serveur ; tout autre script qui ouvre un worker reste à regarder.
-const REVIEWED = { "equipe.js": ["new Worker(", "importScripts("] };
+// Relu le 24 déc. 2026 : reseau.js n'ouvre qu'un WebSocket, vers /ws du serveur qui a donné la page (salons de server.js).
+// decor/kit.js prépare le décor dans un worker fait d'un blob, avec le seul code du jeu : worker-src l'autorise dans server.js.
+const REVIEWED = { "equipe.js": ["new Worker(", "importScripts("], "decor/kit.js": ["new Worker("], "reseau.js": ["new WebSocket("] };
 for (const f of files.filter((n) => n.endsWith(".js"))) {
   const full = path.join(src, f);
   const check = spawnSync(process.execPath, ["--check", full], { encoding: "utf8" });

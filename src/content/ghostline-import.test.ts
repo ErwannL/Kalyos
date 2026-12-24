@@ -83,14 +83,22 @@ describe("import.mjs", () => {
   });
 
   it("refuse un script que la CSP du serveur bloquerait", () => {
-    write("decor/kit.js", 'const w = new Worker("w.js");\n');
-    expect(run().stderr).toContain("new Worker(");
+    write("decor/route.js", 'const w = new Worker("w.js");\n');
+    expect(run().stderr).toContain("decor/route.js : « new Worker( »");
   });
 
-  it("accepte le worker déjà relu d'equipe.js, mais rien d'autre dans ce fichier", () => {
+  it("accepte les workers déjà relus d'equipe.js et de decor/kit.js, mais rien d'autre dans ces fichiers", () => {
+    write("decor/kit.js", "const w = new Worker(URL.createObjectURL(new Blob([code])));\n");
     write("equipe.js", 'if (typeof document === "undefined") importScripts("sim.js"); else new Worker("equipe.js");\n');
     expect(run().stderr).toBe("");
     write("equipe.js", 'new Worker("equipe.js"); eval("1");\n');
     expect(run().stderr).toContain("eval(");
+  });
+
+  it("accepte le lien direct relu de reseau.js, pas celui d'un autre fichier", () => {
+    write("reseau.js", "const w = new WebSocket(`wss://${location.host}/ws`);\n");
+    expect(run().stderr).toBe("");
+    write("decor/kit.js", 'const w = new WebSocket("wss://ailleurs.example/ws");\n');
+    expect(run().stderr).toContain("decor/kit.js : « new WebSocket( »");
   });
 });

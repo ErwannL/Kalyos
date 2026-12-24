@@ -330,7 +330,7 @@
 
   const modeles = {}, modele = (n, f) => modeles[n] || (modeles[n] = f());
 
-  Decor.part('stade', 'tribunes', 10, ctx => {
+  Decor.part('stade', 'tribunes', 10, function* (ctx) {
     const { T, HW, r, S, grp, at, clear, many, detail, add, tex, std, lin, TX, tick, occupy, libre } = ctx;
     const mat = structure(), divers = new Amas(), sieges = [], drapeaux = [], textes = { p: [], u: [], i: [] }, verres = { p: [], i: [] };
     let public_ = 0; const LONG = T.N > 2200, MAXI = LONG ? 1450 : 1200, rouge = lin(ROUGE), jaune = lin(JAUNE), bleu = lin(BLEU), blanc = lin('#eef1f3'), marine = lin('#12305a'), palette = [rouge, jaune, bleu, lin('#1d7a4c'), lin('#d81e5b'), lin('#12305a')];
@@ -382,7 +382,7 @@
       const PX = 1.03, mots = [['GHOST', -L / 2, cab - B / 2], ['LINE', cab + B / 2, L / 2]].map(([mot, a, b]) => ({ mot, x: (a + b) / 2 - (mot.length * 6 - 1) * PX / 2, ok: (mot.length * 6 - 1) * PX < b - a + .4 }));
       const blancEn = (x, i) => mots.some(q => q.ok && lettre(q.mot, Math.floor((x - q.x) / PX), i));
       for (let b = 0; b < n; b++) {
-        const x0 = (b - (n - 1) / 2) * B; travG.push([local(q, x0, 0, 0), b % 2 ? blanc : rouge]);
+        if (Decor.souffle()) yield; const x0 = (b - (n - 1) / 2) * B; travG.push([local(q, x0, 0, 0), b % 2 ? blanc : rouge]);
         for (let i = 0; i < GP.n1; i++) { const k = GP.bas(i); for (const s of [-1, 1]) for (let j = 0; j < 8; j++) { const x = x0 + s * (.92 + j * .53), v = Math.sin(x * .16) * 2.2 + 4.6; siegeEn(q, x, k.y, k.d + .55, i > v + 2 ? rouge : i > v ? jaune : i > v - 1.2 ? blanc : bleu, .5 - i * .008); } }
         for (let i = 0; i < GP.n2; i++) { if (b === mil && i > 3) continue; const k = GP.haut(i); for (let j = 0; j < 17; j++) { const x = x0 + (j - 8) * .515; siegeEn(q, x, k.y, k.d + .55, blancEn(x, i) ? blanc : marine, .07); } }
         for (let k = 0; k < 3; k++) if (r() < .75) personne(q, x0 + (r() - .5) * 1.8, GP.yc, -10.4 - r() * .8, 'debout'); if (r() < .7) personne(q, x0 + (r() - .5) * 7, GP.top, -20.3, 'debout');
@@ -407,7 +407,7 @@
     instances('grande', traveeGrande, travG);
 
     /* ---------- tribunes latérales ---------- */
-    const travL = [], lat = [], places = [[T.N * .33, 12], [T.N * .72, 13]]; if (T.open) places.unshift([T.fin - 6, 13, 1], [T.fin - 6, 12, -1]); else if (LONG) places.push([T.N * .86, 12]); // à l'arrivée : une tribune de chaque côté
+    if (Decor.souffle()) yield; const travL = [], lat = [], places = [[T.N * .33, 12], [T.N * .72, 13]]; if (T.open) places.unshift([T.fin - 6, 13, 1], [T.fin - 6, 12, -1]); else if (LONG) places.push([T.N * .86, 12]); // à l'arrivée : une tribune de chaque côté
     places.forEach(([s, nom, cote], k) => {
       const q = cherche(cote ? [[s, cote, 40]] : [[s, 1, 90], [s, -1, 90], [s, 1, 200], [s, -1, 200]], cote ? [6, 5, 4, 3] : [4, 3, 2], n => n * LA.B / 2 + 2.6, 13.4); if (!q) return; lat.push(q); const L = q.n * LA.B;
       for (let b = 0; b < q.n; b++) {
@@ -421,7 +421,7 @@
         A.add(box(6.4, .96, .14, 0, arcY(-1) + .5, .7), SOMBRE, acier); for (const x of [-2.6, 2.6]) A.add(tube([x, arcY(-.6) - .7, .3], [x, arcY(-1) + .9, .62], .05), GRIS, acier);
       }); texte(nom, q.m, 0, arcY(-1) + .5, .78, 6.2);
     });
-    instances('laterale', traveeLaterale, travL);
+    if (Decor.souffle()) yield; instances('laterale', traveeLaterale, travL);
 
     /* ---------- tribune démontable ---------- */
     const travD = [], dem = cherche([[T.N * .5, -1, 120], [T.N * .5, 1, 120], [T.N * .5, -1, T.N * .45], [T.N * .5, 1, T.N * .45]], [6, 5, 4, 3], n => n * DE.B / 2 + 2, 7.6);
@@ -435,7 +435,7 @@
     /* ---------- butte herbeuse ---------- */
     const buttes = [], touffes = [], teinte = lin('#ffffff'); // une couleur d'instance est obligatoire : la matière est partagée
     for (const f of [.2, .6, .87]) {
-      const q = cherche([[T.N * f, -1, 80], [T.N * f, 1, 80]], [1, .7], n => 24 * n, 19, 4.6); if (!q) continue; const D = 24 * q.n, P = 19, lisse = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+      if (Decor.souffle()) yield; const q = cherche([[T.N * f, -1, 80], [T.N * f, 1, 80]], [1, .7], n => 24 * n, 19, 4.6); if (!q) continue; const D = 24 * q.n, P = 19, lisse = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
       const haut = (x, d) => lisse(d / 11.5) * lisse((P - d) / 6) * lisse((D - Math.abs(x)) / 9) * (3.7 + .35 * Math.sin(x * .21 + q.s) + .2 * Math.sin(x * .5 + d * .4)); buttes.push({ q, D, P, haut });
       for (let k = 0; k < 52 * q.n; k++) { const x = (r() * 2 - 1) * (D - 6), d = 3 + r() * 8.5; personne(q, x, haut(x, d) - .02, -d, 'debout'); } for (let k = 0; k < 420; k++) { const x = (r() * 2 - 1) * (D - 1), d = .4 + r() * (P - 1), [a, b] = q.monde(x, -d); touffes.push({ x: a, y: b, z: haut(x, d) - .03, h: r() * 6, s: .7 + r() * .8, c: teinte }); }
       poser(q.m, A => {
@@ -449,7 +449,7 @@
         let av = null; for (let x = -D + 2; x <= D - 2; x += 2.4) { const y = haut(x, .8), p = [x, y + .95, -.8]; A.add(tube([x, y - .1, -.8], [x, y + 1.02, -.8], .055, 7), BOIS); if (av) for (const e of [0, .42]) barre(A, [0, .25, .5, .75, 1].map(t => [av[0] + (x - av[0]) * t, av[1] + (p[1] - av[1]) * t - e - .3 * t * (1 - t), -.8]), .016, '#d9c9a0', {}, 4); av = p; }
       }); for (const x of [-D * .7, -D * .25, D * .45, D * .75]) drapeau(q, x, haut(x, 13) - .1, -13, 5.5, 1.1); const y = haut(-7, 2.4); poser(q.m, A => { A.add(box(4.2, .62, .08, -7, y + 1.7, -2.45), BOIS); for (const s of [-1.8, 1.8]) A.add(tube([-7 + s, y - .2, -2.5], [-7 + s, y + 2.1, -2.5], .06), BOIS); }); texte(15, q.m, -7, y + 1.7, -2.38, 4);
     }
-    if (buttes.length) {
+    if (Decor.souffle()) yield; if (buttes.length) {
       const p = [], u = [], id = []; for (const { q, D, P, haut } of buttes) { const nx = 48, nd = 22, b = p.length / 3; for (let j = 0; j <= nd; j++) for (let i = 0; i <= nx; i++) { const x = (i / nx * 2 - 1) * D, d = j / nd * P, [a, c] = q.monde(x, -d), e = haut(x, d); p.push(a, e < .02 ? -.1 : e, -c); u.push((a + 2500) / 5000, (c + 2500) / 5000); } for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) { const a = b + j * (nx + 1) + i, c = a + nx + 1; id.push(a, a + 1, c + 1, a, c + 1, c); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(id); g.computeVertexNormals();
       add(g, Saison.enneiger(matieres.he, { vegetal: 1 }) || Saison.enneiger(matieres.he = std({ map: TX.grass, normalMap: TX.nWild, normalScale: new THREE.Vector2(.9, .9), roughness: 1, envMapIntensity: .25 }), { vegetal: 1 }), {});
@@ -461,9 +461,9 @@
       const a = at(s0 + k, c * (HW + 13)); if (ok || c > 0 && stands(s0 + k) || !clear(a.x, a.y, HW + 10.5) || !libre(a.x, a.y, 8)) continue; ok = 1; occupy(a.x, a.y, 9); lieux.push(s0 + k | 0, c);
       const b = at(s0 + k - vise, 0), h = Math.atan2(b.y - a.y, b.x - a.x), m = new THREE.Matrix4().makeRotationY(h + Math.PI / 2).setPosition(a.x, 0, -a.y); poser(m, ecran); faces.push(new THREE.PlaneGeometry(EC.w, EC.h).translate(0, EC.y, .04).applyMatrix4(m));
     }
-    if (faces.length) {
+    if (Decor.souffle()) yield; if (faces.length) {
       const p = [], u = [], id = []; faces.forEach((g, k) => { p.push(...g.attributes.position.array); u.push(...g.attributes.uv.array); for (const j of g.index.array) id.push(j + k * 4); }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(id);
-      const image = imageEcran(tex, T), m = matieres.ec || (matieres.ec = matiereEcran()); if (m.map) m.map.dispose(); m.map = image; image.repeat.set(1, 1 / 3); add(g, m, { noRecv: 1 }); tick(t => { image.offset.y = Math.floor(t / 7) % 3 / 3; });
+      const image = imageEcran(tex, T), m = matieres.ec || (matieres.ec = matiereEcran()); if (Decor.souffle()) yield; if (m.map) m.map.dispose(); m.map = image; image.repeat.set(1, 1 / 3); add(g, m, { noRecv: 1 }); tick(t => { image.offset.y = Math.floor(t / 7) % 3 / 3; });
     }
 
     /* ---------- grillage de protection devant les tribunes ---------- */
@@ -486,7 +486,7 @@
 
     /* ---------- dessin des listes communes ---------- */
     sieges.sort((a, b) => b.oc - a.oc); if (sieges.length) Decor.lod(ctx, sieges, [[modele('siegeFin', () => siege(1)), mat]], [[modele('siege', () => siege(0)), mat]], 30, 220);
-    const m = new THREE.Mesh(divers.geo(), mat); m.castShadow = m.receiveShadow = true; grp.add(m);
+    const m = new THREE.Mesh(divers.geo(), mat); if (Decor.souffle()) yield; m.castShadow = m.receiveShadow = true; grp.add(m);
     if (textes.p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(textes.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(textes.u, 2)); g.setIndex(textes.i); g.computeVertexNormals(); add(g, matieres.te || (matieres.te = std({ map: atlas(tex), roughness: .7, side: THREE.DoubleSide, envMapIntensity: .5 })), {}); }
     if (verres.p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verres.p, 3)); g.setIndex(verres.i); g.computeVertexNormals(); add(g, vitre(), { noRecv: 1 }).renderOrder = 3; }
     many(modele('drapeau', () => new THREE.PlaneGeometry(2.4, 1.5, 18, 4).translate(1.23, -.75, 0)), toile(), drapeaux);

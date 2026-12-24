@@ -52,7 +52,8 @@ const Menu = (() => {
         ${b('Circuits', 'va:circuits', { s: 'Cinq mondes, des sauts, de la boue et du drift' })}
         ${b('Championnat', 'va:championnat', { s: cp ? `${cp.nom} en cours, manche ${Math.min(c.res.length + 1, cp.circuits.length)} sur ${cp.circuits.length}` : 'Huit coupes contre cinq rivaux' })}
         ${b('Défi du jour', 'va:defi', { s: s.fait ? `Réussi. Série : ${J.pluriel(s.n, 'jour')}` : esc(d.fiche.nom) + (s.n ? `. Série à garder : ${J.pluriel(s.n, 'jour')}` : '') })}
-        ${b('Multijoueur', 'va:multi', { s: Scores.online ? 'De 2 à 4 sur cet écran, fantômes du serveur' : 'De 2 à 4 sur cet écran' })}
+        ${typeof Salon !== 'undefined' ? b('Jouer avec des amis', 'va:amis', { s: 'En direct, avec un code à partager' }) : ''}
+        ${b('Écran partagé', 'va:multi', { s: Scores.online ? 'De 2 à 4 sur cet écran, fantômes du serveur' : 'De 2 à 4 sur cet écran' })}
         ${b('Laboratoire des IA', 'va:labo', { s: '60 pilotes apprennent à conduire' })}
         <div class="rang">${b('Garage', 'va:garage')}${b('Profil', 'va:profil')}${b('Réglages', 'va:reglages')}</div></nav>${buts()}`;
     },
@@ -87,7 +88,7 @@ const Menu = (() => {
       ${but(f)}${regle(f)}<div class="faits"><div><small>Difficulté</small>${niveauDe(f)}</div><div><small>Ton record</small><b>${mine ? Format.valeur(f, mine.t) : 'Aucun'}</b></div><div><small>À battre</small><b>${best ? Format.valeur(f, best.t) : 'Personne'}</b></div></div>
       <div class="barreme">${[0, 1, 2, 3].map(k => `<div class="${r >= k ? 'eu' : ''}">${medaille(k)}<b>${f.points ? Format.nombre(Sim.ptsDe(f.medailles[Profil.NOMS[k]])) : J.sec(f.medailles[Profil.NOMS[k]], 1)}</b></div>`).join('')}</div>
       ${alea ? `<form class="code" id="fCode"><label for="iCode">Code à partager</label><input id="iCode" data-k="iCode" value="${f.id}" maxlength="5" spellcheck="false" autocapitalize="off"><button class="b" data-a="tirer" type="button" data-k="tirer"><span><b>Un autre</b></span></button><p id="eCode" role="alert"></p></form>` : ''}
-      ${b(arg.but === 'labo' ? 'Entraîner les IA ici' : 'Courir ici', 'courir', { c: 'fort', k: 'courir' })}`;
+      ${b(arg.but === 'labo' ? 'Entraîner les IA ici' : arg.but === 'amis' ? 'Choisir ce circuit' : 'Courir ici', 'courir', { c: 'fort', k: 'courir' })}`;
   }
   S.circuits = {
     nom: 'Circuits', plateau: 'decor', parent: 'accueil', onglets: true, cadre: () => [0, deux() ? 9 * rem() : 0],
@@ -131,7 +132,7 @@ const Menu = (() => {
 
   /* Multijoueur */
   S.multi = {
-    nom: 'Multijoueur', plateau: 'grille', parent: 'accueil', cadre: () => deux() ? [Scores.online ? 2 * rem() : -30 * rem(), 0] : [0, innerHeight * .4], entre() { Scores.sync(J.track.id); },
+    nom: 'Écran partagé', plateau: 'grille', parent: 'accueil', cadre: () => deux() ? [Scores.online ? 2 * rem() : -30 * rem(), 0] : [0, innerHeight * .4], entre() { Scores.sync(J.track.id); },
     html() {
       const n = Scores.seats.length, D = Input.assign(Scores.seats), L = [], vu = new Set(); for (const e of Scores.all(J.track.id)) if (!vu.has(e.who)) { vu.add(e.who); L.push(e); }
       return `<section class="col g"><h2>Écran partagé</h2><p class="mot">${n < 2 ? 'De 2 à 4 pilotes sur le même écran. Ajoute quelqu\'un, puis choisissez un circuit.' : `Vous êtes ${n}. Chacun sa vue, tout le monde part en même temps.`}</p><div class="pilotes">${pilotes()}</div><p class="mot fin">Branche des manettes : chacune prend une place libre.</p>${b(n < 2 ? 'Ajouter le pilote 2' : 'Choisir un circuit', n < 2 ? 'nommer:' + n : 'va:circuits', { c: 'fort', d: 1, k: 'multiGo' })}</section>
@@ -210,28 +211,40 @@ const Menu = (() => {
   };
 
   /* Réglages */
-  const QN = { auto: 'Automatique', 3: 'Maximum', 2: 'Haute', 1: 'Moyenne', 0: 'Basse' }, CN = { suivre: 'Derrière', capot: 'Cockpit', helico: 'Hélico', circuit: 'Circuit entier' }, HN = { .85: 'Petit', 1: 'Normal', 1.2: 'Grand' }, VN = { general: 'Volume général', musique: 'Musique', moteurs: 'Moteurs', effets: 'Effets', menus: 'Menus' };
+  const QN = { auto: 'Automatique', 3: 'Maximum', 2: 'Haute', 1: 'Moyenne', 0: 'Basse' }, CN = Object.fromEntries(Object.entries(Regard.VUES).filter(([k]) => k !== 'circuit')), HN = { .85: 'Petit', 1: 'Normal', 1.2: 'Grand' }, VN = { general: 'Volume général', musique: 'Musique', moteurs: 'Moteurs', effets: 'Effets', menus: 'Menus' };
   const SN = { auto: 'Du moment', ...Saison.NOMS };
   // Conduite au doigt : seulement là où l'écran est tactile
-  const VOLANT = { glisse: 'Volant glissant', boutons: 'Deux boutons' }, SENS = { .7: 'Douce', 1: 'Normale', 1.4: 'Vive' };
-  const tactileOuSouris = R => J.tactile() || matchMedia('(any-pointer:coarse)').matches ? `<h2>Conduite au doigt</h2>${cyc('Direction', VOLANT[R.volant], 'reg:volant')}${R.volant === 'glisse' ? cyc('Sensibilité', SENS[R.sens], 'reg:sens') : ''}${cyc('Gaz automatique', oui(R.gazAuto), 'reg:gazAuto')}${cyc('Conseil de tourner le téléphone', oui(R.tourne), 'reg:tourne')}` : '';
+  const VOLANT = { glisse: 'Volant glissant', boutons: 'Deux boutons', incline: 'Incliner le téléphone' }, SENS = { .7: 'Douce', 1: 'Normale', 1.4: 'Vive' }, AIDE = ['Non', 'Légère', 'Forte'];
+  const tactileOuSouris = R => J.tactile() || matchMedia('(any-pointer:coarse)').matches ? `<h2>Conduite au doigt</h2>${cyc('Direction', VOLANT[R.volant], 'reg:volant', { d: J.tactile() })}${cyc('Sensibilité', SENS[R.sens], 'reg:sens')}${cyc('Aide au pilotage', AIDE[+R.aide], 'reg:aide')}<p class="mot fin">${['Tu conduis sans filet.', 'Redresse un peu quand ton pouce est au repos, et rattrape les gros travers.', 'Redresse plus fort et lève le pied avant les virages.'][+R.aide]}</p>${cyc('Gaz automatique', oui(R.gazAuto), 'reg:gazAuto')}${cyc('Main du volant', R.gaucher ? 'Droite (gaucher)' : 'Gauche', 'reg:gaucher')}${b('Placer les commandes', 'placer', { c: 'fin' })}${cyc('Conseil de tourner le téléphone', oui(R.tourne), 'reg:tourne')}${b('Revoir les trois gestes', 'guide', { c: 'fin', s: 'à la prochaine course' })}` : '';
   const oui = v => v ? 'Oui' : 'Non', niv = v => `<span class="vol" style="--r:${v / 100}"></span>${v}`;
   S.reglages = {
     nom: 'Réglages', plateau: 'decor', parent: 'accueil', cadre: gauche(30), retour() { aller(arg.de || 'accueil'); },
     html() {
       const R = J.REG, t = (k, v) => `<div><kbd>${k}</kbd><span>${v}</span></div>`;
-      return `<section class="col g large reg" data-defile><h1>Réglages</h1><h2>Image</h2>${cyc('Qualité', QN[J.qualite], 'reg:q', { d: 1 })}${cyc('Taille des infos en course', HN[R.hud], 'reg:hud')}${cyc('Saison', Saison.choix === 'auto' ? `Du moment (${Saison.nom.toLowerCase()})` : SN[Saison.choix], 'reg:saison')}${cyc('Réduire les mouvements', oui(R.calme), 'reg:calme')}${J.plein.possible ? cyc('Plein écran', oui(J.plein.actif), 'reg:plein') : ''}${tactileOuSouris(R)}
-      <h2>Course</h2>${cyc('Caméra au départ', CN[R.cam], 'reg:cam')}${cyc('Présentation du circuit', oui(R.intro), 'reg:intro')}${cyc('Rappel des touches', oui(R.touches), 'reg:touches')}${cyc('Vibrations de la manette', oui(R.vib), 'reg:vib')}
+      return `<section class="col g large reg" data-defile><h1>Réglages</h1>${J.tactile() ? tactileOuSouris(R) : ''}<h2>Image</h2>${cyc('Qualité', QN[J.qualite], 'reg:q', { d: !J.tactile() })}${cyc('Taille des infos en course', HN[R.hud], 'reg:hud')}${cyc('Saison', Saison.choix === 'auto' ? `Du moment (${Saison.nom.toLowerCase()})` : SN[Saison.choix], 'reg:saison')}${cyc('Réduire les mouvements', oui(R.calme), 'reg:calme')}${J.plein.possible ? cyc('Plein écran', oui(J.plein.actif), 'reg:plein') : ''}${J.tactile() ? '' : tactileOuSouris(R)}
+      <h2>Course</h2>${b('Caméra', 'regCamera')}${cyc('Présentation du circuit', oui(R.intro), 'reg:intro')}${J.tactile() ? '' : cyc('Rappel des touches', oui(R.touches), 'reg:touches')}${cyc(J.tactile() ? 'Vibrations' : 'Vibrations de la manette', oui(R.vib), 'reg:vib')}
       ${Equipe.possible ? cyc('IA sur les autres cœurs', oui(R.equipe), 'reg:equipe') : ''}
       <h2>Son</h2>${Object.keys(VN).map(k => cyc(VN[k], niv(R.vol[k]), 'vol:' + k)).join('')}
-      <h2>Commandes</h2><div class="cmds">${t('Flèches ou ZQSD', 'Conduire')}${t('Espace', 'Frein à main, pour le drift')}${t('R', 'Recommencer')}${t('C', 'Caméra')}${t('Échap', 'Pause')}${t('Stick gauche', 'Diriger')}${t('RT, A', 'Accélérer')}${t('LT', 'Freiner')}${t('B, X, RB', 'Frein à main')}${t('Y', 'Caméra')}${t('Start, Select', 'Pause, recommencer')}</div></section>`;
+      ${J.tactile() ? '' : `<h2>Commandes</h2><div class="cmds">${t('Flèches ou ZQSD', 'Conduire')}${t('Espace', 'Frein à main, pour le drift')}${t('R', 'Recommencer')}${t('C', 'Changer de vue')}${t('A, E, X', 'Regarder à gauche, à droite, derrière')}${t('V', 'Verrouiller la caméra')}${t('Échap', 'Pause')}${t('Stick gauche', 'Diriger')}${t('RT, A', 'Accélérer')}${t('LT', 'Freiner')}${t('B, X, RB', 'Frein à main')}${t('Y', 'Changer de vue')}${t('Stick droit, LB', 'Regarder autour, derrière')}${t('Start, Select', 'Pause, recommencer')}</div>`}</section>`;
+    },
+  };
+
+  // Caméra : peu de réglages, avec la voiture en aperçu à l'entrée d'un virage (ou la course en pause derrière)
+  const CAMR = { dist: ['Distance', { .8: 'Courte', 1: 'Normale', 1.25: 'Longue', 1.55: 'Très longue' }], haut: ['Hauteur', { .75: 'Basse', 1: 'Normale', 1.35: 'Haute' }], champ: ['Champ de vision', { '-6': 'Étroit', 0: 'Normal', 8: 'Large', 15: 'Très large' }], antici: ['Regarder vers le virage', { 0: 'Non', .6: 'Un peu', 1: 'Normal', 1.35: 'Beaucoup' }], regard: ['Tourner la caméra', { retour: 'Libre, revient au centre', garde: 'Libre, garde l\'angle', verrou: 'Verrouillée' }], inverse: ['Inverser haut et bas', { false: 'Non', true: 'Oui' }], transp: ['Fumée et voitures transparentes', { 0: 'Non', .6: 'Un peu', 1: 'Oui' }], secousses: ['Secousses', { 0: 'Non', .5: 'Légères', 1: 'Normales' }], copilote: ['Flèche du prochain virage', { true: 'Oui', false: 'Non' }] };
+  const clesCam = k => Object.keys(CAMR[k][1]).sort((a, b) => a - b || 0), valeur = s => s === 'true' ? true : s === 'false' ? false : s !== '' && !isNaN(s) ? +s : s;
+  S.camera = {
+    nom: 'Caméra', plateau: 'camera', parent: 'reglages', cadre: gauche(30), retour() { aller('reglages', { de: arg.de }); },
+    html() {
+      const R = J.REG, C = R.camera, t = (k, v) => `<div><kbd>${k}</kbd><span>${v}</span></div>`;
+      return `<section class="col g large reg" data-defile><h1>Caméra</h1>${cyc('Vue', CN[R.cam], 'reg:cam', { d: 1 })}${Object.entries(CAMR).map(([k, [nom, L]]) => cyc(nom, L[C[k]] ?? L[Regard.DEFAUT[k]], 'camera:' + k)).join('')}${b('Remettre d\'origine', 'cameraDefaut')}
+      <h2>Regarder autour</h2><div class="cmds">${t('Souris', 'Glisser pour tourner, molette pour la distance')}${t('A, E', 'À gauche, à droite')}${t('X', 'Derrière')}${t('Suppr, Page bas, Fin', 'Pareil, côté flèches')}${t('V', 'Verrouiller ou libérer')}${t('Stick droit', 'Tourner')}${t('LB', 'Derrière')}${t('Au doigt', 'Glisser dans le vide, pincer pour la distance')}</div></section>`;
     },
   };
 
   /* Pendant la course */
   S.pause = {
     nom: 'Pause', plateau: '', cadre: () => [0, 0], fil: false, retour: () => J.reprendre(),
-    html() { const o = J.race?.mission; return `<section class="pause"><h1>Pause</h1><p class="mot">${esc(J.track.name)}</p><nav class="pile">${b('Reprendre', 'reprendre', { d: 1, c: 'fort' })}${b('Recommencer', 'rejouer')}${b('Réglages', 'reglagesPause')}${J.plein.possible && J.tactile() ? b(J.plein.actif ? 'Quitter le plein écran' : 'Plein écran', 'reg:plein') : ''}${b(coupeEnCours() ? 'Retour à la coupe' : 'Retour au salon', 'salon')}${b('Quitter la course', 'accueil')}</nav></section>`; },
+    html() { if (J.race?.salon) return Salon.pauseHtml(); const o = J.race?.mission; return `<section class="pause"><h1>Pause</h1><p class="mot">${esc(J.track.name)}</p><nav class="pile">${b('Reprendre', 'reprendre', { d: 1, c: 'fort' })}${b('Recommencer', 'rejouer')}${b('Réglages', 'reglagesPause')}${J.plein.possible && J.tactile() ? b(J.plein.actif ? 'Quitter le plein écran' : 'Plein écran', 'reg:plein') : ''}${b(coupeEnCours() ? 'Retour à la coupe' : 'Retour au salon', 'salon')}${b('Quitter la course', 'accueil')}</nav></section>`; },
   };
   let derniereMission = null; const coupeEnCours = () => derniereMission?.type === 'coupe';
   S.intro = { plateau: '', cadre: () => [0, 0], fil: false, tete: false, retour: () => J.passer(), html() { const f = Circuits.fiche(J.track.id, true), r = Profil.medaille(moi(), f.id), k = Math.min(3, r + 1), m = derniereMission; return `<section class="presente"><p class="sur">${m?.type === 'coupe' ? `${m.coupe.nom}, manche ${m.manche + 1} sur ${m.coupe.circuits.length}` : m?.type === 'defi' ? 'Défi du jour : ' + OBJ(m.defi) : Circuits.monde(f.monde).nom}</p><h1>${esc(f.nom)}</h1><p class="puces"><span>${f.type}</span><span>${longueur(f)}</span>${f.etiquettes.map(e => `<span class="et">${e}</span>`).join('')}<span class="vise">${medaille(k)} ${Format.valeur(f, f.medailles[Profil.NOMS[k]])}</span></p>${f.objectif ? `<p class="consigne">${f.points ? 'Le plus gros score gagne. ' : ''}${esc(f.objectif)}</p>` : ''}${b('Passer', 'passer', { d: 1, c: 'fin' })}</section>`; } };
@@ -272,13 +285,13 @@ const Menu = (() => {
   async function salon(id) { derniereMission = null; await jouerCircuit(id); J.openGrid(); }
   async function lancer(id, mission) { derniereMission = mission; await jouerCircuit(id); await J.startRace({ mission, intro: true }); }
   const ACTIONS = {
-    entrer() { J.reveiller(); if (!Scores.seats.length) J.askName(0, () => aller('accueil')); else aller('accueil'); },
+    entrer() { J.reveiller(); const suite = () => { const c = typeof Salon !== 'undefined' && Salon.invite(); aller(c ? 'amis' : 'accueil', c ? { code: c } : {}); }; if (!Scores.seats.length) J.askName(0, suite); else suite(); },
     va: n => aller(n), accueil() { J.quitter(); aller('accueil'); }, rapide() { salon(J.track.id); }, circuit: id => aller('circuits', { id }),
     genre(g) { C.genre = g; J.jouer('onglet'); const L = listeC(); if (L.length && !L.includes(C.sel)) choisir(L[0], true); maj(true); },
     monde(m) { C.filtre = C.genre = 'tous'; const L = Circuits.monde(m).ids; C.monde = m; choisir(L.includes(J.track.id) ? J.track.id : L[0], true); J.jouer('onglet'); maj(true); },
     filtre(_, d) { C.filtre = tourne(Object.keys(FILTRES), C.filtre, d); const L = listeC(); if (L.length && !L.includes(C.sel)) choisir(L[0], true); maj(); },
     carte(id) { if ((dev === 'souris' || dev === 'tactile') && avantSel !== id) return; ACTIONS.courir(); }, tirer() { const g = C.sel[0]; C.hasard[g] = 1 + Math.floor(Math.random() * 9999); choisir(g + C.hasard[g], true); maj(); },
-    async courir() { clearTimeout(minuterie); if (arg.but === 'labo') { await J.charger(C.sel); aller('labo'); } else salon(C.sel); },
+    async courir() { clearTimeout(minuterie); if (arg.but === 'amis') { Salon.choisirCircuit(C.sel); return; } if (arg.but === 'labo') { await J.charger(C.sel); aller('labo'); } else salon(C.sel); },
     pret() { if (occupe) return; derniereMission = null; J.startRace({ mission: null, intro: true }); },
     contre(k) { J.picked.has(k) ? J.picked.delete(k) : J.picked.add(k); maj(); }, classe(k) { J.filter = k; J.jouer('onglet'); maj(); }, touscocher() { const L = J.rowsOf(), tout = L.every(e => J.picked.has(e.id)); for (const e of L) tout ? J.picked.delete(e.id) : J.picked.add(e.id); maj(); }, defauts() { J.picked = J.deBase(); maj(); },
     affronter(id) { J.openGrid(); J.picked = new Set([id]); maj(); },
@@ -291,9 +304,11 @@ const Menu = (() => {
     partout() { const id = moi(), s = Profil.style(id, J.track.theme); for (const k in s) Profil.changerStyle(id, null, k, s[k]); const i = $('gInfo'); if (i) i.textContent = 'C\'est fait : tes cinq voitures se ressemblent.'; },
     gpilote(_, d) { pilote = (pilote + d + Scores.seats.length) % Scores.seats.length; apercu = null; maj(); }, ppilote(_, d) { ACTIONS.gpilote(_, d); }, async gvoiture(_, d) { const L = Circuits.MONDES.map(m => m.id), m = tourne(L, J.track.theme, d); apercu = null; await J.charger(Circuits.monde(m).ids[0]); if (ecran === 'garage') { J.son('musique', 'garage'); maj(); } },
     pong(o) { P.ong = o; J.jouer('onglet'); maj(); },
-    reg(k, d) { const R = J.REG; if (k === 'saison') { J.saison(tourne(Object.keys(SN), Saison.choix, d)); maj(); return; } if (k === 'q') J.setQ(tourne(['auto', '3', '2', '1', '0'], J.qualite, d)); else if (k === 'hud') R.hud = tourne([.85, 1, 1.2], R.hud, d); else if (k === 'plein') { J.plein.basculer(); return; } else if (k === 'volant') R.volant = tourne(Object.keys(VOLANT), R.volant, d); else if (k === 'sens') R.sens = tourne([.7, 1, 1.4], R.sens, d); else if (k === 'cam') R.cam = tourne(Object.keys(CN), R.cam, d); else R[k] = !R[k]; J.appliquer(); maj(); },
+    reg(k, d) { const R = J.REG; if (k === 'saison') { J.saison(tourne(Object.keys(SN), Saison.choix, d)); maj(); return; } if (k === 'q') J.setQ(tourne(['auto', '3', '2', '1', '0'], J.qualite, d)); else if (k === 'hud') R.hud = tourne([.85, 1, 1.2], R.hud, d); else if (k === 'plein') { J.plein.basculer(); return; } else if (k === 'volant') { Mobile.choisirDirection(tourne(Object.keys(VOLANT), R.volant, d)); maj(); return; } else if (k === 'aide') R.aide = tourne([0, 1, 2], +R.aide, d); else if (k === 'sens') R.sens = tourne([.7, 1, 1.4], R.sens, d); else if (k === 'cam') R.cam = tourne(Object.keys(CN), R.cam, d); else R[k] = !R[k]; J.appliquer(); maj(); },
     vol(k, d) { const R = J.REG.vol; R[k] = Math.max(0, Math.min(100, R[k] + d * 10)); J.appliquer(); maj(); },
-    reprendre: () => J.reprendre(), rejouer: () => J.startRace({ vite: true }), reglagesPause: () => aller('reglages', { de: 'pause' }), passer: () => J.passer(), revoir: () => J.revoir(), finRevoir: () => J.finRevoir(), ralenti() { J.replay.vite = J.replay.vite === 1 ? .35 : 1; maj(); }, cible() { const r = J.replay; r.cible = (r.cible + 1) % r.S.rivals.length; maj(); },
+    placer() { Mobile.editer(true); }, guide() { J.REG.guide = false; J.appliquer(); Mobile.dire('Les trois gestes reviendront à la prochaine course.'); },
+    reprendre: () => J.reprendre(), rejouer: () => J.startRace({ vite: true }), reglagesPause: () => aller('reglages', { de: 'pause' }), regCamera: () => aller('camera', { de: arg.de }), cameraDefaut() { Object.assign(J.REG.camera, Regard.DEFAUT); J.appliquer(); maj(); },
+    camera(k, d) { const C = J.REG.camera, L = clesCam(k), v = String(C[k]); C[k] = valeur(tourne(L, L.includes(v) ? v : String(Regard.DEFAUT[k]), d)); J.appliquer(); maj(); }, passer: () => J.passer(), revoir: () => J.revoir(), finRevoir: () => J.finRevoir(), ralenti() { J.replay.vite = J.replay.vite === 1 ? .35 : 1; maj(); }, cible() { const r = J.replay; r.cible = (r.cible + 1) % r.S.rivals.length; maj(); },
     salon() { if (coupeEnCours()) { const id = derniereMission.coupe.id, fini = Profil.lire(moi()).coupe?.res.length >= derniereMission.coupe.circuits.length; if (fini) return ACTIONS.suiteCoupe(); J.quitter(); aller('coupe', { id }); } else if (derniereMission) { J.quitter(); aller('defi'); } else J.openGrid(); },
     suivant() { const L = Circuits.TOUS, i = L.indexOf(J.track.id); salon(i < 0 ? J.track.id[0] + (1 + Math.floor(Math.random() * 9999)) : L[(i + 1) % L.length]); },
     retour: () => retour(),
@@ -302,7 +317,7 @@ const Menu = (() => {
 
   /* ---------- changement d'écran ---------- */
   function aller(nom, a = {}) {
-    const e = S[nom]; if (!e) return; if (ecran && S[ecran].sort) S[ecran].sort(nom); const avant = ecran; ecran = nom; arg = a; ouvert = performance.now(); retenues = new Set(Object.keys(bas).filter(k => bas[k])); e.entre?.(a);
+    const e = S[nom]; if (!e) return; if (typeof Salon !== 'undefined') Salon.ecran(nom); if (ecran && S[ecran].sort) S[ecran].sort(nom); const avant = ecran; ecran = nom; arg = a; ouvert = performance.now(); retenues = new Set(Object.keys(bas).filter(k => bas[k])); e.entre?.(a);
     if (!['circuits', 'defi'].includes(nom)) monde(J.track.theme); document.body.dataset.ecran = nom; const M = $('ecran'); M.hidden = false; M.className = 'e-' + nom; M.innerHTML = e.html(); e.apres?.(); if (avant !== nom) { M.classList.add('entre'); setTimeout(() => M.classList.remove('entre'), 260); } tete(); aide(); viser(M.querySelector('[data-d]') || focusables()[0]);
   }
   function fermer() { if (ecran && S[ecran].sort) S[ecran].sort(null); ecran = null; anim = null; delete document.body.dataset.ecran; $('ecran').hidden = true; $('ecran').innerHTML = ''; $('haut').hidden = $('aide').hidden = true; }
@@ -323,7 +338,7 @@ const Menu = (() => {
     const e = S[ecran], A = $('aide'); A.hidden = !e || ecran === 'intro' || dev === 'tactile'; if (A.hidden) return; const p = dev === 'manette', L = [[p ? 'Croix' : 'Flèches', 'Choisir'], [p ? 'A' : 'Entrée', 'Valider']]; if (e.parent && ecran !== 'titre' || e.retour && ecran !== 'titre') L.push([p ? 'B' : 'Échap', ecran === 'pause' ? 'Reprendre' : 'Retour']); if (e.onglets) L.push([p ? 'LT RT' : 'A E', 'Onglets']);
     if (ecran === "garage" && p) L.push(['Stick droit', 'Tourner']); if (ecran === 'resultats') L.push([p ? 'Select' : 'R', 'Encore une']); if (ecran === 'labo') L.push(['C', 'Caméra']); A.innerHTML = L.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('');
   }
-  function retour() { const e = S[ecran]; if (!e) return; J.jouer('retour'); if (e.retour) e.retour(); else if (e.parent) aller(e.parent); }
+  function retour() { const e = S[ecran]; if (!e) return; J.jouer('retour'); if (e.retour) e.retour(); else if (e.parent) aller(parentDe(ecran)); }
 
   /* ---------- focus et navigation dans l'espace ---------- */
   const racines = () => !$('who').hidden ? [$('nForm')] : S[ecran]?.racine ? S[ecran].racine() : [$('ecran')];
@@ -341,6 +356,7 @@ const Menu = (() => {
   function touche(e) {
     bas[e.code] = true; const nom = !$('who').hidden; if (!ecran && !nom) return false; if (!$('load').hidden && !$('load').classList.contains('mini')) { e.preventDefault(); return true; } const champ = e.target.matches?.('input'); if (!champ || /^(Arrow(Up|Down)|Enter|Escape)$/.test(e.code)) appareil('clavier');
     if (e.repeat && retenues.has(e.code)) { e.preventDefault(); return true; } if (['resultats', 'intro'].includes(ecran) && performance.now() - ouvert < 350 && e.code !== 'KeyR') { e.preventDefault(); return true; }
+    if (!nom && S[ecran]?.touche?.(e)) { e.preventDefault(); return true; }
     const D = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
     if (D && !(champ && D[0])) { e.preventDefault(); bouger(...D); return true; }
     if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) nom ? J.fermerNom() : retour(); return true; } if (champ) return true; if (nom) return false;
@@ -379,7 +395,7 @@ const Menu = (() => {
   const ASTUCES = ['Ralentis avant le virage, accélère dedans : tu sors plus vite.', 'Un drift long rapporte plus que trois petits. Toucher un mur annule tout.', 'Drift au score : enchaîne les glisses sans te redresser, le multiplicateur monte jusqu\'à 5.', 'Drift au score : le premier arrivé ne gagne rien. Prends ton temps, mais reste en travers.', 'Avant un tremplin, mets la voiture bien droite : en l\'air, le volant ne sert à rien.', 'La boue freine et fait glisser. Cherche le côté sec, les panneaux te le montrent.', 'Coche ton propre record dans le salon : c\'est le meilleur professeur.', 'Le fantôme de médaille finit juste à temps : passe devant lui et elle est à toi.', 'Frôle les obstacles sans les toucher : chaque passage de justesse rapporte de l\'XP.', 'Le trait au sol est la trajectoire de la meilleure IA. Rouge veut dire freiner.', 'Les IA continuent d\'apprendre pendant que tu cours.', 'R relance la course tout de suite, sans attendre.', 'Partage un circuit au hasard avec son code, par exemple n42.', 'Réussis le défi du jour plusieurs jours de suite : la prime monte.', 'Les accélérateurs sont au milieu des lignes droites, un peu décalés.', 'En drift, contre-braque doucement au lieu de lâcher les gaz.'];
   let nA = Math.floor(Math.random() * ASTUCES.length);
   function chargement(id, premier) {
-    const L = $('load'); if (!id) { L.hidden = true; if (ecran && !['circuits', 'defi'].includes(ecran)) monde(J.track.theme); if (ecran === 'circuits') maj(); return; } const f = Circuits.fiche(id, true), m = !premier && ecran === 'circuits' || ecran === 'defi' || ecran === 'garage'; monde(f.monde); L.classList.toggle('mini', !!m); L.hidden = false;
+    const L = $('load'); if (!id) { L.hidden = true; if (ecran && !['circuits', 'defi'].includes(ecran)) monde(J.track.theme); if (ecran === 'circuits') maj(); return; } const f = Circuits.fiche(id, true), m = !premier && ecran === 'circuits' || ecran === 'defi' || ecran === 'garage' || ecran === 'amisSalon'; monde(f.monde); L.classList.toggle('mini', !!m); L.hidden = false;
     L.innerHTML = m ? `<p><i></i><span>Chargement du décor<b>${esc(f.nom)}</b></span></p>` : `<div class="lb"></div>${premier ? LOGO : ''}<div class="lc">${trace(f, 'dessine')}<div><h1>${esc(f.nom)}</h1><p class="puces"><span>${Circuits.monde(f.monde).nom}</span><span>${f.type}</span><span>${longueur(f)}</span></p></div></div><p class="conseil">${ASTUCES[nA++ % ASTUCES.length]}</p><div class="lt"><i></i></div>`;
   }
 
@@ -387,7 +403,8 @@ const Menu = (() => {
   function progres(p) { const b = document.querySelector('#load .lt i'); if (b) { b.classList.add('sait'); b.style.width = Math.round(p * 100) + '%'; } }
 
   const api = {
-    init(j) { J = j; document.body.dataset.dev = dev; }, aller, fermer, maj, touche, retour, medaille, chargement, progres,
+    init(j) { J = j; document.body.dataset.dev = dev; if (typeof Salon !== 'undefined') Salon.init(j); }, aller,
+    outils: { ecrans: S, actions: ACTIONS, b, cyc, onglets, trace, medaille, coupeSvg, longueur, deux, rem, esc }, fermer, maj, touche, retour, medaille, chargement, progres,
     occupe(t) { occupe = t; if (ecran === 'salon') maj(); }, fiche(id, xp) { if (xp && ecran && ecran !== 'resultats') tete(); if (ecran === 'accueil' && id === Circuits.TOUS[Circuits.TOUS.length - 1]) maj(); },
     image(now, dt) { manettes(now); animer(dt); }, cadre() { return S[ecran]?.cadre?.() || [0, 0]; },
     get ecran() { return ecran; }, get plateau() { return S[ecran]?.plateau || 'vitrine'; }, get pilote() { return pilote; }, get apercu() { return apercu; },

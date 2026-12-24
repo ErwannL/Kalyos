@@ -2506,7 +2506,7 @@
   }
 
   /* ======================== assemblage ======================== */
-  Decor.part('stade', 'ciel', 30, ctx => {
+  Decor.part('stade', 'ciel', 30, function* (ctx) {
     const { T, TH, lin } = ctx,
       [x0, y0, x1, y1] = T.box,
       cx = (x0 + x1) / 2,
@@ -2522,14 +2522,14 @@
     if (!bruitT) textureBruit();
     const pa = choisirParc(ctx),
       P = paysage(ctx, cx, cy, pa);
-    ctx.occupy(pa.x, pa.y, pa.R);
+    if (Decor.souffle()) yield; ctx.occupy(pa.x, pa.y, pa.R);
     relief(ctx, P, cx, cy);
-    forets(ctx, P, cx, cy);
-    lac(ctx, P);
+    if (Decor.souffle()) yield; forets(ctx, P, cx, cy);
+    if (Decor.souffle()) yield; lac(ctx, P);
     campagne(ctx, P, cx, cy);
-    parc(ctx, pa);
-    volants(ctx, P, cx, cy);
-    nuages(ctx, cx, cy);
+    if (Decor.souffle()) yield; parc(ctx, pa);
+    if (Decor.souffle()) yield; volants(ctx, P, cx, cy);
+    if (Decor.souffle()) yield; nuages(ctx, cx, cy);
   });
   /* ======================== grands moments le long de la piste ========================
      Tous les 300 m environ : portiques, tunnel, passerelle... au-dessus de la route, village, lac, train... sur les côtés.
@@ -3932,7 +3932,7 @@
   Decor.part('touge', 'ombres', 96, ombresProches);
 
   /* ---------- pose ---------- */
-  Decor.part('stade', 'moments', 12, ctx => {
+  Decor.part('stade', 'moments', 12, function* (ctx) {
     if (ctx.T.open) Decor.sansEtirement(ctx.grp);
     const { T, HW, S, r, at, lin, add, many, occupy, libre, tick, curve, cameras } = ctx,
       N = T.N,
@@ -3947,7 +3947,7 @@
     AY.copy(lin(ctx.TH.sky[1]));
     AZ.copy(lin(ctx.TH.sky[2]));
     if (!bruitT) textureBruit();
-    const bord = (S.bord = [new Uint8Array(N), new Uint8Array(N)]),
+    if (Decor.souffle()) yield; const bord = (S.bord = [new Uint8Array(N), new Uint8Array(N)]),
       dessus = new Uint8Array(N); // places prises au bord gauche, au bord droit, au-dessus de la route
     const prendre = (a, b, c) => {
       for (let i = Math.floor(a); i <= b; i++) {
@@ -4271,7 +4271,7 @@
       return true;
     };
     for (let s0 = 290; s0 < fin - 110; s0 += 270) {
-      const L = ordre
+      if (Decor.souffle()) yield; const L = ordre
         .slice()
         .sort((a, b) => (vus[a] || 0) - (vus[b] || 0) || ((ordre.indexOf(a) - tour + 10) % 5) - ((ordre.indexOf(b) - tour + 10) % 5));
       let fait = 0;
@@ -4299,14 +4299,14 @@
       }
       tour++;
     }
-    instances(anneauTunnel(HW), anneaux, { cast: 1, recv: 1, dist: 480 });
+    if (Decor.souffle()) yield; instances(anneauTunnel(HW), anneaux, { cast: 1, recv: 1, dist: 480 });
     instances(portailTunnel(HW), portails, { cast: 1, dist: 480 });
     instances(cerceau(HW), cerceaux, { dist: 900 });
-    instances(portiqueEcrans(HW), ecransP, { cast: 1, dist: 900 });
-    instances(archeGonflable(HW), arches, { cast: 1, recv: 1, dist: 480 });
+    if (Decor.souffle()) yield; instances(portiqueEcrans(HW), ecransP, { cast: 1, dist: 900 });
+    if (Decor.souffle()) yield; instances(archeGonflable(HW), arches, { cast: 1, recv: 1, dist: 480 });
 
     /* ----- 3. au bord de la route ----- */
-    const maisons = [],
+    if (Decor.souffle()) yield; const maisons = [],
       murs = ['#f3e6cc', '#ffffff', '#f0cfa0', '#e8b98a', '#dfe6ea', '#f5dcd0'].map(lin),
       voiliers = [],
       canards = [],
@@ -4337,7 +4337,7 @@
       sols.i.push(b, b + 1, b + 2, b, b + 2, b + 3);
     };
     trainRapide();
-    const longue = N > 2200,
+    if (Decor.souffle()) yield; const longue = N > 2200,
       deux = longue ? 2 : 1;
     for (let v = 0; v < deux; v++) {
       const f = x => (x + v * 0.47) % 1;
@@ -4387,7 +4387,7 @@
       }
     }
     // champs fleuris dans tout ce qui reste libre au bord de la piste
-    const fleurs = [],
+    if (Decor.souffle()) yield; const fleurs = [],
       lavandes = [],
       champs = [];
     for (let s = 205; s < fin - 60 && champs.length < 22; s += 32)
@@ -4698,7 +4698,7 @@
       return q;
     };
     maille(textes, matiereTextes(ctx), { noRecv: 1 });
-    const dl = maille(dalles, matiereDalle(), { noRecv: 1 });
+    if (Decor.souffle()) yield; const dl = maille(dalles, matiereDalle(), { noRecv: 1 });
     if (dl) lots.push([dl, ecransP, 20, 900]);
     matChamps =
       matChamps ||

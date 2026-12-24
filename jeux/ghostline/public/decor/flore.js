@@ -3,7 +3,7 @@
    S.trees : arbres demandés par les autres morceaux du décor ({x, y, z, kind, s}).
    Chaque espèce a trois modèles tirés du même squelette (proche, moyen, lointain), fondus l'un dans l'autre selon la distance. */
 const Flore = (() => {
-  const TOUR = Math.PI * 2, { sin, cos, sqrt, min, max, abs, floor, hypot } = Math;
+  const TOUR = Math.PI * 2, { sin, cos, sqrt, min, max, abs, floor } = Math, hypot = (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z); // Math.hypot est lent et alloue à chaque appel
   const lin = c => new THREE.Color(c).convertSRGBToLinear();
   const borne = (v, a = 0, b = 1) => max(a, min(b, v)), mixe = (a, b, t) => a + (b - a) * t;
 
@@ -375,7 +375,7 @@ const Flore = (() => {
     const D3p = D3;
     function maj() {
       const D3 = D3p * [.5, .66, 1, 1][ctx.level()]; // téléphones : la silhouette lointaine prend le relais plus tôt
-      const lv = ctx.level(), cams = ctx.cameras(), k = lv + cams.map(c => `${c.x * 2 | 0},${c.y * 2 | 0},${c.z * 2 | 0}`).join() + ctx.cap(); if (k === cle) return; cle = k;
+      const lv = ctx.level(), cams = ctx.cameras(), g = lv < 2 ? .5 : 2, k = lv + cams.map(c => `${c.x * g | 0},${c.y * g | 0},${c.z * g | 0}`).join() + ctx.cap(); if (k === cle) return; cle = k;
       const garder = Math.ceil(n * [.3, .55, 1, 1][lv]); const fi = ctx.finesse(); let A = D1 * [0, .35, .85, 1][lv] * fi, B = D2 * [.28, .45, .9, 1][lv] * fi; const pres = [], moy = [];
       for (let i = 0; i < garder; i++) { let a = 1e9, b = 0; for (const c of cams) { const e = hypot(c.x - mat[i * 16 + 12], c.y - mat[i * 16 + 13], c.z - mat[i * 16 + 14]); a = min(a, e); b = max(b, e); } d[i] = a; dmax[i] = b; if (a < A) pres.push(i); if (a < B) moy.push(i); }
       const tri = (a, b) => d[a] - d[b]; pres.sort(tri); moy.sort(tri); const c1 = floor(min(n, n1) * [0, 0, .8, 1][lv]); if (pres.length > c1) { A = c1 ? d[pres[c1]] : 0; pres.length = c1; }
@@ -464,10 +464,10 @@ const Flore = (() => {
   const nuance = (r, k = 1) => { const v = 1 + (r() - .5) * .3 * k, w = (r() - .5) * .28 * k; return new THREE.Color(v * (1 + w), v, v * (1 - w * .6)); };
 
   /* Semis le long de la piste. f(ecart, hasard) → couleur ; o : { min, max, conc (concentration près du bord), z(x, y, écart, i) } */
-  function semer(ctx, loin, n, o) {
+  function* semer(ctx, loin, n, o) {
     const { T, HW, r, libre } = ctx, L = { P: [], C: [] };
     for (let k = 0; k < n; k++) {
-      const u = r() * T.N, i = floor(u), f = u - i, e = o.min + (o.max - o.min) * r() ** o.conc, s = r() < .5 ? 1 : -1, off = s * (HW + e), x = T.X[i] + T.TX[i] * f - T.TY[i] * off, y = T.Y[i] + T.TY[i] * f + T.TX[i] * off;
+      if (!(k & 1023) && Decor.souffle()) yield; const u = r() * T.N, i = floor(u), f = u - i, e = o.min + (o.max - o.min) * r() ** o.conc, s = r() < .5 ? 1 : -1, off = s * (HW + e), x = T.X[i] + T.TX[i] * f - T.TY[i] * off, y = T.Y[i] + T.TY[i] * f + T.TX[i] * off;
       if (!loin(x, y, HW + e - .7) || o.bosquet && sin(x * .11 + o.bosquet) + sin(y * .13 + x * .05) < o.seuil || !libre(x, y, .2)) continue;
       const c = o.couleur(e, r, x, y), g = o.s[0] + r() * o.s[1]; L.P.push(x, y, o.z(x, y, e, i), r() * TOUR, g, g * (o.h ? o.h[0] + r() * o.h[1] : 1)); L.C.push(c.r, c.g, c.b);
     }
@@ -552,7 +552,7 @@ const Flore = (() => {
 })();
 
 /* ================= stade : chênes, peupliers, pelouse fleurie ================= */
-Decor.part('stade', 'flore', 80, ctx => {
+Decor.part('stade', 'flore', 80, function* (ctx) {
   const { T, HW, r, at, ground, libre, occupy } = ctx, { foret, tapis, semer, nuance, TOUR } = Flore, [x0, y0, x1, y1] = T.box, loin = Flore.voisinage(T), SOL = -.12;
   const chene = [], chene2 = [], peuplier = [], buisson = [];
   // Allées de peupliers le long des grandes lignes
@@ -561,9 +561,9 @@ Decor.part('stade', 'flore', 80, ctx => {
     const x = x0 - 130 + r() * (x1 - x0 + 260), y = y0 - 130 + r() * (y1 - y0 + 260); if (!loin(x, y, 24) || !libre(x, y, 4)) continue;
     const s = .72 + r() * .62; (r() < .5 ? chene : chene2).push({ x, y, z: SOL, s, sy: s * (.9 + r() * .22), h: r() * TOUR, c: nuance(r, 1.2) }); occupy(x, y, 1.2);
   }
-  for (let k = 0; k < 900 && buisson.length < 170; k++) { const a = at(r() * T.N, (r() < .5 ? 1 : -1) * (HW + 5.5 + r() * 26)); if (!loin(a.x, a.y, HW + 5) || !libre(a.x, a.y, 1.5)) continue; const n = 1 + Math.floor(r() * 3); for (let i = 0; i < n; i++) buisson.push({ x: a.x + (r() - .5) * 2.4, y: a.y + (r() - .5) * 2.4, z: SOL, s: .7 + r() * .7, h: r() * TOUR, c: nuance(r, 1.4) }); }
+  for (let k = 0; k < 900 && buisson.length < 170; k++) { if (Decor.souffle()) yield; const a = at(r() * T.N, (r() < .5 ? 1 : -1) * (HW + 5.5 + r() * 26)); if (!loin(a.x, a.y, HW + 5) || !libre(a.x, a.y, 1.5)) continue; const n = 1 + Math.floor(r() * 3); for (let i = 0; i < n; i++) buisson.push({ x: a.x + (r() - .5) * 2.4, y: a.y + (r() - .5) * 2.4, z: SOL, s: .7 + r() * .7, h: r() * TOUR, c: nuance(r, 1.4) }); }
   Flore.demandes(ctx, { buisson });
-  if (ctx.saison === 'printemps') { // cerisiers en fleurs parmi les chênes et le long de la piste
+  if (Decor.souffle()) yield; if (ctx.saison === 'printemps') { // cerisiers en fleurs parmi les chênes et le long de la piste
     const sakura = []; for (let i = chene.length - 1; i >= 0; i--) if (r() < .32) { const q = chene.splice(i, 1)[0], s = .95 + r() * .4; sakura.push({ ...q, s, sy: s, c: nuance(r, .6) }); }
     for (let k = 0; k < 700 && sakura.length < 60 * Math.max(1, T.N / 1500); k++) { const a = at(r() * T.N, (r() < .5 ? 1 : -1) * (HW + 7.5 + r() * 12)), s = .75 + r() * .4; if (!loin(a.x, a.y, HW + 2 + 4.1 * s) || !libre(a.x, a.y, 3.4 * s)) continue; sakura.push({ x: a.x, y: a.y, z: SOL, s, sy: s * (.95 + r() * .15), h: r() * TOUR, c: nuance(r, .6) }); occupy(a.x, a.y, 3); }
     foret(ctx, 'sakura', sakura, { n1: 5, D1: 44, D2: 105, n2: 26, ombres: 16 });
@@ -574,20 +574,20 @@ Decor.part('stade', 'flore', 80, ctx => {
     ctx.S.noel = []; for (let k = 0; k < 600 && ctx.S.noel.length < 12 * Math.max(1, T.N / 1500); k++) { const a = at(r() * T.N, (r() < .5 ? 1 : -1) * (HW + 6.5 + r() * 9)); if (!loin(a.x, a.y, HW + 5.6) || !libre(a.x, a.y, 2.4)) continue; const s = .44 + r() * .16, q = { x: a.x, y: a.y, z: SOL, s, sy: s, h: r() * TOUR }; ctx.S.noel.push(q); sapin.push(q); occupy(a.x, a.y, 3); }
     foret(ctx, 'sapin', sapin, { n1: 6, D1: 46, D2: 85, n2: 26, ombres: 16, balance: .08 });
   }
-  foret(ctx, 'chene', chene, { n1: 7, D1: 50, n2: 34 }); foret(ctx, 'chene2', chene2, { n1: 7, D1: 50, n2: 34 }); foret(ctx, 'peuplier', peuplier, { n1: 7, D1: 50, n2: 30, balance: .12 });
+  if (Decor.souffle()) yield; foret(ctx, 'chene', chene, { n1: 7, D1: 50, n2: 34 }); if (Decor.souffle()) yield; foret(ctx, 'chene2', chene2, { n1: 7, D1: 50, n2: 34 }); if (Decor.souffle()) yield; foret(ctx, 'peuplier', peuplier, { n1: 7, D1: 50, n2: 30, balance: .12 });
   foret(ctx, 'buisson', buisson, { n1: 9, D1: 26, D2: 65, n2: 45, ombres: 30, balance: .4 });
   const g = Flore.garde, z = () => SOL;
   const vert = (e, r, x, y) => { const v = .86 + r() * .3 + .1 * Math.sin(x * .07) * Math.cos(y * .09), j = r() * .22; return new THREE.Color(v * (1 + j), v, v * (.9 - j)); };
   g.hS ||= Flore.herbe(Sim.rng(4), 16, .3, .36, .021, 3, '#33591f', '#5f8040'); g.hL ||= Flore.herbe(Sim.rng(5), 14, .4, .62, .036, 2, '#33591f', '#5f8040', 0); g.pq ||= Flore.fleurs(Sim.rng(6), 4, .24, 8, .066); g.ro ||= Flore.rocher(Sim.rng(8), 4, 3);
-  tapis(ctx, 'herbeS', g.hS, semer(ctx, loin, 72000, { min: .72, max: 16, conc: 1.7, s: [.75, .6], h: [.6, .8], z, couleur: vert }), 62, 9500);
-  tapis(ctx, 'herbeSL', g.hL, semer(ctx, loin, 24000, { min: 2, max: 60, conc: 1.2, s: [.9, .9], h: [.7, .7], z, couleur: vert }), 150, 5000);
-  const TP = ['#ffffff', '#ffffff', '#fff4f8', '#ffd21f', '#e8412c', '#8f6be0'].map(c => new THREE.Color(c).convertSRGBToLinear());
-  tapis(ctx, 'paquerettes', g.pq, semer(ctx, loin, 26000, { min: 1, max: 22, conc: 1.3, s: [.9, .7], bosquet: 1.3, seuil: ctx.saison === 'printemps' ? -.9 : .15, z, couleur: (e, r, x, y) => TP[Math.floor((Math.sin(x * .05 + 2) + Math.cos(y * .06)) * 1.2 + 2.4 + r() * 1.6) % 6] }), 46, 800);
-  tapis(ctx, 'rochersS', g.ro, semer(ctx, loin, 260, { min: 7, max: 45, conc: 1, s: [.35, .7], z: () => SOL - .05, couleur: (e, r) => { const v = 1 + r() * .4; return new THREE.Color(v, v * .97, v * .9); } }), 130, 60, { incline: 1, rough: .95 });
+  tapis(ctx, 'herbeS', g.hS, yield* semer(ctx, loin, 72000, { min: .72, max: 16, conc: 1.7, s: [.75, .6], h: [.6, .8], z, couleur: vert }), 62, 9500);
+  if (Decor.souffle()) yield; tapis(ctx, 'herbeSL', g.hL, yield* semer(ctx, loin, 24000, { min: 2, max: 60, conc: 1.2, s: [.9, .9], h: [.7, .7], z, couleur: vert }), 150, 5000);
+  if (Decor.souffle()) yield; const TP = ['#ffffff', '#ffffff', '#fff4f8', '#ffd21f', '#e8412c', '#8f6be0'].map(c => new THREE.Color(c).convertSRGBToLinear());
+  tapis(ctx, 'paquerettes', g.pq, yield* semer(ctx, loin, 26000, { min: 1, max: 22, conc: 1.3, s: [.9, .7], bosquet: 1.3, seuil: ctx.saison === 'printemps' ? -.9 : .15, z, couleur: (e, r, x, y) => TP[Math.floor((Math.sin(x * .05 + 2) + Math.cos(y * .06)) * 1.2 + 2.4 + r() * 1.6) % 6] }), 46, 800);
+  if (Decor.souffle()) yield; tapis(ctx, 'rochersS', g.ro, yield* semer(ctx, loin, 260, { min: 7, max: 45, conc: 1, s: [.35, .7], z: () => SOL - .05, couleur: (e, r) => { const v = 1 + r() * .4; return new THREE.Color(v, v * .97, v * .9); } }), 130, 60, { incline: 1, rough: .95 });
 });
 
 /* ================= col : cèdres, pins, érables, bambous, sous-bois ================= */
-Decor.part('touge', 'flore', 80, ctx => {
+Decor.part('touge', 'flore', 80, function* (ctx) {
   const { T, HW, r, at, ground, libre, occupy } = ctx, { foret, tapis, semer, nuance, TOUR } = Flore, [x0, y0, x1, y1] = T.box, loin = Flore.voisinage(T);
   const cedre = [], pin = [], erable = [], bambou = [], buisson = [];
   // Bosquets de bambous au bord de la route
@@ -600,30 +600,30 @@ Decor.part('touge', 'flore', 80, ctx => {
   for (let k = 0; k < 1500 && buisson.length < 330; k++) { const e = 3.2 + r() * r() * 22, a = at(r() * T.N, (r() < .5 ? 1 : -1) * (HW + e)); if (!loin(a.x, a.y, HW + 3) || !libre(a.x, a.y, .8)) continue; buisson.push({ x: a.x, y: a.y, z: ground(a.x, a.y) - .06, s: .6 + r() * .7, h: r() * TOUR, c: r() < .2 ? new THREE.Color(2.4, .62, .5) : nuance(r, 1.4) }); }
   Flore.demandes(ctx, { buisson, pin, erable });
   // Printemps : cerisiers partout parmi les cèdres ; automne : la forêt rougeoie
-  const sakura = [], hetre = [], change = (de, vers, p, k, pres) => { for (let i = de.length - 1; i >= 0; i--) if (r() < p && loin(de[i].x, de[i].y, HW + 1.2 + 4.3 * k)) { const q = de.splice(i, 1)[0], s = k * (.8 + r() * .45); vers.push({ ...q, s, sy: s * (.9 + r() * .2), c: nuance(r, .8) }); } };
+  if (Decor.souffle()) yield; const sakura = [], hetre = [], change = (de, vers, p, k, pres) => { for (let i = de.length - 1; i >= 0; i--) if (r() < p && loin(de[i].x, de[i].y, HW + 1.2 + 4.3 * k)) { const q = de.splice(i, 1)[0], s = k * (.8 + r() * .45); vers.push({ ...q, s, sy: s * (.9 + r() * .2), c: nuance(r, .8) }); } };
   if (ctx.saison === 'printemps') { change(erable, sakura, .55, 1); change(cedre, sakura, .17, 1.15); change(cedre, hetre, .08, .95); }
   if (ctx.saison === 'automne') { change(cedre, erable, .16, 1.2); change(cedre, hetre, .22, 1); }
   if (ctx.saison === 'hiver') change(cedre, hetre, .1, .95);
   // et une haie d'arbres de saison tout près de la route, même sur les longs circuits
   if (ctx.saison === 'printemps' || ctx.saison === 'automne') for (let k = 0, n = 0; k < 2600 && n < 60 * T.N / 1500; k++) { const g = .7 + r() * .45, e = at(r() * T.N, (r() < .5 ? 1 : -1) * (HW + 1.6 + 4.1 * g + r() * 9)); if (!loin(e.x, e.y, HW + 1 + 4.1 * g) || !libre(e.x, e.y, 3 * g)) continue; n++; occupy(e.x, e.y, 2.6); const v = r(); (ctx.saison === 'printemps' ? sakura : v < .6 ? erable : hetre).push({ x: e.x, y: e.y, z: ground(e.x, e.y) - .25, h: r() * TOUR, s: g, sy: g * (.95 + r() * .15), c: ctx.saison === 'automne' && v < .6 ? new THREE.Color(1 + v * .5, .75 + v * 1.8, 1) : nuance(r, .8) }); }
   foret(ctx, 'sakura', sakura, { n1: 4, D1: 40, D2: 100, n2: 22, ombres: 12 }); foret(ctx, 'chene', hetre, { n1: 3, D1: 42, D2: 100, n2: 16, ombres: 10 });
-  if (ctx.S.neige) for (let i = bambou.length - 1; i >= 0; i--) if (bambou[i].z > ctx.S.neige - 2) bambou.splice(i, 1); // pas de bambou dans la neige
+  if (Decor.souffle()) yield; if (ctx.S.neige) for (let i = bambou.length - 1; i >= 0; i--) if (bambou[i].z > ctx.S.neige - 2) bambou.splice(i, 1); // pas de bambou dans la neige
   if (ctx.S.neige) for (const L of [cedre, pin, erable, bambou, buisson]) for (const q of L) { const k = Math.max(0, Math.min(1, (q.z - ctx.S.neige + 8 + 14 * (r() - .5)) / 22)); if (k) q.c = q.c.clone().lerp(new THREE.Color(3.4, 3.1, 5.2), k * .8); }
   foret(ctx, 'cedre', cedre, { n1: 9, D1: 40, D2: 85, n2: 25, ombres: 14, balance: .1 });
-  foret(ctx, 'pin', pin, { n1: 4, D1: 40, D2: 100, n2: 16, ombres: 10 }); foret(ctx, 'erable', erable, { n1: 5, D1: 40, D2: 100, n2: 24, ombres: 12 }); foret(ctx, 'bambou', bambou, { n1: 6, D1: 30, D2: 85, n2: 32, ombres: 14, balance: .22 });
-  foret(ctx, 'buisson', buisson, { n1: 8, D1: 22, D2: 48, n2: 32, ombres: 0, balance: .4 });
+  if (Decor.souffle()) yield; foret(ctx, 'pin', pin, { n1: 4, D1: 40, D2: 100, n2: 16, ombres: 10 }); if (Decor.souffle()) yield; foret(ctx, 'erable', erable, { n1: 5, D1: 40, D2: 100, n2: 24, ombres: 12 }); if (Decor.souffle()) yield; foret(ctx, 'bambou', bambou, { n1: 6, D1: 30, D2: 85, n2: 32, ombres: 14, balance: .22 });
+  if (Decor.souffle()) yield; foret(ctx, 'buisson', buisson, { n1: 8, D1: 22, D2: 48, n2: 32, ombres: 0, balance: .4 });
   // Le talus de terre borde la route au-dessus du terrain : l'herbe suit le plus haut des deux
-  const sol = (x, y, e, i) => Math.max(ground(x, y), T.Z[i] + (e < 1.6 ? -.12 * e / 1.6 : -.12 - (e - 1.6) * .855)) - .03, g = Flore.garde;
+  if (Decor.souffle()) yield; const sol = (x, y, e, i) => Math.max(ground(x, y), T.Z[i] + (e < 1.6 ? -.12 * e / 1.6 : -.12 - (e - 1.6) * .855)) - .03, g = Flore.garde;
   const vert = (e, r, x, y) => { const v = .8 + r() * .4, j = r() ** 2 * .7 + .12 * Math.sin(x * .1 + y * .07); return new THREE.Color(v * (1 + j), v, v * (.95 - j * .3)); };
   g.hT ||= Flore.herbe(Sim.rng(14), 13, .5, .36, .023, 3, '#1b2e0e', '#64803a', 1); g.hTL ||= Flore.herbe(Sim.rng(15), 14, .6, .62, .04, 2, '#1b2e0e', '#5a7434'); g.fo ||= Flore.fougere(Sim.rng(16)); g.li ||= Flore.litiere(Sim.rng(17), 22, .9); g.roT ||= Flore.rocher(Sim.rng(18), 4, 3); g.flT ||= Flore.fleurs(Sim.rng(19), 4, .42, 6, .085);
-  tapis(ctx, 'herbeT', g.hT, semer(ctx, loin, 70000, { min: .75, max: 13, conc: 1.8, s: [.75, .6], h: [.6, .8], z: sol, couleur: vert }), 50, 6000);
-  tapis(ctx, 'herbeTL', g.hTL, semer(ctx, loin, 34000, { min: 1.5, max: 42, conc: 1.2, s: [.9, .8], h: [.7, .7], z: sol, couleur: vert }), 115, 3800);
-  tapis(ctx, 'fougeres', g.fo, semer(ctx, loin, 15000, { min: 1.5, max: 18, conc: 1.3, s: [.7, .7], bosquet: 2, seuil: -.1, z: sol, couleur: (e, r) => nuance(r, 1.5) }), 42, 340);
-  tapis(ctx, 'fleursT', g.flT, semer(ctx, loin, 9000, { min: .9, max: 9, conc: 1.2, s: [.9, .6], bosquet: 4, seuil: .5, z: sol, couleur: (e, r) => r() < .6 ? new THREE.Color(.55, .5, .7) : new THREE.Color(.7, .22, .33) }), 40, 500);
-  const pose = semer(ctx, loin, 13000, { min: 1.15, max: 12, conc: 1.3, s: [.8, .6], bosquet: .4, seuil: -.3, z: (...a) => sol(...a) + .045, couleur: (e, r) => nuance(r, 1) });
-  for (const q of erable) if (!loin(q.x, q.y, HW + 25)) for (let i = 0; i < 7; i++) { const a = r() * TOUR, d = Math.sqrt(r()) * 3.4 * q.s, x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d; if (!loin(x, y, HW + 3)) continue; pose.P.push(x, y, ground(x, y) + .03, a, 1.1, 1.1); pose.C.push(1.3, .8, .8); }
+  tapis(ctx, 'herbeT', g.hT, yield* semer(ctx, loin, 70000, { min: .75, max: 13, conc: 1.8, s: [.75, .6], h: [.6, .8], z: sol, couleur: vert }), 50, 6000);
+  if (Decor.souffle()) yield; tapis(ctx, 'herbeTL', g.hTL, yield* semer(ctx, loin, 34000, { min: 1.5, max: 42, conc: 1.2, s: [.9, .8], h: [.7, .7], z: sol, couleur: vert }), 115, 3800);
+  if (Decor.souffle()) yield; tapis(ctx, 'fougeres', g.fo, yield* semer(ctx, loin, 15000, { min: 1.5, max: 18, conc: 1.3, s: [.7, .7], bosquet: 2, seuil: -.1, z: sol, couleur: (e, r) => nuance(r, 1.5) }), 42, 340);
+  if (Decor.souffle()) yield; tapis(ctx, 'fleursT', g.flT, yield* semer(ctx, loin, 9000, { min: .9, max: 9, conc: 1.2, s: [.9, .6], bosquet: 4, seuil: .5, z: sol, couleur: (e, r) => r() < .6 ? new THREE.Color(.55, .5, .7) : new THREE.Color(.7, .22, .33) }), 40, 500);
+  const pose = yield* semer(ctx, loin, 13000, { min: 1.15, max: 12, conc: 1.3, s: [.8, .6], bosquet: .4, seuil: -.3, z: (...a) => sol(...a) + .045, couleur: (e, r) => nuance(r, 1) });
+  if (Decor.souffle()) yield; for (const q of erable) if (!loin(q.x, q.y, HW + 25)) for (let i = 0; i < 7; i++) { const a = r() * TOUR, d = Math.sqrt(r()) * 3.4 * q.s, x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d; if (!loin(x, y, HW + 3)) continue; pose.P.push(x, y, ground(x, y) + .03, a, 1.1, 1.1); pose.C.push(1.3, .8, .8); }
   tapis(ctx, 'litiere', g.li, pose, 40, 420);
-  tapis(ctx, 'rochersT', g.roT, semer(ctx, loin, 1500, { min: 3.4, max: 40, conc: 1.5, s: [.4, 1.1], z: (x, y) => ground(x, y) - .12, couleur: (e, r) => { const v = .8 + r() * .5; return new THREE.Color(v, v, v * 1.04); } }), 95, 55, { incline: 1, rough: .95 });
+  tapis(ctx, 'rochersT', g.roT, yield* semer(ctx, loin, 1500, { min: 3.4, max: 40, conc: 1.5, s: [.4, 1.1], z: (x, y) => ground(x, y) - .12, couleur: (e, r) => { const v = .8 + r() * .5; return new THREE.Color(v, v, v * 1.04); } }), 95, 55, { incline: 1, rough: .95 });
 });
 
 /* ================= Tokyo : arbres de rue et bacs demandés par les autres morceaux ================= */

@@ -21,18 +21,7 @@ const Boue = (() => {
   const mix = (a, b, t) => a + (b - a) * t, gauss = v => Math.exp(-v * v);
   const hyp = (a, b, c = 0) => Math.sqrt(a * a + b * b + c * c); // bien plus rapide que Math.hypot
 
-  /* Même résultat que Decor.tint (kit.js) et Cars.merge, au bit près, sans tableaux intermédiaires : 4 à 8 fois plus rapide. */
-  function tint(liste, crease = .55) {
-    const L = []; let n = 0;
-    for (const [geo, coul, o = {}] of liste) { const G = Array.isArray(geo) ? geo : [geo]; let m = 0; for (const g of G) m += g.index ? g.index.count : g.attributes.position.count; L.push([G, m, coul, o]); n += m; }
-    const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), A = new Float32Array(n * 4), I = new Float32Array(n * 4), W = new Float32Array(n), c = new THREE.Color(); let b = 0;
-    for (const [G, m, coul, o] of L) {
-      let e = b * 3; for (const g of G) { const a = g.attributes.position.array; if (g.index) { const ix = g.index.array; for (let i = 0; i < ix.length; i++) { const k = ix[i] * 3; P[e++] = a[k]; P[e++] = a[k + 1]; P[e++] = a[k + 2]; } } else { P.set(a, e); e += a.length; } }
-      lisser(P, N, b, m, o.crease ?? crease); c.set(coul).convertSRGBToLinear(); const em = o.em || 0, te = o.tint || 0, ru = o.rough ?? .8, me = o.metal || 0, w = o.wind || 0;
-      for (let i = b; i < b + m; i++) { C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b; A[i * 4] = em; A[i * 4 + 1] = te; A[i * 4 + 2] = ru; A[i * 4 + 3] = me; W[i] = w; if (o.lim) I.set(o.lim, i * 4); } b += m;
-    }
-    return geometrie({ position: [P, 3], normal: [N, 3], color: [C, 3], aux: [A, 4], lim: [I, 4], wind: [W, 1] });
-  }
+  const { tint, lisser } = Decor; // fusion rapide : voir kit.js
   // Cylindre plein de a (rayon r0) vers b (rayon r1), n pans : positions seules, tint() calcule les normales. Mêmes sommets que CylinderGeometry
   const VA = new THREE.Vector3(), VB = new THREE.Vector3(), VQ = new THREE.Quaternion(), VM = new THREE.Matrix4(), HAUTV = new THREE.Vector3(0, 1, 0), anneaux = {};
   function cylindre(a, b, r0, r1, n) {
@@ -42,24 +31,6 @@ const Boue = (() => {
     for (let i = 0; i < n; i++) { met(1, i); met(0, i); met(1, i + 1); met(0, i); met(0, i + 1); met(1, i + 1); met(1, i); met(1, i + 1); P[o++] = bx; P[o++] = by; P[o++] = bz; met(0, i + 1); met(0, i); P[o++] = ax; P[o++] = ay; P[o++] = az; }
     return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(P, 3));
   }
-  // Normales lissées des m sommets à partir de b (triangles sans index), sauf sur les arêtes vives
-  function lisser(P, N, b, m, crease) {
-    const nt = m / 3 | 0, F = new Float64Array(m), U = new Float64Array(m), id = new Int32Array(m), K = new Int32Array(m * 3), o = b * 3; let t2 = 64; while (t2 < m * 2) t2 *= 2; const table = new Int32Array(t2).fill(-1), nb = new Int32Array(m + 1); let u = 0;
-    for (let i = 0; i < m; i++) {
-      const x = Math.round(P[o + i * 3] * 500) | 0, y = Math.round(P[o + i * 3 + 1] * 500) | 0, z = Math.round(P[o + i * 3 + 2] * 500) | 0; let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791); h = (h ^ h >>> 13) & t2 - 1; let e;
-      while ((e = table[h]) >= 0 && (K[e * 3] !== x || K[e * 3 + 1] !== y || K[e * 3 + 2] !== z)) h = h + 1 & t2 - 1; if (e < 0) { e = table[h] = u++; K[e * 3] = x; K[e * 3 + 1] = y; K[e * 3 + 2] = z; } id[i] = e; nb[e + 1]++;
-    }
-    for (let i = 0; i < u; i++) nb[i + 1] += nb[i]; const ou = nb.slice(0, u), T = new Int32Array(m); for (let i = 0; i < nt * 3; i++) T[ou[id[i]]++] = (i / 3 | 0) * 3; // triangles qui touchent chaque point, dans l'ordre
-    for (let k = 0; k < nt * 3; k += 3) {
-      const i = o + k * 3, ax = P[i], ay = P[i + 1], az = P[i + 2], bx = P[i + 3] - ax, by = P[i + 4] - ay, bz = P[i + 5] - az, cx = P[i + 6] - ax, cy = P[i + 7] - ay, cz = P[i + 8] - az, x = by * cz - bz * cy, y = bz * cx - bx * cz, z = bx * cy - by * cx, l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
-      F[k] = x; F[k + 1] = y; F[k + 2] = z; U[k] = x * l; U[k + 1] = y * l; U[k + 2] = z * l;
-    }
-    for (let i = 0; i < nt * 3; i++) {
-      const t = (i / 3 | 0) * 3, ux = U[t], uy = U[t + 1], uz = U[t + 2], e = id[i]; let x = 0, y = 0, z = 0; for (let q = nb[e]; q < nb[e + 1]; q++) { const v = T[q]; if (U[v] * ux + U[v + 1] * uy + U[v + 2] * uz > crease) { x += F[v]; y += F[v + 1]; z += F[v + 2]; } }
-      const l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1), j = o + i * 3; N[j] = x * l; N[j + 1] = y * l; N[j + 2] = z * l;
-    }
-  }
-
   /* ---------- bruit : table fixe, donc même paysage à chaque partie ---------- */
   const TAB = new Float32Array(65536);
   { const h = Sim.rng(6021); for (let i = 0; i < 65536; i++) TAB[i] = h(); }
@@ -100,19 +71,21 @@ const Boue = (() => {
       }
     }
   }
-  function outils() {
+  const outils = () => tx || Decor.fini(forger());
+  function* forger() {
     if (tx) return tx;
     const N = 256, A = new Uint8Array(N * N * 4), roche = new Float32Array(N * N), tonR = new Float32Array(N * N), terre = new Float32Array(N * N), tonT = new Float32Array(N * N), feu = new Float32Array(N * N), tonF = new Float32Array(N * N);
     const maille = (u, v, p, d) => { const x = u * p, y = v * p, i = x | 0, j = y | 0; let f = x - i, g = y - j; f *= f * (3 - 2 * f); g *= g * (3 - 2 * g); const a = (j % p + d & 255) << 8, b = ((j + 1) % p + d & 255) << 8, c = i % p + d * 3 & 255, e = (i + 1) % p + d * 3 & 255; return mix(mix(TAB[a | c], TAB[a | e], f), mix(TAB[b | c], TAB[b | e], f), g); };
     const somme = (u, v, p, d, n, arete) => { let r = 0, a = .5, s = 0; for (let k = 0; k < n; k++) { let b = maille(u, v, p << k, d + k * 17); if (arete) { b = 1 - Math.abs(b * 2 - 1); b *= b; } r += b * a; s += a; a *= .52; } return r / s; };
     const etire = v => borne((v - .5) * 1.75 + .5, 0, 1) * 255;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) { if (Decor.souffle()) yield; for (let i = 0; i < N; i++) {
       const u = i / N, v = j / N, k = j * N + i, c = somme(u, v, 5, 40, 4, true), g = somme(u, v, 4, 3, 5);
       A[k * 4] = etire(g); A[k * 4 + 1] = borne(c * 1.25, 0, 1) * 255; A[k * 4 + 2] = maille(u, v, 64, 9) * 150 + TAB[k] * 105; A[k * 4 + 3] = etire(somme(u, v, 6, 91, 4));
       roche[k] = c * .72 + somme(u, v, 24, 130, 2) * .28; tonR[k] = g;
       // boue : mottes molles, petites rigoles
       terre[k] = .18 + somme(u, v, 9, 61, 3) * .34 + maille(u, v, 80, 33) * .07; tonT[k] = .5; feu[k] = .1 + maille(u, v, 40, 21) * .1; tonF[k] = .3;
-    }
+    } }
+    if (Decor.souffle()) yield; 
     const q = Sim.rng(44); tampons(terre, tonT, N, 520, q, 1.6, 6.5, .72, .42, .62, .3); tampons(feu, tonF, N, 5200, q, 2.5, 7, .3, .2, .9, .08);
     return tx = { uBr: { value: carte(A, N) }, uRo: { value: empreinte(roche, tonR, N, 420) }, uTe: { value: empreinte(terre, tonT, N, 360) }, uFe: { value: empreinte(feu, tonF, N, 200) }, uT: Decor.time, uSol: { value: new THREE.Vector3(.5, .6, -.5) }, uBrC: { value: new THREE.Color(.6, .7, .7) }, uBrD: { value: new THREE.Vector2(60, 900) }, uHW: { value: 8 } };
   }
@@ -238,18 +211,18 @@ const Boue = (() => {
   }
 
   /* ================================ CHAMPS ================================ */
-  function champs(ctx, plan) {
+  function* champs(ctx, plan) {
     const { T, HW } = ctx, N = T.N, [bx0, by0, bx1, by1] = T.box, M = 560, TUILE = 80, car = plan.carriere;
     const x0 = Math.floor((bx0 - M) / TUILE) * TUILE, y0 = Math.floor((by0 - M) / TUILE) * TUILE, nx = Math.ceil((bx1 + M - x0) / TUILE), ny = Math.ceil((by1 + M - y0) / TUILE), LX = nx * TUILE, LY = ny * TUILE;
     let zm = 0; for (let i = 0; i < N; i++) zm += T.Z[i]; zm /= N; const ox = plan.graine % 97 * 3.1, oy = plan.graine % 61 * 2.7;
     // grille large : altitude moyenne du chemin, distance, montée ou descente
     const g = Math.max(12, Math.sqrt(LX * LY / 30000)), gw = Math.ceil(LX / g) + 2, gh = Math.ceil(LY / g) + 2, base = new Float32Array(gw * gh), dist = new Float32Array(gw * gh), pot = new Float32Array(gw * gh), saut = N > 3000 ? 12 : 8;
     const ne = Math.ceil(N / saut), E = new Float64Array(ne * 7); for (let k = 0, e = 0; k < N; k += saut) { E[e++] = T.X[k]; E[e++] = T.Y[k]; E[e++] = T.TX[k]; E[e++] = T.TY[k]; E[e++] = T.Z[k]; E[e++] = plan.G[k]; E[e++] = plan.D[k]; }
-    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+    for (let j = 0; j < gh; j++) { if (Decor.souffle()) yield; for (let i = 0; i < gw; i++) {
       const x = x0 + i * g, y = y0 + j * g; let a = 0, b = 0, c = 0, m = 1e12;
       for (let k = 0; k < ne * 7; k += 7) { const dx = x - E[k], dy = y - E[k + 1], d = dx * dx + dy * dy, w = 1 / ((d + 130) * (d + 130)), t = E[k + 2] * dy - E[k + 3] * dx, e = t < -9 ? -1 : t > 9 ? 1 : t / 9; a += E[k + 4] * w; c += (E[k + 5] * (1 + e) + E[k + 6] * (1 - e)) * .5 * w; b += w; if (d < m) m = d; }
       const d = Math.sqrt(m), q = j * gw + i; base[q] = mix(zm, a / b, doux(420, 90, d)); dist[q] = d; pot[q] = c / b;
-    }
+    } }
     const lire = (F, x, y) => { const u = borne((x - x0) / g, 0, gw - 1.001), v = borne((y - y0) / g, 0, gh - 1.001), i = u | 0, j = v | 0, f = u - i, h = v - j, k = j * gw + i; return (F[k] * (1 - f) + F[k + 1] * f) * (1 - h) + (F[k + gw] * (1 - f) + F[k + gw + 1] * f) * h; };
     // échantillon du chemin le plus proche, à moins de 46 m
     const c5 = 5, w5 = Math.ceil(LX / c5) + 1, h5 = Math.ceil(LY / c5) + 1, prox = new Int32Array(w5 * h5).fill(-1), pd = new Float32Array(w5 * h5).fill(1e9), RAY = 46;
@@ -351,7 +324,7 @@ const Boue = (() => {
     };
   }
 
-  function terrain(ctx, F, plan) {
+  function* terrain(ctx, F, plan) {
     const { HW, T } = ctx, { x0, y0, nx, ny, TUILE: L, haut, lire, dist } = F, leger = ctx.level() < 2, maille = new Uint8Array(nx * ny), H = new Array(nx * ny), C = Carreaux(F.LX > 2400 ? 480 : 320, x0, y0), qp = L / F.c5;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       let d = 1e9, p = 1e9, w = 1e9; for (const a of [0, .5, 1]) for (const b of [0, .5, 1]) d = Math.min(d, lire(dist, x0 + (i + a) * L, y0 + (j + b) * L));
@@ -360,7 +333,7 @@ const Boue = (() => {
     }
     const m = (i, j) => i < 0 || j < 0 || i >= nx || j >= ny ? 0 : maille[j * nx + i], E = new Float32Array(43 * 43), W4 = new Float32Array(43 * 43 * 2);
     for (let tj = 0; tj < ny; tj++) for (let ti = 0; ti < nx; ti++) {
-      const c = m(ti, tj), n = L / c, W = n + 1, w = n + 3, X = x0 + ti * L, Y = y0 + tj * L, Z = new Float32Array(W * W);
+      if (Decor.souffle()) yield; const c = m(ti, tj), n = L / c, W = n + 1, w = n + 3, X = x0 + ti * L, Y = y0 + tj * L, Z = new Float32Array(W * W);
       for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const k = j * w + i; E[k] = haut(X + (i - 1) * c, Y + (j - 1) * c); W4[k * 2] = F.A.d - HW; W4[k * 2 + 1] = F.dEau(X + (i - 1) * c, Y + (j - 1) * c); }
       for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) Z[j * W + i] = E[(j + 1) * w + i + 1];
       // bords communs avec les tuiles voisines : la maille la plus large commande
@@ -497,16 +470,17 @@ float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,r
     m.customProgramCacheKey = () => 'boue-chemin' + hiver; return m;
   });
 
-  function chemin(ctx, orn, plan) {
+  function* chemin(ctx, orn, plan) {
     const { T, HW, add, grp } = ctx, N = T.N, COLS = [], BLOC = 96;
     for (const e of [5.1, 4.7, 4, 3.3, 2.6, 1.9, 1.1, .45]) COLS.push(-HW - e); const n = Math.round(HW * 2 / (ctx.level() < 2 ? .6 : .36)); for (let k = 0; k <= n; k++) COLS.push(-HW + HW * 2 * k / n); for (const e of [.45, 1.1, 1.9, 2.6, 3.3, 4, 4.7, 5.1]) COLS.push(HW + e);
     const nc = COLS.length, H = new Float32Array(N * nc), O = new Float32Array(N * nc * 3), mat = matiereChemin(ctx.saison === 'hiver'), blocs = [];
-    for (let i = 0; i < N; i++) for (let k = 0; k < nc; k++) { const q = orn.relief(i, COLS[k]), j = i * nc + k; H[j] = q.h; O[j * 3] = q.orn; O[j * 3 + 1] = q.herbe; O[j * 3 + 2] = q.zone; }
+    for (let i = 0; i < N; i++) { if (!(i & 15) && Decor.souffle()) yield; for (let k = 0; k < nc; k++) { const q = orn.relief(i, COLS[k]), j = i * nc + k; H[j] = q.h; O[j * 3] = q.orn; O[j * 3 + 1] = q.herbe; O[j * 3 + 2] = q.zone; } }
     // colonnes gardées au loin
     const larges = []; for (let k = 0; k < nc; k++) if (k < 8 ? k % 3 === 0 || k === 7 : k >= nc - 8 ? (nc - 1 - k) % 3 === 0 || k === nc - 8 : (k - 8) % 4 === 0) larges.push(k);
     const dejaI = {}, index = (m, cols, pas, i0) => { const cle = m + '/' + pas; if (dejaI[cle] && !T.open) return new THREE.BufferAttribute(dejaI[cle], 1); const I = []; for (let e = 0; e < m; e += pas) { const f = Math.min(m, e + pas); if (T.open && i0 + e <= T.coupe && i0 + f > T.coupe) continue; for (let c = 0; c < cols.length - 1; c++) { const a = e * nc + cols[c], b = e * nc + cols[c + 1], d = f * nc + cols[c], g = f * nc + cols[c + 1]; I.push(a, d, b, b, d, g); } } return new THREE.BufferAttribute(dejaI[cle] = new Uint16Array(I), 1); };
     const toutes = COLS.map((_, k) => k);
     for (let i0 = 0, m; i0 < N; i0 += m) {
+      if (Decor.souffle()) yield; 
       m = Math.min(BLOC, N - i0); if (T.open && i0 <= T.coupe && i0 + m > T.coupe) m = T.coupe + 1 - i0; // un tronçon n'enjambe jamais la coupure
       const nv = (m + 1) * nc, P = new Float32Array(nv * 3), Q = new Float32Array(nv * 3), A = new Float32Array(nv * 4), B = new Float32Array(nv * 4);
       for (let e = 0; e <= m; e++) { const i = (i0 + e) % N, ia = T.open && i === T.coupe + 1 ? i : (i + N - 1) % N, ib = T.open && i === T.coupe ? i : (i + 1) % N, hx = -T.TY[i], hy = T.TX[i]; for (let k = 0; k < nc; k++) {
@@ -562,21 +536,21 @@ float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,r
   }
 
   /* ================================ MORCEAUX ================================ */
-  Decor.part('boue', 'terrain', 0, ctx => {
+  Decor.part('boue', 'terrain', 0, function* (ctx) {
     // Places prises rangées par cases de 8 m : la forêt teste plus de 100 000 points, une liste à plat serait trop lente
     { const G = new Map(), K = 8, avant = ctx.libre, cle = (i, j) => i * 65536 + j; ctx.occupy = (x, y, r) => { for (let i = Math.floor((x - r) / K); i <= Math.floor((x + r) / K); i++) for (let j = Math.floor((y - r) / K); j <= Math.floor((y + r) / K); j++) { const k = cle(i, j), c = G.get(k); if (c) c.push(x, y, r); else G.set(k, [x, y, r]); } };
       ctx.libre = (x, y, r) => { for (let i = Math.floor((x - r) / K); i <= Math.floor((x + r) / K); i++) for (let j = Math.floor((y - r) / K); j <= Math.floor((y + r) / K); j++) { const c = G.get(cle(i, j)); if (c) for (let k = 0; k < c.length; k += 3) if ((c[k] - x) ** 2 + (c[k + 1] - y) ** 2 <= (c[k + 2] + r) ** 2) return false; } return avant(x, y, r); }; }
-    const { T, HW, S, setGround, TH } = ctx, u = outils(), plan = faire_plan(T), F = champs(ctx, plan), orn = faire_ornieres(T, plan, F.ponts), R = terrain(ctx, F, plan);
-    u.uSol.value.set(...TH.dir).normalize(); u.uBrC.value.set(TH.fog[0]).convertSRGBToLinear(); u.uBrD.value.set(TH.fog[1], TH.fog[2]); u.uHW.value = HW;
+    const { T, HW, S, setGround, TH } = ctx, u = yield* forger(), plan = faire_plan(T), F = yield* champs(ctx, plan), orn = faire_ornieres(T, plan, F.ponts), R = yield* terrain(ctx, F, plan);
+    if (Decor.souffle()) yield; u.uSol.value.set(...TH.dir).normalize(); u.uBrC.value.set(TH.fog[0]).convertSRGBToLinear(); u.uBrD.value.set(TH.fog[1], TH.fog[2]); u.uHW.value = HW;
     setGround((x, y) => { const z = R.sol(x, y); F.proche(x, y); if (F.A.i < 0 || F.A.d > HW + 4.9) return z; const i = F.A.i; if (orn.pont[i] && F.A.d > HW) return z; return Math.max(z, F.A.zr + orn.relief(i, F.A.cote).h); });
-    R.C.livre(ctx, matiereTerrain(), {}); const C = falaises(ctx, F, R, plan); C.livre(ctx, matiereTerrain(), { cast: true });
+    R.C.livre(ctx, matiereTerrain(), {}); if (Decor.souffle()) yield; const C = falaises(ctx, F, R, plan); if (Decor.souffle()) yield; C.livre(ctx, matiereTerrain(), { cast: true });
     const im = s => ((Math.round(s) % T.N) + T.N) % T.N;
     S.boue = { plan, F, zones: plan.zones, genre: (s, c) => { const v = (c > 0 ? plan.G : plan.D)[im(s)]; return v > .5 ? 1 : v < -.4 ? -1 : 0; }, ouvert: s => plan.O[im(s)], falaise: (s, c) => (c > 0 ? plan.FG : plan.FD)[im(s)], ponts: F.ponts, places: F.places, lac: F.lac, torrents: F.torrents, dEau: F.dEau, carriere: plan.carriere, relief: (i, o) => orn.relief(im(i), o).h, orn, dist: (x, y) => F.proche(x, y).d };
     if (F.lac) ctx.occupy(F.lac.x, F.lac.y, F.lac.r + 3); for (const t of F.torrents) for (let i = 0; i < t.P.length; i += 2) ctx.occupy(t.P[i][0], t.P[i][1], 4.6);
     // les falaises repoussent les objets
     for (let i = 0; i < T.N; i += 5) for (const [c, A] of [[1, plan.FG], [-1, plan.FD]]) if (A[i] > .8) ctx.occupy(T.X[i] - T.TY[i] * c * (HW + F.FAL + 2.4), T.Y[i] + T.TX[i] * c * (HW + F.FAL + 2.4), 4.3);
   });
-  Decor.part('boue', 'route', 10, ctx => { const { S } = ctx; chemin(ctx, S.boue.orn, S.boue.plan); });
+  Decor.part('boue', 'route', 10, function* (ctx) { const { S } = ctx; yield* chemin(ctx, S.boue.orn, S.boue.plan); });
 
   Decor.part('boue', 'horizon', 20, ctx => {
     const { T, HW, S, r, at, ground } = ctx, B = S.boue, F = B.F, L = eaux(ctx, F), fin = T.open ? T.fin : T.N;
@@ -599,7 +573,7 @@ float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,r
     for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) { const k = j * (NA + 1) + i, a = i / NA * 6.283185, R = ray(j), c = Math.cos(a), s = Math.sin(a), dr = (Z[Math.min(NR, j + 1) * (NA + 1) + i] - Z[Math.max(0, j - 1) * (NA + 1) + i]) / (3300 / NR), da = (Z[j * (NA + 1) + (i + 1) % NA] - Z[j * (NA + 1) + (i + NA - 1) % NA]) / (R * 12.56637 / NA), x = -(dr * c - da * s), y = -(dr * s + da * c), l = 1 / hyp(x, y, 1); P.set([c * R, Z[k], -s * R], k * 3); N.set([x * l, l, -y * l], k * 3); if (i < NA && j < NR) I.push(k, k + NA + 1, k + 1, k + 1, k + NA + 1, k + NA + 2); }
     return monts = geometrie({ position: [P, 3], normal: [N, 3] }, Uint32Array.from(I));
   }
-  Decor.part('boue', 'ciel', 30, ctx => {
+  Decor.part('boue', 'ciel', 30, function* (ctx) {
     const { add, S, T, grp, r, tick } = ctx, fin = '\n#include <encodings_fragment>\n', u = outils(); u.uBas = u.uBas || { value: 0 }; u.uBas.value = S.boue.F.zm;
     const v = add(new THREE.SphereGeometry(2800, 40, 24), garder('voute', () => { const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);gl_Position.z=gl_Position.w*.999999;}', fragmentShader: 'varying vec3 vD;\n' + GLSL + `void main(){vec3 d=normalize(vD);vec3 c=ciel(d);
       vec3 ux=normalize(cross(vec3(0.,1.,0.),uSol)),uy=cross(uSol,ux);vec2 so=vec2(dot(d,ux),dot(d,uy));float ds=length(so),an=atan(so.y,so.x);
@@ -611,7 +585,7 @@ float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,r
       float ne=smoothstep(330.,430.,vY+b.r*160.-80.)*smoothstep(.45,.7,n.y+(g.r-.5)*.4);ne=max(ne,uNeigeB*smoothstep(.45,.7,n.y+(g.r-.5)*.4)*.85);c=mix(c,vec3(.72,.76,.80),ne);
       n=normalize(n+vec3(g.r-.5,0.,g.a-.5)*.8);float so=smoothstep(.40,.68,texture2D(uBr,e.xz*.00035+uT*.0006).r);float l=max(0.,dot(n,uSol));c=c*(vec3(2.5,2.1,1.45)*l*so+vec3(.42,.50,.58)*(.6+.4*n.y));
       float a=smoothstep(500.,3400.,d)*.80+.10;float na=texture2D(uBr,vec2(atan(e.z,e.x)*1.3+uT*.0012,vY*.0016)).r;a=max(a,exp(-max(0.,vY-40.)/70.)*.95);a=max(a,smoothstep(.55,.78,na)*smoothstep(360.,120.,vY)*.75);
-      vec3 ai=uBrC*mix(vec3(1.),vec3(1.22,1.10,.90),pow(max(0.,dot(normalize(e.xz),normalize(uSol.xz))),2.));gl_FragColor=vec4(mix(c,ai,clamp(a,0.,1.)),1.);${fin}}` }); q.uniforms = { ...uniformes(), uBas: u.uBas }; return q; }), { noRecv: 1 }); m.renderOrder = -6; m.frustumCulled = false;
+      vec3 ai=uBrC*mix(vec3(1.),vec3(1.22,1.10,.90),pow(max(0.,dot(normalize(e.xz),normalize(uSol.xz))),2.));gl_FragColor=vec4(mix(c,ai,clamp(a,0.,1.)),1.);${fin}}` }); q.uniforms = { ...uniformes(), uBas: u.uBas }; return q; }), { noRecv: 1 }); if (Decor.souffle()) yield; m.renderOrder = -6; m.frustumCulled = false;
   });
 
   /* ================================ FORÊT ================================ */
@@ -633,14 +607,14 @@ float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,r
     const N = g.attributes.normal.array; for (let i = 0; i < N.length; i += 3) { const y = N[i + 1] + .35, l = 1 / hyp(N[i], y, N[i + 2]); N[i] *= l; N[i + 1] = y * l; N[i + 2] *= l; }
     g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aux', new THREE.BufferAttribute(A, 4)); g.setAttribute('lim', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); g.setAttribute('wind', new THREE.BufferAttribute(new Float32Array(n), 1)); return g;
   }
-  Decor.part('boue', 'flore', 80, ctx => {
+  Decor.part('boue', 'flore', 80, function* (ctx) {
     const { T, HW, S, r, ground, libre, occupy, many } = ctx, B = S.boue, F = B.F, { foret, tapis, semer, nuance, TOUR } = Flore, loin = (x, y, d) => F.proche(x, y).d >= Math.min(d, 38), N = T.N, long = N / 2000, car = B.carriere, sais = ctx.saison;
     const cedre = [], sapin = [], hetre = [], buisson = [], petit = [];
     // ouverture de la vue vers le lac et les places dégagées
     const versLac = (x, y) => B.lac && hyp(x - B.lac.x, y - B.lac.y) < B.lac.r + 34;
     const leger = ctx.level() < 2, vise = (car ? 620 : leger ? 1650 : 2900) * long;
     for (let k = 0; k < vise * 7 && cedre.length + sapin.length + hetre.length < vise; k++) {
-      const s = Math.floor(r() * N), c = r() < .5 ? 1 : -1, e = (car ? 30 : 4.6) + 62 * r() ** 1.45, x = T.X[s] - T.TY[s] * c * (HW + e) + (r() - .5) * 3, y = T.Y[s] + T.TX[s] * c * (HW + e) + (r() - .5) * 3, ouv = B.ouvert(s);
+      if (Decor.souffle()) yield; const s = Math.floor(r() * N), c = r() < .5 ? 1 : -1, e = (car ? 30 : 4.6) + 62 * r() ** 1.45, x = T.X[s] - T.TY[s] * c * (HW + e) + (r() - .5) * 3, y = T.Y[s] + T.TX[s] * c * (HW + e) + (r() - .5) * 3, ouv = B.ouvert(s);
       if (ouv > .5 && e < 26 + 14 * bruit(x / 20, y / 20) && r() < .94 || versLac(x, y) && r() < .86 || !loin(x, y, HW + 4.4) || !libre(x, y, 1.6)) continue;
       const u = bruit(x / 55 + 3, y / 55) + (r() - .5) * .5, q = { x, y, z: ground(x, y) - .25, h: r() * TOUR, s: 1.05 + r() * .65, c: nuance(r, 1.2) }; q.sy = q.s * (1 + r() * .35);
       if (u > .52) { q.s = .95 + r() * .45; q.sy = q.s * (.95 + r() * .3); if (!loin(x, y, HW + 1.4 + 2.9 * q.s)) continue; hetre.push(q); } else { if (!loin(x, y, HW + 1 + 2.7 * q.s)) { q.s *= .6; q.sy *= .55; if (!loin(x, y, HW + 1 + 2.7 * q.s)) continue; } (u < .3 ? sapin : cedre).push(q); }
@@ -651,23 +625,23 @@ float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,r
     for (let k = 0; k < 3000 && petit.length < 260 * long * (car ? .3 : 1); k++) { const a = ctx.at(r() * N, (r() < .5 ? 1 : -1) * (HW + 4.6 + r() * 26)), t = .16 + r() * .24; if (!loin(a.x, a.y, HW + 3.4 + t * 2.7) || !libre(a.x, a.y, .8)) continue; petit.push({ x: a.x, y: a.y, z: ground(a.x, a.y) - .08, s: t, sy: t * (.8 + r() * .5), h: r() * TOUR, c: nuance(r, 1.3).multiplyScalar(1.15) }); }
     for (let k = 0; k < 4000 && buisson.length < 330 * long * (car ? .4 : 1); k++) { const a = ctx.at(r() * N, (r() < .5 ? 1 : -1) * (HW + 3.7 + r() * r() * 26)); if (!loin(a.x, a.y, HW + 3.4) || !libre(a.x, a.y, .7)) continue; buisson.push({ x: a.x, y: a.y, z: ground(a.x, a.y) - .08, s: .55 + r() * .75, h: r() * TOUR, c: nuance(r, 1.4) }); }
     sapin.push(...petit); Flore.demandes(ctx, { buisson, epicea: sapin, hetre });
-    foret(ctx, 'cedre', cedre, { n1: 6, D1: 34, D2: 78, D3: 140, n2: 30, ombres: 12, balance: .09 }); foret(ctx, 'epicea', sapin, { n1: 5, D1: 30, D2: 70, D3: 140, n2: 26, ombres: 12, balance: .09 });
-    foret(ctx, 'hetre', hetre, { n1: 5, D1: 36, D2: 88, D3: 160, n2: 26, ombres: 12, balance: .1 }); foret(ctx, 'buisson', buisson, { n1: 6, D1: 20, D2: 44, n2: 26, ombres: 0, balance: .4 });
+    if (Decor.souffle()) yield; foret(ctx, 'cedre', cedre, { n1: 6, D1: 34, D2: 78, D3: 140, n2: 30, ombres: 12, balance: .09 }); if (Decor.souffle()) yield; foret(ctx, 'epicea', sapin, { n1: 5, D1: 30, D2: 70, D3: 140, n2: 26, ombres: 12, balance: .09 });
+    if (Decor.souffle()) yield; foret(ctx, 'hetre', hetre, { n1: 5, D1: 36, D2: 88, D3: 160, n2: 26, ombres: 12, balance: .1 }); if (Decor.souffle()) yield; foret(ctx, 'buisson', buisson, { n1: 6, D1: 20, D2: 44, n2: 26, ombres: 0, balance: .4 });
     // versants éloignés
-    const L1 = [], L2 = [], nb = Math.min(9000, 5200 * Math.sqrt(long)) * (leger ? .35 : 1); for (let k = 0; k < nb * 3 && L1.length + L2.length < nb; k++) { const x = F.x0 + 20 + r() * (F.LX - 40), y = F.y0 + 20 + r() * (F.LY - 40), d = F.lire(F.dist, x, y); if (d < (car ? 118 : 58) + HW + r() * 14 || d > 430 && r() < .4 || B.lac && hyp(x - B.lac.x, y - B.lac.y) < B.lac.r + 5 || B.dEau(x, y) < 7 || versLac(x, y) && r() < .5) continue; const u = bruit(x / 90 + 7, y / 90) + (r() - .5) * .35, t = .9 + r() * .7, v = .75 + r() * .5; (u > .56 ? L2 : L1).push({ x, y, z: ground(x, y) - .6, h: r() * TOUR, s: t * (u > .56 ? .9 : 1), sy: t * (.9 + r() * .35), c: new THREE.Color(v * (1 + (r() - .5) * .25), v, v * .95) }); }
+    if (Decor.souffle()) yield; const L1 = [], L2 = [], nb = Math.min(9000, 5200 * Math.sqrt(long)) * (leger ? .35 : 1); for (let k = 0; k < nb * 3 && L1.length + L2.length < nb; k++) { if (Decor.souffle()) yield; const x = F.x0 + 20 + r() * (F.LX - 40), y = F.y0 + 20 + r() * (F.LY - 40), d = F.lire(F.dist, x, y); if (d < (car ? 118 : 58) + HW + r() * 14 || d > 430 && r() < .4 || B.lac && hyp(x - B.lac.x, y - B.lac.y) < B.lac.r + 5 || B.dEau(x, y) < 7 || versLac(x, y) && r() < .5) continue; const u = bruit(x / 90 + 7, y / 90) + (r() - .5) * .35, t = .9 + r() * .7, v = .75 + r() * .5; (u > .56 ? L2 : L1).push({ x, y, z: ground(x, y) - .6, h: r() * TOUR, s: t * (u > .56 ? .9 : 1), sy: t * (.9 + r() * .35), c: new THREE.Color(v * (1 + (r() - .5) * .25), v, v * .95) }); }
     const f = Flore.garde, m = Decor.matter(); many(sapinLoin(), m, L1); if (sais === 'hiver') for (const q of L2) q.c.setRGB(.9, .62, .75); many(rondLoin(), m, L2);
     // sous-bois et herbes
     const sol = (x, y) => ground(x, y) - .03, vert = (e, r, x, y) => { const v = .8 + r() * .4, j = r() ** 2 * .6 + .12 * Math.sin(x * .1 + y * .07); return new THREE.Color(v * (1 + j), v, v * (.92 - j * .3)); };
     f.hB ||= Flore.herbe(Sim.rng(24), 10, .5, .36, .04, 3, '#1c2f0e', '#5f8034', 1); f.hBL ||= Flore.herbe(Sim.rng(25), 11, .6, .62, .066, 2, '#1c2f0e', '#55752f'); f.hM ||= Flore.herbe(Sim.rng(26), 12, .2, .3, .024, 2, '#26320f', '#6d8a3a', 0); f.foB ||= Flore.fougere(Sim.rng(27)); f.liB ||= Flore.litiere(Sim.rng(28), 22, .9); f.roB ||= Flore.rocher(Sim.rng(29), 3, 3); f.flB ||= Flore.fleurs(Sim.rng(30), 4, .4, 6, .075);
-    const D = (car ? .25 : 1) * (leger ? .35 : 1); tapis(ctx, 'herbeB', f.hB, semer(ctx, loin, 46000 * long * D, { min: .7, max: 11, conc: 1.6, s: [.7, .6], h: [.55, .8], z: sol, couleur: vert }), 46, 4600);
-    tapis(ctx, 'herbeBL', f.hBL, semer(ctx, loin, 21000 * long * D, { min: 1.4, max: 32, conc: 1.2, s: [.9, .8], h: [.7, .7], z: sol, couleur: vert }), 105, 2900);
-    if (!car) tapis(ctx, 'fougeresB', f.foB, semer(ctx, loin, (leger ? 5000 : 13000) * long, { min: 2.6, max: 22, conc: 1.15, s: [.8, .9], bosquet: 2, seuil: -.35, z: sol, couleur: (e, r) => sais === 'automne' ? new THREE.Color(1.9 + r(), .95, .6) : nuance(r, 1.5) }), 46, 420);
-    tapis(ctx, 'fleursB', f.flB, semer(ctx, loin, 9000 * long * D, { min: .9, max: 12, conc: 1.2, s: [.8, .6], bosquet: 4, seuil: .4, z: sol, couleur: (e, r) => r() < .55 ? new THREE.Color(.9, .9, .86) : r() < .5 ? new THREE.Color(.75, .55, .06) : new THREE.Color(.32, .2, .6) }), 38, 420);
-    if (!car) tapis(ctx, 'litiere', f.liB, semer(ctx, loin, (leger ? 4000 : 9000) * long, { min: .4, max: 14, conc: 1.2, s: [.8, .6], z: (x, y) => ground(x, y) + .02, couleur: (e, r) => nuance(r, 1) }), 38, 340);
-    tapis(ctx, 'rochersB', f.roB, semer(ctx, loin, (car ? 2200 : 1500) * long, { min: 3.4, max: 34, conc: 1.5, s: [.3, 1], z: (x, y) => ground(x, y) - .12, couleur: (e, r) => { const v = car ? 1.5 + r() * .5 : .75 + r() * .45; return new THREE.Color(v, v * .98, v * (car ? .84 : .98)); } }), 90, 60, { incline: 1, rough: .85 });
+    const D = (car ? .25 : 1) * (leger ? .35 : 1); tapis(ctx, 'herbeB', f.hB, yield* semer(ctx, loin, 46000 * long * D, { min: .7, max: 11, conc: 1.6, s: [.7, .6], h: [.55, .8], z: sol, couleur: vert }), 46, 4600);
+    if (Decor.souffle()) yield; tapis(ctx, 'herbeBL', f.hBL, yield* semer(ctx, loin, 21000 * long * D, { min: 1.4, max: 32, conc: 1.2, s: [.9, .8], h: [.7, .7], z: sol, couleur: vert }), 105, 2900);
+    if (Decor.souffle()) yield; if (!car) tapis(ctx, 'fougeresB', f.foB, yield* semer(ctx, loin, (leger ? 5000 : 13000) * long, { min: 2.6, max: 22, conc: 1.15, s: [.8, .9], bosquet: 2, seuil: -.35, z: sol, couleur: (e, r) => sais === 'automne' ? new THREE.Color(1.9 + r(), .95, .6) : nuance(r, 1.5) }), 46, 420);
+    if (Decor.souffle()) yield; tapis(ctx, 'fleursB', f.flB, yield* semer(ctx, loin, 9000 * long * D, { min: .9, max: 12, conc: 1.2, s: [.8, .6], bosquet: 4, seuil: .4, z: sol, couleur: (e, r) => r() < .55 ? new THREE.Color(.9, .9, .86) : r() < .5 ? new THREE.Color(.75, .55, .06) : new THREE.Color(.32, .2, .6) }), 38, 420);
+    if (Decor.souffle()) yield; if (!car) tapis(ctx, 'litiere', f.liB, yield* semer(ctx, loin, (leger ? 4000 : 9000) * long, { min: .4, max: 14, conc: 1.2, s: [.8, .6], z: (x, y) => ground(x, y) + .02, couleur: (e, r) => nuance(r, 1) }), 38, 340);
+    if (Decor.souffle()) yield; tapis(ctx, 'rochersB', f.roB, yield* semer(ctx, loin, (car ? 2200 : 1500) * long, { min: 3.4, max: 34, conc: 1.5, s: [.3, 1], z: (x, y) => ground(x, y) - .12, couleur: (e, r) => { const v = car ? 1.5 + r() * .5 : .75 + r() * .45; return new THREE.Color(v, v * .98, v * (car ? .84 : .98)); } }), 90, 60, { incline: 1, rough: .85 });
     // herbe courte entre les ornières
-    const P = [], C = []; for (let i = 0; i < N; i++) for (let k = 0; k < 7; k++) { if (B.orn.her[i] < .35 || r() > B.orn.her[i] * (car ? .25 : 1)) continue; const o = B.orn.c1[i] + (r() + r() - 1) * .62, h = B.orn.relief(i, o); if (h.herbe < .3 || h.zone) continue; const a = ctx.at(i, o), g = .6 + r() * .7; P.push(a.x + (r() - .5), a.y + (r() - .5), a.z + h.h - .02, r() * TOUR, g, g * (.5 + r() * .6)); const c = vert(0, r, a.x, a.y); C.push(c.r, c.g, c.b); }
-    tapis(ctx, 'herbeM', f.hM, { P, C }, 48, 1500);
+    if (Decor.souffle()) yield; const P = [], C = []; for (let i = 0; i < N; i++) for (let k = 0; k < 7; k++) { if (B.orn.her[i] < .35 || r() > B.orn.her[i] * (car ? .25 : 1)) continue; const o = B.orn.c1[i] + (r() + r() - 1) * .62, h = B.orn.relief(i, o); if (h.herbe < .3 || h.zone) continue; const a = ctx.at(i, o), g = .6 + r() * .7; P.push(a.x + (r() - .5), a.y + (r() - .5), a.z + h.h - .02, r() * TOUR, g, g * (.5 + r() * .6)); const c = vert(0, r, a.x, a.y); C.push(c.r, c.g, c.b); }
+    if (Decor.souffle()) yield; tapis(ctx, 'herbeM', f.hM, { P, C }, 48, 1500);
   });
 
   return { tint, cylindre, matiere, GLSL, TERRE, SOL, uniformes, ZONE, bruit, fbm, outils, matiereTerrain, panneaux, matBrume, geometrie, Carreaux };

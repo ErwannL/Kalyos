@@ -23,18 +23,19 @@
 
   /* ---------- textures (créées une fois) ---------- */
   let textures = null;
-  function outils(ctx) {
+  const outils = ctx => textures || Decor.fini(forger(ctx));
+  function* forger(ctx) {
     if (textures) return textures;
     const N = 256, A = new Uint8Array(N * N * 4), G = new Uint8Array(N * N * 4), roche = new Float32Array(N * N);
     // bruit raccordable : p = nombre de mailles sur la largeur
     const maille = (u, v, p, d) => { const x = u * p, y = v * p, i = x | 0, j = y | 0; let f = x - i, g = y - j; f *= f * (3 - 2 * f); g *= g * (3 - 2 * g); const t = (a, b) => TAB[((b % p + d) & 255) << 8 | (a % p + d * 3 & 255)]; return mix(mix(t(i, j), t(i + 1, j), f), mix(t(i, j + 1), t(i + 1, j + 1), f), g); };
     const somme = (u, v, p, d, n, arete) => { let r = 0, a = .5, s = 0; for (let k = 0; k < n; k++) { let b = maille(u, v, p << k, d + k * 17); if (arete) { b = 1 - Math.abs(b * 2 - 1); b *= b; } r += b * a; s += a; a *= .52; } return r / s; };
     const etire = v => borne((v - .5) * 1.75 + .5, 0, 1) * 255;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) { if (Decor.souffle()) yield; for (let i = 0; i < N; i++) {
       const u = i / N, v = j / N, k = j * N + i, c = somme(u, v, 5, 40, 5, true);
       A[k * 4] = etire(somme(u, v, 4, 3, 5)); A[k * 4 + 1] = borne(c * 1.25, 0, 1) * 255; A[k * 4 + 2] = maille(u, v, 64, 9) * 150 + TAB[k] * 105; A[k * 4 + 3] = etire(somme(u, v, 6, 91, 4));
       roche[k] = c * .75 + somme(u, v, 24, 130, 2) * .3;
-    }
+    } }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const k = j * N + i, x = roche[j * N + (i + 1 & 255)] - roche[j * N + (i - 1 & 255)], y = roche[(j + 1 & 255) * N + i] - roche[(j - 1 & 255) * N + i];
       G[k * 4] = borne(128 - x * 420, 0, 255); G[k * 4 + 1] = borne(128 - y * 420, 0, 255); G[k * 4 + 2] = roche[k] * 200; G[k * 4 + 3] = 255;
@@ -182,22 +183,22 @@
     }
     return best;
   }
-  function relever(ctx) {
+  function* relever(ctx) {
     const { T, HW } = ctx, [x0, y0, x1, y1] = T.box, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, marge = 44;
     const pas = borne(Math.sqrt((x1 - x0 + 90) * (y1 - y0 + 90) / 124000), 1.05, 2.4);
     const X = axes(x0 - marge, x1 + marge, pas, 760, 760), Y = axes(y0 - marge, y1 + marge, pas, 840, 420), W = X.n, H = Y.n, nb = W * H;
     // 1. altitude moyenne et distance de la route, sur une grille large
     const g = 12, gx = X.v[0], gy = Y.v[0], gw = Math.ceil((X.v[W - 1] - gx) / g) + 2, gh = Math.ceil((Y.v[H - 1] - gy) / g) + 2, base = new Float32Array(gw * gh), dist = new Float32Array(gw * gh);
-    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+    for (let j = 0; j < gh; j++) { if (Decor.souffle()) yield; for (let i = 0; i < gw; i++) {
       const x = gx + i * g, y = gy + j * g; let a = 0, b = 0, m = 1e9;
       for (let k = 0; k < T.N; k += 8) { const dx = T.X[k] - x, dy = T.Y[k] - y, d = dx * dx + dy * dy, w = 1 / ((d + 40) * (d + 40)); a += T.Z[k] * w; b += w; if (d < m) m = d; }
       base[j * gw + i] = a / b; dist[j * gw + i] = Math.sqrt(m);
-    }
+    } }
     const lire = (F, x, y) => { const u = (x - gx) / g, v = (y - gy) / g, i = u | 0, j = v | 0, f = u - i, h = v - j, k = j * gw + i; return (F[k] * (1 - f) + F[k + 1] * f) * (1 - h) + (F[k + gw] * (1 - f) + F[k + gw + 1] * f) * h; };
     // 2. près de la piste : distance exacte et altitude de la chaussée la plus proche
     const RAY = HW + 20, R2 = RAY * RAY, pres = new Float32Array(nb).fill(1e9), route = new Float32Array(nb), sa = new Float32Array(nb), sb = new Float32Array(nb);
     for (let k = 0; k < T.N; k++) {
-      const px = T.X[k], py = T.Y[k], pz = T.Z[k], i0 = Math.max(0, X.debut + Math.ceil((px - RAY - X.v[X.debut]) / pas)), i1 = Math.min(W - 1, X.debut + Math.floor((px + RAY - X.v[X.debut]) / pas)), j0 = Math.max(0, Y.debut + Math.ceil((py - RAY - Y.v[Y.debut]) / pas)), j1 = Math.min(H - 1, Y.debut + Math.floor((py + RAY - Y.v[Y.debut]) / pas));
+      if (!(k & 31) && Decor.souffle()) yield; const px = T.X[k], py = T.Y[k], pz = T.Z[k], i0 = Math.max(0, X.debut + Math.ceil((px - RAY - X.v[X.debut]) / pas)), i1 = Math.min(W - 1, X.debut + Math.floor((px + RAY - X.v[X.debut]) / pas)), j0 = Math.max(0, Y.debut + Math.ceil((py - RAY - Y.v[Y.debut]) / pas)), j1 = Math.min(H - 1, Y.debut + Math.floor((py + RAY - Y.v[Y.debut]) / pas));
       for (let j = j0; j <= j1; j++) { const dy = Y.v[j] - py, l = j * W; for (let i = i0; i <= i1; i++) { const dx = X.v[i] - px, d = dx * dx + dy * dy; if (d > R2) continue; const c = l + i, w = 1 / ((d + 3) * (d + 3) * (d + 3)); sa[c] += pz * w; sb[c] += w; if (d < pres[c]) { pres[c] = d; route[c] = pz; } } }
     }
     // 3. éperon de la pagode : côté vallée, à bonne distance de la piste
@@ -214,7 +215,7 @@
     };
     // 4. relief
     const Z = new Float32Array(nb), larg = (x1 - x0) / 2;
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    for (let j = 0; j < H; j++) { if (Decor.souffle()) yield; for (let i = 0; i < W; i++) {
       const x = X.v[i], y = Y.v[j], c = j * W + i, proche = sb[c] > 0, d = proche ? Math.sqrt(pres[c]) : Math.max(RAY - 1, lire(dist, x, y)), b0 = lire(base, x, y);
       let h = proche ? mix(sa[c] / sb[c], b0, doux(HW + 5, HW + 19, d)) : b0;
       const trou = ravin(x, y); if (d < HW + 5) { Z[c] = Math.min(h, d < HW + 2.5 ? route[c] : 1e9) - .7 - trou; continue; }
@@ -238,7 +239,7 @@
       const bord = Math.min(i, W - 1 - i, j, H - 1 - j) / 9; if (bord < 1) h = mix(FOND - 40, h, doux(0, 1, bord));
       if (h < FOND) h = Math.max(FOND - 30, h);
       Z[c] = h;
-    }
+    } }
     return { X, Y, W, H, Z, eperon, cx, cy };
   }
 
@@ -289,13 +290,13 @@
   }
 
   // Brume accrochée au relief : couches souples qui suivent le sol, jamais au-dessus de la chaussée
-  function brumeSol(ctx, tx, sol) {
+  function* brumeSol(ctx, tx, sol) {
     const { T, HW, grp, detail } = ctx, [x0, y0, x1, y1] = T.box, m = 150, pas = 10, W = Math.ceil((x1 - x0 + 2 * m) / pas) + 1, H = Math.ceil((y1 - y0 + 2 * m) / pas) + 1, P = new Float32Array(W * H * 3), K = new Float32Array(W * H), I = [], NC = 7;
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    for (let j = 0; j < H; j++) { if (Decor.souffle()) yield; for (let i = 0; i < W; i++) {
       const c = j * W + i, x = x0 - m + i * pas, y = y0 - m + j * pas; let d = 1e9; for (let k = 0; k < T.N; k += 7) { const e = (T.X[k] - x) ** 2 + (T.Y[k] - y) ** 2; if (e < d) d = e; }
       P[c * 3] = x; P[c * 3 + 1] = (sol(x, y) * 2 + sol(x + 5, y) + sol(x - 5, y) + sol(x, y + 5) + sol(x, y - 5)) / 6; P[c * 3 + 2] = -y; const raide = Math.hypot(sol(x + 6, y) - sol(x - 6, y), sol(x, y + 6) - sol(x, y - 6)) / 12; K[c] = doux(1, .35, raide) * doux(HW + 4, HW + 20, Math.sqrt(d)) * doux(0, 6, Math.min(i, j, W - 1 - i, H - 1 - j));
       if (i < W - 1 && j < H - 1) I.push(c, c + 1, c + W, c + 1, c + W + 1, c + W);
-    }
+    } }
     const g = geometrie({ position: [P, 3], force: [K, 1] }, Uint32Array.from(I));
     const q = new THREE.InstancedMesh(g, matiere('brumeSol', () => shader(tx, {
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -309,15 +310,15 @@
     q.frustumCulled = false; q.renderOrder = 2; grp.add(q); detail(q);
   }
 
-  Decor.part('touge', 'terrain', 0, ctx => {
-    const { T, S, add, setGround, occupy } = ctx, tx = outils(ctx), R = relever(ctx), { X, Y, W, Z } = R, ix = table(X), iy = table(Y);
+  Decor.part('touge', 'terrain', 0, function* (ctx) {
+    const { T, S, add, setGround, occupy } = ctx, tx = yield* forger(ctx), R = yield* relever(ctx), { X, Y, W, Z } = R, ix = table(X), iy = table(Y);
     // altitude lue sur les mêmes triangles que ceux affichés
-    const sol = (x, y) => { const i = ix(x), j = iy(y), f = borne((x - X.v[i]) / (X.v[i + 1] - X.v[i]), 0, 1), g = borne((y - Y.v[j]) / (Y.v[j + 1] - Y.v[j]), 0, 1), c = j * W + i, b = Z[c + 1], d = Z[c + W]; return f + g < 1 ? Z[c] + (b - Z[c]) * f + (d - Z[c]) * g : Z[c + W + 1] + (d - Z[c + W + 1]) * (1 - f) + (b - Z[c + W + 1]) * (1 - g); };
+    if (Decor.souffle()) yield; const sol = (x, y) => { const i = ix(x), j = iy(y), f = borne((x - X.v[i]) / (X.v[i + 1] - X.v[i]), 0, 1), g = borne((y - Y.v[j]) / (Y.v[j + 1] - Y.v[j]), 0, 1), c = j * W + i, b = Z[c + 1], d = Z[c + W]; return f + g < 1 ? Z[c] + (b - Z[c]) * f + (d - Z[c]) * g : Z[c + W + 1] + (d - Z[c + W + 1]) * (1 - f) + (b - Z[c + W + 1]) * (1 - g); };
     setGround(sol); // la neige tient en haut des montées
     S.neige = T.open && T.Z[T.fin] > T.Z[0] + 50 ? Math.max(...T.Z) - 40 : 0; tx.neige.value = S.neige || 1e5;
     Decor.matiereTerre = matiere('sol', () => matiereSol(tx, false)); Decor.matiereRocher = matiere('rocher', () => matiereSol(tx, true)); tx.vallee.value.set(R.cx, T.box[3], 0, 0); S.eperon = R.eperon; if (R.eperon) occupy(R.eperon.x, R.eperon.y, 17);
-    const m = add(maillageSol(R), matiere('sol', () => matiereSol(tx, false))); m.frustumCulled = false;
-    rochers(ctx, tx, sol); bancs(ctx, tx, sol); brumeSol(ctx, tx, sol);
+    const m = add(maillageSol(R), matiere('sol', () => matiereSol(tx, false))); if (Decor.souffle()) yield; m.frustumCulled = false;
+    rochers(ctx, tx, sol); if (Decor.souffle()) yield; bancs(ctx, tx, sol); if (Decor.souffle()) yield; yield* brumeSol(ctx, tx, sol);
   });
 
   /* ================================ CIEL ================================ */
@@ -669,10 +670,10 @@
     tick(t => { for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1, f = (t * .011 + i / 6) % 1; cab.setMatrixAt(i, M.compose(voie(s > 0 ? f : 1 - f).addScaledVector(lat, s), q, un)); } cab.instanceMatrix.needsUpdate = true; });
   }
 
-  Decor.part('touge', 'horizon', 30, ctx => {
+  Decor.part('touge', 'horizon', 30, function* (ctx) {
     const { T } = ctx, tx = outils(ctx), [x0, , x1, y1] = T.box; tx.vallee.value.set((x0 + x1) / 2, y1, 0, 0);
-    ciel(ctx, tx); montagnes(ctx, tx); plaine(ctx, tx);
-    const { rues } = ville(ctx, tx); circulation(ctx, tx, rues); monuments(ctx, tx);
-    merDeBrume(ctx, tx); foret(ctx, tx); pagode(ctx, tx);
+    ciel(ctx, tx); if (Decor.souffle()) yield; montagnes(ctx, tx); if (Decor.souffle()) yield; plaine(ctx, tx);
+    const { rues } = ville(ctx, tx); if (Decor.souffle()) yield; circulation(ctx, tx, rues); if (Decor.souffle()) yield; monuments(ctx, tx);
+    if (Decor.souffle()) yield; merDeBrume(ctx, tx); foret(ctx, tx); if (Decor.souffle()) yield; pagode(ctx, tx);
   });
 })();

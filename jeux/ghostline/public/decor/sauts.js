@@ -220,7 +220,7 @@ const Sauts = (() => {
   const galet = (n, r) => { const g = new THREE.IcosahedronGeometry(1, n), p = g.attributes.position, a = r() * 9, b = r() * 9; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .84 + .12 * Math.sin(x * 2.7 + a) * Math.cos(z * 3.1 + b) + .06 * Math.sin(y * 6 + a); p.setXYZ(i, x * k, y * k * .62, z * k * .82); } g.computeVertexNormals(); return g; };
 
   /* ================================ CONSTRUCTION ================================ */
-  function construire(ctx) {
+  function* construire(ctx) {
     const { T, th, HW } = ctx; if (!T.plus || !(T.sauts.length || T.zones.length)) return;
     const K = MONDES[th], r = ctx.r, N = T.N, fin = ctx.level() > 1, terre = K.genre === 'terre', orn = ctx.S.boue && ctx.S.boue.relief ? ctx.S.boue : null, blanc = ctx.lin('#ffffff');
     let luS = NaN, luQ = null; const lire = s => { if (s === luS) return luQ; const k = ((s % N) + N) % N, i = Math.floor(k), f = k - i, j = (i + 1) % N; luS = s; return luQ = [i, j, f]; }; // les nappes relisent plusieurs fois le même mètre
@@ -348,10 +348,10 @@ const Sauts = (() => {
     }
 
     for (const j of T.sauts) j.bosse ? bosse(j) : tremplin(j);
-    for (const z of T.zones) zone(z);
+    if (Decor.souffle()) yield; for (const z of T.zones) { zone(z); if (Decor.souffle()) yield; }
 
     /* ---------- livraison ---------- */
-    const dessous = garder('dessous', () => new THREE.MeshStandardMaterial({ color: 0x15120e, roughness: .95, side: THREE.DoubleSide }));
+    if (Decor.souffle()) yield; const dessous = garder('dessous', () => new THREE.MeshStandardMaterial({ color: 0x15120e, roughness: .95, side: THREE.DoubleSide }));
     for (const k in tron) { const { nom, L } = tron[k]; let m;
       if (nom === 'structure') m = ctx.add(Boue.tint(L), Decor.matter(), { cast: true });
       else { m = ctx.add(reunir(L), nom === 'dessus' ? dessus(th) : nom === 'marque' ? marquage(th) : dessous, { cast: nom === 'dessous' }); if (nom === 'marque') { m.material.userData.sansNeige = true; m.renderOrder = 1; } }

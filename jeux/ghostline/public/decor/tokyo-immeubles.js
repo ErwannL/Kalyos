@@ -425,10 +425,10 @@ const Immeubles = (() => {
   return { REZ, BAIE, ETAGE, WIN, matieres, lots, carreaux, get pub() { return matPub; }, get feu() { return matFeu; } };
 })();
 
-Decor.part('tokyo', 'immeubles', 0, ctx => {
+Decor.part('tokyo', 'immeubles', 0, function* (ctx) {
   const { T, HW, r, S, at, clear, quads, many, lin, occupy, tick } = ctx, plan = Tokyo.plan(ctx), { REZ, BAIE, ETAGE, WIN } = Immeubles, PI = Math.PI;
   Immeubles.matieres(ctx);
-  const L = Immeubles.lots(ctx), C = Immeubles.carreaux(ctx), feux = [], pubs = [], cabines = [];
+  if (Decor.souffle()) yield; const L = Immeubles.lots(ctx), C = Immeubles.carreaux(ctx), feux = [], pubs = [], cabines = [];
   const entre = (a, b) => a + r() * (b - a), choix = a => a[Math.floor(r() * a.length)], RGB = h => lin(h).toArray(), fonce = (c, k) => c.map(v => v * k);
   const NEONS = ['#ff3a34', '#19c8e8', '#ffc890', '#ff8a2a', '#3f7bff', '#ff3f86', '#ffe9cf', '#3fd98a'].map(RGB), TOIT = RGB('#46484c'), LINGE = ['#8f3a44', '#d8d4cc', '#3f6a8a', '#b08a3a', '#6a4f86', '#4f7a5c'].map(RGB);
 
@@ -459,11 +459,11 @@ Decor.part('tokyo', 'immeubles', 0, ctx => {
     const X = x + r() * 8, Y = y + r() * 8; if (r() < .86 && clear(X, Y, HW + 27) && libreIci(X, Y, 13) && plan.batir(X, Y, 16)) place({ x: X, y: Y, h: 0, w: 18 + r() * 9, d: 18 + r() * 9, H: (24 + r() * 45 + (r() < .2 ? 50 + r() * 75 : 0)) * (1 + (plan.haut - 1) * .6) });
   }
   // Repère d'un immeuble : la façade sur rue est toujours à ly = -d / 2 ; P(lx, ly, z) donne un point three
-  for (const b of B) { const a = b.h + (b.s < 0 ? PI : 0); b.cap = a; b.c = Math.cos(a); b.sn = Math.sin(a); b.P = (lx, ly, z) => [b.x + b.c * lx - b.sn * ly, z, -(b.y + b.sn * lx + b.c * ly)]; }
+  if (Decor.souffle()) yield; for (const b of B) { const a = b.h + (b.s < 0 ? PI : 0); b.cap = a; b.c = Math.cos(a); b.sn = Math.sin(a); b.P = (lx, ly, z) => [b.x + b.c * lx - b.sn * ly, z, -(b.y + b.sn * lx + b.c * ly)]; }
   const dedans = (b, x, y, m) => { const dx = x - b.x, dy = y - b.y; return Math.abs(dx * b.c + dy * b.sn) < b.w / 2 + m && Math.abs(dy * b.c - dx * b.sn) < b.d / 2 + m; };
   // Couloir du métro aérien : rien de plus haut que 9 m
   if (S.couloir) for (const b of B) { for (let i = -3; i <= 3 && !b.bas; i++) for (let j = -3; j <= 3 && !b.bas; j++) { const p = b.P(i / 6 * (b.w + 3), j / 6 * (b.d + 3), 0); if (S.couloir(p[0], -p[2])) b.bas = true; } if (b.bas) b.H = 7.4; }
-  S.B = B; for (const b of B) occupy(b.x, b.y, Math.max(b.w, b.d) * .6);
+  if (Decor.souffle()) yield; S.B = B; for (const b of B) occupy(b.x, b.y, Math.max(b.w, b.d) * .6);
 
   /* ---------- outils de pose ---------- */
   // Mur vertical entre deux points locaux (sens direct : l'extérieur est à droite), vu depuis la rue
@@ -620,10 +620,10 @@ Decor.part('tokyo', 'immeubles', 0, ctx => {
   }
 
   for (const b of B) b.s ? bordDeRoute(b) : auLoin(b);
-  C.dessiner(); if (cabines.length) for (const c of cabines) { const p = c.m.pt(c.u, c.z, 0); L.pose('cabine', p[0], p[1], p[2], c.m.tx, c.m.tz, c.sx, 1, 1); }
+  if (Decor.souffle()) yield; C.dessiner(); if (Decor.souffle()) yield; if (cabines.length) for (const c of cabines) { const p = c.m.pt(c.u, c.z, 0); L.pose('cabine', p[0], p[1], p[2], c.m.tx, c.m.tz, c.sx, 1, 1); }
   const M = L.dessiner();
   // Le reflet, flou, ne garde que les façades et leurs lignes lumineuses : le relief n'y apporte rien
-  S.sansReflet = [...(S.sansReflet || []), ...Object.keys(M).filter(k => !['neon', 'cube', 'cabine'].includes(k)).map(k => M[k])];
+  if (Decor.souffle()) yield; S.sansReflet = [...(S.sansReflet || []), ...Object.keys(M).filter(k => !['neon', 'cube', 'cabine'].includes(k)).map(k => M[k])];
   // Portée de chaque module (m) : plus loin, le dessin de la façade suffit. Réglée une fois que le tri des instances est prêt.
   const PORTEE = { cube: 420, neon: 1e9, cabine: 300, cadre: 150, arche: 150, balcon: 135, escalier: 150, trames: 150, pleins: 160, bandes: 155, saillies: 140, blocs: 160, toits: 320, machines: 220, menus: 110 };
   let regle = false; tick(() => { if (regle) return; for (const k in M) { const lot = M[k].userData.tri; if (lot && lot.sph) { lot.max = Math.min(lot.max, PORTEE[k] || 110); regle = true; } } }); if (pubs.length) quads(pubs, Immeubles.pub, { noRecv: 1 });

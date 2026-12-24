@@ -52,32 +52,32 @@
     return { ...A, L, croix, piliers, travees, gare: gare && gare.u, sens };
   }
 
-  function sites(ctx) {
+  function* sites(ctx) {
     const { T, HW, clear, S, occupy } = ctx, metro = traceMetro(ctx), plan = Tokyo.plan(ctx), [x0, y0, x1, y1] = plan.boite, vus = new Float32Array(Math.ceil(T.N / 10));
     // Combien de fois un point est-il droit devant le pilote ?
     const regard = (x, y, f) => { for (let i = 0, n = 0; i < T.N; i += 10, n++) { const dx = x - T.X[i], dy = y - T.Y[i], d = Math.hypot(dx, dy), c = (dx * T.TX[i] + dy * T.TY[i]) / d; if (c < .9 || d < 90 || d > 560) continue; f(n, Math.exp(-(1 - c) * 45) * (1 - Math.abs(d - 270) / 420), i); } };
-    const choisir = (marge, loin) => {
+    const choisir = function* (marge, loin) {
       let m = null;
-      for (let x = x0 - loin; x <= x1 + loin; x += 18) for (let y = y0 - loin; y <= y1 + loin; y += 18) {
+      for (let x = x0 - loin; x <= x1 + loin; x += 18) { if (Decor.souffle()) yield; for (let y = y0 - loin; y <= y1 + loin; y += 18) {
         let n = 0; regard(x, y, (k, w) => { n += w * (1 - vus[k]); }); if (m && n <= m.n) continue;
         const [u, v] = metro.uv(x, y); if (Math.abs(v) < marge && Math.abs(u) < metro.L + 20) continue;
         if (!plan.batir(x, y, marge) || !clear(x, y, HW + marge) || pris.some(p => Math.hypot(p.x - x, p.y - y) < marge + 60)) continue; m = { x, y, n };
-      }
+      } }
       m = m || { x: x1 + loin, y: y1 + loin }; pris.push(m); let sx = 0, sy = 0; regard(m.x, m.y, (k, w, i) => { vus[k] = Math.min(1, vus[k] + w * 1.2); sx += T.TX[i] * w; sy += T.TY[i] * w; }); m.h = Math.atan2(sy, sx); return m;
     }, pris = [];
-    const tour = choisir(42, 170), mat = choisir(30, 200), pont = choisir(48, 210), nuee = choisir(20, 200);
+    const tour = yield* choisir(42, 170), mat = yield* choisir(30, 200), pont = yield* choisir(48, 210), nuee = yield* choisir(20, 200);
     pont.A = arc(pont.x, pont.y, pont.h + Math.PI / 2, 1 / 420); pont.L = 270;
     for (const p of [[tour, 32], [mat, 17]]) occupy(p[0].x, p[0].y, p[1]);
     for (const u of metro.piliers) { const p = metro.P(u); occupy(p.x, p.y, 2.6); }
     if (metro.gare !== null) for (let q = -36; q < 60; q += 9) { const p = metro.P(metro.gare + q * metro.sens); occupy(p.x, p.y, 8); }
     return { metro, tour, mat, pont, nuee };
   }
-  const placer = ctx => ctx.S.sites || (ctx.S.sites = sites(ctx));
+  const placer = ctx => ctx.S.sites || (ctx.S.sites = Decor.fini(sites(ctx)));
 
-  Decor.part('tokyo', 'couloir', -10, ctx => {
-    const { metro, tour, mat, pont } = placer(ctx);
+  Decor.part('tokyo', 'couloir', -10, function* (ctx) {
+    const { metro, tour, mat, pont } = ctx.S.sites ||= yield* sites(ctx);
     // Vrai si (x, y) doit rester sans immeuble : métro (12 m, plus large à la station), pieds des tours, autoroute
-    ctx.S.couloir = (x, y) => {
+    if (Decor.souffle()) yield; ctx.S.couloir = (x, y) => {
       if (Math.hypot(x - tour.x, y - tour.y) < 33 || Math.hypot(x - mat.x, y - mat.y) < 17) return true;
       const [u, v] = metro.uv(x, y); if (Math.abs(u) < metro.L + 10) { if (Math.abs(v) < 6) return true; const q = (u - metro.gare) * metro.sens; if (metro.gare !== null && Math.abs(v) < 9.5 && q > -38 && q < 60) return true; }
       const [a, b] = pont.A.uv(x, y); return Math.abs(a) < pont.L && Math.abs(b) < 12 || Tokyo.plan(ctx).reserve(x, y);
@@ -477,12 +477,12 @@
     m.uniforms.L.value.set(...lune).normalize(); const q = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24, 0, TAU, 0, Math.PI / 2 + .02), m); q.frustumCulled = false; q.renderOrder = -9; ctx.grp.add(q); ctx.tick(() => { m.uniforms.pas.value = [5, 9, 14, 22][ctx.level()]; });
   }
 
-  Decor.part('tokyo', 'ciel', 30, ctx => {
+  Decor.part('tokyo', 'ciel', 30, function* (ctx) {
     const { T, grp, add, r } = ctx, s = placer(ctx), img = images(ctx), loin = Decor.matter({ fog: false, envMapIntensity: .25 }), B = barres(), pieces = [], halos = [], fixes = [], mobiles = [], [x0, y0, x1, y1] = Tokyo.plan(ctx).boite;
-    const n0 = grp.children.length; metro(ctx, img);
-    tour(s.tour, B, pieces, halos, fixes); mat(s.mat, B, pieces, halos); autoroute(ctx, s.pont, B, pieces, halos, loin);
-    grp.add(B.mesh(loin)); add(tint(pieces), loin, { noRecv: 1 }); balises(ctx, halos);
-    helicoptere(ctx, Decor.matter(), mobiles); dirigeable(ctx, loin, img); drones(ctx, Decor.matter(), img); nuee(ctx, s.nuee);
+    if (Decor.souffle()) yield; const n0 = grp.children.length; metro(ctx, img);
+    if (Decor.souffle()) yield; tour(s.tour, B, pieces, halos, fixes); if (Decor.souffle()) yield; mat(s.mat, B, pieces, halos); if (Decor.souffle()) yield; autoroute(ctx, s.pont, B, pieces, halos, loin);
+    if (Decor.souffle()) yield; grp.add(B.mesh(loin)); add(tint(pieces), loin, { noRecv: 1 }); balises(ctx, halos);
+    helicoptere(ctx, Decor.matter(), mobiles); if (Decor.souffle()) yield; dirigeable(ctx, loin, img); if (Decor.souffle()) yield; drones(ctx, Decor.matter(), img); if (Decor.souffle()) yield; nuee(ctx, s.nuee);
     // projecteurs qui balaient le ciel, par groupes, depuis les toits lointains
     for (let g = 0; g < 5; g++) { const a = g / 5 * TAU + r(), X = (x0 + x1) / 2 + Math.cos(a) * ((x1 - x0) / 2 + 150), Y = (y0 + y1) / 2 + Math.sin(a) * ((y1 - y0) / 2 + 150), c = lineaire(['#cfe0ff', '#ffe2c0', '#e8eef8', '#bfe8f2', '#ffd9a0'][g], .12); for (let k = 0; k < 2; k++) { const f = r() * 6, v = .16 + r() * .12; mobiles.push({ p: [X + k * 9, 24, -Y], d: [0, 1, 0], l: 330, r: 13, c, bouge: (t, o) => { o.d = [.42 * Math.sin(t * v + f + k * 1.4), 1, .42 * Math.cos(t * v * .83 + f - k)]; } }); } }
     faisceaux(ctx, fixes, mobiles);

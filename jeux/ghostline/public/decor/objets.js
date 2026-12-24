@@ -504,7 +504,7 @@ const Objets = (() => {
   }
   const simple = (m, tol) => m['s' + tol] || (m['s' + tol] = typeof Allege === 'undefined' ? m.fin : Allege.simplifier(m.fin, tol));
 
-  function obstacles(ctx) {
+  function* obstacles(ctx) {
     const { T, th, TH } = ctx, r = ctx.r, hw = T.hw, leger = ctx.level() < 2, zT = (x, y) => ctx.zT(x, y) || 0, mat = Decor.matter(); if (!T.objets.length) return; nuit = th === 'tokyo' || TH.night ? 1 : th === 'boue' ? .6 : .22;
     // repère posé sur la route en (x, y), cap h, incliné comme elle
     const repere = (x, y, h, e = 1.2) => { const c = Math.cos(h), s = Math.sin(h), z = (a, b) => zT(x + c * a - s * b, y + s * a + c * b), X = new V(c * 2 * e, z(e, 0) - z(-e, 0), -s * 2 * e).normalize(), G = new V(-s * 2 * e, z(0, e) - z(0, -e), -c * 2 * e).normalize(), Y = new V().crossVectors(G, X).negate().normalize(); if (Y.y < 0) Y.negate(); return new THREE.Matrix4().makeBasis(X, Y, new V().crossVectors(X, Y)).setPosition(x, (z(e, 0) + z(-e, 0)) / 2, -y); };
@@ -512,7 +512,7 @@ const Objets = (() => {
     const sac = {}, tirer = t => { let L = sac[t]; if (!L || !L.length) { L = sac[t] = suite(leger ? 2 : VARIANTES, i => i); for (let i = L.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [L[i], L[j]] = [L[j], L[i]]; } } return L.pop(); }; // chaque variante passe avant qu'une autre revienne
     const vus = [], taches = [];
     for (const o of T.objets) {
-      let v = tirer(o.type); if (o.saut && o.type === 'baril' && v === 2) v = 0; const m = modele(o, th, v, leger), M = repere(o.x, o.y, o.h, Math.max(.6, o.L * .35)), cap = Math.atan2(T.TY[o.i], T.TX[o.i]), da = o.h - cap, ex = (Math.abs(o.L * Math.cos(da)) + Math.abs(o.l * Math.sin(da))) / 2, ez = (Math.abs(o.L * Math.sin(da)) + Math.abs(o.l * Math.cos(da))) / 2, sol = repere(o.x, o.y, cap), A = [];
+      if (Decor.souffle()) yield; let v = tirer(o.type); if (o.saut && o.type === 'baril' && v === 2) v = 0; const m = modele(o, th, v, leger), M = repere(o.x, o.y, o.h, Math.max(.6, o.L * .35)), cap = Math.atan2(T.TY[o.i], T.TX[o.i]), da = o.h - cap, ex = (Math.abs(o.L * Math.cos(da)) + Math.abs(o.l * Math.sin(da))) / 2, ez = (Math.abs(o.L * Math.sin(da)) + Math.abs(o.l * Math.cos(da))) / 2, sol = repere(o.x, o.y, cap), A = [];
       if (!o.saut || o.type === 'voiture') for (const [x, y, z] of m.lampes) lampe(M, x, y, z, o.type === 'bus' || o.type === 'conteneur' ? 1.5 : 1);
       A.push([acc('debris' + [o.type, th, v].join(), () => debris(o.type, th, Sim.rng(graine('d' + o.type + v)), Math.max(1, Math.min(3.2, (ex + ez) / 2)))), sol]);
       if (!o.saut) {
@@ -551,7 +551,7 @@ const Objets = (() => {
     const m = ctx.add(g, peinture, { noRecv: true }); m.name = 'voie libre'; m.renderOrder = 2;
   }
 
-  function construire(ctx) { if (!ctx.T.plus) return; obstacles(ctx); }
+  function* construire(ctx) { if (ctx.T.plus) yield* obstacles(ctx); }
   for (const th in Decor.parts) Decor.part(th, 'objets', 92, construire);
   return { modeles, construire, modele, teindre, ajuster, simple, feu, ACCESSOIRES, debris };
 })();

@@ -1,7 +1,7 @@
 /* Pilotes (pseudos) et classements. Deux modes, choisis tout seuls :
    - seul : tout reste dans le navigateur ;
    - serveur : la page est servie par server.js, qui garde les pseudos et les temps de tout le monde.
-   Une entrée : { id, who, t, b, date, rules, gen?, by? (IA : pseudo de la machine), w? (cerveau IA), r? (touches), p? (ancien tracé v2) } */
+   Une entrée : { id, who, t, b, date, rules, gen?, by? (IA : pseudo de la machine), w? (cerveau IA), r? (touches), d? (qualité du départ, -1 à 2 ; absent : départ normal), p? (ancien tracé v2) } */
 const RULES = 2;   // à augmenter si la physique change : les anciens replays ne seraient plus valables
 const Scores = (() => {
   const TOP = 10, SEATS = 4, online = typeof document !== 'undefined' && document.documentElement.dataset.server === '1';
@@ -53,7 +53,7 @@ const Scores = (() => {
     if (!online || sending) return; sending = true; const seen = new Set();
     while (queue.length) {
       const { track, e } = queue[0], seat = seats.find(s => s.id === (e.who === 'ia' ? e.by : e.who)) || backend.get('codes')?.[e.who === 'ia' ? e.by : e.who];
-      try { if (seat) await api('time', { track, who: e.who, by: e.by, code: seat.code, t: e.t, r: e.r, w: e.w, gen: e.gen, rules: e.rules }); } catch (x) { if (!x.status || x.status >= 500 || x.status === 429) { state = 'coupé'; break; } console.warn('Temps refusé par le serveur :', x.message); }
+      try { if (seat) await api('time', { track, who: e.who, by: e.by, code: seat.code, t: e.t, r: e.r, d: e.d || undefined, w: e.w, gen: e.gen, rules: e.rules }); } catch (x) { if (!x.status || x.status >= 500 || x.status === 429) { state = 'coupé'; break; } console.warn('Temps refusé par le serveur :', x.message); }
       queue.shift(); backend.set('queue', queue); seen.add(track);
     } sending = false; for (const t of seen) await sync(t);
   }
