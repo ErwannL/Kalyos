@@ -63,6 +63,9 @@ html = once(html, "</style>", `#nForm a{color:inherit}#conf{position:fixed;left:
 html = once(html, '<p id="nErr" role="alert"></p>', `<p>Ton pseudo et tes temps sont gardés sur le serveur et visibles par les autres joueurs. <a ${LINK} tabindex="0">Données et confidentialité</a></p><p id="nErr" role="alert"></p>`, "formulaire du pseudo");
 html = once(html, '<footer id="aide"', `<a id="conf" ${LINK}>Données et confidentialité</a>\n<footer id="aide"`, "pied de page");
 
+// Retouches pour téléphone : après les styles de la page, pour passer devant à égalité.
+html = once(html, "</head>", '<link rel="stylesheet" href="lib/mobile.css">\n</head>', "fin de l'en-tête");
+
 if (!html.includes('rel="icon"')) html = once(html, "<title>Ghostline</title>", '<link rel="icon" href="lib/icone.svg" type="image/svg+xml">\n<title>Ghostline</title>', "titre");
 
 // 3. Rien ne doit partir ailleurs, ni demander plus que la CSP du serveur (script-src et connect-src 'self').
