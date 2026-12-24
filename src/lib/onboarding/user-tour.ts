@@ -195,13 +195,16 @@ export function buildUserTour(state: StudioState, ctx: UserTourContext): Tour {
     checklist.push({ id: "account", label: u.checkAccount, href: "/compte/inscription", done: false });
   }
   const subscribedGames = ctx.player?.subscriptions.filter((s): s is string => s !== null) ?? [];
-  checklist.push({
-    id: "subscribe",
-    label: u.checkSubscribe,
-    detail: u.checkSubscribeDetail(planned.filter((g) => !subscribedGames.includes(g.id)).map((g) => g.name)) || undefined,
-    href: ctx.audience === "player" ? "/compte" : "/",
-    done: subscribedGames.length > 0,
-  });
+  // Aucun jeu « en-projet » : aucune préinscription possible, donc pas de case impossible à cocher.
+  if (planned.length > 0 || subscribedGames.length > 0) {
+    checklist.push({
+      id: "subscribe",
+      label: u.checkSubscribe,
+      detail: u.checkSubscribeDetail(planned.filter((g) => !subscribedGames.includes(g.id)).map((g) => g.name)) || undefined,
+      href: ctx.audience === "player" ? "/compte" : "/",
+      done: subscribedGames.length > 0,
+    });
+  }
   if (ctx.discordUrl) checklist.push({ id: "discord", label: u.checkDiscord, href: ctx.discordUrl });
   steps.push({
     id: "finish",

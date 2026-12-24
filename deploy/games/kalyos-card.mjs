@@ -1,5 +1,5 @@
 // Pose la carte d'un jeu sur l'accueil de Kalyos, directement dans sa base (le seed n'est pas relancé en production) :
-//   node kalyos-card.mjs <kalyos.db> <slug>     slug : ghostline, deep-sweep ou octorail
+//   node kalyos-card.mjs <kalyos.db> <slug>     slug : ghostline, deep-sweep, octorail ou tuer-hier
 // Lancé par l'install.sh de chaque jeu, en dernier : la carte n'apparaît qu'une fois le jeu en ligne, jamais avec un lien mort.
 //  - jeu déjà présent : rien n'est touché (les modifications faites dans l'admin sont gardées) ;
 //  - sa carte « Projet N » encore provisoire : elle devient ce jeu, à la même place (même id, même ordre) ;
@@ -45,6 +45,18 @@ const CARDS = [
       genre: "Aventure ferroviaire",
       accent_color: "#e2b45a",
       external_url: "https://games.unicorn-geological.ts.net:10000/octorail/",
+    },
+  },
+  {
+    replaces: 6,
+    card: {
+      slug: "tuer-hier",
+      name: "Tuer Hier",
+      pitch: "Tuez la cible. Remontez le temps. Battez celui que vous étiez hier. Seul ou jusqu'à huit, sur ordinateur.",
+      status: "en-cours",
+      genre: "Action 3D contre la montre",
+      accent_color: "#ff4b1f",
+      external_url: "https://games.unicorn-geological.ts.net:10000/tuer-hier/",
     },
   },
 ];

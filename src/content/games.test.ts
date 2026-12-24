@@ -53,12 +53,22 @@ describe("games", () => {
     expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000/octorail/");
   });
 
-  it("compte 6 jeux : 3 sortis, 2 en cours, 1 en projet, 1 provisoire", () => {
+  it("contient Tuer Hier en projet 6, en cours et lié à son adresse", () => {
+    expect(GAMES[5]?.slug).toBe("tuer-hier");
+    const g = getGame("tuer-hier");
+    expect(g?.nom).toBe("Tuer Hier");
+    expect(g?.statut).toBe("en-cours");
+    expect(g?.placeholder).toBeUndefined();
+    // Barre finale comprise : le jeu est servi dans un sous-dossier, à côté de Ghostline.
+    expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000/tuer-hier/");
+  });
+
+  it("compte 6 jeux : 3 sortis, 3 en cours, plus aucun en projet ni provisoire", () => {
     expect(GAMES).toHaveLength(6);
     expect(GAMES.filter((g) => g.statut === "sorti")).toHaveLength(3);
-    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(2);
-    expect(GAMES.filter((g) => g.statut === "en-projet")).toHaveLength(1);
-    expect(GAMES.filter((g) => g.placeholder)).toHaveLength(1);
+    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(3);
+    expect(GAMES.filter((g) => g.statut === "en-projet")).toHaveLength(0);
+    expect(GAMES.filter((g) => g.placeholder)).toHaveLength(0);
   });
 
   it("renvoie undefined pour un slug inconnu", () => {

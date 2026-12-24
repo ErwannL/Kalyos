@@ -12,7 +12,7 @@ cd /
 BASE=/srv/octorail
 PORT=8794
 LOCAL=http://127.0.0.1:$PORT/octorail
-FUNNEL_PORT=10000   # partagé : Ghostline sur « / », Deep Sweep sur /deep-sweep, OCTORAIL sur /octorail
+FUNNEL_PORT=10000   # partagé : Ghostline sur « / », Deep Sweep sur /deep-sweep, OCTORAIL sur /octorail, TUER HIER sur /tuer-hier
 SITE=https://games.unicorn-geological.ts.net:$FUNNEL_PORT/octorail/
 TITLE='<title>OCTORAIL'
 CADDYFILE=/etc/caddy/Caddyfile

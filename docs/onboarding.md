@@ -31,7 +31,7 @@ du staff. Tout est généré à partir des données en direct : aucune étape n'
    pour un visiteur sans compte, une étape qui montre « Mon compte ».
 5. L'assistant, avec 3 questions d'exemple tirées des données. Étape **optionnelle** : elle est sautée quand
    `[data-tour="assistant"]` n'est pas dans la page (assistant pas en ligne).
-6. Bien démarrer : checklist (profil ou création de compte, inscription à un jeu, Discord si `DISCORD_INVITE_URL` est définie).
+6. Bien démarrer : checklist (profil ou création de compte, inscription à un jeu s'il y en a un « En projet », Discord si `DISCORD_INVITE_URL` est définie).
 
 **Quoi de neuf** (`tour = "whats-new"`) : à la fin de la visite utilisateur, on enregistre un instantané de ce qui a été montré
 (`onboarding_seen.snapshot` : pour chaque jeu, statut, dernière release, nom ; plus les fonctionnalités du site). À la connexion

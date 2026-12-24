@@ -23,13 +23,13 @@ const newGame = (slug: string, extra: Record<string, unknown> = {}) =>
   });
 
 describe("seed", () => {
-  it("insère 6 jeux publiés (1 provisoire) et 3 pages, et est idempotent", async () => {
+  it("insère 6 jeux publiés (aucun provisoire) et 3 pages, et est idempotent", async () => {
     expect(await seedContent(db)).toEqual({ games: 6, pages: 3 });
     expect(await seedContent(db)).toEqual({ games: 0, pages: 0 });
     const all = await listAllGames(db);
-    expect(all.map((g) => g.slug)).toEqual(["ascendrya", "lumiraw", "ghostline", "deep-sweep", "octorail", "projet-6"]);
+    expect(all.map((g) => g.slug)).toEqual(["ascendrya", "lumiraw", "ghostline", "deep-sweep", "octorail", "tuer-hier"]);
     expect(all.every((g) => g.published)).toBe(true);
-    expect(all.filter((g) => g.placeholder)).toHaveLength(1);
+    expect(all.filter((g) => g.placeholder)).toHaveLength(0);
     expect(all[0]?.externalUrl).toBe("https://ascendrya.com");
     expect(await listPublishedPageSlugs(db)).toEqual(expect.arrayContaining(["studio", "mentions-legales", "confidentialite"]));
   });
