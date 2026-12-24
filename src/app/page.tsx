@@ -28,6 +28,7 @@ export default async function Home() {
         status: g.status,
         accentColor: g.accentColor,
         href: externalGameUrl(g.externalUrl),
+        githubUrl: githubUrls[g.slug],
       }))}
       sections={{
         studio: (

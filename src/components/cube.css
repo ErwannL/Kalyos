@@ -148,6 +148,7 @@
 
 .cube-dot:focus-visible,
 .cube-cta:focus-visible,
+.cube-github a:focus-visible,
 .cube-close:focus-visible {
   outline: 3px solid var(--cube-phosphor);
   outline-offset: 2px;
@@ -182,7 +183,7 @@
   justify-items: center;
   text-align: center;
   max-width: none;
-  margin-bottom: -3.5rem;
+  margin-bottom: -4.5rem;
 }
 
 .cube-caption-title {
@@ -199,6 +200,41 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--cube-muted);
+}
+
+/* Liens « Voir sur GitHub » de la scène intérieure (jeux dont le lien public est autorisé). */
+.cube-github {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 0.9rem;
+  /* Compense la hauteur tactile des liens : le titre ne remonte pas sur les projets. */
+  margin: -0.6rem 0;
+  font-size: 0.85rem;
+}
+
+.cube-github a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--cube-phosphor);
+  font-weight: 700;
+  text-decoration-color: currentColor;
+}
+
+/* Petits écrans : le titre recouvrirait les projets (le compteur en haut dit déjà « À l'intérieur »). */
+@media (max-width: 40rem), (max-height: 30rem) {
+  .cube-caption--inside .cube-caption-title {
+    display: none;
+  }
+}
+
+/* Téléphone : la légende reste au-dessus du bouton de l'assistant. */
+@media (max-width: 40rem) {
+  .cube-caption--inside {
+    margin-bottom: 0;
+  }
 }
 
 .cube-cta {

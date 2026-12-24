@@ -38,6 +38,8 @@ export type CubeGame = {
   accentColor: string;
   /** Site du projet (Kalyos n'a plus de page par jeu) ; `null` : projet provisoire, non cliquable. */
   href: string | null;
+  /** Lien « Voir sur GitHub » autorisé (case cochée ET dernier audit accepté), sinon absent. Voir getPublicRepoLinks. */
+  githubUrl?: string;
 };
 
 export type CubeSections = {
@@ -284,6 +286,8 @@ export default function CubeHome({
     [games],
   );
   const focusNewsletter = useCallback(() => a11yRef.current?.querySelector<HTMLInputElement>("input[type=email]")?.focus(), []);
+  // Les panneaux sont peints dans la scène 3D : les liens GitHub sont donc de vrais liens, sous la grille des projets.
+  const githubGames = games.filter((g) => g.githubUrl);
   const enterGames = useCallback(() => goToStop(LAST_STOP), [goToStop]);
 
   // Clic sur une face du cube : même action que son appel à l'action (peint dans la texture, donc sans lien DOM).
@@ -400,6 +404,16 @@ export default function CubeHome({
                 <>
                   <p className="cube-caption-title">{c.insideTitle}</p>
                   <p className="cube-caption-hint">{c.insideHint}</p>
+                  {githubGames.length > 0 ? (
+                    <p className="cube-github">
+                      <span aria-hidden="true">{t.gameGithub.view}</span>
+                      {githubGames.map((g) => (
+                        <a key={g.slug} href={g.githubUrl} rel="noopener noreferrer" aria-label={t.gameGithub.label(g.name)}>
+                          {g.name}
+                        </a>
+                      ))}
+                    </p>
+                  ) : null}
                 </>
               ) : cta && ctaLabels[face] ? (
                 <Link className="cube-cta" href={localizePath(lang, cta)}>
