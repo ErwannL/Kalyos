@@ -231,7 +231,7 @@
     const grandir = (a, n) => { const b = new a.constructor(Math.max(a.length * 2, n)); b.set(a); return b; };
     return {
       ouvre(x, y, ns, ni) { const c = Math.floor((x - x0) / taille) + ',' + Math.floor((y - y0) / taille); let t = tas.get(c); if (!t) tas.set(c, t = neuf()); if ((t.n + ns) * 3 > t.P.length) { t.P = grandir(t.P, (t.n + ns) * 3); t.N = grandir(t.N, (t.n + ns) * 3); t.K = grandir(t.K, t.n + ns); } if (t.q + ni > t.I.length) t.I = grandir(t.I, t.q + ni); return t; },
-      livre(ctx, mat, o) { const L = []; for (const t of tas.values()) { if (!t.q) continue; const g = geometrie({ position: [t.P.slice(0, t.n * 3), 3], normal: [t.N.slice(0, t.n * 3), 3], creux: [t.K.slice(0, t.n), 1] }, t.I.slice(0, t.q)); const m = ctx.add(g, mat, o); m.frustumCulled = true; g.computeBoundingSphere(); L.push(m); } return L; },
+      livre(ctx, mat, o) { const L = []; for (const t of tas.values()) { if (!t.q) continue; const g = geometrie({ position: [t.P.slice(0, t.n * 3), 3], normal: [t.N.slice(0, t.n * 3), 3], creux: [t.K.slice(0, t.n), 1] }, t.I.slice(0, t.q)); const m = ctx.add(g, mat, o); m.frustumCulled = true; g.computeBoundingSphere(); L.push(m); } tas.clear(); return L; },
     };
   }
 
@@ -479,7 +479,8 @@
     if (Decor.souffle()) yield; const bord = HW + 3.75, sol = (x, y) => { const z = R.sol(x, y); F.proche(x, y); return F.A.i >= 0 && F.A.d < bord ? Math.max(z, F.A.zr + (F.A.d < HW ? 0 : hauteurBord(F.A.d - HW))) : z; };
     setGround(sol); const ombre = ombres(ctx, tx, F, R); if (Decor.souffle()) yield; tx.eau.value = F.eau;
     accotements(ctx, R.C); if (Decor.souffle()) yield; bouts(ctx, F, R.C); aiguilles(ctx, F, R, W); arches(ctx, F, W, plan); if (Decor.souffle()) yield; R.C.livre(ctx, mat, {}); if (Decor.souffle()) yield; W.C.livre(ctx, mat, {}); if (Decor.souffle()) yield; W.D.livre(ctx, mat, { cast: true });
-    const om = ctx.add(geometrie({ position: [new Float32Array(W.rideau.P), 3] }, Uint32Array.from(W.rideau.I)), matiere('rideau', () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })), { cast: true, noRecv: 1 }); om.frustumCulled = false; om.renderOrder = -8; om.userData.reflet = false;
+    const om = ctx.add(geometrie({ position: [new Float32Array(W.rideau.P), 3] }, Uint32Array.from(W.rideau.I)), matiere('rideau', () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })), { cast: true, noRecv: 1 }); om.frustumCulled = false; om.renderOrder = -8; om.userData.reflet = false; W.rideau.P = W.rideau.I = null; // les fonctions du décor gardent W : rien de lourd ne doit y rester
+   
     S.canyon = { zones: plan.zones, zone: (s, c) => { const i = ((Math.round(s) % T.N) + T.N) % T.N, v = (c > 0 ? plan.G : plan.D)[i]; return v > .5 ? 1 : v < -.5 ? -1 : 0; }, falaise: (x, y) => lirePres(F, W.pres, x, y), gorge: (x, y) => { F.etages(x, y); return F.A.f3 > -4; }, eau: F.eau, ombre, F, R, pieds: W.pieds, plan, arches: W.arches };
     rochers(ctx, F, W, sol, mat); if (Decor.souffle()) yield; bordures(ctx, plan);
   });

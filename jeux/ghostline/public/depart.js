@@ -145,16 +145,22 @@ const Depart = (() => {
     G.position.set(a.x, a.z, -a.y); G.rotation.y = a.h - .22; G.scale.setScalar(1.15); S.add(G); feux = { G, S, verre, lueur, sig: null, ou: a }; eclairer('');
   }
   const teinte = new THREE.Color();
+  // La fumée prend la couleur des feux : orange de plus en plus fort, puis vert franc
+  function eclairerFumee(on) {
+    const FX = typeof Effets !== 'undefined' && Effets.actif; if (!FX || !FX.allumer) return; const nuit = piste.theme === 'tokyo' || piste.theme === 'touge', k = nuit ? 1 : 1.7, a = feux.ou, n = on.filter(q => q[0] === 'o').length;
+    const c = on.includes('v') ? [.03, 1.6, .28] : on.includes('r') ? [1.5, .1, .05] : n ? [.55 * n, .24 * n, .03 * n] : null;
+    FX.allumer(a.x, a.y, a.z + 3.6, c && c.map(q => q * (nuit || n ? k : .95)), .014);
+  }
   function eclairer(sig) {
-    if (!feux || feux.sig === sig) return; feux.sig = sig; const on = sig.split(',');
+    if (!feux || feux.sig === sig) return; feux.sig = sig; const on = sig.split(','); eclairerFumee(on);
     LAMPES.forEach(([, , , k], i) => { const f = k[0], v = on.includes(k) ? COUL[f] : null; feux.verre.setColorAt(i, teinte.setRGB(...(v || ETEINT[f]))); feux.lueur.setColorAt(i, teinte.setRGB(...(v ? v.map(x => x * .16) : [0, 0, 0]))); }); feux.verre.instanceColor.needsUpdate = feux.lueur.instanceColor.needsUpdate = true;
   }
   // Une image : allume les bonnes lampes
   function image(race) {
     if (race !== cours || !race) return; const on = race.wait > 0, reste = on ? Math.ceil(race.wait / race.pas) : 0, noye = race.humans.some(h => on ? h.dep.noye > 0 : h.d < 0), tete = Math.max(...race.humans.map(h => h.c.s));
-    if (feux) { feux.G.visible = tete < 45 || piste.laps > 1 && tete % piste.L > piste.L - 220; if (feux.G.visible) eclairer(on ? 'b' + (reste <= 3 ? ',o0' : '') + (reste <= 2 ? ',o1' : '') + (reste <= 1 ? ',o2' : '') + (noye ? ',r' : '') : tete < 60 ? 'v' + (noye ? ',r' : '') : 'b'); }
+    if (feux) { feux.G.visible = tete < 45 || piste.laps > 1 && tete % piste.L > piste.L - 220; if (feux.G.visible) eclairer(on ? 'b' + (reste <= 3 ? ',o0' : '') + (reste <= 2 ? ',o1' : '') + (reste <= 1 ? ',o2' : '') + (noye ? ',r' : '') : tete < 60 && race.humans[0].c.t < 6 ? 'v' + (noye ? ',r' : '') : 'b'); }
   }
-  function fin() { if (feux) { feux.S.remove(feux.G); for (const m of feux.G.children) { m.geometry.dispose(); if (m.isInstancedMesh) { m.dispose(); m.material.dispose(); } } feux = null; } cours = null; }
+  function fin() { if (feux) { eclairerFumee([]); feux.S.remove(feux.G); for (const m of feux.G.children) { m.geometry.dispose(); if (m.isInstancedMesh) { m.dispose(); m.material.dispose(); } } feux = null; } cours = null; }
 
   /* ---------- style ---------- */
   const CSS = `.dep{position:absolute;left:50%;top:6.6em;transform:translateX(-50%);display:grid;grid-template-columns:auto auto;gap:.1em .9em;align-items:end;justify-content:center;opacity:0;pointer-events:none;text-shadow:0 .06em .3em #000b}.dep.on{opacity:1}

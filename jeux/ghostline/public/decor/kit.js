@@ -68,8 +68,8 @@ const Decor = (() => {
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), white = new THREE.Color(1, 1, 1);
     const mk = (defs, n) => defs.map(([g, m, o = {}]) => { const q = new THREE.InstancedMesh(g, m, Math.max(1, n)); q.frustumCulled = false; q.userData.mobile = true; q.castShadow = !!o.cast; q.receiveShadow = o.recv !== false; for (let i = 0; i < q.count; i++) q.setColorAt(i, white); q.count = 0; ctx.grp.add(q); return q; });
     /* Qualités 0 et 1 : une seule version, posée une fois pour toutes. L'allègement (tri.js) la range dans le lot de sa matière, avec ses propres finesses : aucun appel de dessin en plus. */
-    const legere = ctx.level() < 2 && list.length && (far.length && (ctx.level() < 1 || poids(near) * list.length > 60000) ? far : near), sures = Object.values(cache);
-    if (legere && legere.every(q => sures.includes(q[1])) && poids(legere) * list.length < [45000, 90000][ctx.level()]) {
+    const legere = ctx.level() < 2 && list.length && (far.length && (ctx.level() < 1 || poids(near) * list.length > 60000) ? far : near), sures = Object.values(cache), sure = m => sures.includes(m) || !!m.customProgramCacheKey && /^brute/.test(String(m.customProgramCacheKey())); // brute : bords de route, calculés dans le repère du monde
+    if (legere && legere.every(q => sure(q[1])) && poids(legere) * list.length < [45000, 90000][ctx.level()]) {
       const L = legere.map(([g, m, o = {}]) => { const q = new THREE.InstancedMesh(g, m, list.length); q.receiveShadow = o.recv !== false; q.castShadow = !!o.cast; q.frustumCulled = false; list.forEach((p, i) => { q.setMatrixAt(i, M.compose(V.set(p.x, p.z || 0, -p.y), Q.setFromAxisAngle(Y, p.h || 0), S.set(p.s || 1, p.sy || p.s || 1, p.s || 1))); q.setColorAt(i, p.c || white); }); q.userData.aFondre = 2; ctx.grp.add(q); return q; }); return { near: [], far: L, refresh() {} };
     }
     const A = mk(near, max), B = mk(far, list.length), mats = list.map(q => new THREE.Matrix4().compose(V.set(q.x, q.z || 0, -q.y), Q.setFromAxisAngle(Y, q.h || 0), S.set(q.s || 1, q.sy || q.s || 1, q.s || 1)));
@@ -151,6 +151,10 @@ const Decor = (() => {
   // Un morceau écrit en générateur fait `if (Decor.souffle()) yield;` aux bons endroits : la page reprend la main toutes les 26 ms environ, seulement en chargement souple
   const souffle = () => performance.now() - etat.debut > 26;
   const fini = g => { let e = g.next(); while (!e.done) e = g.next(); return e.value; }; // un générateur mené au bout d'une traite
+  // Mène un générateur au bout en tâche de fond, par tranches de 26 ms, en attendant les promesses qu'il rend
+  async function mener(g) {
+    let v = await new Promise(ok => setTimeout(ok, 0)); for (;;) { const s = etat.souple, d = etat.debut; let e; etat.souple = true; etat.debut = performance.now(); try { e = g.next(v); } finally { etat.souple = s; etat.debut = d; } if (e.done) return e.value; v = e.value && e.value.then ? await e.value : await new Promise(ok => setTimeout(ok, 0)); }
+  }
   let equipe = null, panne = typeof Worker === 'undefined', tours = 0; const attente = new Map();
   function embaucher() {
     const code = `'use strict';const NOYAUX={};\n(${etabli})();\n` + Object.keys(noyaux).map(n => `NOYAUX[${JSON.stringify(n)}]=(${noyaux[n]()});`).join('\n'), u = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
@@ -161,5 +165,5 @@ const Decor = (() => {
     if (panne) return Promise.reject(new Error('pas d\'atelier')); try { if (!equipe) embaucher(); } catch (e) { licencier(e.message); return Promise.reject(e); }
     return new Promise((ok, non) => { const id = ++tours, table = [], w = equipe.reduce((a, b) => b.charge < a.charge ? b : a); attente.set(id, { ok, non, table }); w.charge++; try { w.postMessage({ id, nom, args: plier(args, new Map(), table) }); } catch (e) { attente.delete(id); w.charge--; non(e); } });
   }
-  return { part, parts, noyau, confier, tache, enCours, etat, souffle, fini, tint, merge, lisser, matter, lod, time };
+  return { part, parts, noyau, confier, tache, enCours, etat, souffle, fini, mener, tint, merge, lisser, matter, lod, time };
 })();

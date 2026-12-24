@@ -83,7 +83,7 @@ const Mobile = (() => {
   function marges() { const s = getComputedStyle($('sonde')), n = k => parseFloat(s[k]) || 0; return { g: n('paddingLeft'), d: n('paddingRight'), h: n('paddingTop'), b: n('paddingBottom') }; }
   const cle = () => REG().volant + (innerHeight > innerWidth ? ' debout' : '');
   function defauts() {
-    const W = innerWidth, H = innerHeight, S = marges(), R = REG(), debout = H > W, b = borne(debout ? W * .2 : H * .205, 64, 104), m = 14, e = 10, drift = edite || !!J.track?.drift, manuel = !R.gazAuto, P = {};
+    const W = innerWidth, H = innerHeight, S = marges(), R = REG(), debout = H > W, b = borne(debout ? W * .19 : H * .19, 62, 96), m = 14, e = 10, drift = edite || !!J.track?.drift, manuel = !R.gazAuto, P = {};
     const g = Math.max(S.g, m), d = W - Math.max(S.d, m), bas = H - Math.max(S.b, 12), coin = (k, x, w, h, y = bas) => { P[k] = { x: x - w / 2, y: y - h / 2, w, h }; return x - w - e; }; // x : bord droit
     if (manuel) { const w = b * (debout ? 1.2 : 1.35), h = b * 1.6, x = coin('U', d, w, h); coin('D', x, b * (debout ? 1 : 1.15), drift && !debout ? b * .95 : b * 1.25); if (drift) debout ? coin('H', d, w, b * 1.05, bas - h - e) : coin('H', x, b * 1.15, b * .95, bas - b * .95 - e); }
     else if (R.volant === 'incline') { coin(drift ? 'H' : 'D', d, b * 1.6, b * 1.35); if (drift) coin('D', g + b * 1.6, b * 1.6, b * 1.35); }
@@ -108,7 +108,14 @@ const Mobile = (() => {
       z.style.setProperty('--rx', v.x - x0 + 'px'); z.style.setProperty('--ry', v.y - y0 + 'px'); z.style.setProperty('--lv', v.w * v.k + 'px'); T.o.course = v.k; z.querySelector('.pouce').classList.toggle('gau', v.x < W / 2);
     }
     // le compteur se range entre les commandes
-    const L = Object.values(P), gau = Math.max(0, ...L.filter(p => p.x < W / 2).map(p => p.x + p.w / 2)), dro = Math.min(W, ...L.filter(p => p.x >= W / 2).map(p => p.x - p.w / 2)); racine.style.setProperty('--milieu', (H > W ? W / 2 : borne((gau + dro) / 2, W * .3, W * .7)) + 'px');
+    const L = Object.values(P), gau = Math.max(0, ...L.filter(p => p.x < W / 2).map(p => p.x + p.w / 2)), dro = Math.min(W, ...L.filter(p => p.x >= W / 2).map(p => p.x - p.w / 2)); racine.style.setProperty('--milieu', (H > W ? W / 2 : borne((gau + dro) / 2, W * .3, W * .7)) + 'px'); cadrer(L, gau, dro);
+  }
+  /* La caméra garde la voiture dans la place libre : entre les commandes si l'écran est couché, au-dessus d'elles s'il est debout, et toujours au-dessus du compteur. */
+  function cadrer(L, gau, dro) {
+    if (typeof Regard === 'undefined' || !Regard.cadrer) return; if (!T.o.actif) { Regard.cadrer(null); return; } const W = innerWidth, H = innerHeight, S = marges(), c = $('vhs')?.querySelector('.cpt')?.getBoundingClientRect(), n = (v, t) => v / t * 2 - 1;
+    const compteur = c?.height ? c.top : H - S.b - (H > W ? H * .25 : 56), haut = Math.min(H, ...L.map(p => p.y - p.h / 2)), bas = Math.min(compteur, H > W ? haut : H) - Math.max(8, H * .03);
+    const g = H > W ? W * .06 : gau + 8, d = H > W ? W * .94 : dro - 8, serre = d - g < W * .24; // commandes très écartées vers le milieu : on garde le centre, la voiture passera derrière
+    Regard.cadrer({ g: serre ? -.3 : borne(n(g, W), -.85, -.18), d: serre ? .3 : borne(n(d, W), .18, .85), b: borne(-n(bas, H), -.9, -.15) });
   }
   // Appelé par game.js quand les commandes doivent apparaître ou disparaître
   function commandes(actif) { const g = REG().volant === 'glisse'; $('pads').hidden = !actif && !edite; $('volant').hidden = !(actif || edite) || !g; $('niveau').hidden = !actif || REG().volant !== 'incline'; placer(); veille(!!J.race && J.tactile()); }
@@ -167,7 +174,7 @@ const Mobile = (() => {
     for (const c of [$('pads'), $('volant')]) { c.addEventListener('pointerdown', editPoser); c.addEventListener('pointermove', editGlisser); for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, () => { prise = null; }); }
     $('poOk').onclick = () => { J.jouer('valider'); editer(false); }; $('poZero').onclick = () => { if (REG().pads) delete REG().pads[cle()]; J.jouer('valider'); placer(); }; $('poGau').onclick = () => { REG().gaucher = !REG().gaucher; J.jouer('valider'); editer(true); };
     addEventListener('keydown', e => { if (edite && e.code === 'Escape') { e.stopImmediatePropagation(); editer(false); } }, true);
-    $('guNon').onclick = () => fermerGuide(); $('tPlein').hidden = !(plein.possible && screen.orientation?.lock); $('tPlein').onclick = () => { refuse = false; plein.entrer(); };
+    $('guNon').onclick = () => fermerGuide(); $('bVue').onclick = () => { $('bCam').click(); }; $('tPlein').hidden = !(plein.possible && screen.orientation?.lock); $('tPlein').onclick = () => { refuse = false; plein.entrer(); };
     if (window.claude?.use) permissions = claude.use('permissions'); placer();
   }
   return { init, get pret() { return !!J; }, plein, placer, commandes, image, fige, reprise, aider, vibre, editer, choisirDirection, dire, incline, ORDRE, get guide() { return !!guide; }, get verrou() { return !!verrou; } };

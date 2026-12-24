@@ -9,8 +9,8 @@ const Effets = env => {
   const alea = (a, b) => a + Math.random() * (b - a), signe = () => Math.random() < .5 ? -1 : 1;
   const borne = (x, a, b) => Math.max(a, Math.min(b, x)), choisir = l => l[Math.random() * l.length | 0];
   const teinte = h => { const c = new THREE.Color(h).convertSRGBToLinear(); return [c.r, c.g, c.b]; };
-  const NV = small ? 420 : 1100, NE = small ? 800 : 2600, NF = small ? 340 : 1400, NC = small ? 170 : 720, NT = small ? 1400 : 3200;
-  const NFLAMME = 20, NTRAIN = small ? 3 : 8, PAS = 22, PHARES = 4;
+  const NV = small ? 420 : 1100, NE = small ? 800 : 2600, NF = small ? 560 : 1400, NC = small ? 170 : 720, NT = small ? 1400 : 3200;
+  const NFLAMME = 20, NTRAIN = small ? 3 : 8, PAS = 22, PHARES = 4, NL = 4 + PHARES; // NL : lampes qui éclairent la fumée
   let heure = 1, chauffe = 4, nuit = 0, soir = 0; // soir : soleil couchant (canyon)
   const calme = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -72,13 +72,14 @@ const Effets = env => {
   const v3 = () => ({ value: new THREE.Vector3() }), v4s = n => ({ value: Array.from({ length: n }, () => new THREE.Vector4()) });
   const U = {
     uT: { value: 1 }, uA: { value: texA }, uB: { value: texB }, uN: { value: texN }, uSol: v3(), uSolC: v3(), uHaut: v3(), uBas: v3(), uNeon: { value: 0 },
-    uPh: v4s(PHARES), uPhD: v4s(PHARES), uBo: { value: new THREE.Vector4(0, 0, 0, 0) }, uBoD: { value: new THREE.Vector4(1, 0, 0, 0) }, uBoT: v3(), uTr: { value: new THREE.Vector4(2.6, .10, .07, 0) }, uDa: { value: new THREE.Vector4() }, uDb: { value: new THREE.Vector4() }, uFogC: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2(1e5, 2e5) },
+    uPh: v4s(PHARES), uPhD: v4s(PHARES), uFeu: { value: new THREE.Vector4(0, -500, 0, 1) }, uFeuC: v3(), uBo: { value: new THREE.Vector4(0, 0, 0, 0) }, uBoD: { value: new THREE.Vector4(1, 0, 0, 0) }, uBoT: v3(), uTr: { value: new THREE.Vector4(2.6, .10, .07, 0) }, uDa: { value: new THREE.Vector4() }, uDb: { value: new THREE.Vector4() }, uFogC: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2(1e5, 2e5) },
   };
-  // lampe(i, P, sens, couleur) : 0 soleil ou lune, 1-2 néons, puis phares et feux des voitures les plus proches
+  // lampe(i, P, sens, couleur) : 0 soleil ou lune, 1-2 néons, puis phares et feux des voitures les plus proches, enfin une lampe libre (feux de départ, bouquet, flamme)
   const LUM = `
-    uniform float uT,uNeon;uniform vec3 uSol,uSolC,uHaut,uBas;uniform vec4 uPh[${PHARES}],uPhD[${PHARES}];
+    uniform float uT,uNeon;uniform vec3 uSol,uSolC,uHaut,uBas;uniform vec4 uPh[${PHARES}],uPhD[${PHARES}],uFeu;uniform vec3 uFeuC;
     void lampe(int i,vec3 P,out vec3 l,out vec3 c){
       if(i==0){l=uSol;c=uSolC;return;}
+      if(i==${3 + PHARES}){vec3 f=uFeu.xyz-P;float r=length(f)+.01;l=f/r;c=uFeuC/(1.+r*r*uFeu.w);return;}
       if(i<3){
         float a=P.x*.031+P.z*.043,s=i==1?1.:-1.;l=normalize(vec3(cos(a)*s,.45,sin(a)*s));
         float m=.5+.5*sin(P.x*.075-P.z*.09+s);
@@ -108,7 +109,7 @@ const Effets = env => {
   const PLEIN = `
     vec3 eclaire(vec3 P,vec3 N,vec3 V,vec3 c,float metal){
       vec3 s=mix(uBas,uHaut,N.y*.5+.5)*c,l,k;
-      for(int i=0;i<${3 + PHARES};i++){lampe(i,P,l,k);float d=dot(N,l);s+=k*(c*(max(d,0.)+.25*max(-d,0.))+metal*pow(max(dot(N,normalize(l+V)),0.),40.)*1.6);}
+      for(int i=0;i<${NL};i++){lampe(i,P,l,k);float d=dot(N,l);s+=k*(c*(max(d,0.)+.25*max(-d,0.))+metal*pow(max(dot(N,normalize(l+V)),0.),40.)*1.6);}
       return s;
     }`;
 
@@ -179,7 +180,7 @@ const Effets = env => {
       vC=vc;vQ=vec4(rot*position.xy,floor(fract(sd*7.)*4.),sd);vI=vec4(al,u,R,iG.x);vE=iC.rgb*iG.z*(iG.y>.5?1.:exp(-t*3.5));
       gl_Position=projectionMatrix*vec4(mv*(1.-min(.8,R/max(-mv.z,.1))),1.);
       cD=cG=cF=cK=(uHaut+uBas)*.42;cH=uHaut;cB=uBas;
-      if(iG.y<.5)for(int i=0;i<${3 + PHARES};i++){
+      if(iG.y<.5)for(int i=0;i<${NL};i++){
         vec3 l,c;lampe(i,C,l,c);l=(viewMatrix*vec4(l,0.)).xyz;l.xy=rot*l.xy;vec3 p=max(l,0.),q=max(-l,0.);p*=p;q*=q;
         cD+=c*p.x;cG+=c*q.x;cH+=c*p.y;cB+=c*q.y;cF+=c*p.z;cK+=c*q.z;
       }
@@ -208,7 +209,7 @@ const Effets = env => {
       float n=texture2D(uN,vQ.xy*.42+f*.25+vQ.w*7.-vec2(.02,.06)*uT).b;
       float a=B.b*smoothstep(vI.y*.75-.25,vI.y*.75+.45,B.b*.75+n*.55-.1);
       a*=vI.x*voile*smoothstep(0.,.8,vis);if(a<.003)discard;
-      vec3 c=cD*A.r+cG*A.g+cH*A.b+cB*A.a+cF*B.r+cK*B.g;c*=.84+.3*n;c*=mix(.5,1.,smoothstep(-.1,1.7,cameraPosition.y+d.y*max(t0,0.)-gz));
+      vec3 c=cD*A.r+cG*A.g+cH*A.b+cB*A.a+cF*B.r+cK*B.g;c*=.70+.58*n;c*=mix(.5,1.,smoothstep(-.1,1.7,cameraPosition.y+d.y*max(t0,0.)-gz));
       c=mix(c,uFogC,brume(tc))+vE;gl_FragColor=vec4(c*a,a);}
     }`, PREMUL);
   // Ombre douce de la fumée au sol (le jour seulement)
@@ -230,7 +231,7 @@ const Effets = env => {
       vec3 e=P-cameraPosition;float d=length(e);vec3 c=cross(w+vec3(0.,.02,0.),e);c/=max(length(c),1e-4);
       float l=max(iS.x,d*mix(.0011,.0024,step(iG.x,-900.)));P+=c*position.y*l*(1.-s*.75);
       float f=(1.-u*u)*(iS.x/l)*mix(1.,.35+.65*step(.45,fract(sin(floor(uT*24.)*1.7+iS.z*91.)*437.)),iG.w*smoothstep(.45,.8,u))*(iG.x<-900.?smoothstep(14.,38.,d):smoothstep(1.,3.4,d));
-      vec3 k=iC.rgb*iS.w;if(iS.w<=0.){vec3 li,ci;k=(uHaut+uBas)*.6;for(int i=0;i<${3 + PHARES};i++){lampe(i,P,li,ci);k+=ci*.55;}k*=iC.rgb;}
+      vec3 k=iC.rgb*iS.w;if(iS.w<=0.){vec3 li,ci;k=(uHaut+uBas)*.6;for(int i=0;i<${NL};i++){lampe(i,P,li,ci);k+=ci*.55;}k*=iC.rgb;}
       vC=vec4(k*mix(1.,.55,u*step(.001,iS.w)),iC.a)*f;vK=vec2(s,position.y);vD=d;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`, BROUILLARD + `varying vec4 vC;varying vec2 vK;varying float vD;
     void main(){float b=max(0.,1.-vK.y*vK.y);b=b*(.45+.9*b*b)*pow(1.-vK.x,1.4)*smoothstep(-.02,.06,vK.x)*(1.-.8*brume(vD));gl_FragColor=vec4(vC.rgb*b,vC.a*min(1.,b));}`, { ...PREMUL, side: THREE.DoubleSide })], [7]);
@@ -365,6 +366,15 @@ const Effets = env => {
     return fumee;
   }
   const FETE = ['#ff2d5f', '#ffd21f', '#1fb6ff', '#29d67a', '#ff7a1f', '#a04bff', '#ffffff'].map(teinte);
+  const GIVRE = ['#ffffff', '#cfe6ff', '#9fd0ff'].map(teinte);
+  /* Arrivée selon le monde. papiers : couleurs ; forme : 0 papier, 1 feuille, 3 pétale ; brille : papier métallisé ; fontaine et etincelle : gerbes d'or ; fumigene : deux fumées colorées. */
+  const STYLE_FETE = {
+    stade: { papiers: FETE, forme: 0, taille: 1.1, brille: .5, fontaine: 0, etincelle: OR, fumigene: [teinte('#ff3b2f'), teinte('#1f7bff')] },
+    tokyo: { papiers: ['#ff2d95', '#19e6ff', '#ffe14a', '#b45cff', '#ffffff'].map(teinte), forme: 0, taille: 1, brille: 1.6, fontaine: 1, etincelle: [.45, .8, 1], fumigene: null },
+    touge: { papiers: ['#ff8fb4', '#ffd9e6', '#ffffff', '#e8492a', '#f2b33d'].map(teinte), forme: 3, taille: .95, brille: .2, fontaine: 1, etincelle: OR, fumigene: null },
+    canyon: { papiers: ['#ffb52e', '#ff6a2b', '#fff0c8', '#21b5ad', '#e8321f'].map(teinte), forme: 0, taille: 1.1, brille: .9, fontaine: 1, etincelle: OR, fumigene: [teinte('#ff8a1f'), teinte('#1fb5ad')] },
+    boue: { papiers: ['#ffd21f', '#4caf3a', '#ff7a1f', '#f4efe0'].map(teinte), forme: 0, taille: 1.1, brille: .3, fontaine: 0, etincelle: OR, fumigene: [teinte('#ffb01f'), teinte('#46b03a')] },
+  };
   const CARROSSERIE = { stade: ['#f0401a', '#f3f5f7', '#16181c', '#16181c'], tokyo: ['#ff5a1f', '#1c1e22', '#c9ced4', '#ff5a1f'], touge: ['#f5f7f8', '#17181b', '#f5f7f8', '#8d9298'], canyon: ['#ff5a1f', '#1c1e22', '#c9ced4', '#ff5a1f'], boue: ['#e8541c', '#1c1e22', '#5a432c', '#8d9298'] };
   for (const k in CARROSSERIE) CARROSSERIE[k] = CARROSSERIE[k].map(teinte);
 
@@ -374,7 +384,7 @@ const Effets = env => {
   const bouffee = (x, y, z, vx, vy, vz, vie, r0, r1, op, sol, c, poids = -.45, em = 0, retard = 0) => volutes.ne(x, z, -y, vx, vz, -vy, vie, r0, r1, Math.random(), op, sol, 0, em, poids, c[0], c[1], c[2], auteur, retard);
   const anneau = (x, y, z, vx, vy, vz, r0, r1, vie, sol, c, force, retard = 0) => volutes.ne(x, z, -y, vx, vz, -vy, vie, r0, r1, Math.random(), 1, sol, 2, force, 0, c[0], c[1], c[2], 0, retard);
   // Trait de lumière qui file dans l'air ; braise qui monte en tournant
-  const trait = (x, y, z, vx, vy, vz, vie, sol, larg, duree, force, c) => filets.ne(x, z, -y, vx, vz, -vy, vie, larg, duree, Math.random(), force, sol, -.2, 0, 0, c[0], c[1], c[2], 0);
+  const trait = (x, y, z, vx, vy, vz, vie, sol, larg, duree, force, c, frein = .2, poids = 0) => filets.ne(x, z, -y, vx, vz, -vy, vie, larg, duree, Math.random(), force, sol, -frein, poids, poids ? .8 : 0, c[0], c[1], c[2], 0);
   const braise = (x, y, z, vx, vy, vz, vie, sol, c) => filets.ne(x, z, -y, vx, vz, -vy, vie, alea(.012, .024), .05, Math.random(), alea(3, 6), sol, -alea(1.2, 2.2), -alea(.6, 2.2), 1, c[0], c[1], c[2], .1);
   const lueur = (x, y, z, r, vie, sol, c, force) => volutes.ne(x, z, -y, 0, 0, 0, vie, r, r * 1.2, Math.random(), 1, sol, 1, force, 0, c[0], c[1], c[2], 0);
   const etincelle = (x, y, z, vx, vy, vz, vie, sol, chaud) => filets.ne(x, z, -y, vx, vz, -vy, vie, alea(.008, .018), alea(.03, .07), Math.random(), alea(2.5, 7), sol, alea(.3, .6), 0, .7, 1, .34 + .4 * chaud, .06 + .3 * chaud, .35);
@@ -446,6 +456,7 @@ const Effets = env => {
     e.zone = zone;
     if (glisse && !hiver && !boueux) {
       const base = th === 'canyon' ? SABLE : BLANC, f = teinteCombo(many ? 0 : cb, base), em = (cb > .4 && !many ? nuit ? .4 : .22 : 0) * (1 + monte * .5), gros = 1 + Math.min(.35, cb * .12) + monte * .3;
+      if (!many) sillageGlisse(e, c, n, pas, dt, dens, f, em, mouillee ? .7 : 1, pair);
       for (let j = compte(e, 0, (pas * 1.5 + dt * 14) * (.35 + n * .75) * dens * (mouillee ? .7 : 1) * (points ? 1.15 + monte * .9 : 1)); j--;) {
         roue(e, j + pair & 1, Math.random(), dt); const a = alea(.12, .34), l = ch * alea(0, 2.2);
         bouffee(RX + alea(-.12, .12), RY + alea(-.12, .12), e.z + .22, vx * a - co * 1.2 - si * l + alea(-.9, .9), vy * a - si * 1.2 + co * l + alea(-.9, .9), alea(.4, 1.5), alea(.9, 2.3) * (many ? .7 : 1) * (1 + monte * .35), alea(.22, .34), alea(1.5, 2.9) * (.6 + n * .5) * gros, Math.min(.72 + monte * .1, .3 + n * .42 + monte * .12), e.z, f, -.55, em);
@@ -628,6 +639,7 @@ const Effets = env => {
       const w = j + pair & 1, a = alea(.25, .55), l = Math.sign(infos.roues[w][1]) * alea(-.3, 1.3) + ch * n * alea(0, 3.4); roue(e, w, Math.random(), dt);
       bouffee(RX + alea(-.1, .1), RY + alea(-.1, .1), z + .12, vx * a - e.si * l, vy * a + e.co * l, alea(.4, 1.5), alea(.5, 1.1), alea(.14, .24), alea(.8, 1.6) * (1 + n * .4), .22 + .2 * f + .25 * n, z, t, .5, em);
     }
+    if (!many) sillageGlisse(e, c, n, pas, dt, dens, t, em, k, pair);
     // grande plume : monte, s'étale et retombe lentement
     for (let j = compte(e, 1, pas * (.06 + .6 * f * f + n * .8 + fort * .35) * k * dens); j--;) {
       const w = j + pair & 1, a = alea(.08, .3), l = ch * n * alea(.6, 4.5) + alea(-1, 1); roue(e, w, Math.random(), dt);
@@ -649,6 +661,15 @@ const Effets = env => {
       bouffee(RX - e.si * s * .2, RY + e.co * s * .2, z + .2, vx * a - e.si * l, vy * a + e.co * l, alea(1.6, 4) * (.5 + .5 * f), alea(.7, 1.5), .2, alea(1, 2.1), .5, z, NEIGE, 2.2, em);
     }
     if (n > .12 && cb > .8) for (let j = compte(e, 5, pas * .4 * Math.min(1.6, cb * .6) * dens); j--;) { roue(e, j + pair & 1, Math.random(), dt); braise(RX, RY, z + .15, vx * alea(.15, .5) + alea(-1.5, 1.5), vy * alea(.15, .5) + alea(-1.5, 1.5), alea(.5, 2.6), alea(.7, 1.6), z, t); }
+  }
+  /* Panache de glisse : bouffées serrées et brèves, entraînées par la voiture, qui restent donc dans l'image derrière les roues.
+     Elles partent vers l'extérieur du virage et vers l'arrière, jamais devant : la route à voir reste libre. La couleur est celle de la chaîne. */
+  function sillageGlisse(e, c, n, pas, dt, dens, f, em, force, pair) {
+    const ch = Math.sign(c.vl || 0), vx = c.vx, vy = c.vy, z = e.z, m = Math.max(0, n - .15) * force; if (m <= 0) return;
+    for (let j = compte(e, 15, (pas * 2.1 + dt * 9) * m * dens); j--;) {
+      const w = j + pair & 1, a = alea(.42, .8), l = ch * alea(.3, 3.4), g = Math.random(); roue(e, w, Math.random(), dt);
+      bouffee(RX - e.co * .25 + alea(-.1, .1), RY - e.si * .25 + alea(-.1, .1), z + .16, vx * a - e.co * 1.5 - e.si * l, vy * a - e.si * 1.5 + e.co * l, alea(.3, 1.7), alea(.45, .95), alea(.18, .28), alea(.9, 1.8) * (.75 + .45 * n), (.42 + .3 * g) * Math.min(1, .5 + n), z, f, -.5, em * (1 + g * .6));
+    }
   }
   // Air froid : l'échappement fume à basse vitesse, davantage quand on accélère
   function buee(e, c, v, dt, dens) {
@@ -706,15 +727,27 @@ const Effets = env => {
       const [rx, rz] = I.roues[w], s = Math.sign(rz) || 1, x = p.x + co * (rx - .1) - si * rz, y = p.y + si * (rx - .1) + co * rz, dehors = (a, b) => s * alea(a, b);
       if (k > .15) trace(pn[w], x, y, z, .16, boue ? 2 + k : hiver ? 2 : .55 + .45 * k, .05); else leve(pn[w]);
       if (boue) { // la terre arrachée part en gerbe haute vers l'arrière, avec des mottes
-        for (let j = compte(e, 11, dens * 190 * k * k); j--;) { const v = alea(1.5, 7) * (.5 + .5 * k), l = dehors(-.6, 3.6); crachat(x - co * .25, y - si * .25, z + alea(.05, .3), vx - co * v - si * l, vy - si * v + co * l, alea(2.5, 7.5) * k, z, alea(.02, .055), choisir(VASE)); }
-        for (let j = compte(e, 12, dens * 80 * k * k); j--;) { const v = alea(1, 6), l = dehors(-.8, 4); motte(x - co * .2, y - si * .2, z + .15, vx - co * v - si * l, vy - si * v + co * l, alea(2.5, 7.5) * k, alea(1.6, 3), z, .025 + Math.random() ** 2 * .11, choisir(VASE)); }
-        for (let j = compte(e, 13, dens * 48 * k); j--;) { const l = dehors(.4, 3.4), v = alea(.8, 3.6); bouffee(x - co * .3, y - si * .3, z + .2, vx - co * v - si * l, vy - si * v + co * l, alea(1.6, 4.6) * k, alea(1, 1.9), .22, alea(1.1, 2.2), alea(.5, .8), z, Math.random() < .35 ? VOILE : choisir(VASE), 3); }
+        // queue de coq : filets épais et mottes lancés haut vers l'arrière, rideau brun, puis brume d'eau plus claire qui dessine la gerbe
+        for (let j = compte(e, 11, dens * 230 * k * k); j--;) { const v = alea(2, 9) * (.5 + .5 * k), l = dehors(-.8, 4.2); crachat(x - co * .25, y - si * .25, z + alea(.05, .3), vx - co * v - si * l, vy - si * v + co * l, alea(3, 9.5) * k, z, .02 + Math.random() ** 2 * .075, choisir(VASE)); }
+        for (let j = compte(e, 12, dens * 95 * k * k); j--;) { const v = alea(1.5, 7.5), l = dehors(-1, 4.6); motte(x - co * .2, y - si * .2, z + .15, vx - co * v - si * l, vy - si * v + co * l, alea(3, 9) * k, alea(1.8, 3.4), z, .025 + Math.random() ** 2 * .15, choisir(VASE)); }
+        for (let j = compte(e, 13, dens * (q < 2 ? 32 : 46) * k); j--;) { const l = dehors(.3, 3.8), v = alea(1, 4.6), m = choisir(VASE); bouffee(x - co * .3, y - si * .3, z + .2, vx - co * v - si * l, vy - si * v + co * l, alea(2.4, 6.4) * k, alea(1, 1.8), .2, alea(1, 2), alea(.6, .92), z, m, 4.5); }
+        for (let j = compte(e, 14, dens * 11 * k); j--;) { const l = dehors(.8, 3.6), v = alea(.8, 3.4); bouffee(x - co * .4, y - si * .4, z + .4, vx - co * v - si * l, vy - si * v + co * l, alea(1.4, 3.6) * k, alea(1.5, 2.6), .3, alea(1.7, 2.9), .3, z, SECHE, .5); }
         continue;
       }
       const base = hiver ? NEIGE : th === 'canyon' ? Math.random() < .55 ? SABLE : BLANC : BLANC, gros = .8 + 1.05 * ch;
-      // jet serré qui sort de sous le pneu, puis gros nuage qui roule sur les côtés et monte
-      for (let j = compte(e, 11, dens * 30 * k * (eau ? .8 : 1)); j--;) { const v = alea(1.5, 4.5) * (.5 + .5 * k), l = dehors(.1, 1.8); bouffee(x - co * .2, y - si * .2, z + .16, vx - co * v - si * l, vy - si * v + co * l, alea(.3, 1.3), alea(.7, 1.4), .14, alea(.8, 1.4) * gros, .5 + .2 * k, z, base, -.5); }
-      for (let j = compte(e, 12, dens * (9 + 15 * ch) * k); j--;) { const v = alea(.2, 2.2), l = dehors(.9, 3.8); bouffee(x - si * s * .25, y + co * s * .25, z + .3, vx - co * v - si * l, vy - si * v + co * l, alea(.5, 1.6), alea(2.4, 4.2), .35, alea(2, 3.3) * gros, .34 + .3 * ch, z, base, -.75); }
+      /* Trois couches : un jet serré sous le pneu, que la gomme brûlante éclaire par-dessous ; une nappe lourde qui roule au ras du sol et enveloppe l'arrière ;
+         des volutes qui montent sur les côtés. Rien n'est lancé vers l'avant : la route et les feux restent libres. */
+      const tenue = q < 2 ? .8 : 1, braisier = hiver || eau ? 0 : borne((ch - .25) * 1.3, 0, 1) * k, roulis = Math.sin(heure * 2.3 + w * 2) * .5 + .5;
+      for (let j = compte(e, 11, dens * 30 * k * (eau ? .8 : 1)); j--;) {
+        const v = alea(1.8, 5.5) * (.5 + .5 * k), l = dehors(.1, 1.9), g = braisier * Math.random(), c = g > .3 ? [base[0], base[1] * (1 - .22 * g), base[2] * (1 - .42 * g)] : base;
+        bouffee(x - co * .2, y - si * .2, z + .16, vx - co * v - si * l, vy - si * v + co * l, alea(.3, 1.5), alea(.7, 1.4), .13, alea(.75, 1.35) * gros, .55 + .25 * k, z, c, -.5, g > .3 ? (nuit ? .55 : .8) * g : 0);
+      }
+      for (let j = compte(e, 12, dens * (6 + 9 * ch) * k); j--;) { // nappe
+        const v = alea(1.4, 5), l = dehors(-.4, 4.4); bouffee(x - co * .5 - si * s * .2, y - si * .5 + co * s * .2, z + .2, vx - co * v - si * l, vy - si * v + co * l, alea(.1, .5), alea(1.9, 3.1) * tenue, .32, alea(1.4, 2.3) * gros, .46 + .3 * ch, z, base, -.06);
+      }
+      for (let j = compte(e, 15, dens * (3.5 + 6 * ch) * k * (.6 + .8 * roulis)); j--;) { // volutes
+        const v = alea(.2, 1.8), l = dehors(1.2, 3.8); bouffee(x - si * s * .3, y + co * s * .3, z + .4, vx - co * v - si * l, vy - si * v + co * l, alea(1, 2.4), alea(2.1, 3.5) * tenue, .32, alea(1.8, 2.9) * gros, .36 + .28 * ch, z, base, -1.05);
+      }
       if (eau) for (let j = compte(e, 13, dens * 110 * k); j--;) { const v = alea(3, 9), l = dehors(-.6, 2.2); goutte(x - co * .25, y - si * .25, z + alea(.05, .25), vx - co * v - si * l, vy - si * v + co * l, alea(1, 4) * k, z); }
       else if (hiver) for (let j = compte(e, 13, dens * 60 * k); j--;) { const v = alea(3, 8), l = dehors(-.6, 2.4); crachat(x - co * .25, y - si * .25, z + .1, vx - co * v - si * l, vy - si * v + co * l, alea(1.2, 4.5) * k, z, alea(.01, .026), POUDRE, .9); }
       else {
@@ -722,7 +755,7 @@ const Effets = env => {
         if (ch > .35) for (let j = compte(e, 14, dens * 34 * (ch - .3) * k); j--;) { const v = alea(1, 6), l = dehors(-.8, 1.6); braise(x, y, z + .1, vx - co * v - si * l, vy - si * v + co * l, alea(.4, 2.4), alea(.5, 1.3), z, FEU); }
       }
       // gomme brûlante : le bas du pneu rougeoie
-      if (ch > .2 && !hiver && !eau && (e.chaud = (e.chaud || 0) - dt) < 0) { if (w) e.chaud = .05; lueur(x, y, z + .12, .34 + .2 * ch, .11, z, FEU, (nuit ? .5 : .8) * (ch - .12) * k); }
+      if (ch > .2 && !hiver && !eau && (e.chaud = (e.chaud || 0) - dt) < 0) { if (w) e.chaud = .05; lueur(x, y, z + .12, .36 + .24 * ch, .11, z, FEU, (nuit ? .75 : 1.2) * (ch - .12) * k); }
     }
     if (o.rupteur && heure - e.feu > .1) { e.feu = heure; petarade(e, 0, alea(.8, 1.35)); }
     if (o.noie) { // moteur noyé : hoquets de fumée noire
@@ -740,6 +773,12 @@ const Effets = env => {
     for (let j = compte(e, 9, 150 * dt * e.elan * dens); j--;) { const a = alea(-.35, 3.49), r = alea(1.5, 4), l = Math.cos(a) * r, h = Math.max(.12, .7 + Math.sin(a) * r * .75), b = alea(-3, 11); trait(e.x + e.co * b - e.si * l, e.y + e.si * b + e.co * l, e.z + h, c.vx * .3, c.vy * .3, 0, alea(.2, .36), e.z, alea(.018, .04), alea(.1, .24), alea(1.2, 3) * (nuit ? 1.2 : 2.4), Math.random() < .72 ? CYAN : FEU); }
   }
   function petarade(e, retard, force) { reperes().pipes.slice(0, 4).forEach((q, k) => { if (feux.length < NFLAMME) feux.push({ e, q, t: -retard - k * .012, d: alea(.07, .13), f: force * alea(.8, 1.15), s: Math.random(), neuf: true, chef: !k }); }); }
+  /* Lampe libre : une seule à la fois. Les feux de départ la gardent allumée (depart.js) ; un bouquet ou une flamme la prend un instant quand elle est libre.
+     portee : plus le nombre est petit, plus la lumière va loin. */
+  let fixeOn = false; const eclair = { k: 0, d: 1, c: [0, 0, 0] };
+  function allumer(x, y, z, c, portee = .02) { fixeOn = !!c; if (c) { U.uFeu.value.set(x, z, -y, portee); U.uFeuC.value.set(...c); eclair.k = 0; } else U.uFeuC.value.set(0, 0, 0); }
+  function eclairer(x, y, z, c, force, duree, portee) { if (fixeOn || eclair.k > force) return; U.uFeu.value.set(x, z, -y, portee); eclair.k = force; eclair.d = duree; eclair.c = c; }
+  function faiblir(dt) { if (fixeOn || !eclair.k) return; eclair.k = Math.max(0, eclair.k * Math.exp(-dt * 3 / eclair.d) - .002); const c = eclair.c, k = eclair.k; U.uFeuC.value.set(c[0] * k, c[1] * k, c[2] * k); }
   const plusProche = (x, y) => { let r = null, d = 1e9; for (const L of [vues, anciennes]) for (const e of L) { const q = Math.hypot(e.x - x, e.y - y); if (q < d) { d = q; r = e; } } return r; };
 
   /* ---------- choc contre un mur : force 0..1 et plus ---------- */
@@ -777,16 +816,28 @@ const Effets = env => {
   const agenda = []; // [heure, action], trié à l'exécution
   function fete(x, y, z = 0) {
     const vo = plusProche(x, y), h = vo ? vo.hh : Math.atan2(-regard.z, regard.x), co = Math.cos(h), si = Math.sin(h), k = [.35, .6, 1, 1][env.level()]; salves = 7; prochain = heure;
+    const canon = STYLE_FETE[env.theme()] || STYLE_FETE.stade;
     // canons à confettis des deux côtés, en trois salves
     for (let s = 0; s < 3; s++) for (const m of [-1, 1]) {
       const X = x + co * (6 + s * 7) - si * m * 6.2, Y = y + si * (6 + s * 7) + co * m * 6.2;
-      for (let i = 0; i < 115 * k * (small ? .5 : 1); i++) { const v = alea(7, 17), l = -m * alea(.12, .62), u = alea(.65, 1); feuille(X, Y, z + 1.2, -si * l * v + co * alea(-3, 3), co * l * v + si * alea(-3, 3), v * u, alea(4.5, 7.5), z, 0, alea(.065, .125), choisir(FETE), 1.25, 1.9, .35, .5, s * .7 + alea(0, .12)); }
+      for (let i = 0; i < 115 * k * (small ? .5 : 1); i++) { const v = alea(7, 17), l = -m * alea(.12, .62), u = alea(.65, 1); feuille(X, Y, z + 1.2, -si * l * v + co * alea(-3, 3), co * l * v + si * alea(-3, 3), v * u, alea(4.5, 7.5), z, 0, alea(.065, .125), choisir(canon.papiers), 1.25, 1.9, .35, canon.brille, s * .7 + alea(0, .12)); }
       agenda.push([heure + s * .7, () => { for (let i = 0; i < 4; i++) bouffee(X, Y, z + 1.3, -si * -m * 2, co * -m * 2, alea(2, 5), alea(.8, 1.5), .25, alea(1, 2), .35, z, BLANC); lueur(X, Y, z + 1.3, 1.3, .12, z, [1, .8, .5], 1.6); }]);
     }
-    // pluie de confettis qui retombent doucement là où se trouve la voiture
-    for (let s = 0; s < 14; s++) agenda.push([heure + 1.4 + s * .4, () => {
-      const X = vo ? vo.x + vo.co * 5 : x, Y = vo ? vo.y + vo.si * 5 : y, Z = zT(X, Y);
-      for (let i = 0; i < 30 * k * (small ? .5 : 1); i++) { const a = alea(0, 6.283), r = Math.sqrt(Math.random()) * 10; feuille(X + Math.cos(a) * r, Y + Math.sin(a) * r, Z + alea(6, 9), alea(-1, 1), alea(-1, 1), alea(-1, 0), alea(5, 7), Z, 0, alea(.06, .11), choisir(FETE), 1.4, 1.7, .5, .6); }
+    // pluie de papiers autour de la voiture, tout de suite et pendant sept secondes : elle la suit pendant son tour d'honneur
+    const ici = () => vo ? [vo.x, vo.y, vo.co, vo.si] : [x, y, co, si], F = STYLE_FETE[env.theme()] || STYLE_FETE.stade, papiers = F.papiers.concat(Traces.mode === 'neige' ? GIVRE : []);
+    for (let s = 0; s < 16; s++) agenda.push([heure + .25 + s * .42, () => {
+      const [cx, cy] = ici(), Z = zT(cx, cy);
+      for (let i = 0; i < 66 * k * (small ? .6 : 1); i++) { const a = alea(0, 6.283), r = 1.2 + Math.sqrt(Math.random()) * 7; feuille(cx + Math.cos(a) * r, cy + Math.sin(a) * r, Z + alea(2.6, 6.8), alea(-1, 1), alea(-1, 1), alea(-1, 0), alea(3.5, 6), Z, F.forme, alea(.065, .14) * F.taille, choisir(papiers), 1.4, 1.7, .6, F.brille); }
+    }]);
+    // deux fontaines d'étincelles de part et d'autre de la voiture ; le jour, deux fumigènes aux couleurs du monde
+    for (let s = 0; s < 46; s++) agenda.push([heure + .1 + s * .075, () => {
+      const [cx, cy, c, n] = ici(), Z = zT(cx, cy), fort = Math.sin(Math.PI * Math.min(1, (s + 4) / 44));
+      for (const m of [-1, 1]) {
+        const X = cx - c * 2.4 - n * m * 3.4, Y = cy - n * 2.4 + c * m * 3.4, X2 = cx - c * 5.5 - n * m * 5, Y2 = cy - n * 5.5 + c * m * 5;
+        if (F.fontaine) for (let i = 0; i < 22 * k * fort * (small ? .7 : 1); i++) { const o = alea(0, 6.283), q = alea(0, 1.15); trait(X, Y, Z + .1, Math.cos(o) * q, Math.sin(o) * q, alea(5, 10) * (.55 + .45 * fort), alea(.9, 1.6), Z, alea(.012, .026), .15, alea(2.2, 4.5) * (nuit ? 1 : 1.8), Math.random() < .25 ? BLANC : F.etincelle, .35, 9); }
+        if (F.fumigene && s % 3 === 0) bouffee(X2, Y2, zT(X2, Y2) + .15, -c * .6 + alea(-.3, .3), -n * .6 + alea(-.3, .3), alea(1.8, 3), alea(2, 2.8), .16, alea(1.1, 1.8), .55, Z, F.fumigene[m > 0 ? 1 : 0], -.7);
+      }
+      if (F.fontaine && !(s % 4)) eclairer(cx - c * 2.6, cy - n * 2.6, Z + 1.6, F.etincelle, (nuit ? 1.2 : .5) * fort, .5, .05);
     }]);
     // bouquet de fusées au-dessus de l'arrivée, dans le champ de la caméra, et final en rafale
     const nb = small ? 11 : 16;
@@ -811,6 +862,7 @@ const Effets = env => {
     }
     // éclats secondaires : petites étoiles blanches qui claquent en fin de course
     if (crepite || coeur) for (let k = 0; k < (small ? 4 : 9); k++) agenda.push([heure + alea(.75, 1.35), () => { const a = alea(0, 6.283), h = alea(-1, 1), r = V * .42, X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r, Z = z + h * r - 1; lueur(X, Y, Z, 2.6 * ech, .1, -999, [1, .95, .85], nuit ? 1 : .5); for (let i = 0; i < 9; i++) { const w = alea(3, 8) * ech, b = alea(0, 6.283), t = alea(-1, 1); filets.ne(X, Z, -Y, Math.cos(b) * w, t * w, Math.sin(b) * w, alea(.35, .7), .09 * ech * (sombre ? 1 : 1.6), .12, Math.random(), f * 1.4, -999, -2, 4, 1, 1, .93, .75, sombre ? .1 : .9); } }]);
+    eclairer(x, y, z, c, nuit ? 1.6 : soir ? 1 : .5, .9, .0006);
     lueur(x, y, z, 11 * ech, .3, -999, c.map(q => .5 + q * .5), nuit ? .55 : .4); anneau(x, y, z, 0, 0, 0, 1, 13 * ech, .4, -999, c, nuit ? .22 : .3);
     // la nuit, fumée éclairée par l'explosion ; le jour, vraie boule de fumée colorée
     if (nuit) for (let i = 0; i < (small ? 3 : 7); i++) bouffee(x + alea(-4, 4) * ech, y + alea(-4, 4) * ech, z + alea(-3, 3) * ech, alea(-3, 3), alea(-3, 3), alea(-1, 1), alea(2.6, 4), 2.5 * ech, alea(6, 9) * ech, .2, -999, c.map(q => .6 + q * .4), .1, .9);
@@ -826,7 +878,7 @@ const Effets = env => {
     const pres = vues.length > 1 ? vues.sort(parDistance) : vues;
     // phares et feux qui éclairent la fumée
     for (let i = 0; i < PHARES; i++) { const e = nuit ? pres[i] : null, a = U.uPh.value[i], b = U.uPhD.value[i]; if (e && e.dc < 120) { a.set(e.x, e.z + .65, -e.y, 1); b.set(e.co, 0, -e.si, e.frein); } else a.set(0, -500, 0, 0); }
-    flammes(dt); trainees(dt, pres); anciennes.length = 0; for (let i = 0; i < pres.length && i < 8; i++) anciennes.push(pres[i]); vues.length = 0; public_(dt);
+    faiblir(dt); flammes(dt); trainees(dt, pres); anciennes.length = 0; for (let i = 0; i < pres.length && i < 8; i++) anciennes.push(pres[i]); vues.length = 0; public_(dt);
     for (const r of reserves) r.image();
     tracesRecues();
     if (tHi >= 0) { for (const [a, s] of [[attP, 12], [attK, 16]]) { a.updateRange.offset = tLo * s; a.updateRange.count = (tHi - tLo + 1) * s; a.needsUpdate = true; } tg.setDrawRange(0, tMax * 6); tEnvoi = true; }
@@ -837,7 +889,7 @@ const Effets = env => {
     for (let i = feux.length - 1; i >= 0; i--) {
       const f = feux[i], e = f.e; f.t += dt; if (f.t < 0) continue; const u = f.t / f.d, q = f.q, x = e.x + e.co * q[0] + e.si * q[2], y = e.y + e.si * q[0] - e.co * q[2], z = e.z + q[1];
       if (f.neuf) {
-        f.neuf = false; if (f.chef) lueur(x - e.co * .35, y - e.si * .35, z, .7 * f.f + .3, .11, e.z, [1, .38, .1], .55); bouffee(x - e.co * .3, y - e.si * .3, z, e.c.vx * .5, e.c.vy * .5, .8, alea(.4, .8), .1, .6, .22, e.z, CENDRE);
+        f.neuf = false; if (f.chef && nuit) eclairer(x - e.co * .6, y - e.si * .6, z + .2, [1, .42, .12], 1.5 * f.f, .16, .35); if (f.chef) lueur(x - e.co * .35, y - e.si * .35, z, .7 * f.f + .3, .11, e.z, [1, .38, .1], .55); bouffee(x - e.co * .3, y - e.si * .3, z, e.c.vx * .5, e.c.vy * .5, .8, alea(.4, .8), .1, .6, .22, e.z, CENDRE);
         for (let j = 0; j < 5; j++) etincelle(x, y, z, e.c.vx * .7 - e.co * alea(1, 6), e.c.vy * .7 - e.si * alea(1, 6), alea(-.5, 2), alea(.15, .4), e.z, .6);
       }
       if (u >= 1) { feux.splice(i, 1); continue; } if (n > NFLAMME - 2) continue;
@@ -874,12 +926,14 @@ const Effets = env => {
   }
 
   function clearFx() {
-    for (const r of reserves) r.vide(); tMax = 0; nt = 0; tLo = NT; tHi = -1; tEnvoi = false; tg.setDrawRange(0, 0); feux.length = agenda.length = vues.length = anciennes.length = 0; etats = new WeakMap(); heure = 1; chauffe = 4; modele = null; Traces.vider(); gens = null; prochain = 1.5; salves = 0;
+    for (const r of reserves) r.vide(); tMax = 0; nt = 0; tLo = NT; tHi = -1; tEnvoi = false; tg.setDrawRange(0, 0); feux.length = agenda.length = vues.length = anciennes.length = 0; allumer(0, 0, 0, null); eclair.k = 0; etats = new WeakMap(); heure = 1; chauffe = 4; modele = null; Traces.vider(); gens = null; prochain = 1.5; salves = 0;
   }
   function setTheme(TH) {
     nuit = TH.night; const th = env.theme(), c = new THREE.Color(TH.sun[0]).convertSRGBToLinear(), met = (u, r, g, b) => u.value.set(r, g, b); U.uSol.value.set(...TH.dir).normalize(); mouille.value = Traces.modeDe(th) === 'eau' ? 1 : 0; U.uNeon.value = th === 'tokyo' ? .62 : 0; soir = th === 'canyon' ? 1 : 0;
     const k = nuit ? .42 : soir ? 1.55 : 1.12; met(U.uSolC, c.r * k, c.g * k, c.b * k); if (nuit) U.uTr.value.set(2.6, .10, .07, 0); else U.uTr.value.set(.95, .97, 1, .9);
     if (th === 'stade') { met(U.uHaut, .34, .42, .54); met(U.uBas, .17, .19, .17); } else if (th === 'boue') { met(U.uHaut, .36, .41, .43); met(U.uBas, .17, .15, .11); } else if (th === 'tokyo') { met(U.uHaut, .06, .055, .12); met(U.uBas, .075, .035, .075); } else if (soir) { met(U.uHaut, .30, .29, .40); met(U.uBas, .26, .13, .07); } else { met(U.uHaut, .06, .08, .135); met(U.uBas, .02, .024, .032); }
+    // en hiver, la neige éclaire la fumée par-dessous : sans cela, les nuages paraissent sales sur le blanc
+    if (Saison.actuelle === 'hiver') { if (th === 'touge') { met(U.uHaut, .27, .33, .45); met(U.uBas, .21, .255, .345); } else if (th === 'tokyo') { met(U.uHaut, .12, .12, .20); met(U.uBas, .13, .10, .15); } else if (soir) { met(U.uHaut, .36, .38, .50); met(U.uBas, .32, .30, .36); } else { met(U.uHaut, .44, .50, .60); met(U.uBas, .38, .42, .48); } }
     if (th === 'boue') { ornA.value.set(.022, .014, .008); ornB.value.set(.115, .076, .045); } else { ornA.value.set(.17, .066, .026); ornB.value.set(.62, .32, .16); }
     volutes.mesh[1].userData.cache = !!nuit;
   }
@@ -893,6 +947,6 @@ const Effets = env => {
     let b = null, d = 40; for (const e of anciennes) { const q = Math.hypot(e.x - oeil.x, -e.y - oeil.z); if (q < d) { d = q; b = e; } }
     if (b) { const f1 = env.theme() === 'stade'; U.uBo.value.set(b.x, b.z + (f1 ? .4 : .62), -b.y, 1); U.uBoD.value.set(b.co, -b.si, 0, 0); U.uBoT.value.set(1.95, f1 ? .3 : .45, f1 ? .42 : .78); } else U.uBo.value.w = 0;
   }
-  Effets.actif = { patiner, fouetter }; // appelé directement par depart.js
+  Effets.actif = { patiner, fouetter, allumer }; // appelé directement par depart.js
   return { slide, fx, clear: clearFx, choc, fete, boost, setTheme, view };
 };

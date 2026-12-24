@@ -18,7 +18,7 @@ body:is([data-ecran=titre], [data-ecran=reglages]) #conf { display: flex }
 
 /* Téléphone debout : valeurs entières, titres d'écran entiers */
 @media (max-width: 760px) and (min-height: 481px) { .e-reglages .choix .v { flex: none } }
-@media (max-width: 400px) and (min-height: 481px) { #fiche .qui { width: 4.2rem } }
+@media (max-width: 400px) and (min-height: 481px) { #fiche .qui { width: 3.4rem } }
 
 /* Téléphone couché */
 @media (max-height: 480px) {
@@ -48,4 +48,10 @@ body:is([data-ecran=titre], [data-ecran=reglages]) #conf { display: flex }
   #ecran .filtre .onglets { overflow-x: auto; scrollbar-width: none }
   #ecran .filtre .ong { flex: none }
   .filtre .choix { width: auto }
+}
+
+/* Première course, téléphone couché : le bouton « En piste » couvrait l'aide du frein */
+@media (max-height: 480px) {
+  #ecran.e-premiere .col.g { top: .8rem; max-height: none; gap: .5rem }
+  .e-premiere .cmds { grid-template-columns: repeat(3, 1fr) }
 }

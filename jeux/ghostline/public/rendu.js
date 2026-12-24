@@ -157,8 +157,12 @@ const Rendu = env => {
     if (!soleil) { soleil = scene.children.find(o => o.isDirectionalLight && o.castShadow); hemi = scene.children.find(o => o.isHemisphereLight); phare = scene.children.find(o => o.isSpotLight); } if (!soleil) return;
     const c = soleil.shadow.camera, d = niveau > 1 ? PORTEE : 60; if (c.right !== d) { c.left = c.bottom = -d; c.right = c.top = d; c.updateProjectionMatrix(); }
     soleil.shadow.radius = niveau > 2 ? 2 + (c.far - c.near) * .042 / (2 * d) : 1; soleil.shadow.normalBias = niveau > 2 ? .055 : .04;
-    neutraliser(); if (TH0) { if (hemi) { hemi.intensity = TH0.hemi[2] * amb.ciel; const g = hemi.groundColor.set(amb.neutre ? amb.neutre.hemi[1] : TH0.hemi[1]), l = g.r * .3 + g.g * .6 + g.b * .1; g.lerp(GRIS.setRGB(l * 1.06, l, l * .92), .6); } /* le sol renvoie surtout la couleur de la piste, moins celle de l'herbe */ soleil.intensity = TH0.sun[1] * amb.jour; }
+    if (phare) adoucirPhares(); neutraliser(); const nuitNeige = phareNeige && amb === AMBIANCES.touge; if (TH0) { if (hemi) { hemi.intensity = TH0.hemi[2] * amb.ciel * (nuitNeige ? .9 : 1); const g = hemi.groundColor.set(amb.neutre ? amb.neutre.hemi[1] : TH0.hemi[1]), l = g.r * .3 + g.g * .6 + g.b * .1; g.lerp(GRIS.setRGB(l * 1.06, l, l * .92), .6); } /* le sol renvoie surtout la couleur de la piste, moins celle de l'herbe */ soleil.intensity = TH0.sun[1] * amb.jour * (nuitNeige ? .86 : 1); }
   }
+  /* La neige renvoie quinze fois plus de lumière que le bitume : la nuit en hiver, le faisceau est plus large, sans bord, et faiblit avec la distance.
+     Il réchauffe la route sans brûler le talus du virage. */
+  let phareNeige = false;
+  function adoucirPhares() { phareNeige = typeof Saison !== 'undefined' && Saison.actuelle === 'hiver'; phare.angle = phareNeige ? .62 : .52; phare.penumbra = phareNeige ? 1 : .7; phare.decay = phareNeige ? 2.4 : 1.1; }
   // Remplace la lumière de fond de l'ambiance (à moitié seulement sous la neige, qui a ses propres teintes)
   const teinteN = new THREE.Color(); let voute = null;
   function neutraliser() {
@@ -498,7 +502,7 @@ const Rendu = env => {
       actualiserSonde(dt, seule);
       for (const v of vues) {
         rectGL(v, rect); if (niveau < 2) rect.multiplyScalar(echelle); cadrer(rtS, rect); if (v === vues[0]) jeter(0); if (fin) v.cam.layers.enable(COUCHE); else v.cam.layers.disable(COUCHE); voile.visible = fin;
-        R.setRenderTarget(rtS); R.autoClear = true; v.setup(); placerOmbres(v.cam); if (phare && amb.phares) phare.intensity *= amb.phares; R.render(scene, v.cam); if (rtAir) air = lumiereAir(v.cam);
+        R.setRenderTarget(rtS); R.autoClear = true; v.setup(); placerOmbres(v.cam); if (phare) phare.intensity *= (amb.phares || 1) * (phareNeige ? .42 : 1); R.render(scene, v.cam); if (rtAir) air = lumiereAir(v.cam);
       }
       voile.visible = false; if (niveau > 2) { Rendu.ecran.eC.value = rtS.texture; Rendu.ecran.eZ.value = rtS.depthTexture; } jeter(1); if (H.length) halo();
       if (L) { uMes.t.value = rtS.texture; uMes.av.value = L[0].texture; uMes.k.value = neuf ? 1 : 1 - Math.exp(-dt * 1.3); dessiner(mesurer, L[1]); L.reverse(); uF.tL.value = L[0].texture; neuf = false; }

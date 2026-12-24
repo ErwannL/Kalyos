@@ -3,6 +3,7 @@
    (cycles d'allumage simulés à plusieurs régimes, avec et sans charge) lues en phase et fondues selon le régime.
 
    Son.image({ dt, theme, course, tension, oreille: { x, y, h, cockpit }, objets, voitures: [...] }), à chaque image.
+     final : vrai dans la dernière partie de la course (la musique passe au grand final)
      objets : T.objets du circuit (facultatif) : frôlements, et matière du choc selon ce qu'on touche
      voitures, champs de toujours : id, moi (0, ou 1 à 4), x, y, h, vf, vl, gaz (-1..1), hb, pad, bump, mort, drift (0..1), combo
      voitures, nouveaux champs (tous facultatifs) :
@@ -22,7 +23,7 @@ const Son = (() => {
   const HOLD = .55;                             // temps de grâce d'une chaîne de drift (sim.js)
   const allege = { choix: 'auto', oui: false };
   const dernierSon = {}, avant = new Map(), oreille = { x: 0, y: 0, vx: 0, vy: 0, pret: false };
-  const TAU = 2 * Math.PI, borne = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const TAU = 2 * Math.PI, borne = (v, a = 0, b = 1) => v > a ? v < b ? v : b : a /* une valeur illisible donne a, jamais NaN : un filtre qui en reçoit une se tait pour de bon */;
   const maintenant = () => x.currentTime;
   const monter = (a, b, v) => { const u = borne((v - a) / (b - a)); return u * u * (3 - 2 * u); };
 
@@ -36,14 +37,14 @@ const Son = (() => {
     const c = maintenant();
     // sortie : compresseur doux, limiteur, puis écrêtage souple qui garantit |s| < 1
     const doux = x.createDynamicsCompressor(), lim = x.createDynamicsCompressor(), clip = x.createWaveShaper();
-    doux.threshold.value = -20; doux.knee.value = 14; doux.ratio.value = 2.2; doux.attack.value = .012; doux.release.value = .22;
+    doux.threshold.value = -15; doux.knee.value = 12; doux.ratio.value = 1.8; doux.attack.value = .02; doux.release.value = .3;
     // sur téléphone, un seul compresseur : le premier est court-circuité
     lim.threshold.value = -7; lim.knee.value = 3; lim.ratio.value = 16; lim.attack.value = .002; lim.release.value = .09;
     clip.curve = Float32Array.from({ length: 2049 }, (_, i) => { const v = (i / 1024 - 1) * 2, a = Math.abs(v); return Math.sign(v) * (a < .8 ? a : .8 + .17 * Math.tanh((a - .8) / .17)); });
-    N.general = gain(0, doux); doux.connect(lim); const av = gain(.5 * .78, clip); if (allege.oui) { N.general.disconnect(); N.general.connect(gain(1.55, lim)); } lim.connect(av); clip.connect(x.destination);
+    N.general = gain(0, gain(.8, doux)); doux.connect(lim); const av = gain(.5 * .78, clip); if (allege.oui) { N.general.disconnect(); N.general.connect(gain(1.3, lim)); } lim.connect(av); clip.connect(x.destination);
     // tout sauf les menus passe par le filtre de pause
     N.pauseG = gain(1, N.general); N.pauseF = biquad('lowpass', 19000, .5, N.pauseG);
-    N.moteurs = gain(0, N.pauseF); N.effets = gain(0, N.pauseF); N.musiqueVol = gain(0, N.pauseF); N.musique = gain(1, N.musiqueVol); N.menus = gain(0, N.general);
+    N.moteurs = gain(0, N.pauseF); N.effets = gain(0, N.pauseF); N.musiqueVol = gain(0, N.pauseF); N.musique = gain(1, allege.oui ? N.musiqueVol : biquad('peaking', 3000, .7, biquad('highshelf', 5200, .7, N.musiqueVol, -3.5), -2)); // la musique laisse l'aigu aux pneus et aux chocs : moins de fatigue N.menus = gain(0, N.general);
     N.revDst = gain(1, N.pauseF); N.rev = gain(1); // envoi vers la réverbération du lieu
     N.moteursRev = gain(.12, N.rev); N.moteurs.connect(N.moteursRev);
     if (allege.oui) N.menusRev = gain(.2, N.rev); else { const rm = x.createConvolver(); rm.normalize = false; rm.buffer = O.impulsion(1.3, .4, [], .008, 3); rm.connect(gain(.55, N.menus)); N.menusRev = gain(.36, rm); }
@@ -67,23 +68,26 @@ const Son = (() => {
   /* ---------- moteurs ---------- */
   /* feux : [angle vilebrequin sur 720°, banc 0/1]. allures : vitesse (m/s) au rouge pour chaque rapport.
      bancs : déséquilibre entre les deux bancs (donne la demi-harmonique grave).
+     coupure : hachures par seconde au rupteur ; gargouille : petites pétarades en frein moteur (par seconde) ; ring : souffle d'échappement [Hz, force], jamais deux fois pareil ; cogne : claquement diesel ; sifflet du turbo [grave, étendue, force] ; soupir : turbo sans soupape bruyante
      tuyau : longueur d'échappement (m) ; formants [Hz, Q, gain] ; dur : largeur d'impulsion (part de l'écart entre deux allumages) ; sat : saturation */
   const regulier = (n, bancs) => Array.from({ length: n }, (_, i) => [i * 720 / n, bancs[i % bancs.length]]);
   const MOTEURS = {
-    stade: { nom: 'V10 atmosphérique', ralenti: 3900, rouge: 15800, allures: [17, 27, 37, 47, 57, 68, 80], passage: .045, feux: regulier(10, [0, 1]), ecart: .24, tuyau: .62, retour: .5, bancs: .38, formants: [[560, 1.3, 1.5], [1250, 2, .8], [2500, 2.2, .7], [4600, 2, .3]], dur: .34, sat: 2.2, souffle: .16, aigu: 8200, grave: 90, vol: .8, pets: 5, gravePet: 1.5, engrenage: .02, cockpit: [3600, 210, 5] },
-    tokyo: { nom: '6 en ligne turbo', ralenti: 950, rouge: 8300, allures: [17, 28, 40, 53, 66, 80], passage: .13, feux: regulier(6, [0, 1]), ecart: .12, tuyau: 1.5, retour: .62, formants: [[210, 1.6, 1.2], [560, 2, .9], [1500, 2, .35]], dur: .4, sat: 2.4, souffle: .2, aigu: 5200, grave: 38, vol: .95, pets: 4, gravePet: .85, turbo: 1, engrenage: .008, cockpit: [1500, 125, 7] },
-    touge: { nom: '4 cylindres 16 soupapes', ralenti: 900, rouge: 8100, allures: [15, 25, 36, 48, 62, 80], passage: .15, feux: regulier(4, [0, 0, 1, 1]), ecart: .2, tuyau: 1.05, retour: .55, formants: [[330, 1.6, 1.1], [980, 2.2, 1], [2350, 2.4, .55]], dur: .36, sat: 2.8, souffle: .26, aigu: 6400, grave: 45, vol: .95, pets: 3, gravePet: 1.1, engrenage: .01, cockpit: [1800, 150, 6] },
-    canyon: { nom: 'V8 croisé', ralenti: 720, rouge: 6400, allures: [19, 31, 43, 55, 67, 80], passage: .17, feux: [[0, 0], [90, 1], [180, 1], [270, 0], [360, 1], [450, 0], [540, 0], [630, 1]], ecart: .3, tuyau: 1.9, retour: .66, formants: [[120, 1.4, 1.4], [340, 1.8, 1], [1150, 2, .4]], dur: .42, sat: 3, souffle: .22, aigu: 4300, grave: 28, vol: 1, pets: 6, gravePet: .62, engrenage: .006, cockpit: [1200, 95, 7] },
-    // 4x4 : gros V8 longue course, silencieux presque vide ; la boîte et le pont sifflent plus fort que partout ailleurs
-    boue: { nom: 'gros V8 tout-terrain', ralenti: 640, rouge: 5400, allures: [9, 16.5, 26, 38, 55], passage: .2, feux: [[0, 0], [90, 1], [180, 0], [270, 1], [360, 1], [450, 0], [540, 1], [630, 0]], ecart: .4, tuyau: 2.3, retour: .68, bancs: .3, formants: [[95, 1.3, 1.3], [240, 1.7, 1.3], [640, 2, .9], [1750, 2.2, .45]], dur: .46, sat: 3.9, souffle: .34, aigu: 3900, grave: 26, vol: .98, pets: 5, gravePet: .52, engrenage: .02, transfert: .014, cockpit: [1300, 85, 6] },
+    // V10 : on l'entend hurler sans vriller l'oreille. Régime ramené à 12 600 tr/min, et un banc plus faible qui rend le grave
+    stade: { nom: 'V10 atmosphérique', ralenti: 2900, rouge: 12600, allures: [17, 27, 37, 47, 57, 68, 80], passage: .045, feux: regulier(10, [0, 1]), ecart: .2, tuyau: .78, retour: .55, bancs: .5, formants: [[250, 1.1, 1.5], [520, 1.3, 1.7], [1150, 1.8, .7], [2300, 2, .32]], dur: .4, sat: 2, souffle: .18, aigu: 5600, grave: 80, vol: .84, pets: 5, gravePet: 1.35, gargouille: 0, coupure: 23, ring: [1900, .5], engrenage: .014, cockpit: [3000, 210, 5] },
+    tokyo: { nom: '6 en ligne turbo', ralenti: 950, rouge: 8300, allures: [17, 28, 40, 53, 66, 80], passage: .13, feux: regulier(6, [0, 1]), ecart: .12, tuyau: 1.5, retour: .62, formants: [[210, 1.6, 1.2], [560, 2, .9], [1500, 2, .4]], dur: .4, sat: 2.4, souffle: .2, aigu: 5200, grave: 38, vol: .95, pets: 5, gravePet: .85, gargouille: 0, coupure: 15, ring: [900, .6], turbo: 1, sifflet: [2300, 4300, .012], engrenage: .008, cockpit: [1500, 125, 7] },
+    // 4 cylindres : sec et râpeux, l'admission aboie entre 700 Hz et 2 kHz
+    touge: { nom: '4 cylindres 16 soupapes', ralenti: 900, rouge: 8100, allures: [15, 25, 36, 48, 62, 80], passage: .15, feux: regulier(4, [0, 0, 1, 1]), ecart: .24, tuyau: .86, retour: .5, bancs: .2, formants: [[330, 1.6, .55], [820, 1.8, 1.5], [1750, 2.2, 1], [2900, 2.4, .3]], dur: .22, sat: 2.7, souffle: .34, aigu: 5200, grave: 60, vol: 1, pets: 4, gravePet: 1.15, gargouille: 5, coupure: 17, ring: [1300, 1], engrenage: .01, cockpit: [1800, 150, 6] },
+    canyon: { nom: 'V8 croisé', ralenti: 720, rouge: 6400, allures: [19, 31, 43, 55, 67, 80], passage: .17, feux: [[0, 0], [90, 1], [180, 1], [270, 0], [360, 1], [450, 0], [540, 0], [630, 1]], ecart: .3, tuyau: 1.9, retour: .66, formants: [[120, 1.4, 1.4], [340, 1.8, 1], [1150, 2, .4]], dur: .42, sat: 3, souffle: .22, aigu: 4300, grave: 28, vol: 1.02, pets: 6, gravePet: .62, gargouille: 9, coupure: 12, ring: [520, .7], engrenage: .006, cockpit: [1200, 95, 7] },
+    // 4x4 : gros V8 diesel à deux turbos. Lent, cogneur, il claque à chaque allumage ; la boîte et le pont sifflent plus fort que partout ailleurs
+    boue: { nom: 'V8 diesel tout-terrain', ralenti: 560, rouge: 4100, allures: [9, 16.5, 26, 38, 55], passage: .22, feux: [[0, 0], [90, 1], [180, 0], [270, 1], [360, 1], [450, 0], [540, 1], [630, 0]], ecart: .3, tuyau: 2.5, retour: .62, bancs: .3, formants: [[88, 1.3, 1.5], [215, 1.7, 1.3], [520, 2, .8], [1350, 2, .3]], dur: .5, sat: 3.2, souffle: .3, cogne: .95, aigu: 3600, grave: 24, vol: 1.02, pets: 2, gravePet: .5, gargouille: 0, coupure: 9, ring: [420, .9], turbo: .8, sifflet: [1500, 2300, .02], soupir: 1, engrenage: .016, transfert: .012, cockpit: [1300, 85, 6] },
   };
   let NR = 7; // nombre de régimes calculés (5 sur téléphone)
   function rendreCycle(M, regime, charge, graine) {
-    const sr = O.sr, K = Math.max(2, Math.round((allege.oui ? .42 : .62) * regime / 120)), n = Math.round(K * 120 / regime * sr), r = O.hasard(graine), bancs = [new Float32Array(n), new Float32Array(n)];
+    const sr = O.sr, K = Math.max(2, Math.round((allege.oui ? .42 : .62) * regime / 120)), n = Math.round(K * 120 / regime * sr), r = O.hasard(graine), bancs = [new Float32Array(n), new Float32Array(n)], coq = M.cogne ? new Float32Array(n) : null;
     const T = n / K, ecart = T / M.feux.length, cyl = M.feux.map(() => [1 + (r() - .5) * M.ecart * 2, (r() - .5) * .05 * ecart]);
     const large = ecart * M.dur * (charge ? 1 : 1.5) + sr * .00022, monteeP = large * (charge ? .16 : .4), porte = Math.round(large * 5);
     for (let k = 0; k < K; k++) M.feux.forEach(([deg, b], c) => {
-      const t0 = (k + deg / 720) * T + cyl[c][1] + (r() - .5) * ecart * (charge ? .012 : .05), amp = cyl[c][0] * (1 + (r() - .5) * (charge ? .1 : .5)) * (charge || r() > .12 ? 1 : .25), i0 = Math.ceil(t0), B = bancs[b]; let nb = 0;
+      const t0 = (k + deg / 720) * T + cyl[c][1] + (r() - .5) * ecart * (charge ? .008 : .024), amp = cyl[c][0] * (1 + (r() - .5) * (charge ? .06 : .2)), i0 = Math.ceil(t0), B = bancs[b]; let nb = 0; if (coq) for (let j = 0; j < .006 * sr; j++) coq[((i0 + j) % n + n) % n] += amp * (r() * 2 - 1) * Math.exp(-j / sr * 900);
       for (let j = 0; j < porte; j++) { const u = i0 + j - t0, e = u < monteeP ? u / monteeP : Math.exp(-(u - monteeP) / large * 1.6); nb += ((r() * 2 - 1) - nb) * .55; B[((i0 + j) % n + n) % n] += amp * (e * (1 - .55 * u / large) + nb * e * M.souffle * (charge ? 1 : 1.6)); }
     });
     // échappement : onde qui revient dans le tuyau, résonances du silencieux, saturation. Deux passages pour une boucle sans couture.
@@ -94,7 +98,8 @@ const Son = (() => {
     });
     const lpL = O.filtre('bas', charge ? M.aigu : M.aigu * .38, .8), lpR = O.filtre('bas', charge ? M.aigu : M.aigu * .38, .8), L = new Float32Array(n), R = new Float32Array(n); let e = 0;
     for (const s of sorties) for (const v of s) e += v * v; const g = (charge ? M.sat : M.sat * .5) * .42 / Math.sqrt(e / n / 2);
-    for (let p = 0; p < 2; p++) for (let i = 0; i < n; i++) { const a = sorties[0][i] * g, b = sorties[1][i] * g; L[i] = lpL(Math.tanh(a * .78 + b * .42 + .08)); R[i] = lpR(Math.tanh(a * .42 + b * .78 + .08)); }
+    const cq = coq && [O.filtre('bande', 1750, 2.2), O.filtre('bande', 2700, 3)], gc = coq ? M.cogne * (charge ? .8 : 1.1) * (1 - .55 * (regime - M.ralenti) / (M.rouge - M.ralenti)) : 0;
+    for (let p = 0; p < 2; p++) for (let i = 0; i < n; i++) { const k = coq ? (cq[0](coq[i]) * 1.6 + cq[1](coq[i]) * .8) * gc : 0, a = sorties[0][i] * g + k, b = sorties[1][i] * g + k; L[i] = lpL(Math.tanh(a * .78 + b * .42 + .08)); R[i] = lpR(Math.tanh(a * .42 + b * .78 + .08)); }
     let m = 0, q = 0; for (let i = 0; i < n; i++) m += L[i] + R[i]; m /= 2 * n; for (let i = 0; i < n; i++) { L[i] -= m; R[i] -= m; q += L[i] * L[i] + R[i] * R[i]; } q = .2 / Math.sqrt(q / 2 / n);
     const buf = x.createBuffer(2, n, sr); buf.getChannelData(0).set(L.map(v => v * q)); buf.getChannelData(1).set(R.map(v => v * q)); return { buf, regime: K * 120 * sr / n };
   }
@@ -107,10 +112,14 @@ const Son = (() => {
   class Voix {
     constructor(th, moi) {
       const M = this.M = MOTEURS[th], B = banque(th), t = maintenant() + .02; this.th = th; this.moi = moi; this.id = null; this.libre = true; this.sources = [];
-      this.sortie = gain(0, N.moteurs); this.pan = x.createStereoPanner(); this.pan.connect(this.sortie); this.lp = biquad('lowpass', 16000, .6, this.pan); this.caisse = biquad('peaking', M.cockpit[1], 1.1, this.lp); this.entree = gain(1, this.caisse);
+      this.sortie = gain(0, N.moteurs); this.pan = x.createStereoPanner(); this.pan.connect(this.sortie); this.lp = biquad('lowpass', 16000, .6, this.pan); this.caisse = biquad('peaking', M.cockpit[1], 1.1, this.lp); this.entree = gain(1, this.caisse); this.hache = gain(1, this.entree);
       // un seul signal règle la hauteur de toutes les boucles : elles restent en phase
       this.cents = x.createConstantSource(); this.cents.offset.value = 0; this.cents.start(t); this.sources.push(this.cents); this.ref = M.ralenti * 3;
-      this.couches = B.map((liste, k) => { if (k && !moi) return null; const g = gain(0, this.entree); return { g, b: liste.filter((_, i) => moi || i % 2 === 0).map(({ buf, regime }) => { const s = x.createBufferSource(), w = gain(0, g); s.buffer = buf; s.loop = true; s.playbackRate.value = this.ref / regime; this.cents.connect(s.detune); s.connect(w); s.start(t); this.sources.push(s); return { w: w.gain, regime }; }) }; });
+      this.couches = B.map((liste, k) => { if (k && !moi) return null; const g = gain(0, this.hache); return { g, b: liste.filter((_, i) => moi || i % 2 === 0).map(({ buf, regime }) => { const s = x.createBufferSource(), w = gain(0, g); s.buffer = buf; s.loop = true; s.playbackRate.value = this.ref / regime; this.cents.connect(s.detune); s.connect(w); s.start(t); this.sources.push(s); return { w: w.gain, regime }; }) }; });
+      this.sig = moi ? 1 : .955 + Math.random() * .09; // deux rivaux au même régime ne battent pas ensemble
+      if (moi && !allege.oui) { // souffle d'échappement : un bruit que le moteur lui-même ouvre et ferme. Il ne boucle jamais avec lui.
+        const b = this.bruitR = x.createBufferSource(), a = gain(0), f = biquad('bandpass', M.ring[0], .7, this.entree); b.buffer = boucle('bruit'); b.loop = true; b.connect(a); a.connect(this.ringG = gain(0, f)); this.hache.connect(this.ringM = gain(1)); this.ringM.connect(a.gain); b.start(t, Math.random()); this.sources.push(b);
+      }
       if (moi) { // chant des engrenages et sifflement du turbo
         this.eng = x.createOscillator(); this.eng.type = 'triangle'; this.engG = gain(0, this.lp); this.eng.connect(this.engG); this.eng.start(t); this.sources.push(this.eng);
         if (M.transfert) { this.tra = x.createOscillator(); this.tra.type = 'triangle'; this.traG = gain(0, this.lp); this.tra.connect(this.traG); this.tra.start(t); this.sources.push(this.tra); }
@@ -118,7 +127,7 @@ const Son = (() => {
       }
       this.raz();
     }
-    raz() { Object.assign(this, { rapport: 0, regime: this.M.ralenti, charge: 0, passe: 0, attente: 0, turbo: 0, choc: 0, tChoc: 9, gazAvant: 0, tLimite: 0, pets: 0, force: 0, envol: 0 }); }
+    raz() { Object.assign(this, { rapport: 0, regime: this.M.ralenti, charge: 0, passe: 0, attente: 0, turbo: 0, choc: 0, tChoc: 9, gazAvant: 0, tLimite: 0, pets: 0, force: 0, envol: 0, vie: 0, vie2: 0, souffleV: 0, tenu: 0, garg: 0 }); }
     fermer() { this.sortie.gain.setTargetAtTime(0, maintenant(), .05); const s = this.sources, o = this.sortie; for (const q of s) q.stop(maintenant() + .4); s[s.length - 1].onended = () => o.disconnect(); }
     couper() { viser(this.sortie.gain, 0, .09); this.libre = true; }
     // v : voiture ; p : { g volume, pan, doppler, cockpit, sourd } vus de l'oreille
@@ -140,26 +149,32 @@ const Son = (() => {
       if (envol > .05) cible += ((c > .1 ? R * 1.02 : M.ralenti * 1.6) - cible) * envol * (c > .1 ? .9 : .4);
       cible = Math.max(M.ralenti, cible); if (this.passe > 0 && this.monte) { c = 0; }
       const vite = v.depart !== undefined ? .035 : V < .6 && this.rapport === 0 ? (cible > this.regime ? .16   : .3) : envol > .05 ? .13 : .04; this.regime += (cible - this.regime) * (1 - Math.exp(-dt / vite));
-      // rupteur
-      this.tLimite -= dt; if (this.regime > R * .995 && (this.rapport < dernier || V < 1 || envol > .3)) { if (this.tLimite < -.035) this.tLimite = .035; } if (this.tLimite > 0) { c = 0; this.regime *= .994; } this.regime = Math.min(this.regime, R * 1.03);
+      // rupteur : l'allumage est coupé puis rendu, à un rythme propre à chaque moteur
+      const hache = this.regime > R * .995 && (this.rapport < dernier || V < 1 || envol > .3); this.tLimite -= dt;
+      if (hache && this.moi && this.tLimite <= 0) { const T = 1 / M.coupure, q = this.hache.gain; this.tLimite = T * (.92 + Math.random() * .16); if (t > (this.tHache || 0)) { q.setTargetAtTime(.16, t, .004); q.setTargetAtTime(1, t + T * .42, .006); this.tHache = t + T * .5; } if (Math.random() < .45) this.petard(t + T * .4, .3 + .3 * Math.random()); } if (hache) { this.regime *= .996; this.charge = Math.min(this.charge, .85); } this.regime = Math.min(this.regime, R * (hache ? 1.005 : 1.02));
       this.tChoc += dt; const osc = this.choc * Math.exp(-this.tChoc * 9) * Math.sin(this.tChoc * 48);
       this.charge += (c - this.charge) * (1 - Math.exp(-dt / (c > this.charge ? .03 : .045)));
-      const n = borne((this.regime - M.ralenti) / (R - M.ralenti)), tremble = n < .02 ? Math.sin(t * 13) * .012 + Math.sin(t * 7.3) * .01 : 0, regime = this.regime * (1 + osc + tremble), son = regime * p.doppler;
+      const n = borne((this.regime - M.ralenti) / (R - M.ralenti)), tremble = n < .02 ? Math.sin(t * 13) * .01 + Math.sin(t * 7.3) * .008 : 0;
+      // un moteur n'est jamais parfaitement régulier : trois hasards lissés, sur la hauteur, la force et le souffle
+      this.vie += (Math.random() - .5) * Math.sqrt(dt) * 2.2 - this.vie * dt * 5; this.vie2 += (Math.random() - .5) * Math.sqrt(dt) * 5 - this.vie2 * dt * 26; const regime = this.regime * (1 + osc + tremble + this.vie * .006 + this.vie2 * .003), son = regime * p.doppler * this.sig;
+      // même rapport, plein gaz, longtemps : l'oreille s'habitue, le moteur recule un peu et laisse la musique passer
+      this.tenu = c > .7 && this.passe <= 0 && v.depart === undefined && n > .6 ? this.tenu + dt : Math.max(0, this.tenu - dt * 6); const recul = 1 - .24 * monter(1.6, 7, this.tenu);
       viser(this.cents.offset, 1200 * Math.log2(son / this.ref), allege.oui ? .022 : .012);
       const L = this.couches[0].b, pos = Math.log(regime / L[0].regime) / Math.log(L[1].regime / L[0].regime);
       const ch = this.charge, wc = this.moi ? Math.sqrt(ch) : .45 + .55 * ch, wd = Math.sqrt(1 - ch) * .75; viser(this.couches[0].g.gain, wc, .015); if (this.couches[1]) viser(this.couches[1].g.gain, wd, .02);
       for (const C of this.couches) if (C) C.b.forEach((b, i) => { const d = Math.abs((i === 0 && pos < 0 || i === L.length - 1 && pos > L.length - 1) ? 0 : pos - i); viser(b.w, d >= 1 ? 0 : Math.cos(d * Math.PI / 2) ** 1.4, .015); });
-      const niveau = (.42 + .58 * n) * (.55 + .45 * ch) * (1 + .22 * F) * M.vol * p.g * (v.mort ? 0 : 1); viser(this.sortie.gain, niveau, .03); viser(this.pan.pan, p.pan, .05);
+      const niveau = (.62 + .38 * n) * (.62 + .38 * ch) * (1 + .22 * F) * (1 + this.vie * .05 + this.vie2 * .07) * recul * (v.depart !== undefined ? .8 : 1) * M.vol * p.g * (v.mort ? 0 : 1); if (this.ringG) viser(this.ringG.gain, M.ring[1] * (1.1 + 1.5 * ch) * (1 + this.vie2 * .3), .03); viser(this.sortie.gain, niveau, .03); viser(this.pan.pan, p.pan, .05);
       viser(this.lp.frequency, (sol === 'eau' ? .55 : 1) * (p.cockpit ? M.cockpit[0] * (.75 + .5 * ch) : p.sourd * (this.moi ? 5000 + 11000 * ch : 9000)), .05); viser(this.caisse.gain, (p.cockpit ? M.cockpit[2] : 0) + 4 * F, .1);
       if (this.moi) {
         if (M.transfert) { viser(this.eng.frequency, regime * .31, .02); viser(this.tra.frequency, 120 + V * 27 * (1 + .3 * F), .03); viser(this.traG.gain, M.transfert * (p.cockpit ? 2.2 : 1) * borne(V / 18) * (gaz < 0 ? 1.3 : .8) * (1 - .6 * envol), .06); } else viser(this.eng.frequency, 180 + V * 34 + this.rapport * 60, .02); viser(this.engG.gain, M.engrenage * (p.cockpit ? 2.6 : 1) * borne(V / 30) * (.5 + .5 * Math.abs(gaz)), .05);
         if (M.turbo) {
           const pr = c * monter(.12, .55, n); this.turbo += (pr - this.turbo) * (1 - Math.exp(-dt / (pr > this.turbo ? .38 : .12)));
-          const T = this.turbo; viser(this.sif.frequency, 2600 + 6200 * T + 700 * n, .03); viser(this.sifG.gain, .016 * T * T * (p.cockpit ? .7 : 1.1), .03); viser(this.bruitF.frequency, 1800 + 4200 * T, .04); viser(this.bruitG.gain, .09 * T * T, .03);
+          const T = this.turbo, S = M.sifflet; viser(this.sif.frequency, S[0] + S[1] * T + 500 * n, .03); viser(this.sifG.gain, S[2] * T * T * (1 - .45 * T) * (p.cockpit ? .7 : 1.1) * (.7 + .3 * recul), .03); viser(this.bruitF.frequency, 1800 + 4200 * T, .04); viser(this.bruitG.gain, .075 * T * T * recul, .03);
           if (this.gazAvant > .5 && gaz < .3 && T > .35) this.soupape(t, T);
         }
         // lâcher de gaz à haut régime : pétarades dans l'échappement
         if (this.gazAvant > .5 && gaz < .2 && n > .42) this.pets = Math.round(M.pets * (.6 + n)); 
+        if (M.gargouille && c < .1 && n > .22 && V > 6 && v.depart === undefined && this.pets <= 0 && Math.random() < dt * M.gargouille * (.4 + n)) this.petard(t + Math.random() * .015, .1 + .16 * Math.random() * n);
         if (this.pets > 0 && Math.random() < dt * 13) { this.pets--; this.petard(t + Math.random() * .02, .25 + .5 * Math.random() * n); }
         this.gazAvant = this.gazAvant + (gaz - this.gazAvant) * Math.min(1, dt * 14); if (gaz > .5) { this.pets = 0; this.gazAvant = gaz; } if (gaz < .2) this.gazAvant = Math.min(this.gazAvant, .49);
       }
@@ -171,7 +186,7 @@ const Son = (() => {
       if (this.monte && n > .6 && this.charge > .6) { this.petard(t + M.passage * .5, .5 + .35 * Math.random()); if (M.turbo && this.turbo > .4) this.soupape(t, this.turbo * .7); }
     }
     petard(t, v) { if (this.audible) jouerTampon(frapper('petard' + (Math.random() * 4 | 0)), { t, v: v * .5, taux: this.M.gravePet * (.85 + Math.random() * .35), dst: this.entree }); }
-    soupape(t, f) { if (t - (this.tSoup || -9) < .22) return; this.tSoup = t; if (this.audible) jouerTampon(frapper(f > .75 ? 'soupapeLongue' : 'soupape'), { t, v: .16 * f, taux: .92 + Math.random() * .16, dst: this.pan }); this.turbo *= .3; }
+    soupape(t, f) { if (t - (this.tSoup || -9) < .22) return; this.tSoup = t; const s = this.M.soupir; if (this.audible) jouerTampon(frapper(f > .75 && !s ? 'soupapeLongue' : 'soupape'), { t, v: (s ? .09 : .15) * f, taux: (s ? .55 : .85) + Math.random() * .14, dst: this.pan }); this.turbo *= .3; }
   }
 
   /* ---------- petites matières sonores ---------- */
@@ -210,6 +225,8 @@ const Son = (() => {
   // Paquets de bruit très courts et irréguliers (projections, gravillons)
   function crepite(r, parSec, vite) { let e = 0; const sr = O.sr; return () => { if (r() < parSec / sr) e = Math.max(e, .2 + .8 * r() * r()); e *= 1 - vite / sr; return e; }; }
   Object.assign(BOUCLES, {
+    // neige : la croûte se tasse par petits paquets sourds, avec un couinement froid par moments
+    neige: () => enBoucle(4, 2, c => { const r = O.hasard(380 + c), l = O.filtre('bas', 1500, .7), a = O.filtre('bande', 380, .9), b = O.filtre('bande', 1150, 2.4), k = crepite(r, 75, 95), q = crepite(r, 22, 32), u = lente(r, 26, 4); return t => { const n = r() * 2 - 1; return l(a(n) * (.5 + 2.4 * q()) + b(n) * k() * (.5 + 1.1 * u(t))); }; }),
     // boue : la gomme se décolle en claquant, la vase se referme derrière
     succion: () => enBoucle(4, 2, c => { const r = O.hasard(300 + c), b = bulles(r, 26, 85, 330, 900, 26), l = O.filtre('bas', 420, 1.1), m = O.filtre('bande', 760, 1.4), u = lente(r, 34, 4), k = crepite(r, 17, 42); return t => { const n = r() * 2 - 1; return b() * .5 + l(n) * (.5 + 1.1 * u(t)) + m(n) * k() * 2.6; }; }),
     eclabousse: () => enBoucle(3, 2, c => { const r = O.hasard(310 + c), a = O.filtre('bande', 950, .8), b = O.filtre('bande', 2600, .9), k = crepite(r, 60, 75), q = crepite(r, 24, 26), l = O.filtre('bas', 5200); return () => { const n = r() * 2 - 1; return l(a(n) * (.12 + 2 * q()) + b(n) * k() * 1.5); }; }),
@@ -302,8 +319,8 @@ const Son = (() => {
     erreur(t) { for (const k of [0, .11]) { ton({ t: t + k, f: 138, d: .07, v: .13, type: 'sawtooth', tenue: .03 }); ton({ t: t + k, f: 146, d: .07, v: .13, type: 'square', tenue: .03 }); } },
     onglet(t) { souffle({ t, f: 900, f2: 4200, q: 1.4, d: .12, v: .12, a: .04 }); noteI('pince', gamme(6), { t: t + .03, d: .05, v: .2 }); },
     // décompte : le même coup trois fois, plus serré à chaque chiffre
-    compte(t, { n = 3 }) { const r = racine(48), u = 3 - n; creuser(.45, .5); jouerTampon(O.frappe('kElec'), { t, v: .55, dst: N.jeu, taux: .8 }); accordI('scies', [r, r + 7, r + 12], { t, d: .13, v: .1 + u * .015, dst: N.jeu, r: .07 }); ton({ t, f: O.hz(r + 24), d: .2, v: .2, type: 'triangle', tenue: .08, dst: N.jeu }); ton({ t, f: O.hz(r + 36), d: .1, v: .06, dst: N.jeu }); souffle({ t: t + .45, f: 400, f2: 2600, d: .1, a: .4, v: .035 + u * .025, dst: N.jeu }); if (u === 2) foule(.35); },
-    partez(t) { const r = racine(60); creuser(.6, .5); jouerTampon(O.frappe('chute'), { t, v: .55, dst: N.jeu }); jouerTampon(O.frappe('crash'), { t, v: .16, dst: N.jeu }); accordI('scies', [r - 12, r, r + 4, r + 7, r + 12], { t, d: .55, v: .085, dst: N.jeu, r: .2 }); ton({ t, f: O.hz(r + 24), d: .5, v: .15, type: 'triangle', tenue: .3, dst: N.jeu }); foule(1); },
+    compte(t, { n = 3 }) { const r = racine(48), u = 3 - n; Music.retenir(); creuser(.6, .4); jouerTampon(O.frappe('kElec'), { t, v: .55, dst: N.jeu, taux: .8 }); accordI('scies', [r, r + 7, r + 12], { t, d: .13, v: .1 + u * .015, dst: N.jeu, r: .07 }); ton({ t, f: O.hz(r + 24), d: .2, v: .2, type: 'triangle', tenue: .08, dst: N.jeu }); ton({ t, f: O.hz(r + 36), d: .1, v: .06, dst: N.jeu }); souffle({ t: t + .45, f: 400, f2: 2600, d: .1, a: .4, v: .035 + u * .025, dst: N.jeu }); if (u === 2) foule(.35); },
+    partez(t) { const r = racine(60); Music.lancer(t); creuser(.7, .25); jouerTampon(O.frappe('chute'), { t, v: .55, dst: N.jeu }); jouerTampon(O.frappe('crash'), { t, v: .16, dst: N.jeu }); accordI('scies', [r - 12, r, r + 4, r + 7, r + 12], { t, d: .55, v: .085, dst: N.jeu, r: .2 }); ton({ t, f: O.hz(r + 24), d: .5, v: .15, type: 'triangle', tenue: .3, dst: N.jeu }); foule(1); },
     // coup de fouet d'un bon départ, et hoquets d'un moteur noyé
     fouet(t, { force = 1 }) { const f = borne(force); souffle({ t, f: 300, f2: 6200, q: .8, a: .05, d: .75, v: .16 + .2 * f, dst: N.jeu }); ton({ t, f: 82, f2: 36, d: .5, v: .22 + .24 * f, dst: N.jeu }); jouerTampon(frapper('petard1'), { t: t + .02, v: .2 + .22 * f, dst: N.jeu }); if (f > .7) { const r = racine(60); [0, 4, 7, 12, 16].forEach((d, k) => { noteI('pince', r + d + 12, { t: t + .04 + k * .045, d: .12, v: .2, dst: N.jeu }); noteI('vibra', r + d + 12, { t: t + .04 + k * .045, d: .25, v: .2, dst: N.jeu }); }); jouerTampon(frapper('scintille'), { t: t + .25, v: .12, dst: N.jeu }); foule(1); } },
     noye(t) { [0, .16, .27, .5].forEach((k, i) => { jouerTampon(frapper('petard' + i % 4), { t: t + k, v: .3 - i * .05, taux: .6 - i * .06, dst: N.jeu }); }); ton({ t, f: 150, f2: 46, d: .7, v: .16, type: 'sawtooth', dst: N.jeu }); jouerTampon(frapper('soupapeLongue'), { t: t + .05, v: .16, taux: .75, dst: N.jeu }); },
@@ -352,7 +369,7 @@ const Son = (() => {
   }
 
   /* ---------- ambiance et conduite ---------- */
-  const AMBIANCES = { stade: [['foule', .3]], tokyo: [['pluie', .17], ['ville', .16]], touge: [['grillons', .12]], canyon: [['desert', .3]], boue: [['foret', .34], ['torrent', .06]], neige: [['ville', .2]], nuit: [['desert', .14]] }; // neige et nuit : l'hiver, sans pluie ni grillons
+  const AMBIANCES = { stade: [['foule', .24]], tokyo: [['pluie', .15], ['ville', .15]], touge: [['grillons', .055]], canyon: [['desert', .22]], boue: [['foret', .15], ['torrent', .05]], neige: [['ville', .17]], nuit: [['desert', .13]] }; // neige et nuit : l'hiver, sans pluie ni grillons
   const hiver = () => typeof Saison !== 'undefined' && Saison.actuelle === 'hiver';
   /* Une boucle qui ne tourne que lorsqu'on l'entend : même muette, une source coûte du calcul.
      Si sa matière n'est pas encore calculée, elle entre dès qu'elle est prête. */
@@ -370,11 +387,12 @@ const Son = (() => {
     demander('m:' + theme); suivis.clear(); if (amb) for (const a of amb) a.l.fermer(); amb = (AMBIANCES[hiver() && theme === 'tokyo' ? 'neige' : hiver() && theme === 'touge' ? 'nuit' : theme]).map(([n, v]) => ({ l: new Lit(n, N.ambiance), v }));
     prochainEvt = t + 3; if (!conduite) monterConduite();
   }
-  const DUR = ['vent', 'roul', 'cris', 'gomme', 'grav', 'gerbe', 'racle', 'crampons'], MOU = ['succion', 'eclabousse', 'gue', 'caillasse'], LITS = [...DUR, ...MOU];
+  const DUR = ['vent', 'roul', 'cris', 'gomme', 'grav', 'gerbe', 'racle', 'crampons', 'neige', 'autre', 'autreG'], MOU = ['succion', 'eclabousse', 'gue', 'caillasse'], LITS = [...DUR, ...MOU];
   function monterConduite() {
     const c = conduite = {}; c.ventF = biquad('lowpass', 500, .7, N.effets); c.vent = new Lit('vent', c.ventF); c.roulF = biquad('lowpass', 900, .5, N.effets); c.roul = new Lit('roulement', c.roulF);
     c.pan = x.createStereoPanner(); c.pan.connect(N.effets); c.pan.connect(N.jeuEnv); c.crisF = biquad('lowpass', 9000, .6, c.pan); c.cris = new Lit('crissement', c.crisF); for (const [k, n] of [['gomme'], ['grav', 'gravier'], ['racle']]) c[k] = new Lit(n || k, c.pan);
-    for (const k of ['gerbe', 'crampons', ...MOU]) c[k] = new Lit(k, N.effets);
+    c.autreP = x.createStereoPanner(); c.autreP.connect(biquad('lowpass', 4200, .5, N.effets)); c.autre = new Lit('crissement', c.autreP); c.autreG = new Lit('gravier', c.autreP);
+    for (const k of ['gerbe', 'crampons', 'neige', ...MOU]) c[k] = new Lit(k, N.effets);
   }
   // Petits événements lointains, au hasard
   const LOINTAINS = {
@@ -394,7 +412,7 @@ const Son = (() => {
   /* ---------- sol, sauts, obstacles, drift au score ---------- */
   const suivis = new Map(), frolements = new WeakMap(), recus = new Map(); // mémoire par voiture ; côté de chaque objet ; chocs des images sautées
   const MATIERES = { baril: 'tole', bus: 'tole', conteneur: 'tole', voiture: 'metal', rocher: 'pierre', beton: 'pierre', tronc: 'bois', arbre: 'bois', caisse: 'bois', pneus: 'pneus', foret: 'bois' };
-  let objets = [], moiPos = null, tBanque = -9, tFoule = -9, tens = null;
+  let objets = [], moiPos = null, moiAvant = 0, tBanque = -9, tFoule = -9, tens = null;
   const typeSol = v => { const s = v.sol?.type || v.sol; return s === 'eau' || s === 'boue' ? s : ''; };
   // Ce que l'on vient de heurter : l'objet le plus proche, sinon le bord de la piste
   function matiereProche() {
@@ -434,15 +452,15 @@ const Son = (() => {
   function finTension() { if (!tens) return; const T = tens, t = maintenant(); tens = null; T.g.gain.cancelScheduledValues(t); T.g.gain.setTargetAtTime(0, t, .02); for (const o of [T.o, T.p]) o.stop(t + .15); T.o.onended = () => T.g.disconnect(); }
 
   function image(e) {
-    if (!x || !e) return; derniere = horsLigne ? 0 : performance.now(); Music.tension = Math.max(e.tension || 0, elan); acc += e.dt || 0;
+    if (!x || !e) return; derniere = horsLigne ? 0 : performance.now(); Music.tension = Math.max(e.tension || 0, elan); if (e.course) Music.final = !!e.final; acc += e.dt || 0;
     if (acc < (allege.oui ? .024 : .011)) { for (const v of e.voitures || []) if (v.bump > 1 || v.choc > 0) { const r = recus.get(v.id) || recus.set(v.id, { bump: 0, choc: 0 }).get(v.id); r.bump = Math.max(r.bump, v.bump || 0); r.choc = Math.max(r.choc, v.choc || 0); } return; } const dt = Math.min(.1, acc); acc = 0;
     const th = MOTEURS[e.theme] ? e.theme : 'stade'; if (th !== theme) changerTheme(th);
-    const t = maintenant(), L = (e.voitures || []).map(v => { const r = recus.get(v.id); return { ...v, drift: angle(v), bump: Math.max(v.bump || 0, r?.bump || 0), choc: Math.max(v.choc || 0, r?.choc || 0) }; }), E = e.oreille || L.find(v => v.moi) || { x: 0, y: 0, h: 0 }, roule = !!e.course; recus.clear(); objets = e.objets || []; if (!roule) elan = 0;
+    const t = maintenant(), L = (e.voitures || []).map(v => { const r = recus.get(v.id); const o = { ...v, drift: angle(v), bump: Math.max(v.bump || 0, r?.bump || 0), choc: Math.max(v.choc || 0, r?.choc || 0) }; for (const k in o) if (typeof o[k] === 'number' && !Number.isFinite(o[k])) o[k] = 0; return o; }), E = e.oreille || L.find(v => v.moi) || { x: 0, y: 0, h: 0 }, roule = !!e.course; recus.clear(); objets = e.objets || []; if (!roule) elan = 0;
     if (!roule) { for (const v of voix) v.couper(); for (const k of LITS) conduite[k].regler(0, .12); finTension(); suivis.clear(); }
     viser(N.ambiance.gain, pause ? .3 : roule ? 1 : .45, .6);
-    reactionFoule *= Math.exp(-dt * .45); amb.forEach(a => a.l.regler(a.v * (th === 'stade' ? .75 + .5 * (e.tension || 0) + reactionFoule * .9 : 1) * (E.cockpit ? .6 : 1), .25));
+    reactionFoule *= Math.exp(-dt * .45); amb.forEach(a => a.l.regler(a.v * (th === 'stade' ? .75 + .5 * (e.tension || 0) + reactionFoule * .9 : 1) * (E.cockpit ? .6 : 1) * (roule ? 1 - .6 * borne((moiAvant - 8) / 40) : 1), .25)); // à grande vitesse, le vent couvre le lieu
     if (t > prochainEvt && !pause) { const l = LOINTAINS[th]; l[Math.random() * l.length | 0](); prochainEvt = t + 5 + Math.random() * 9; }
-    if (!roule) { oreille.pret = false; return; }
+    if (!roule) { oreille.pret = false; moiAvant = 0; return; }
 
     // vitesse de l'oreille, pour l'effet Doppler
     if (oreille.pret) { const vx = (E.x - oreille.x) / dt, vy = (E.y - oreille.y) / dt, k = Math.min(1, dt * 12); if (Math.hypot(vx, vy) < 130) { oreille.vx += (vx - oreille.vx) * k; oreille.vy += (vy - oreille.vy) * k; } } oreille.x = E.x; oreille.y = E.y; oreille.pret = true;
@@ -460,29 +478,33 @@ const Son = (() => {
       const s = vx * dx + vy * dy, o = oreille.vx * dx + oreille.vy * dy, dop = borne((343 + o * 1.4) / (343 + s * 1.4), .72, 1.4), droite = dx * sh - dy * ch, devant = dx * ch + dy * sh;
       suivre(v, dt, t, Math.abs(v.vf || 0), { g: 1 / (1 + (d / 9) ** 1.4), pan: borne(droite * Math.min(1, d / 5) * .85, -.9, .9) });
       if (q.neuf) { const V = Math.abs(v.vf || 0), G = q.M.allures; while (q.rapport < G.length - 1 && V > G[q.rapport] * .85) q.rapport++; q.neuf = false; }
-      q.maj(v, dt, { g: .5 / (1 + (d / 8) ** 1.35), pan: borne(droite * Math.min(1, d / 5) * .85, -.9, .9), doppler: dop, cockpit: false, sourd: (devant < 0 ? .75 : 1) * (E.cockpit ? .4 : 1) / (1 + d / 60) });
+      q.maj(v, dt, { g: .56 / (1 + (d / 9.5) ** 1.35), pan: borne(droite * Math.min(1, d / 5) * .85, -.9, .9), doppler: dop, cockpit: false, sourd: (devant < 0 ? .75 : 1) * (E.cockpit ? .4 : 1) / (1 + d / 60) });
       const p = avant.get(v.id); if (p !== undefined && p > 0 !== devant > 0 && d < 9 && Math.abs(s - o) + Math.hypot(vx - oreille.vx, vy - oreille.vy) > 9 && t - (q.tFrole || -9) > 1) { q.tFrole = t; souffle({ t, f: 1500, f2: 500, q: .7, a: .06, d: .28, v: .13, pan: borne(droite, -.9, .9), dst: N.jeu }); } avant.set(v.id, devant);
       if (v.bump > 3 && d < 45 && t - (q.tBump || -9) > .4) { q.tBump = t; jouerTampon(frapper('chocMoyen' + (Math.random() * 2 | 0)), { t, v: borne(v.bump / 14) * .3 / (1 + d / 10), pan: borne(droite, -.9, .9), dst: N.jeu }); }
     }
+    // les pneus des autres : seul le dérapage le plus présent s'entend, à sa place
+    let cg = 0, cp = 0, cs = 1; for (const { v, d } of autres) { if (v.air || d > 70) continue; const a = Math.hypot(v.vf || 0, v.vl || 0), q = Math.max(v.drift || 0, monter(2.5, 11, Math.abs(v.vl || 0)), (v.brule || 0) * 1.1) * (v.brule > .05 ? 1 : monter(4, 14, a)) / (1 + (d / 9) ** 1.5); if (q > cg) { cg = q; cp = borne(((v.x - E.x) * sh - (v.y - E.y) * ch) / Math.max(d, .5) * Math.min(1, d / 5) * .85, -.9, .9); cs = typeSol(v) ? 0 : 1; } }
+    const dur = !hiver() && (th === 'stade' || th === 'tokyo' || th === 'touge'), aut = conduite; viser(aut.autreP.pan, cp, .06); aut.autre.regler(!allege.oui && dur && cs ? .2 * cg : 0, .07, .86 + .12 * cg); aut.autreG.regler(allege.oui || dur && cs ? 0 : .3 * cg, .07, .95);
     for (const q of voix) if (!vus.has(q)) q.couper(); if (avant.size > 80) avant.clear();
 
     // pneus, vent, route : ce que vit la voiture du joueur (ou la plus rapide des deux)
     let V = 0, Vsol = 0, glisse = 0, bump = 0, combo = 0, gl = 0, long = 0, boue = 0, eau = 0, vase = 0, haut = 0, danger = 0, multi = 0; elan = 0;
     for (const v of moi) {
       if (v.mort) continue; const S = v.suivi, a = Math.hypot(v.vf || 0, v.vl || 0), terre = 1 - v.envol, lat = monter(2.2, 11, Math.abs(v.vl || 0)), pat = v.gaz > .8 && a > .4 && a < 10 ? .45 * (1 - a / 10) : v.gaz < -.7 && a > 14 ? .22 : 0; V = Math.max(V, a); haut = Math.max(haut, v.envol * borne(a / 25)); bump = Math.max(bump, v.bump || 0);
-      let g = Math.max(v.drift || 0, lat, v.hb && a > 8 ? .7 : 0) * monter(3, 13, a) * terre; if (v.brule > .05 && v.sol !== 'boue') g = Math.max(g, .35 + .6 * v.brule); S.glisse = g > .25 ? S.glisse + dt : Math.max(0, S.glisse - dt * 3); const roue = v.gaz > .3 ? v.gaz * (1 - borne(a / 26)) : 0;
+      let g = Math.max(v.drift || 0, lat, v.hb && a > 8 ? .7 : 0) * monter(3, 13, a) * terre; if (v.brule > .05 && v.sol !== 'boue') g = Math.max(g, .32 + .5 * v.brule); S.glisse = g > .25 ? S.glisse + dt : Math.max(0, S.glisse - dt * 3); const roue = v.gaz > .3 ? v.gaz * (1 - borne(a / 26)) : 0;
       if (v.sol === 'boue') { boue = Math.max(boue, monter(.5, 24, a) * .75 + .25 * g, roue * .7); vase = Math.max(vase, g, roue); } else if (v.sol === 'eau') eau = Math.max(eau, monter(1, 24, a) * (.85 + .15 * g), roue * .3); else { Vsol = Math.max(Vsol, a * terre); gl = Math.max(gl, g, pat * terre); if (Math.sign(v.vl || 0) * g !== 0 && Math.abs(g) > Math.abs(glisse)) glisse = Math.sign(v.vl) * g; long = Math.max(long, S.glisse); }
       if (objets.length) froler(v, a, t, S); danger = Math.max(danger, compter(v, S, dt, t)); if (S.chaine) { multi = Math.max(multi, S.idx); elan = Math.max(elan, .4 + .6 * S.idx / 8); } else if (v.chaine === undefined || !v.chaine) combo = Math.max(combo, v.combo || 0);
       const id = 'pad' + v.id, p = avant.get(id); if (v.pad && !p) jouer('turbo'); avant.set(id, v.pad ? 1 : 0);
     }
-    tendre(danger, t);
-    const c = conduite, u = borne(V / 75), w = borne(Vsol / 75), ck = E.cockpit ? 1 : 0, piste = th === 'boue' ? [.03, .62, .12] : { stade: [1, 0, 0], tokyo: [.62, 0, 1], touge: [1, .12, 0], canyon: [.3, 1, 0] }[hiver() ? 'neige' : th] || [.22, .75, th === 'tokyo' ? .35 : 0]; // sur la neige : moins de crissement, plus de roulement
-    c.vent.regler(.5 * u ** 1.9 * (ck ? .75 : 1) + .2 * haut * (ck ? .6 : 1), .08); viser(c.ventF.frequency, (260 + 3400 * u ** 1.5 + 900 * haut) * (ck ? .45 : 1), .1);
-    c.roul.regler(.24 * w ** .8 * (th === 'canyon' ? 1.35 : 1) * (ck ? 1.35 : 1), .06, .7 + .7 * u); viser(c.roulF.frequency, 260 + 1500 * u, .1);
+    tendre(danger, t); moiAvant = V;
+    const c = conduite, u = borne(V / 75), w = borne(Vsol / 75), ck = E.cockpit ? 1 : 0, froid = hiver(), piste = th === 'boue' ? [.03, froid ? .3 : .5, .1] : froid ? { stade: [.16, .16, .05], tokyo: [.2, .12, .22], touge: [.14, .18, 0], canyon: [.1, .3, 0] }[th] : { stade: [1, 0, 0], tokyo: [.6, 0, .85], touge: [1, .1, 0], canyon: [.3, .85, 0] }[th]; // [gomme qui crie, gravier, eau projetée]
+    c.neige.regler(froid ? .2 * monter(1.5, 22, Vsol) + .34 * gl : 0, .06, .72 + .45 * w + .2 * gl);
+    c.vent.regler(.36 * u ** 1.9 * (ck ? .75 : 1) + .2 * haut * (ck ? .6 : 1), .08); viser(c.ventF.frequency, (260 + 3400 * u ** 1.5 + 900 * haut) * (ck ? .45 : 1), .1);
+    c.roul.regler(.2 * w ** .8 * (th === 'canyon' ? 1.35 : 1) * (ck ? 1.35 : 1), .06, .7 + .7 * u); viser(c.roulF.frequency, 260 + 1500 * u, .1);
     // glisse longue : le cri s'efface au profit du grondement de la gomme, et ne tient jamais la même note
     const tenue = monter(.6, 2.2, long), vague = Math.sin(t * .83) * .5 + Math.sin(t * 2.17 + 1) * .3 + Math.sin(t * 5.3) * .2, cri = piste[0] * gl ** 1.3 * (ck ? .7 : 1);
-    c.cris.regler(cri * .36 * (1 - .58 * tenue) * (1 + .22 * vague * tenue), .045, .8 + .22 * gl + .22 * u + .07 * vague * tenue - .1 * tenue, .08); viser(c.crisF.frequency, 9000 - 5600 * tenue, .15); c.gomme.regler((.12 + .4 * tenue) * cri, .07, .72 + .5 * u + .2 * gl + .06 * vague, .12); viser(c.pan.pan, borne(glisse * .25, -.3, .3), .1);
-    c.grav.regler(piste[1] * (.09 * w + .42 * gl) * (th === 'boue' ? .8 : 1), .05, .8 + .5 * u); c.gerbe.regler(piste[2] * (.12 * w ** 1.3 + .16 * gl), .07); c.racle.regler(bump > .02 && V > 2 ? borne(.05 + bump * .03 + u * .16, 0, .3) : 0, bump > .02 ? .015 : .07);
+    c.cris.regler(cri * .28 * (1 - .58 * tenue) * (1 + .22 * vague * tenue), .045, .8 + .22 * gl + .22 * u + .07 * vague * tenue - .1 * tenue, .08); viser(c.crisF.frequency, 9000 - 5600 * tenue, .15); c.gomme.regler((.12 + .34 * tenue) * cri, .07, .72 + .5 * u + .2 * gl + .06 * vague, .12); viser(c.pan.pan, borne(glisse * .25, -.3, .3), .1);
+    c.grav.regler(piste[1] * (.08 * w + .32 * gl) * (th === 'boue' ? .8 : 1), .05, .8 + .5 * u); c.gerbe.regler(piste[2] * (.11 * w ** 1.3 + .13 * gl), .07); c.racle.regler(bump > .02 && V > 2 ? borne(.05 + bump * .03 + u * .16, 0, .3) : 0, bump > .02 ? .015 : .07);
     const terreux = th === 'boue' ? 1 : 0; c.crampons.regler(terreux * .17 * monter(2, 16, Vsol) * (1 - .4 * borne(Vsol / 50)) * (ck ? 1.4 : 1), .07, borne(Vsol / 10, .15, 5), .05); c.caillasse.regler((terreux * .13 * monter(5, 30, Vsol) + .1 * eau) * (1 + .8 * gl) * (ck ? 1.6 : 1), .08, .85 + .4 * u);
     c.succion.regler(.42 * boue * (ck ? .8 : 1), .06, .75 + .4 * borne(V / 30) + .25 * vase); c.eclabousse.regler(.24 * boue ** 1.2 * (.55 + .45 * vase) + .05 * eau, .05, .8 + .4 * borne(V / 30)); c.gue.regler(.4 * eau * (ck ? .7 : 1), .05, .75 + .45 * borne(V / 30));
     if (bump > 2.2) jouer('choc', { force: borne(bump / 16) });
@@ -491,7 +513,20 @@ const Son = (() => {
   }
 
   /* ---------- vie du module ---------- */
-  function veiller() { if (!x || cache) return; if (theme && performance.now() - derniere > 350) taire(); }
+  /* Cinq fois par seconde. Outre le silence quand le jeu ne parle plus, elle guette deux pannes de l'iPhone : le contexte
+     « interrupted » après un appel, Siri ou un réveil, et l'horloge qui reste figée alors que le contexte se dit en marche. */
+  let montre = { t: -1, fige: 0, essai: 0 };
+  function veiller() {
+    if (!x || cache) return; if (theme && performance.now() - derniere > 350) taire(); const m = montre, t = performance.now();
+    if (x.state !== 'running') { m.fige = 0; if (arme && dejaJoue && t - m.essai > 1500) { m.essai = t; x.resume()?.catch?.(() => {}); } return; }
+    dejaJoue = true; if (x.currentTime !== m.t) { m.t = x.currentTime; m.fige = 0; return; } if (++m.fige === 8) { const c = x; c.suspend()?.then?.(() => c === x && !cache && c.resume()).catch?.(() => {}); } else if (m.fige >= 25) { m.fige = 0; renaitre(); }
+  }
+  let dejaJoue = false;
+  // Repart d'un contexte neuf, avec la même musique
+  function renaitre() { const m = Music.nom, c = x; x = null; c.onstatechange = null; c.close()?.catch?.(() => {}); attente = m; montre = { t: -1, fige: 0, essai: 0 }; reveiller(); }
+  /* iPhone et bouton silencieux : par défaut le jeu le respecte et laisse jouer la musique du téléphone, comme un jeu de l'App Store.
+     Son.silencieux(true) : le son sort quand même. Depuis iOS 16.4 ; sans effet ailleurs. */
+  let forcer = false; function seance() { try { if (typeof navigator !== 'undefined' && navigator.audioSession) navigator.audioSession.type = forcer ? 'playback' : 'ambient'; } catch { /* refusé */ } }
   /* Chantier : tout ce qui est long à calculer, par petits morceaux. Ce qui est demandé passe devant.
      demander('m:touge') ou demander('b:vent') : vrai si c'est prêt, sinon c'est mis en tête de file. */
   const faits = new Set(); let chantier = [], ouvrier = 0;
@@ -516,14 +551,14 @@ const Son = (() => {
     if (!x || horsLigne || cache) return; if (x.state === 'running') return desarmer();
     try { const s = x.createBufferSource(); s.buffer = x.createBuffer(1, 1, 22050); s.connect(x.destination); s.start(0); } catch { /* contexte fermé */ } const c = x; c.resume()?.then?.(() => { if (c === x && c.state === 'running') desarmer(); }, () => {});
   }
-  if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', () => Son.silence(document.hidden)); addEventListener('pagehide', () => { if (x && !horsLigne) { cache = true; appliquer('general', 0); x.suspend()?.catch?.(() => {}); } }); addEventListener('pageshow', () => { if (!document.hidden) Son.silence(false); }); }
+  if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', () => Son.silence(document.hidden)); addEventListener('pagehide', () => { if (x && !horsLigne) { cache = true; appliquer('general', 0); x.suspend()?.catch?.(() => {}); } }); addEventListener('pageshow', () => { if (!document.hidden) Son.silence(false); }); addEventListener('focus', () => { if (x && !horsLigne && !document.hidden && x.state !== 'running') Son.silence(false); }); }
   function telephone() { if (typeof navigator === 'undefined') return false; const n = navigator; return !!n.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(n.userAgent || '') || n.maxTouchPoints > 1 && /Mac/.test(n.platform || ''); }
 
   function reveiller(ctx) {
     try {
       if (!x) {
         if (ctx && typeof ctx.createGain !== 'function') ctx = null; horsLigne = !!ctx; allege.oui = allege.choix === 'auto' ? !horsLigne && telephone() : allege.choix; NR = allege.oui ? 5 : 7;
-        x = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: allege.oui ? 'balanced' : 'interactive' }); O = Music.outils; const file = attente; attente = null;
+        if (!horsLigne) seance(); x = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: allege.oui ? 'balanced' : 'interactive' }); O = Music.outils; const file = attente; attente = null;
         N = {}; voix = []; theme = null; amb = conduite = tens = null; elan = 0; tBanque = tFoule = -9; palier = 0; acc = 0; avant.clear(); suivis.clear(); recus.clear(); for (const k in dernierSon) delete dernierSon[k];
         const e = gain(1); Music.brancher(x, e, !horsLigne, allege.oui); construire(); e.connect(N.musique); // Music fournit les outils, il faut donc le brancher avant de construire
         if (!horsLigne) { const c = x; c.onstatechange = () => { if (c === x && c.state !== 'running' && !cache) armer(); }; clearInterval(minuterie); minuterie = setInterval(veiller, 200); prechauffer(); }
@@ -535,12 +570,12 @@ const Son = (() => {
   // Change de version ; si le son tourne déjà, tout est reconstruit et la musique reprend
   function leger(oui) {
     if (oui === undefined) return allege.oui; allege.choix = oui === 'auto' || oui === null ? 'auto' : !!oui; const v = allege.choix === 'auto' ? telephone() : allege.choix;
-    if (!x || horsLigne || v === allege.oui) { if (!x) allege.oui = v; return v; } const m = Music.nom, c = x; x = null; c.onstatechange = null; c.close()?.catch?.(() => {}); attente = m; reveiller(); return allege.oui;
+    if (!x || horsLigne || v === allege.oui) { if (!x) allege.oui = v; return v; } renaitre(); return allege.oui;
   }
   let attente = null; // musique demandée avant le premier geste
 
   return {
-    reveiller, image, jouer, volumes, leger,
+    reveiller, image, jouer, volumes, leger, silencieux(oui) { if (oui !== undefined) { forcer = !!oui; seance(); } return forcer; }, get iphone() { return typeof navigator !== 'undefined' && !!navigator.audioSession; },
     volume(quoi, v) { if (!(quoi in volumes) || !Number.isFinite(+v)) return; volumes[quoi] = borne(+v); if (x) appliquer(quoi); },
     musique(nom) { if (!x) { attente = nom; return; } Music.jouer(nom || null); },
     get tension() { return Music.tension; }, set tension(v) { Music.tension = v; },

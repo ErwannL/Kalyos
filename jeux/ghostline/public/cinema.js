@@ -96,8 +96,8 @@ const Cinema = (() => {
   /* ---------- retransmission ---------- */
   // La caméra voit-elle la voiture sans quitter le couloir de la route ? (marge : bas-côtés dégagés)
   function visible(T, x, y, a, b) { const l = Math.hypot(x - a, y - b), n = Math.ceil(l / 5); for (let i = 1; i < n; i++) if (Sim.dist(T, x + (a - x) * i / n, y + (b - y) * i / n) > T.hw + 1.2) return false; return true; }
-  const ORDRE = ['bas', 'moyen', 'embarque', 'grue', 'bas', 'helico', 'moyen', 'bas', 'flanc', 'grue', 'moyen', 'face'];
-  const HAUTEUR = { bas: 1.15, moyen: 2.3, grue: 4.5 }, DUREE = { embarque: 2.6, flanc: 2.2, face: 1.9, helico: 4 };
+  const ORDRE = ['bas', 'moyen', 'embarque', 'grue', 'drone', 'bas', 'helico', 'moyen', 'bas', 'flanc', 'grue', 'drone', 'moyen', 'face'];
+  const HAUTEUR = { bas: 1.15, moyen: 2.3, grue: 4.5 }, DUREE = { embarque: 2.6, flanc: 2.2, face: 1.9, helico: 4, drone: 3.4, grille: 1.7 };
   // Un tremplin, un gué ou un obstacle arrive : caméra fixe posée juste après, tout près du sol. Vrai si le plan est lancé.
   const POSTES = { saut: [21, .42], gue: [6, .55], obstacle: [10, .8] };
   function guetter(T, v, m) {
@@ -111,7 +111,17 @@ const Cinema = (() => {
     } return false;
   }
   const travers = v => Math.atan2(v.vl || 0, Math.max(4, v.vf)); // angle entre le nez et la trajectoire
+  /* Départ filmé en deux plans : au ras du pneu arrière qui fume, puis une caméra basse posée plus loin que la meute voit arriver.
+     Vrai si le plan est lancé. */
+  function departTele(T, v, m) {
+    if (!(v.t < 1.5) || Math.abs(v.s || 0) > 40) return false; m.eye = null; m.type = 'grille'; m.fin = m.t - v.t + DUREE.grille; m.suite = true; return true;
+  }
   function choisir(T, v, m) {
+    if (departTele(T, v, m)) return;
+    if (m.suite) { // la meute arrive : objectif long, au bord de la piste, du côté extérieur
+      m.suite = false; const d = borne(v.vf * 2.1 + 14, 30, 62), k = T.K[Math.round(indice(T, v.idx + d)) % T.N], c = Math.abs(k) > .006 ? -Math.sign(k) : -1, e = point(T, v.idx + d, c * largeur(T), .6);
+      if (visible(T, v.x, v.y, e[0], -e[2])) { m.type = 'bas'; m.eye = e; m.fin = m.t + 6; m.pres = 1e9; return; }
+    }
     if (Math.abs(travers(v)) > .2 && v.vf > 8 && m.avantTravers !== true) { m.type = 'travers'; m.fin = m.t + 2.6; m.cap = undefined; m.avantTravers = true; return; } m.avantTravers = false;
     for (let essai = 0; essai < 4; essai++) {
       const type = ORDRE[m.n++ % ORDRE.length];
@@ -140,7 +150,12 @@ const Cinema = (() => {
     // point attaché à la voiture : a mètres devant, b à gauche, ramené dans la route
     const embarque = (a, b, h) => { let k = 1, x, y; do { x = v.x + (co * a - si * b) * k; y = v.y + (si * a + co * b) * k; k -= .12; } while (k > .4 && Sim.dist(T, x, y) > T.hw + .3); return [x, sol(T, x, y, v.idx) + h, -y]; };
     let r; if (m.type === 'embarque') r = vue(embarque(-4.6, 1.5, 1.05), embarque(12, -.6, .9), 72);
-    else if (m.type === 'flanc') r = vue(embarque(-1.2, 2.5, .72), embarque(5, .2, .75), 66);
+    else if (m.type === 'grille') { // derrière la roue arrière, du côté libre ; recule et se lève pendant que la voiture s'arrache
+      const u = borne((v.t || 0) / DUREE.grille, 0, 1); r = vue(embarque(-mix(4.2, 6.4, doux(u)), 2.3, mix(.5, 1.25, doux(u))), embarque(mix(3, 9, u), -.5, mix(.75, 1.1, u)), mix(58, 68, u));
+    } else if (m.type === 'drone') { // suit de haut avec un léger retard : on lit le dérapage, la fumée et la route devant
+      const cap = v.h + travers(v), e = m.vol === undefined || coupe ? 0 : cap - m.vol; m.vol = m.vol === undefined || coupe ? cap : m.vol + (e - Math.round(e / 6.2832) * 6.2832) * (1 - Math.exp(-dt * 2.6)); const u = 1 - (m.fin - t) / DUREE.drone, L = mix(9.5, 7.6, u), A = Math.cos(m.vol), B = Math.sin(m.vol); let k = 1, x, y;
+      do { x = v.x - A * L * k; y = v.y - B * L * k; k -= .08; } while (k > .5 && Sim.dist(T, x, y) > T.hw + .3); r = vue([x, Math.max(degagerXY(T, x, y, v.idx), sol(T, x, y, v.idx) + mix(4.3, 3.2, doux(u))), -y], [v.x + A * 5, z + .5, -v.y - B * 5], mix(56, 62, u));
+    } else if (m.type === 'flanc') r = vue(embarque(-1.2, 2.5, .72), embarque(5, .2, .75), 66);
     else if (m.type === 'face') r = vue(embarque(5.4, -.9, .85), embarque(-2, .3, .75), 58);
     else if (m.type === 'travers') { // recule devant la voiture, dans l'axe de sa trajectoire : du côté opposé au nez, on voit tout le flanc
       const cap = v.h + travers(v), e = m.cap === undefined ? 0 : cap - m.cap; m.cap = m.cap === undefined ? cap : m.cap + (e - Math.round(e / 6.2832) * 6.2832) * (1 - Math.exp(-dt * 5)); const A = Math.cos(m.cap), B = Math.sin(m.cap), g = Math.sign(travers(v)) || 1; let k = 1, x, y;
@@ -173,7 +188,8 @@ const Cinema = (() => {
     // on tourne sur une ellipse dans le repère de la route, resserrée du côté du mur le plus proche
     const i = v.idx, tx = T.TX[i], ty = T.TY[i], off = -(v.x - T.X[i]) * ty + (v.y - T.Y[i]) * tx, a = .5 + t * .3 + .5 * (1 - Math.exp(-t * .8)), c = Math.cos(a) * 5.7, s = Math.sin(a), b = s * borne(T.hw + .4 - Math.sign(s) * off, 1.9, 4.9);
     const x = v.x + tx * c - ty * b, y = v.y + ty * c + tx * b, e = doux(t / 3.5), z = sol(T, v.x, v.y, i);
-    return Object.assign(vue([x, sol(T, x, y, i) + mix(.7, 1.45, e) + .35 * Math.sin(t * .45), -y], [v.x, z + mix(.85, .65, e), -v.y], mix(56, 44, e)), { coupe: t < .02 });
+    // caméra basse, regard un peu au-dessus du toit : la voiture en bas de l'image, le ciel, les papiers et les fusées en haut
+    return Object.assign(vue([x, sol(T, x, y, i) + mix(.55, 1.05, e) + .25 * Math.sin(t * .45), -y], [v.x, z + mix(1.55, 1.3, e), -v.y], mix(62, 56, e)), { coupe: t < .02 });
   }
 
   return { intro, tele, menu, podium, INTRO, PLAN };

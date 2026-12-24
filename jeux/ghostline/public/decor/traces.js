@@ -64,7 +64,7 @@ const Traces = (() => {
           if(eau>.5){gl_FragColor=vec4(r*v.z,1.-d/${SILLAGE.toFixed(2)},step(d,${(SILLAGE * .98).toFixed(2)}),0.);return;}
           float q=(d-v.y-.10)/.10;gl_FragColor=vec4(r*v.z,exp(-q*q)*(.45+.4*v.z)*clamp(1.+b.x*sign(v.x),0.,1.7)*.62,r*f,r*v.w);}` }));
     gomme = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), brut({ blendEquation: THREE.ReverseSubtractEquation, uniforms: { k: { value: new THREE.Vector4() } }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform vec4 k;void main(){gl_FragColor=k;}' }));
-    pinceau.frustumCulled = gomme.frustumCulled = false; gomme.renderOrder = -1; scene.add(gomme, pinceau); return true;
+    pinceau.frustumCulled = gomme.frustumCulled = false; gomme.renderOrder = -1; scene.add(gomme, pinceau); { const av = R.getRenderTarget(); g.instanceCount = 1; R.setRenderTarget(cible); R.render(scene, camera); R.setRenderTarget(av); } /* un trait vide : les deux matières sont compilées au chargement, pas au départ */ return true;
   }
 
   /* ---------- journal des trajets (neige seulement) ---------- */

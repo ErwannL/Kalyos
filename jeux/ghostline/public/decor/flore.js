@@ -363,6 +363,8 @@ const Flore = (() => {
   /* ================= forêt : trois niveaux fondus ================= */
   /* liste : [{x, y, z, h, s, sy, c}]. D1, D2 : distances proche/moyen et moyen/lointain ; n1, n2 : nombre maximal de modèles.
      Le fondu se fait dans le shader par tramage complémentaire, selon la distance à la caméra de chaque vue. */
+  // Rien n'a changé depuis le dernier tri ? (sans fabriquer de texte à chaque image)
+  const pareil = (rep, lv, cams, g, cap) => { let ok = rep.length === 2 + cams.length * 3 && rep[0] === lv && rep[1] === cap; for (let i = 0; ok && i < cams.length; i++) { const c = cams[i], o = 2 + i * 3; ok = rep[o] === (c.x * g | 0) && rep[o + 1] === (c.y * g | 0) && rep[o + 2] === (c.z * g | 0); } if (ok) return true; rep.length = 0; rep.push(lv, cap); for (const c of cams) rep.push(c.x * g | 0, c.y * g | 0, c.z * g | 0); return false; };
   function foret(ctx, nom, liste, { D1 = 46, D2 = 120, D3 = 165, n1 = 8, n2 = 70, ombres = 40, balance = .1 } = {}) {
     if (!liste.length) return; const G = modele(nom), n = liste.length, mat = new Float32Array(n * 16), teinte = new Float32Array(n * 3), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), E = new THREE.Vector3();
     liste.forEach((q, i) => { M.compose(P.set(q.x, q.z || 0, -q.y), Q.setFromAxisAngle(Y, q.h || 0), E.set(q.s || 1, q.sy || q.s || 1, q.s || 1)).toArray(mat, i * 16); const c = habit(nom, q); teinte.set(c ? [c.r, c.g, c.b] : [1, 1, 1], i * 3); });
@@ -371,11 +373,11 @@ const Flore = (() => {
     // Ombres : le modèle moyen seul est dessiné dans la carte d'ombre, jamais à l'écran
     const O = ombres ? cree(G[1], min(n, ombres), m[1]) : null; if (O) { O.castShadow = true; O.receiveShadow = false; O.onBeforeRender = () => { O.userData.n = O.count; O.count = 0; }; O.onAfterRender = () => { O.count = O.userData.n; }; }
     const remplir = (q, ids) => { const cle = ids.join(); if (q.userData.ids === cle) return; q.userData.ids = cle; ids.forEach((i, k) => { q.instanceMatrix.array.set(mat.subarray(i * 16, i * 16 + 16), k * 16); q.instanceColor.array.set(teinte.subarray(i * 3, i * 3 + 3), k * 3); }); q.count = ids.length; q.instanceMatrix.needsUpdate = q.instanceColor.needsUpdate = true; };
-    let cle = ''; const d = new Float32Array(n), dmax = new Float32Array(n);
+    const d = new Float32Array(n), dmax = new Float32Array(n), rep = [];
     const D3p = D3;
     function maj() {
       const D3 = D3p * [.5, .66, 1, 1][ctx.level()]; // téléphones : la silhouette lointaine prend le relais plus tôt
-      const lv = ctx.level(), cams = ctx.cameras(), g = lv < 2 ? .5 : 2, k = lv + cams.map(c => `${c.x * g | 0},${c.y * g | 0},${c.z * g | 0}`).join() + ctx.cap(); if (k === cle) return; cle = k;
+      const lv = ctx.level(), cams = ctx.cameras(), g = lv < 2 ? .5 : 2, cap = ctx.cap(); if (pareil(rep, lv, cams, g, cap)) return;
       const garder = Math.ceil(n * [.3, .55, 1, 1][lv]); const fi = ctx.finesse(); let A = D1 * [0, .35, .85, 1][lv] * fi, B = D2 * [.28, .45, .9, 1][lv] * fi; const pres = [], moy = [];
       for (let i = 0; i < garder; i++) { let a = 1e9, b = 0; for (const c of cams) { const e = hypot(c.x - mat[i * 16 + 12], c.y - mat[i * 16 + 13], c.z - mat[i * 16 + 14]); a = min(a, e); b = max(b, e); } d[i] = a; dmax[i] = b; if (a < A) pres.push(i); if (a < B) moy.push(i); }
       const tri = (a, b) => d[a] - d[b]; pres.sort(tri); moy.sort(tri); const c1 = floor(min(n, n1) * [0, 0, .8, 1][lv]); if (pres.length > c1) { A = c1 ? d[pres[c1]] : 0; pres.length = c1; }
@@ -398,9 +400,9 @@ const Flore = (() => {
     const mat = new Float32Array(n * 16), col = new Float32Array(n * 3), L = []; let j = 0;
     for (const [, ids] of cases) { const deb = j; let z = 0; for (const i of ids) { const q = i * 6, h = P[q + 3], s = P[q + 4], sy = P[q + 5], c = cos(h) * s, e = sin(h) * s, a = j * 16; mat[a] = c; mat[a + 2] = -e; mat[a + 5] = sy; mat[a + 8] = e; mat[a + 10] = c; mat[a + 12] = P[q]; mat[a + 13] = P[q + 2]; mat[a + 14] = -P[q + 1]; mat[a + 15] = 1; if (o.incline) { mat[a + 1] = (P[q] * 7.3 % 1 - .5) * s * .7; mat[a + 9] = (P[q + 1] * 5.1 % 1 - .5) * s * .7; } col[j * 3] = liste.C[i * 3]; col[j * 3 + 1] = liste.C[i * 3 + 1]; col[j * 3 + 2] = liste.C[i * 3 + 2]; z += P[q + 2]; j++; } const u = ids[0] * 6; L.push({ x: (floor(P[u] / CASE) + .5) * CASE, y: (floor(P[u + 1] / CASE) + .5) * CASE, z: z / ids.length, deb, n: ids.length }); }
     const m = matiere(nom, { trans: .8, tapis: 1, ...o }), cap = min(n, maxi), q = new THREE.InstancedMesh(geo, m, cap); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); q.frustumCulled = false; q.receiveShadow = true; q.count = 0; ctx.grp.add(q);
-    let cle = ''; const maj = () => {
-      const lv = ctx.level(), cams = ctx.cameras(), k = lv + cams.map(c => `${c.x / 4 | 0},${c.y / 4 | 0},${c.z / 4 | 0}`).join() + ctx.cap(); if (k === cle) return; cle = k; const fi = ctx.finesse(), R = rayon * [.3, .5, .85, 1][lv] * (.4 + .6 * fi), lim = floor(cap * [.08, .19, 1, 1][lv] * fi); m.userData.u.uRayon.value = R;
-      const V = []; for (const c of L) { c.d = 1e9; for (const v of cams) c.d = min(c.d, hypot(v.x - c.x, v.y - c.z, -v.z - c.y)); if (c.d < R + CASE * .7 + 4 && ctx.vu(c.x, c.y, CASE + 4)) V.push(c); } V.sort((a, b) => a.d - b.d);
+    const rep = [], maj = () => {
+      const lv = ctx.level(), cams = ctx.cameras(); if (pareil(rep, lv, cams, .25, ctx.cap())) return; const fi = ctx.finesse(), R = rayon * [.3, .5, .85, 1][lv] * (.4 + .6 * fi), lim = floor(cap * [.08, .19, 1, 1][lv] * fi); m.userData.u.uRayon.value = R;
+      const V = []; for (const c of L) { c.d = 1e9; for (const v of cams) c.d = min(c.d, Math.sqrt((v.x - c.x) ** 2 + (v.y - c.z) ** 2 + (v.z + c.y) ** 2)); if (c.d < R + CASE * .7 + 4 && ctx.vu(c.x, c.y, CASE + 4)) V.push(c); } V.sort((a, b) => a.d - b.d);
       let t = 0; for (const c of V) { const e = min(c.n, lim - t); if (e <= 0) break; q.instanceMatrix.array.set(mat.subarray(c.deb * 16, (c.deb + e) * 16), t * 16); q.instanceColor.array.set(col.subarray(c.deb * 3, (c.deb + e) * 3), t * 3); t += e; }
       q.count = t; q.instanceMatrix.updateRange.count = t * 16; q.instanceColor.updateRange.count = t * 3; q.instanceMatrix.needsUpdate = q.instanceColor.needsUpdate = true;
     }; ctx.tick(maj); maj(); return q;

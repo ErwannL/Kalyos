@@ -356,12 +356,26 @@ const Sauts = (() => {
       if (nom === 'structure') m = ctx.add(Boue.tint(L), Decor.matter(), { cast: true });
       else { m = ctx.add(reunir(L), nom === 'dessus' ? dessus(th) : nom === 'marque' ? marquage(th) : dessous, { cast: nom === 'dessous' }); if (nom === 'marque') { m.material.userData.sansNeige = true; m.renderOrder = 1; } }
       m.geometry.computeBoundingSphere(); m.frustumCulled = true; m.name = 'saut ' + nom; }
+    if (!fin) souder(ctx.grp);
     if (affiche.p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(affiche.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(affiche.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(affiche.u, 2)); g.setIndex(affiche.i); const m = ctx.add(g, affiches(ctx)); m.material.userData.sansNeige = true; m.name = 'saut affiches'; m.frustumCulled = false; }
     if (drapeaux.length) ctx.many(drapeau(), Decor.matter(), drapeaux, { cast: fin });
     if (socles.length) ctx.many(socleFeu(), Decor.matter(), socles, { cast: fin });
     if (balises.length) ctx.many(balise(), Decor.matter(), balises);
     if (cailloux.length) ctx.detail(ctx.many(Boue.tint([[galet(fin ? 2 : 1, r), '#8a857a', { tint: 1, rough: .55 }]]), Decor.matter(), cailloux, { recv: true }));
     if (feux.length) allumer(ctx, feux);
+  }
+
+  /* Qualités 0 et 1 : les pièces d'une même matière (boues, gués, dessus de tremplins, marquages) ne font qu'un appel de dessin.
+     Alleger ne peut pas s'en charger : elles sont transparentes ou lisent les traces de pneus. */
+  function souder(grp) {
+    const F = new Map(); for (const m of grp.children) if (/^(boue profonde|gué|saut (dessus|marque))$/.test(m.name) && m.geometry.index) { const c = m.material.uuid + m.renderOrder; F.has(c) ? F.get(c).push(m) : F.set(c, [m]); }
+    for (const L of F.values()) {
+      if (L.length < 2) continue; const a = L[0].geometry, noms = Object.keys(a.attributes); if (L.some(m => Object.keys(m.geometry.attributes).join() !== noms.join() || noms.some(k => m.geometry.attributes[k].isInterleavedBufferAttribute || m.geometry.attributes[k].array.constructor !== a.attributes[k].array.constructor))) continue;
+      let nv = 0, ni = 0; for (const m of L) { nv += m.geometry.attributes.position.count; ni += m.geometry.index.count; } const g = new THREE.BufferGeometry(), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+      for (const k of noms) { const s = a.attributes[k], T = new s.array.constructor(nv * s.itemSize); let o = 0; for (const m of L) { const x = m.geometry.attributes[k].array; T.set(x, o); o += x.length; } g.setAttribute(k, new THREE.BufferAttribute(T, s.itemSize, s.normalized)); }
+      let v = 0, i = 0; for (const m of L) { const x = m.geometry.index.array; for (let j = 0; j < x.length; j++) I[i++] = x[j] + v; v += m.geometry.attributes.position.count; } g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
+      L[0].geometry = g; a.dispose(); for (const m of L.slice(1)) { grp.remove(m); m.geometry.dispose(); }
+    }
   }
 
   // Veilleuse permanente ; grande flamme, gerbe ou fumée quand une voiture s'envole tout près
