@@ -350,13 +350,16 @@
     const rect = (v0, v1, z0, z1) => [[v0, z0], [v0, z1], [v1, z1], [v1, z0]];
     pieces.push([balaye([[-9, -.1], [-9, -.7], [-5, -2.6], [5, -2.6], [9, -.7], [9, -.1]].reverse()), '#4c4860', { em: .16, rough: .8 }], [balaye(rect(-8.7, 8.7, -.12, 0).reverse()), '#2b2836', { em: .25 }], [[-8, -4.65, -1.2, 1.2, 4.65, 8].map(v => balaye(rect(v - .09, v + .09, -.05, .02).reverse())), '#e8e4f4', { em: .55 }], [[...deux(s => balaye(rect(s * 9 - .15, s * 9 + .15, -.2, 1.05).reverse())), balaye(rect(-.25, .25, 0, .9).reverse())], '#77728c', { em: .22 }], [deux(s => balaye(rect(s * 9.2 - .08, s * 9.2 + .08, -.5, -.28).reverse())), '#ff9a3c', { em: 2 }]);
     const gris = lineaire('#8a86b8', .3), cable = lineaire('#d9e4ff', .42), ambre = lineaire('#ffb35c', 3);
-    for (const u of [-88, 88]) {
+    // Les deux pieds de chaque pylône restent hors de la route : on le décale le long du tablier, et on s'en passe s'il n'a pas de place
+    const pied = u => [13, -13].every(v => { const p = A.P(u, v); return clear(p.x, p.y, HW + 4.5); }), pylones = [];
+    for (const u0 of [-88, 88]) for (let k = 0; k < 40; k++) { const u = u0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 4; if (pied(u)) { pylones.push(u); break; } }
+    for (const u of pylones) {
       const y = haut(u), top = y + 66, O = [W(u, 0, 0), W(u, 0, 0)]; for (const s of [1, -1]) { B.pousse(W(u, s * 13, 0), W(u, s * 11.6, y - 2), 3, gris.map(v => v * .7)); B.pousse(W(u, s * 11.6, y - 2), W(u, s * 1.6, y + 42), 2.3, gris); B.pousse(W(u, s * 1.4, y + 40), W(u, s * 1.4, top), 2, gris.map(v => v * 1.2)); B.pousse(W(u, s * 12.9, y - 2), W(u, s * 2.9, y + 42), .3, lineaire('#38f3ff', 1.6)); }
       for (const [z, w] of [[y - 3.6, 12], [y + 26, 5], [top - 1, 1.6]]) B.pousse(W(u, -w, z), W(u, w, z), 1.7, gris);
       for (let k = 1; k <= 11; k++) for (const e of [1, -1]) for (const s of [1, -1]) B.pousse(W(u, s * 1.4, y + 41 + k * 2.1), W(u + e * k * 7.4, s * 8.9, haut(u + e * k * 7.4) + .6), .2, cable);
       halos.push([W(u, 0, top + 1.5), 5, '#ff2a1a', 1]);
     }
-    for (let u = -L + 10; u < L; u += 44) { if (Math.abs(Math.abs(u) - 88) < 22) continue; const p = A.P(u); if (clear(p.x, p.y, HW + 6)) { B.pousse(W(u, 0, 0), W(u, 0, haut(u) - 4), 2.8, gris.map(v => v * .6)); B.pousse(W(u, -6.5, haut(u) - 3.2), W(u, 6.5, haut(u) - 3.2), 1.9, gris.map(v => v * .7)); } }
+    for (let u = -L + 10; u < L; u += 44) { if (pylones.some(q => Math.abs(q - u) < 22)) continue; const p = A.P(u); if (clear(p.x, p.y, HW + 6)) { B.pousse(W(u, 0, 0), W(u, 0, haut(u) - 4), 2.8, gris.map(v => v * .6)); B.pousse(W(u, -6.5, haut(u) - 3.2), W(u, 6.5, haut(u) - 3.2), 1.9, gris.map(v => v * .7)); } }
     for (let u = -L + 6; u < L; u += 22) { const y = haut(u); B.pousse(W(u, 0, y), W(u, 0, y + 9), .22, gris); B.pousse(W(u, -3, y + 9), W(u, 3, y + 9), .18, gris); for (const s of [1, -1]) B.pousse(W(u - .5, s * 3, y + 8.9), W(u + .5, s * 3, y + 8.9), .5, ambre); }
     // voitures : petites mais complètes (caisse, vitres, roues, phares)
     const { box, round, cyl } = Cars, voiture = tint([[[round(4.3, .62, 1.76, 0, .62, 0, .1), round(2.3, .5, 1.5, -.2, 1.12, 0, .16)], '#ffffff', { tint: 1, rough: .3, metal: .3, em: .12 }], [box(1.9, .34, 1.54, -.2, 1.14, 0), '#0b0f16', { rough: .1 }], [[-1.35, 1.35].flatMap(x => deux(s => cyl(.32, .22, x, .32, s * .78, 10))), '#101114', {}], [deux(s => box(.1, .24, .5, 2.16, .7, s * .6)), '#fff3d2', { em: 14 }], [deux(s => box(.1, .2, .55, -2.16, .75, s * .58)), '#ff1a0c', { em: 9 }]]);
@@ -460,14 +463,14 @@
           float dt=(t1-t0)/pas,j=.3+.45*fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5),loin=exp(-t0*.00055);
           if(loin>.02)for(float i=0.;i<24.;i++){if(i>=pas||T<.03)break;vec3 p=cameraPosition+r*(t0+dt*(i+j));float h=(p.y-y0)/(e-y0),k=dens(p,h);if(k<.01)continue;
             float o=1.-exp(-k*dt*.02),z=texture2D(n,p.xz*.0011+.37).r;
-            vec3 ville=mix(vec3(.30,.055,.17),mix(vec3(.34,.12,.05),vec3(.06,.13,.32),smoothstep(.45,.75,z)),smoothstep(.25,.6,z));
-            vec3 c=ville*(.10+1.15*pow(max(0.,1.-h),2.2))*(1.15-.65*k)+vec3(.10,.13,.24)*h*.55+vec3(.75,.8,1.)*pow(g,40.)*(1.-k*.75)*.5;
+            vec3 ville=mix(vec3(.30,.15,.07),mix(vec3(.23,.16,.11),vec3(.09,.12,.17),smoothstep(.45,.75,z)),smoothstep(.25,.6,z));
+            vec3 c=ville*(.10+1.15*pow(max(0.,1.-h),2.2))*(1.15-.65*k)+vec3(.08,.10,.14)*h*.55+vec3(.75,.8,1.)*pow(g,40.)*(1.-k*.75)*.5;
             col+=T*o*c;T*=1.-o;}
-          col=mix(vec3(.07,.014,.075)*(1.-T),col,loin);
+          col=mix(vec3(.055,.042,.032)*(1.-T),col,loin);
           // lune : sphère ombrée avec mers, halo diffus
           vec3 u=normalize(cross(L,vec3(0.,1.,0.))),v=cross(u,L);vec2 q=vec2(dot(r,u),dot(r,v))/.032;float f=dot(q,q),a=0.;vec3 lu=vec3(0.);
           if(g>.9){float z=sqrt(max(0.,1.-f)),s=clamp(dot(vec3(q,z),normalize(vec3(-.5,.35,.8))),0.,1.),m=texture2D(n,q*.16+.3).r*.6+texture2D(n,q*.31).g*.4;a=smoothstep(1.,.93,f);lu=vec3(1.,.95,.84)*(.05+.62*s)*mix(.4,1.1,smoothstep(.35,.62,m))*a;}
-          float voile=mix(T,1.,.22);lu=lu*voile+vec3(.34,.36,.55)*(pow(g,900.)*.16+pow(g,90.)*.09+pow(g,14.)*.03);
+          float voile=mix(T,1.,.22);lu=lu*voile+vec3(.36,.39,.46)*(pow(g,900.)*.16+pow(g,90.)*.09+pow(g,14.)*.03);
           gl_FragColor=vec4(col+lu,1.-T*(1.-a*.9*voile));
           #include <encodings_fragment>
         }` }));
@@ -481,7 +484,7 @@
     grp.add(B.mesh(loin)); add(tint(pieces), loin, { noRecv: 1 }); balises(ctx, halos);
     helicoptere(ctx, Decor.matter(), mobiles); dirigeable(ctx, loin, img); drones(ctx, Decor.matter(), img); nuee(ctx, s.nuee);
     // projecteurs qui balaient le ciel, par groupes, depuis les toits lointains
-    for (let g = 0; g < 5; g++) { const a = g / 5 * TAU + r(), X = (x0 + x1) / 2 + Math.cos(a) * ((x1 - x0) / 2 + 150), Y = (y0 + y1) / 2 + Math.sin(a) * ((y1 - y0) / 2 + 150), c = lineaire(['#9fc4ff', '#ff8ad0', '#b9a2ff', '#8ff2ff', '#ffd9a0'][g], .17); for (let k = 0; k < 2; k++) { const f = r() * 6, v = .16 + r() * .12; mobiles.push({ p: [X + k * 9, 24, -Y], d: [0, 1, 0], l: 330, r: 13, c, bouge: (t, o) => { o.d = [.42 * Math.sin(t * v + f + k * 1.4), 1, .42 * Math.cos(t * v * .83 + f - k)]; } }); } }
+    for (let g = 0; g < 5; g++) { const a = g / 5 * TAU + r(), X = (x0 + x1) / 2 + Math.cos(a) * ((x1 - x0) / 2 + 150), Y = (y0 + y1) / 2 + Math.sin(a) * ((y1 - y0) / 2 + 150), c = lineaire(['#cfe0ff', '#ffe2c0', '#e8eef8', '#bfe8f2', '#ffd9a0'][g], .12); for (let k = 0; k < 2; k++) { const f = r() * 6, v = .16 + r() * .12; mobiles.push({ p: [X + k * 9, 24, -Y], d: [0, 1, 0], l: 330, r: 13, c, bouge: (t, o) => { o.d = [.42 * Math.sin(t * v + f + k * 1.4), 1, .42 * Math.cos(t * v * .83 + f - k)]; } }); } }
     faisceaux(ctx, fixes, mobiles);
     // le reflet, flou, se passe des petites pièces
     for (const m of grp.children.slice(n0)) { const g = m.geometry, n = g ? (g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.instanceMatrix.count : 1) : 0; if (n < 15000 || m.isPoints) m.userData.reflet = false; }

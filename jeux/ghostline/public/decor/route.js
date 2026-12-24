@@ -240,7 +240,7 @@ const RouteKit = (() => {
             eau*=1.-cou; film*=1.-.95*cou; voile=1.-.93*cou;
             col*=mix(1.,mix(.72,.42,eau),1.-cou); pente*=mix(1.,mix(.8,.05,eau),1.-cou); rugo=mix(mix(rugo*.5,.05,eau),rugo,cou);
           #elif defined(TOKYO)
-            col*=mix(mix(.72,1.35,chasse),.42,eau); pente*=mix(.8,.05,eau); pente.xz+=rond*.2*eau; rugo=mix(rugo*mix(.5,.85,chasse),.05,eau);
+            col*=mix(mix(.58,1.2,chasse),.3,eau); pente*=mix(.8,.05,eau); pente.xz+=rond*.2*eau; rugo=mix(rugo*mix(.5,.85,chasse),.05,eau);
           #else
             col*=mix(1.,mix(.52,.36,eau),film); pente*=mix(1.-.35*film,.04,eau); pente.xz+=rond*.2*eau; rugo=mix(mix(rugo,rugo*.42,film),.04,eau);
             { vec3 vu=normalize(vW-cameraPosition),nn=normalize(vNW+pente*.55),re=reflect(vu,nn); float f0=1.-clamp(dot(-vu,nn),0.,1.),fr=.02+.98*f0*f0*f0*f0*f0, h=max(re.y,0.);
@@ -259,9 +259,9 @@ const RouteKit = (() => {
           #ifdef TOKYO
           if(uMirOn>.5){
             vec4 u=uMir*vec4(vW,1.); vec2 q=u.xy/u.w,j=pente.xz*mix(.045,.2,eau); float k=clamp(14./loin,.25,1.);
-            vec3 net=texture2D(tMir,q+j*k,.4).rgb,flou=vec3(0.); for(int i=0;i<6;i++){float e=float(i)-2.; flou+=texture2D(tMir,q+j*k+vec2(0.,e*.022),3.2).rgb;} flou/=6.;
+            vec3 net=texture2D(tMir,q+j*k,.4).rgb,flou=vec3(0.); for(int i=0;i<6;i++){float e=float(i)-2.; flou+=texture2D(tMir,q+j*k+vec2(0.,e*.034),2.7).rgb;} flou/=6.;
             float fr=1.-clamp(normalize(vViewPosition).y*0.+abs(normalize(cameraPosition-vW).y),0.,1.); fr*=fr;
-            float grav=.55+.75*g1.b*g1.a; lueur+=mix(flou*(.12+.85*fr*fr)*grav*film,net*(.1+.85*fr*fr),eau)*mix(1.,.65,pe)*voile;
+            float grav=.55+.75*g1.b*g1.a; flou*=.55+.9*smoothstep(.05,.7,dot(flou,vec3(.33))); lueur+=mix(flou*(.14+1.25*fr*fr)*grav*film,net*(.12+1.05*fr*fr),eau)*mix(1.,.65,pe)*voile;
           }
           #endif`;
   // Même calcul que le shader, en JavaScript : y a-t-il une flaque ici ? (repère du circuit) Les gerbes s'en servent.
@@ -314,12 +314,19 @@ const RouteKit = (() => {
         #ifdef STADE
           age=.6*smoothstep(.5,.7,mc1.g); fi.r*=.75; // piste bien entretenue
         #endif
-        goudron=max(goudron,fi.g*.85*age); col*=1.-.8*fi.r*max(age,.12);
+        goudron=max(goudron,fi.g*.5*age); col*=1.-.8*fi.r*max(age,.12);
         col*=1.-.55*fi.b*smoothstep(.35,.6,mc2.b); col=mix(col,vec3(.012,.012,.014),goudron); rugo=mix(rugo,.42,goudron); pente*=1.-.7*goudron;
         // gomme déposée sur la trajectoire, plus dense au freinage
         float strie=texture2D(tMacro,vec2(off*.55,s*.006)).b,strie2=texture2D(tMacro,vec2(off*1.7+.3,s*.011)).r,dl=off-vA.z;
         float gomme=clamp((gau((dl-.8)/.42)+gau((dl+.8)/.42)+.55*gau(dl/2.1))*(.35+1.1*strie)*vA.w+vA.w*.75*smoothstep(.6,.85,strie2)*gau(dl/3.),0.,1.);
         col=mix(col,col*.3,gomme*.85); rugo=mix(rugo,.6,gomme*.8);
+        #ifdef STADE
+          // billes de gomme rejetées hors de la trajectoire, et blocages de roues isolés avant les virages
+          { float hors=smoothstep(1.5,3.3,abs(dl))*clamp(vA.w*1.3,0.,1.); vec2 qb=P*15.,ib=floor(qb); float hb=hs(ib),tb=.10+.16*hs(ib+9.); vec2 cb=fract(qb)-.5-(vec2(hs(ib+3.),hs(ib+7.))-.5)*.5;
+            float bille=step(.9-.5*hors*smoothstep(.3,.75,mc3.g),hb)*smoothstep(tb,tb*.5,length(cb*vec2(1.,1.7)))*hors*smoothstep(26.,9.,loin); col=mix(col*(1.-.16*hors*(.4+mc3.g)),vec3(.012,.012,.013),bille*.9); pente.xz+=cb*bille*3.;
+            float cz=floor(s/47.),hz=hs(vec2(cz,8.)),lz=(s-cz*47.-5.)/34.,ax=vA.z+(hz-.5)*5.+sin(lz*1.7+hz*9.)*.7; // deux bandes parallèles, plus noires à la fin
+            float bloc=step(.45,hz)*(bande(off-ax,.17,wo)+bande(off-ax-1.62,.17,wo))*smoothstep(0.,.7,lz)*smoothstep(1.,.97,lz)*(.35+.65*strie2); col=mix(col,col*.32,bloc*.8); rugo=mix(rugo,.55,bloc*.7); }
+        #endif
         col*=1.+.16*smoothstep(uHW-2.4,uHW-.9,ao)*(1.-gomme); // bords plus clairs : poussière
         // caniveau en béton au ras du bord
         float can=clamp((ao-uHW+.44)/wo+.5,0.,1.);
@@ -375,9 +382,9 @@ const RouteKit = (() => {
       float a=(P.x*.8+P.y*.6)/7.,sens=smoothstep(-.5,.5,(.25-abs(fract(a*.5)-.5))*14./max(w,.12)); // une bande sur deux, tondue dans l'autre sens
       sens=mix(sens,.5,smoothstep(.8,3.5,w)); vec2 q=mat2(.8,.6,-.6,.8)*P*.55; if(sens>.5)q=-q;
       vec4 h=texture2D(tHerbe,q),h2=texture2D(tHerbe,q.yx*.23+.3);
-      vec3 col=mix(vec3(.048,.092,.022),vec3(.076,.134,.034),sens);
+      vec3 col=mix(vec3(.050,.080,.024),vec3(.080,.118,.040),sens);
       col*=mix(.45,1.5,h.b*.5+h.a*.5)*mix(.8,1.2,h2.a)*(.75+.5*mc1.r)*(.82+.36*mc2.g);
-      col=mix(col,vec3(.16,.155,.05)*(.6+.8*h.a),.32*smoothstep(.58,.95,mc2.b*.6+mc3.r*.4)); col=mix(col,vec3(.05,.1,.02),.4*smoothstep(.55,.8,mc1.b));
+      col=mix(col,vec3(.17,.15,.065)*(.6+.8*h.a),.6*smoothstep(.42,.85,mc2.b*.6+mc3.r*.4)); col=mix(col,vec3(.05,.1,.02),.4*smoothstep(.55,.8,mc1.b));
       vec3 pente=vec3(h.r-.5,0.,h.g-.5)*.9; float rugo=.95,metal=0.; vec3 lueur=vec3(0.);
       #ifdef NEIGE
         // champ de neige : ondulations du vent, touffes d'herbe qui percent là où la couche est mince
@@ -566,7 +573,7 @@ Decor.part('stade', 'route', 0, ctx => {
   const { T, HW, r, at, clear, curve, add, many, lin, box, occupy, tick } = ctx, { tint, lod } = Decor, K = RouteKit, N = T.N, mat = K.brute('stade'), CH = K.Chantier(ctx);
   add(new THREE.PlaneGeometry(5000, 5000, 60, 60).rotateX(-Math.PI / 2).translate(0, -.12, 0), K.solHerbe());
   K.chaussee(ctx, 'stade');
-  const rouge = lin('#c9240f'), bleu = lin('#1268bb'), craie = lin('#c4c4bf'), blanc = lin('#e2dccf'), chaud = i => Math.abs(curve(((i % N) + N) % N)) > .012;
+  const rouge = lin('#a82a1c'), bleu = lin('#23527f'), craie = lin('#b9b8b1'), blanc = lin('#cfcabd'), chaud = i => Math.abs(curve(((i % N) + N) % N)) > .012;
 
   // Vibreurs : rampe inclinée à dents, un mètre par modèle
   const dents = (() => {
@@ -634,18 +641,21 @@ Decor.part('tokyo', 'route', 10, ctx => {
 
   // Trois sortes de bordures : muret, garde-corps en tube, bornes devant les passages
   const genre = (i, s) => passe[i] ? 2 : (Math.floor(i / 24) + (s > 0 ? 1 : 0)) % 4 === 3 ? 1 : 0;
-  const neons = ['#ff2d95', '#19d3ff'].map(lin), neon = (i, s) => neons[Math.floor(i / 24 + (s > 0 ? 1 : 0)) % 2], beton = lin('#4d5160'), clair = lin('#b9bcc8'), acier = lin('#c9ced8');
-  const mel = (a, b, k) => new THREE.Color(a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k), halo = neons.map(c => [0, .1, .42, .3, .12].map(k => mel(beton, c, k)));
+  // Tubes : couleur vive dans les virages (guide de trajectoire), blanc chaud ou éteints en ligne droite, par sections de 24 m
+  const neons = ['#ff2f4f', '#19c8e8', '#ffbf7a', '#12151a'].map(lin), sorte = []; for (const c of [0, 1]) for (let k = 0; k <= N / 24; k++) { let q = 0; for (let i = k * 24; i < k * 24 + 24; i += 3) q = Math.max(q, Math.abs(curve(i % N))); (sorte[c] = sorte[c] || []).push(q > .016 ? c : (k + c) % 3 ? 3 : 2); }
+  const lum = (i, s) => sorte[s > 0 ? 1 : 0][Math.floor(i / 24)] ?? 3, neon = (i, s) => neons[lum(i, s)], beton = lin('#55575b'), clair = lin('#b9bcc8'), acier = lin('#c9ced8');
+  const mel = (a, b, k) => new THREE.Color(a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k), halo = neons.map((c, n) => [0, .1, .42, .3, .12].map(k => n === 3 ? beton : mel(beton, c, k * (n === 2 ? .7 : 1))));
   const granit = tint([[K.prisme([[-.004, 0], [.04, .17], [.24, .17], [.24, 0]], .985, .016), '#9a9ba6', { rough: .7, tint: 1 }]]), chape = tint([[K.prisme([[.17, .77], [.17, .86], [.53, .86], [.53, .77]], 1.985, .014), '#8e919f', { rough: .7 }], [box(.16, .78, .05, 0, .39, .205), '#7b7f8f', { rough: .8 }]]);
   const poteau = tint([[new THREE.CylinderGeometry(.045, .045, 1.02, 12).translate(0, .51, .37), '#d5d9e2', { rough: .35, metal: .5 }], [new THREE.SphereGeometry(.052, 12, 6).translate(0, 1.03, .37), '#ffb020', { rough: .4, em: .8 }], [[box(.17, .02, .17, 0, .02, .37), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => new THREE.CylinderGeometry(.013, .013, .04, 6).translate(a * .06, .04, .37 + b * .06))], '#8b909c', { rough: .4, metal: .7 }]]);
   const teintes = [0, .06, .12, .2].map(k => mel(lin('#ffffff'), lin('#70737f'), k * 2));
   for (const s of [1, -1]) {
     for (let i = 0; i < N; i++) CH.pose(granit, i + .5, s * HW, s, { nom: 'bord', c: teintes[(i * 7) % 4] });
     for (let i = 0; i < N - 1; i += 2) { const g = genre(i + 1, s); if (g === 0) CH.pose(chape, i + 1, s * HW, s, { nom: 'bord' }); else if (g === 1) CH.pose(poteau, i + 1, s * HW, s, { nom: 'bord' }); }
-    CH.profil([[.215, .1], [.215, .4], [.215, .68], [.215, .78]], { nom: 'bord', cote: s, si: i => genre(i, s) === 0, aux: [.5, 0, .85, 0], col: (i, k, e) => halo[Math.floor(i / 24 + (s > 0 ? 1 : 0)) % 2][k + e] });
+    for (const eteint of [0, 1]) CH.profil([[.215, .1], [.215, .4], [.215, .68], [.215, .78]], { nom: 'bord', cote: s, si: i => genre(i, s) === 0 && (lum(i, s) === 3) === !!eteint, aux: [eteint ? 0 : .4, 0, .85, 0], col: (i, k, e) => halo[lum(i, s)][k + e] });
     CH.profil([[.49, .8], [.49, 0]], { nom: 'bord', cote: s, si: i => genre(i, s) === 0, col: () => beton });
     for (const y of [.4, .7, .96]) CH.profil(K.tube(.37, y, .028, 7), { nom: 'bord', cote: s, doux: 1, si: i => genre(i, s) === 1, col: () => acier, aux: [0, 0, .3, .6] });
-    CH.profil(K.tube(.13, .66, .027, 8), { nom: 'bord', cote: s, doux: 1, si: i => genre(i, s) !== 2, col: i => neon(i, s), aux: [2.6, 0, .4, 0] });
+    CH.profil(K.tube(.13, .66, .027, 8), { nom: 'bord', cote: s, doux: 1, si: i => genre(i, s) !== 2 && lum(i, s) !== 3, col: i => neon(i, s), aux: [1.9, 0, .4, 0] });
+    CH.profil(K.tube(.13, .66, .027, 8), { nom: 'bord', cote: s, doux: 1, si: i => genre(i, s) !== 2 && lum(i, s) === 3, col: i => neon(i, s), aux: [0, 0, .25, .2] });
   }
   // Colliers des tubes néon et bornes lumineuses des passages
   // (une matière partagée entre objets instanciés demande que tous aient une couleur)
@@ -654,7 +664,7 @@ Decor.part('tokyo', 'route', 10, ctx => {
   many(tint([[new THREE.CylinderGeometry(.07, .085, .82, 16).translate(0, .41, 0), '#30343f', { rough: .4, metal: .5 }], [new THREE.SphereGeometry(.07, 16, 6, 0, 6.3, 0, 1.57).translate(0, .82, 0), '#30343f', { rough: .4, metal: .5 }], [new THREE.CylinderGeometry(.076, .076, .05, 16).translate(0, .7, 0), '#ffb648', { em: 3.2 }], [new THREE.CylinderGeometry(.11, .12, .03, 16).translate(0, .015, 0), '#6d7280', { rough: .5, metal: .6 }]]), mat, bornes.map(q => ({ ...q, c: blancPur })), { cast: 1 });
 
   // Trottoirs : dalles une par une, bande podotactile jaune au milieu
-  const dal = ['#5d5f6b', '#666874', '#545663', '#6f7079'].map(lin), jaune = lin('#c58f1c'), RG = [[.52, 1.3], [1.3, 2.3], [2.3, 2.75], [2.75, 3.75], [3.75, 4.75], [4.75, 5.75], [5.75, 7.4]], barres = [], plots = [];
+  const dal = ['#5f6064', '#69696c', '#56575b', '#727272'].map(lin), jaune = lin('#c58f1c'), RG = [[.52, 1.3], [1.3, 2.3], [2.3, 2.75], [2.75, 3.75], [3.75, 4.75], [4.75, 5.75], [5.75, 7.4]], barres = [], plots = [];
   for (const s of [1, -1]) for (let i = 0; i < N; i++) {
     let max = -1; for (let k = 0; k < RG.length; k++) { const a = at(i, s * (HW + RG[k][1])); if (!clear(a.x, a.y, HW + RG[k][1] - .5)) break; max = k; }
     for (let k = 0; k <= max; k++) { const tac = k === 2, d = k % 2 && !tac ? .5 : 0; CH.dalle(i + d, i + 1 + d, s * (HW + RG[k][0]), s * (HW + RG[k][1]), tac ? .014 : r() * .006 + .004, .03, tac ? jaune : dal[Math.floor(r() * 4)], [0, 0, tac ? .6 : .72, 0]); }

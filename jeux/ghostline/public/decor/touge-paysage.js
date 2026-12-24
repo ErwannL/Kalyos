@@ -120,7 +120,7 @@
           float couche=P.y*.62+(moyen.r-.5)*1.3+(grand.a-.5)*4.+P.x*.02;vec2 cu=vec2(couche*.071,.37+(P.x+P.z)*.0016);
           float banc=texture2D(uBruit,cu).r,banc2=texture2D(uBruit,cu*vec2(3.7,2.)+.2).a,dBanc=(texture2D(uBruit,cu+vec2(.004,0.)).r-banc)*5.+(texture2D(uBruit,cu*vec2(3.7,2.)+vec2(.212,.2)).a-banc2)*2.2;
           float falaise=smoothstep(${rocher ? '-.05,.1' : '.24,.40'},1.-N0.y+(moyen.a-.5)*.22+(rc.b-.5)*.18);
-          vec3 cRoche=mix(vec3(.060,.063,.070),vec3(.112,.106,.100),banc)*(.25+1.35*rc.b)*mix(1.,.45+1.0*rf.b,presR);
+          vec3 cRoche=mix(vec3(.078,.080,.085),vec3(.165,.155,.142),banc)*(.18+1.5*rc.b)*mix(1.,.45+1.0*rf.b,presR);
           cRoche=mix(cRoche,vec3(.125,.082,.050),smoothstep(.55,.8,moyen.a)*.6);
           cRoche*=(.62+.62*banc2)*(.9+.2*fin.b);
           vec3 cTapis=mix(texture2D(uFeuille,P.xz*.42).rgb,texture2D(uFeuille,uvc*.42).rgb,raide)*.95*(.6+.8*fin.r);cTapis=mix(cTapis,vec3(.036,.026,.016)*(.6+.8*fin.r),smoothstep(12.,60.,dCam));
@@ -131,6 +131,9 @@
           vec3 cSol=mix(mix(cHerbe,cTapis,tapis),cTerre,nu*.75);
           // forêt sombre au loin
           cSol=mix(cSol,vec3(.010,.021,.015)*(.6+1.1*fin.a),smoothstep(90.,260.,dCam)*.8);
+          // diaclases : fentes verticales sombres qui débitent la falaise en blocs, coulures claires de calcaire
+          float lf=(axe>.5?P.z:P.x)+P.y*.22+(moyen.r-.5)*2.4,fente=abs(texture2D(uBruit,vec2(lf*.034,.61+P.y*.0035)).a-.5);cRoche*=mix(.3,1.,smoothstep(.0,.035+.02*rc.b,fente));
+          cRoche=mix(cRoche,vec3(.20,.195,.18)*(.5+rc.b),smoothstep(.66,.86,texture2D(uBruit,vec2(lf*.09,P.y*.009)).r)*.45);
           float mousse=smoothstep(.58,.92,N0.y+(moyen.r-.5)*.5)*falaise;
           cRoche=mix(cRoche,vec3(.022,.040,.012)*(.6+fin.b),mousse*${rocher ? '.8' : '.65'});${rocher ? 'cRoche*=1.7;' : ''}
           mouille=falaise*smoothstep(.5,.75,moyen.a+vCreux*.3)*(1.-mousse);
@@ -139,7 +142,7 @@
           float ng=smoothstep(uNeige-16.,uNeige+12.,P.y+(grand.r-.5)*26.+(moyen.r-.5)*9.)*smoothstep(.42,.74,N0.y+(moyen.a-.5)*.3+(fin.r-.5)*.15);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.44,.50,.60)*(.85+.3*fin.r),ng);mouille*=1.-ng;`)
         // clair de lune dans la matière : les versants à l'ombre restent lisibles
-        .replace('#include <emissivemap_fragment>', 'vec3 nLune=inverseTransformDirection(normal,viewMatrix);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.27,.35,.53)*(.6+.4*nLune.y)+vec3(.16,.25,.45)*pow(1.-abs(dot(normalize(vViewPosition),normal)),3.));')
+        .replace('#include <emissivemap_fragment>', 'vec3 nLune=inverseTransformDirection(normal,viewMatrix);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.40,.48,.66)*(.6+.4*nLune.y)+vec3(.16,.25,.45)*pow(1.-abs(dot(normalize(vViewPosition),normal)),3.));')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.97,.62,mouille);')
         .replace('#include <normal_fragment_maps>', `
           vec3 pente=vec3(0.);float pres=1./(1.+dCam*.012);
@@ -300,7 +303,7 @@
       fragmentShader: `varying vec3 vW;varying float vF,vH;void main(){float d=length(vW-cameraPosition);vec2 p=vW.xz+vec2(uT*.9,uT*.35);
         float a=texture2D(uBruit,p*.0062+vH*.004).r,b=texture2D(uBruit,p*.0135-vec2(uT*.004,vH*.012)).a;
         float n=smoothstep(.48+vH*.024,.98,a*.74+b*.32);float f=n*vF*(1.-vH/10.)*smoothstep(6.,34.,d)*smoothstep(520.,240.,d);
-        gl_FragColor=vec4(vec3(.060,.092,.155),f*.16);${FIN}}`,
+        gl_FragColor=vec4(mix(vec3(.060,.088,.135),vec3(.13,.165,.21),n),f*.24);${FIN}}`,
     })), NC), M = new THREE.Matrix4();
     for (let k = 0; k < NC; k++) q.setMatrixAt(k, M.makeTranslation(0, 0.6 + k * 1.3, 0));
     q.frustumCulled = false; q.renderOrder = 2; grp.add(q); detail(q);

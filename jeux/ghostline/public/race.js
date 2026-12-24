@@ -20,6 +20,35 @@ const Race = (() => {
     while (!c.done && !c.dead && c.t < max) { d(c); while (m <= c.s) split[m++] = track.points ? c.pts : c.t - c.bonus; still = Math.abs(c.vf) < .5 && c.t > Math.max(5, touches) ? still + 1 : 0; if (still > 240) break; }
     return { time: c.done ? c.time : 0, pts: c.pts, bonus: c.bonus, split };
   }
+  /* Pilote d'essai : un conducteur simple et régulier, écrit à la main, qui rend un tour en touches comme un joueur.
+     Il donne un adversaire dès la première course, avant que les IA sachent conduire. `r.adh` : courage en virage ; les autres réglages ont une bonne valeur par défaut. */
+  function essai(track, r = {}) {
+    const T = track, N = T.N, c = Sim.newCar(T), rec = new Recorder(), V = T.voie, P = T.points, F = T.phy, X = T.X, Y = T.Y;
+    const { adh = P ? 40 : F ? F.grip * .66 : T.drift ? 17 : 19, frein = P ? 33 : F?.frein < 30 ? 30 : 38, vise = P ? 14 : 8, loin = P ? .4 : .38, angle = .42, vmax = 99 } = r; let sens = 1;
+    // courbure à venir, avec les écarts demandés par les obstacles
+    const K = new Float32Array(N); for (let q = 0; q < N; q++) K[q] = Math.max(.002, Math.abs(T.K[q]) + (V && !P ? Math.abs(V[(q + 6) % N] - 2 * V[q] + V[(q + N - 6) % N]) / 36 : 0));
+    while (!c.done && c.t < T.max) {
+      const v = c.vf, i = (c.idx + Math.round(vise + v * loin)) % N, o = V && !P ? V[i] : 0; let e = Math.atan2(Y[i] + T.TX[i] * o - c.y, X[i] - T.TY[i] * o - c.x) - (P ? Math.atan2(c.vy, c.vx) : c.h), g = v > vmax ? 0 : 1, st, h = 0;
+      e -= Math.round(e / 2 / Math.PI) * 2 * Math.PI; for (let d = 0; d < 130; d += 2) if (v * v > adh / K[(c.idx + d) % N] + frein * d) { g = -1; break; }
+      if (P) { let k = 0; for (let d = 5; d < 30; d += 5) k += T.K[(c.idx + d) % N]; if (Math.abs(k) > .03) sens = Math.sign(k); const f = sens * angle + (v > 5 ? Math.atan2(c.vl, v) : 0); st = e * 4.8 + f * 1.8; h = v > 12 && f * sens > .5 ? 1 : 0; } else st = e * 4;
+      st = q(st); rec.push(st, g, h); Sim.step(T, c, st, g, true, h);
+    }
+    return c.done ? { t: c.time, b: c.bonus, r: rec.a, touche: c.hits } : null;
+  }
+  /* Fantôme de niveau choisi : le pilote d'essai réglé pour finir tout près de `but` (un temps, ou une clé de score). Renvoie null s'il n'y arrive pas à 3 % près (15 % au score).
+     Les essais déjà faits sur un circuit resservent pour les demandes suivantes. */
+  const essais = new WeakMap(), ECART = .03;
+  const audace = (T, k) => { const b = T.phy ? T.phy.grip * .66 : T.drift ? 17 : 19; return { k, adh: b * k, frein: Math.max(12, 38 * (k < 1 ? k : 1 + (k - 1) * .35)), vmax: k < .7 ? 20 + 60 * k : 99, vise: T.objets?.length > 12 ? 14 : 8 }; };
+  function fantome(track, but, sauf) { // sauf : tours déjà pris par d'autres
+    const T = track, P = T.points, val = e => P ? Sim.ptsDe(e.t) : e.t, V = P ? Sim.ptsDe(but) : but, mieux = e => P ? val(e) >= V : val(e) <= V, ecart = e => sauf?.has(e.r) ? 9 : Math.abs(val(e) / V - 1) + (mieux(e) ? 0 : ECART / 4);
+    let L = essais.get(T); const ajoute = r => { const e = essai(T, r); if (e) L.push({ ...e, k: r.k }); return e; };
+    if (!L) { essais.set(T, L = []); if (P) for (const [vise, angle, adh, frein, loin] of [[14, .42, 40], [16, .5, 34], [12, .34, 48], [14, .29, 42, 41, .55], [15, .35, 36, 11, .57], [23, .26, 38, 18, .33], [14, .24, 34], [14, .2, 30], [14, .17, 24]]) ajoute({ k: angle, vise, angle, adh, frein, loin }); else for (const k of [.45, .8, 1.15, 1.7]) ajoute(audace(T, k)); }
+    if (P) for (let n = 0, a = 16, b = 34; n < 5 && !L.some(e => ecart(e) < .12) && L.every(e => mieux(e)); n++) { const m = (a + b) / 2, e = ajoute({ k: 0, vise: 16, angle: .2, adh: m }); if (e && mieux(e)) b = m; else { a = m; if (e) L.pop(); } } // score modeste : le même pilote, plus lent
+    if (!P) for (let n = 0; n < 4; n++) { // on resserre entre le plus lent des plus rapides et le plus rapide des plus lents
+      if (L.some(e => ecart(e) < .006)) break; const S = L.filter(e => !mieux(e)).sort((a, b) => a.t - b.t)[0], R = L.filter(e => mieux(e)).sort((a, b) => b.t - a.t)[0], k = S && R ? S.k + (R.k - S.k) * Math.max(.1, Math.min(.9, (S.t - V * .997) / (S.t - R.t))) : R ? R.k * .8 : S ? S.k * 1.3 : 0; if (!k || k > 4 || k < .2 || L.some(e => Math.abs(e.k - k) < .002)) break; if (!ajoute(audace(T, k))) break;
+    }
+    const e = [...L].sort((a, b) => ecart(a) - ecart(b))[0]; return e && ecart(e) < 9 && Math.abs(val(e) / V - 1) < (P ? .15 : ECART) ? { t: e.t, b: e.b, r: e.r } : null;
+  }
   // Un temps de joueur est valable si ses touches redonnent bien ce temps
   const verify = (track, e) => { const r = run(track, e); return !!r.time && Math.abs(r.time - e.t) < 1e-6; };
 
@@ -53,6 +82,6 @@ const Race = (() => {
       return [...this.all].sort((a, b) => a.res && b.res ? a.res - b.res : a.res ? -1 : b.res ? 1 : (b.c.s + b.c.bonus * 28) - (a.c.s + a.c.bonus * 28));
     }
   }
-  return { Session, driver, run, verify, b64, f32 };
+  return { Session, driver, run, verify, essai, fantome, b64, f32 };
 })();
 if (typeof module !== 'undefined') module.exports = Race;

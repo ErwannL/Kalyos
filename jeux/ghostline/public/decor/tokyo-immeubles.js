@@ -26,10 +26,10 @@ const Immeubles = (() => {
       else if(id<4.5)c*=1.-.12*trait(p.y/3.2,.006,fw.y/3.2);else{c*=1.-.35*max(trait(p.x/2.,.012,fw.x/2.),trait(p.y/2.,.012,fw.y/2.));r=mix(.3,.75,smoothstep(.3,.65,n));}
       return vec4(c,r);
     }
-    // Lueur des néons de la rue qui remonte sur les murs (rose, bleu, violet selon le lieu)
+    // Lumière de la rue qui remonte sur les murs : blanc chaud des lampadaires et des vitrines presque partout, néon rouge ou cyan par endroits
     vec3 lueurRue(vec3 P,vec3 N){float a=bruit(P.xz*.045+7.),b=bruit(P.xz*.03+31.);
-      vec3 c=mix(vec3(1.,.1,.46),vec3(.08,.5,1.),smoothstep(.38,.62,a));c=mix(c,vec3(1.,.5,.16),smoothstep(.62,.8,b)*.8);
-      return c*(exp(-max(P.y-3.,0.)/8.)*1.25+exp(-max(P.y,0.)/34.)*.26)*(.62-.38*N.y);}
+      vec3 c=mix(vec3(1.,.66,.36),vec3(.86,.92,1.),smoothstep(.42,.6,b));c=mix(c,vec3(1.,.13,.12),smoothstep(.66,.8,a)*.8);c=mix(c,vec3(.1,.62,.8),smoothstep(.34,.22,a)*.7);
+      return c*(exp(-max(P.y-2.5,0.)/5.5)*1.15+exp(-max(P.y,0.)/26.)*.12)*(.62-.38*N.y);}
   `;
 
   const FACADE_V = 'attribute vec2 cel;attribute vec4 win,par;varying vec3 vPos,vNo;varying vec2 vU,vCel;varying vec4 vWin,vPar;\n';
@@ -74,14 +74,14 @@ const Immeubles = (() => {
         float bureau=step(1.5,vPar.w),G=max(1.,vPar.w);vec2 rid=vec2(floor(u.x/G),id.y)+floor(vPar.x*91.)*vec2(13.,7.);
         vec3 h=hasard3(rid),h2=hasard3(rid+51.7);float et=hasard(vec2(id.y,vPar.x*77.));
         float al=step(hasard(rid+17.3),clamp(vPar.z*(.45+1.1*et),0.,.97));
-        vec3 lum=h2.x<.42?vec3(1.,.66,.32):h2.x<.66?vec3(1.,.86,.66):h2.x<.86?vec3(.72,.88,1.):h2.x<.93?vec3(1.,.28,.62):vec3(.4,.42,1.);
+        vec3 lum=h2.x<.42?vec3(1.,.66,.32):h2.x<.66?vec3(1.,.86,.66):h2.x<.86?vec3(.72,.88,1.):h2.x<.95?vec3(1.,.5,.2):vec3(.62,.95,.86);
         if(bureau>.5)lum=mix(vec3(.78,.9,1.),vec3(1.,.88,.7),step(.55,hasard(vec2(vPar.x*31.,floor(id.y*.34)))));
         lum*=.45+.75*h2.z;if(h2.y>.93)lum=vec3(.3,.5,1.)*(.4+.35*bruit(vec2(uT*5.,h.x*90.)));
         vec3 D=normalize(vPos-cameraPosition),Tg=normalize(vec3(N.z,0.,-N.x)),d=vec3(dot(D,Tg),D.y,max(.06,-dot(D,N)));
         vec2 gx=dFdx(vU)*2.,gy=dFdy(vU)*2.;float voile;vec3 I=piece(rid,vec2(fract(u.x/G)*G*vCel.x,f.y*vCel.y),d,vec2(G,1.)*vCel,bureau,gx,gy,lum,h,h2,voile);
         I=mix(I,lum*.42,smoothstep(.1,.34,max(fw.x,fw.y)));
         // une pièce éteinte garde un reste de lumière bleutée
-        vec3 nuit=I*vec3(.02,.026,.05);vec3 J=mix(nuit,I,al);J=mix(J,mix(vec3(.0),vec3(.8,.78,.72)*.4,clamp(vPar.z*.75,0.,.7)),smoothstep(.5,1.2,max(fw.x,fw.y)));
+        vec3 nuit=I*vec3(.02,.025,.034);vec3 J=mix(nuit,I,al);J=mix(J,mix(vec3(.0),vec3(.8,.78,.72)*.4,clamp(vPar.z*.75,0.,.7)),smoothstep(.5,1.2,max(fw.x,fw.y)));
         // châssis : bord et montant
         vec2 g=min(f-vWin.xy,vWin.zw-f)*vCel;float ch=1.-smoothstep(.045,.045+max(fw.x*vCel.x,fw.y*vCel.y),min(g.x,g.y));ch=max(ch,trait((f.x-(vWin.x+vWin.z)*.5)*vCel.x*.2,.006,fw.x*vCel.x*.2)*step(.4,vWin.z-vWin.x));ch*=1.-loin;
         float ombre=smoothstep(0.,.35,(vWin.w-f.y)*vCel.y)*.6+.4;
@@ -430,14 +430,14 @@ Decor.part('tokyo', 'immeubles', 0, ctx => {
   Immeubles.matieres(ctx);
   const L = Immeubles.lots(ctx), C = Immeubles.carreaux(ctx), feux = [], pubs = [], cabines = [];
   const entre = (a, b) => a + r() * (b - a), choix = a => a[Math.floor(r() * a.length)], RGB = h => lin(h).toArray(), fonce = (c, k) => c.map(v => v * k);
-  const NEONS = ['#ff2d95', '#19d3ff', '#8a4bff', '#ff7a2a', '#3f6bff', '#ff4fd0'].map(RGB), TOIT = RGB('#4a4856'), LINGE = ['#8f3a44', '#d8d4cc', '#3f6a8a', '#b08a3a', '#6a4f86', '#4f7a5c'].map(RGB);
+  const NEONS = ['#ff3a34', '#19c8e8', '#ffc890', '#ff8a2a', '#3f7bff', '#ff3f86', '#ffe9cf', '#3fd98a'].map(RGB), TOIT = RGB('#46484c'), LINGE = ['#8f3a44', '#d8d4cc', '#3f6a8a', '#b08a3a', '#6a4f86', '#4f7a5c'].map(RGB);
 
   /* ---------- emplacements ---------- */
   const STYLES = {
     briques: { motif: 1, H: [14, 27], cols: ['#a8543f', '#8a4238', '#b5775a', '#7a4a48', '#c9b9a6'] },
     balcons: { motif: 4, H: [17, 38], cols: ['#c6bfc6', '#b3b9c4', '#d2c4b4', '#a8a0b0'] },
-    etroit: { motif: 2, H: [20, 38], cols: ['#d8d4da', '#6f8fa6', '#c98a72', '#8f9f8c', '#dcc9a8', '#5c5a78'] },
-    verre: { motif: 3, H: [28, 72], cols: ['#5f7196', '#6a6590', '#4f7a8c', '#7a7f92'] },
+    etroit: { motif: 2, H: [20, 38], cols: ['#d8d4da', '#6f8fa6', '#c98a72', '#8f9f8c', '#dcc9a8', '#5a6068'] },
+    verre: { motif: 3, H: [28, 72], cols: ['#5f7196', '#6b7078', '#4f7a8c', '#7a7f92'] },
     gradins: { motif: 0, H: [26, 48], cols: ['#b8b2ba', '#a9aab8', '#c4b6a8'] },
     courbe: { motif: 2, H: [20, 46], cols: ['#d6d2dc', '#9fb0c4', '#c8b2be'] },
     capsules: { motif: 4, H: [20, 37], cols: ['#cfcdd2', '#c2c6cc'] },
@@ -583,7 +583,7 @@ Decor.part('tokyo', 'immeubles', 0, ctx => {
   const couronne = (b, P, z, col, e = .3) => P.forEach((p, i) => { const m = ligne(b, p, P[(i + 1) % P.length]); if (m.l > .3) sur(m, 'neon', m.l / 2, z, .1, m.l + e * .5, e, e, col); });
   const dalleHaute = (b, P, z) => C.dalle(contour(b, P, z), TOIT);
   function auLoin(b) {
-    const { w, d, H } = b, haut = H > 62; b.mo = haut ? 3 : choix([0, 0, 1, 2, 4]); b.gr = r(); b.col = fonce(RGB(haut ? choix(['#5a6a90', '#6a6088', '#4a7488', '#77788c', '#3f4568']) : choix(['#a8a2b0', '#8f8aa4', '#b09a98', '#7f8ca0', '#b8a890', '#94685c'])), entre(.2, .46)); b.neon = choix(NEONS); b.lit = entre(.3, .7); b.salle = haut || r() < .4 ? choix([2, 3]) : 1; b.baie = entre(2.4, 3.6); b.fh = haut ? 3.8 : 3.2;
+    const { w, d, H } = b, haut = H > 62; b.mo = haut ? 3 : choix([0, 0, 1, 2, 4]); b.gr = r(); b.col = fonce(RGB(haut ? choix(['#5a6a80', '#6b6a6c', '#4a6e7c', '#7c7c80', '#41485a']) : choix(['#a8a6a4', '#8f8f94', '#b09a90', '#7f8a94', '#b8a890', '#94685c'])), entre(.2, .46)); b.neon = choix(NEONS); b.lit = entre(.3, .7); b.salle = haut || r() < .4 ? choix([2, 3]) : 1; b.baie = entre(2.4, 3.6); b.fh = haut ? 3.8 : 3.2;
     b.win = haut ? choix([WIN.rideau, WIN.rideau, WIN.ruban, WIN.fente]) : choix([WIN.loin, WIN.loin, WIN.cadre, WIN.ruban, WIN.fente]);
     const X = w / 2, Y = d / 2, R = rect(-X, X, -Y, Y), neonPale = fonce(b.neon, .8), socle = b.bas ? 0 : 4.6;
     if (socle) { const l = b.lit; b.lit = 1.6; const s = b.salle; b.salle = 2; prisme(b, R, R, 0, socle, WIN.grille, socle); b.lit = l; b.salle = s; }
@@ -625,7 +625,7 @@ Decor.part('tokyo', 'immeubles', 0, ctx => {
   // Le reflet, flou, ne garde que les façades et leurs lignes lumineuses : le relief n'y apporte rien
   S.sansReflet = [...(S.sansReflet || []), ...Object.keys(M).filter(k => !['neon', 'cube', 'cabine'].includes(k)).map(k => M[k])];
   // Portée de chaque module (m) : plus loin, le dessin de la façade suffit. Réglée une fois que le tri des instances est prêt.
-  const PORTEE = { cube: 420, neon: 1e9, cabine: 300, cadre: 180, arche: 180, balcon: 170, escalier: 170, trames: 200, pleins: 220, bandes: 200, saillies: 170, blocs: 190, toits: 320, machines: 300, menus: 140 };
+  const PORTEE = { cube: 420, neon: 1e9, cabine: 300, cadre: 150, arche: 150, balcon: 135, escalier: 150, trames: 150, pleins: 160, bandes: 155, saillies: 140, blocs: 160, toits: 320, machines: 220, menus: 110 };
   let regle = false; tick(() => { if (regle) return; for (const k in M) { const lot = M[k].userData.tri; if (lot && lot.sph) { lot.max = Math.min(lot.max, PORTEE[k] || 110); regle = true; } } }); if (pubs.length) quads(pubs, Immeubles.pub, { noRecv: 1 });
   many(new THREE.OctahedronGeometry(.75, 1), Immeubles.feu, feux.map(p => ({ x: p[0], y: -p[2], z: p[1] })));
 

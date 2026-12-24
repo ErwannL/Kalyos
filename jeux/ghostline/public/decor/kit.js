@@ -36,9 +36,15 @@ const Decor = (() => {
 
   /* Modèles proches / lointains. list : [{x, y, z, h, s, sy, c}] ; near et far : [[géométrie, matière, {cast, recv}], ...].
      Les `max` objets les plus proches des caméras (à moins de `dist` m) prennent le modèle détaillé. */
+  const poids = L => L.reduce((s, [g]) => s + (g.index ? g.index.count : g.attributes.position.count) / 3, 0);
   function lod(ctx, list, near, far, dist = 60, max = 24) {
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), white = new THREE.Color(1, 1, 1);
     const mk = (defs, n) => defs.map(([g, m, o = {}]) => { const q = new THREE.InstancedMesh(g, m, Math.max(1, n)); q.frustumCulled = false; q.userData.mobile = true; q.castShadow = !!o.cast; q.receiveShadow = o.recv !== false; for (let i = 0; i < q.count; i++) q.setColorAt(i, white); q.count = 0; ctx.grp.add(q); return q; });
+    /* Qualités 0 et 1 : une seule version, posée une fois pour toutes. L'allègement (tri.js) la range dans le lot de sa matière, avec ses propres finesses : aucun appel de dessin en plus. */
+    const legere = ctx.level() < 2 && list.length && (far.length && (ctx.level() < 1 || poids(near) * list.length > 60000) ? far : near), sures = Object.values(cache);
+    if (legere && legere.every(q => sures.includes(q[1])) && poids(legere) * list.length < [45000, 90000][ctx.level()]) {
+      const L = legere.map(([g, m, o = {}]) => { const q = new THREE.InstancedMesh(g, m, list.length); q.receiveShadow = o.recv !== false; q.castShadow = !!o.cast; q.frustumCulled = false; list.forEach((p, i) => { q.setMatrixAt(i, M.compose(V.set(p.x, p.z || 0, -p.y), Q.setFromAxisAngle(Y, p.h || 0), S.set(p.s || 1, p.sy || p.s || 1, p.s || 1))); q.setColorAt(i, p.c || white); }); q.userData.aFondre = 2; ctx.grp.add(q); return q; }); return { near: [], far: L, refresh() {} };
+    }
     const A = mk(near, max), B = mk(far, list.length), mats = list.map(q => new THREE.Matrix4().compose(V.set(q.x, q.z || 0, -q.y), Q.setFromAxisAngle(Y, q.h || 0), S.set(q.s || 1, q.sy || q.s || 1, q.s || 1)));
     const voir = ctx.vu && !far.some(q => q[2] && q[2].cast), haut = voir ? Math.max(0, ...far.map(([g]) => { if (!g.boundingSphere) g.computeBoundingSphere(); return g.boundingSphere.center.length() + g.boundingSphere.radius; })) : 0; let next = 0, sig = '';
     const run = force => {

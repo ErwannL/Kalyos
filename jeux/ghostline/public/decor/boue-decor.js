@@ -3,12 +3,12 @@
    Chaque lieu est fondu en un seul maillage (un appel, écarté hors champ et au loin) ; les petits objets répétés sont instanciés. */
 (() => {
   'use strict';
-  const { box, ext, poly } = Cars, TOUR = Math.PI * 2, { sin, cos, max, min, abs, floor, hypot } = Math, V = (...a) => new THREE.Vector3(...a);
+  const { box, ext, poly } = Cars, TOUR = Math.PI * 2, { sin, cos, max, min, abs, floor } = Math, hypot = (a, b) => Math.sqrt(a * a + b * b), V = (...a) => new THREE.Vector3(...a);
   const bruit = Boue.bruit, modeles = {}, une = (nom, f) => modeles[nom + LEG] || (modeles[nom + LEG] = f());
   let LEG = ''; // 'l' sur téléphone : modèles à peu de facettes
 
   /* ================= outils de forme ================= */
-  const bat = (a, b, r0, r1 = r0, n = 8) => { if (LEG) n = r0 < .03 ? 3 : min(n, r0 < .12 ? 4 : 6); const A = V(...a), D = V(...b).sub(A), l = D.length(); return new THREE.CylinderGeometry(r1, r0, l, n).translate(0, l / 2, 0).applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), D.normalize()))).applyMatrix4(new THREE.Matrix4().makeTranslation(...a)); };
+  const bat = (a, b, r0, r1 = r0, n = 8) => { if (LEG) n = r0 < .03 ? 3 : min(n, r0 < .12 ? 4 : 6); return Boue.cylindre(a, b, r0, r1, n); };
   const pan = (n, m) => LEG ? min(n, m) : n, cyl = (r, h, x, y, z, n = 14, r2 = r) => new THREE.CylinderGeometry(r2, r, h, pan(n, r < .1 ? 5 : 8)).translate(x, y + h / 2, z), roue = (r, l, x, y, z, n = 18) => new THREE.CylinderGeometry(r, r, l, pan(n, 9)).rotateX(Math.PI / 2).translate(x, y, z);
   const boule = (r, x, y, z, a = 10, b = 7) => new THREE.SphereGeometry(r, pan(a, 6), pan(b, 4)).translate(x, y, z), tourne = (g, x, y, z) => { if (x) g.rotateX(x); if (z) g.rotateZ(z); if (y) g.rotateY(y); return g; };
   const plaque = (pts, e, x, y, z) => ext(poly(pts), e, 0).translate(x, y, z), tore = (R, r, x, y, z, n = 18, m = 8) => new THREE.TorusGeometry(R, r, pan(m, 4), pan(n, 9)).translate(x, y, z);
@@ -21,7 +21,7 @@
   // Accumule des rondins : r.pose(L, R, x, y, z, h), puis r.pieces(écorce, bout)
   const tas = () => { const E = [], B = []; let g = 1; return { pose(...a) { const [e, b] = rondin(a[0], a[1], a[2], a[3], a[4], a[5] || 0, g++ * 1.7, a[6] || 9); E.push(e); B.push(...b); }, pieces: (c = '#4a3828', b = '#b08a58') => [[E, c, { rough: .92, crease: .35 }], [B, b, { rough: .8 }]] }; };
   const BOIS = '#6a4f35', BOIS2 = '#83664a', VIEUX = '#575045', FER = '#4a4d50', NOIR = '#17181a', JAUNE = '#d99a12', PIERRE = '#77766f', MOUSSE = '#3f4f1d';
-  const tint = (L, c) => Decor.tint(L.filter(q => !Array.isArray(q[0]) || q[0].length), c);
+  const tint = (L, c) => Boue.tint(L.filter(q => !Array.isArray(q[0]) || q[0].length), c);
   // Mousse, terre et patine : retouche les couleurs d'une géométrie de tint() selon la hauteur et l'orientation
   function patine(g, { mousse = 0, boue = 0, bas = .5, grain = 1 }) {
     const P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color.array, m = new THREE.Color(MOUSSE).convertSRGBToLinear(), t = new THREE.Color('#4c3522').convertSRGBToLinear();
@@ -34,8 +34,19 @@
   const matrice = q => TM.compose(TP.set(q.x, q.z, -q.y), TQ.setFromEuler(TE.set(q.ro || 0, q.h || 0, q.p || 0, 'YZX')), TS.set(q.s || 1, q.sy || q.s || 1, q.sz || q.s || 1));
   /* Fond des objets [{ g, x, y, z, h, p (tangage), ro (roulis), s, sy, c }] en un maillage. loin : distance où il disparaît */
   function fondre(ctx, L, { cast = true, loin = 420 } = {}) {
-    if (!L.length) return null; let n = 0; for (const q of L) n += q.g.attributes.position.count; const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), A = new Float32Array(n * 4), W = new Float32Array(n), v = V(), nm = new THREE.Matrix3(); let o = 0;
-    for (const q of L) { const a = q.g.attributes, k = a.position.count, M = matrice(q); nm.getNormalMatrix(M); for (let i = 0; i < k; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(M).toArray(P, (o + i) * 3); v.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize().toArray(N, (o + i) * 3); const t = q.c ? a.aux.getY(i) : 0, u = i * 3; C[(o + i) * 3] = a.color.array[u] * (t ? 1 + (q.c.r - 1) * t : 1); C[(o + i) * 3 + 1] = a.color.array[u + 1] * (t ? 1 + (q.c.g - 1) * t : 1); C[(o + i) * 3 + 2] = a.color.array[u + 2] * (t ? 1 + (q.c.b - 1) * t : 1); } A.set(a.aux.array, o * 4); W.set(a.wind.array, o); o += k; }
+    if (!L.length) return null;
+    if (LEG) { // téléphone : tri.js fond lui-même les exemplaires dans son lot ; il ne simplifie ainsi chaque modèle qu'une fois
+      const G = new Map(); for (const q of L) { const l = G.get(q.g); if (l) l.push(q); else G.set(q.g, [q]); }
+      for (const [g, l] of G) { const m = ctx.many(g, Decor.matter(), l, { cast, recv: 1 }); l.forEach((q, i) => m.setMatrixAt(i, matrice(q))); m.userData.aFondre = true; } return null;
+    }
+    let n = 0; for (const q of L) n += q.g.attributes.position.count; const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), A = new Float32Array(n * 4), W = new Float32Array(n), nm = new THREE.Matrix3(); let o = 0;
+    for (const q of L) { const a = q.g.attributes, k = a.position.count, M = matrice(q), m = M.elements, w = nm.getNormalMatrix(M).elements, p = a.position.array, s = a.normal.array, c = a.color.array, x = a.aux.array, d = o * 3; C.set(c, d);
+      for (let u = 0; u < k * 3; u += 3) {
+        const X = p[u], Y = p[u + 1], Z = p[u + 2], x0 = s[u], y0 = s[u + 1], z0 = s[u + 2], nx = w[0] * x0 + w[3] * y0 + w[6] * z0, ny = w[1] * x0 + w[4] * y0 + w[7] * z0, nz = w[2] * x0 + w[5] * y0 + w[8] * z0, l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1), j = d + u;
+        P[j] = m[0] * X + m[4] * Y + m[8] * Z + m[12]; P[j + 1] = m[1] * X + m[5] * Y + m[9] * Z + m[13]; P[j + 2] = m[2] * X + m[6] * Y + m[10] * Z + m[14]; N[j] = nx * l; N[j + 1] = ny * l; N[j + 2] = nz * l;
+      }
+      if (q.c) for (let i = 0; i < k; i++) { const t = x[i * 4 + 1]; if (t) { const j = d + i * 3; C[j] = c[i * 3] * (1 + (q.c.r - 1) * t); C[j + 1] = c[i * 3 + 1] * (1 + (q.c.g - 1) * t); C[j + 2] = c[i * 3 + 2] * (1 + (q.c.b - 1) * t); } }
+      A.set(a.aux.array, o * 4); W.set(a.wind.array, o); o += k; }
     const g = Boue.geometrie({ position: [P, 3], normal: [N, 3], color: [C, 3], aux: [A, 4], lim: [new Float32Array(n * 4), 4], wind: [W, 1] }), m = ctx.add(g, Decor.matter(), { cast }); g.computeBoundingSphere(); m.frustumCulled = true; const b = g.boundingSphere;
     // hors de portée : pas dessiné, ni dans l'image ni dans l'ombre
     if (ctx.level() > 1) { let t0 = 0; ctx.tick(t => { if (t < t0 && t > t0 - 1) return; t0 = t + .3; let d = 1e9; for (const c of ctx.cameras()) d = min(d, hypot(c.x - b.center.x, c.z - b.center.z)); m.visible = d - b.radius < loin; m.castShadow = cast && d - b.radius < 75; }); } return m;
@@ -43,7 +54,7 @@
   // Instances qui suivent aussi la pente
   function semer(ctx, g, L, o = {}) {
     if (!L.length) return null;
-    if (LEG) { fondre(ctx, L.map(q => ({ ...q, g })), { cast: !!o.cast }); return null; } // téléphone : une seule pièce, que tri.js range dans son lot (il relit mal les instances déjà compactées)
+    if (LEG) { fondre(ctx, L.map(q => ({ ...q, g })), { cast: !!o.cast }); return null; }
     const m = ctx.many(g, Decor.matter(), L, { recv: 1, ...o }); L.forEach((q, i) => m.setMatrixAt(i, matrice(q))); return m; }
   // Élément de longueur l posé entre deux points du bord, avec la pente. s : côté
   const travee = (T, i, l, c, off, dz = 0) => { const N = T.N, a = ((i % N) + N) % N, b = (a + l) % N, f = c * (T.hw + off), x0 = T.X[a] - T.TY[a] * f, y0 = T.Y[a] + T.TX[a] * f, x1 = T.X[b] - T.TY[b] * f, y1 = T.Y[b] + T.TX[b] * f, d = hypot(x1 - x0, y1 - y0) || 1, h = Math.atan2(y1 - y0, x1 - x0); return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (T.Z[a] + T.Z[b]) / 2 + dz, h: h + (c < 0 ? Math.PI : 0), p: Math.atan((T.Z[b] - T.Z[a]) / d) * (c < 0 ? -1 : 1), s: 1, long: d }; };

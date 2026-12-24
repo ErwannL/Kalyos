@@ -9,6 +9,7 @@
      demi-minute). Les ornières restent toute la course ; en vieillissant elles se remplissent d'eau.
      Une matière de sol inclut Traces.LIRE + Traces.BOUE, reçoit les uniforms Traces.u, appelle Traces.brancher(mesh), puis dans son
      shader : ornieres(P, loin, mou, grain, col, rugo, pente) avec P = position (x, z) du monde, mou = 0 (dur) à 1 (boue profonde).
+     Flaques : multiplier leur opacité par 1.-flaqueFendue(P) pour qu'elles s'ouvrent au passage des roues.
    Mode : Traces.mode = 'neige' (hiver), 'boue' (forêt, hors hiver), 'eau' (Tokyo, averses de printemps au stade et au col) ou '' (rien n'est fait). */
 const Traces = (() => {
   'use strict';
@@ -27,6 +28,8 @@ const Traces = (() => {
   /* Ornières : creux sombre et brillant, bourrelets, empreinte des crampons, puis eau qui remplit le fond et reflète le ciel. */
   const BOUE = `
     float orH(vec4 t){return t.g*(1.-t.r*.75)*.095-t.r*(.05+.07*t.a);}
+    // Flaques : l'eau chassée par le pneu, 0 (intacte) à 1 (fond nu) ; revient d'abord par les bords, en une dizaine de secondes
+    float flaqueFendue(vec2 P){float bo=trBord(P);if(bo<=0.)return 0.;vec4 t=trLire(P)*bo;return t.r*smoothstep(.55,.92,t.b);}
     void ornieres(vec2 P,float loin,float mou,float grain,inout vec3 col,inout float rugo,inout vec3 pente){
       float bo=trBord(P);if(bo<=0.)return;vec2 P1=P+(vec2(grain,fract(grain*7.3))-.5)*.07;vec4 t=trLire(P1)*bo;if(t.r+t.g<.012)return;
       vec2 gr=vec2(0.);if(loin<95.){float e=max(uTrT.w,.025);vec4 a=trLire(P1+vec2(e,0.)),b=trLire(P1-vec2(e,0.)),c=trLire(P1+vec2(0.,e)),d=trLire(P1-vec2(0.,e));gr=vec2(orH(b)-orH(a),orH(d)-orH(c))*bo/(2.*e)*smoothstep(95.,50.,loin);}
@@ -118,13 +121,14 @@ const Traces = (() => {
     if (!e) { e = { x: c.x, y: c.y, h: c.h, tour: -9, ok: false, p: new Float32Array(CH), j: new Float32Array(CH), noeud: -1, i: -1, us: [.2, .2], ax: 0, ay: 1 }; if (c.ref) voitures.set(c.ref, e); else rangs[i] = e; }
     const dx = c.x - e.x, dy = c.y - e.y, dh = Math.atan2(Math.sin(c.h - e.h), Math.cos(c.h - e.h)); e.x = c.x; e.y = c.y; e.h = c.h;
     if (e.tour !== tour - 1 || Math.hypot(dx, dy) > 9) { e.ok = false; e.noeud = -1; } e.tour = tour;
-    if (c.air) { e.ok = false; e.noeud = -1; return; } // en vol, les roues ne touchent plus rien
+    if (c.air || c.sol === 'eau' && mode !== 'eau') { e.ok = false; e.noeud = -1; return; } // en vol, les roues ne touchent plus rien ; au fond d'un gué, l'eau efface tout
+    const profond = mode === 'boue' && c.sol === 'boue' ? 1 : 0;
     // la liste date de l'image précédente : on avance la voiture d'une image pour que la trace naisse bien sous la roue
     const k = borne(dt / dtAvant, 0, 2), x = c.x + dx * k, y = c.y + dy * k, h = c.h + dh * k, p = e.p, l = Math.hypot(x - p[0], y - p[1]); if (e.ok && l < .14) return;
     const co = Math.cos(h), si = Math.sin(h), mx = e.ok ? (x - p[0]) / l : co, my = e.ok ? (y - p[1]) / l : si, travers = Math.abs(mx * si - my * co), glisse = doux(.07, .42, travers), frein = c.hb || c.brake && !c.gaz ? .5 : 0;
     const eau = mode === 'eau'; if (!eau) usure(e, x, y, true);
-    pose[0] = x; pose[1] = y; pose[2] = co; pose[3] = si; pose[4] = -my; pose[5] = mx; pose[6] = eau ? 1 : Math.min(1, .6 + .4 * Math.max(glisse, frein)); pose[7] = large * (1 + 1.1 * travers);
-    pose[8] = Math.min(1, e.us[0] + glisse * .3); pose[9] = Math.min(1, e.us[1] + glisse * .3); pose[10] = (mx * si - my * co) * (1 + glisse) * -1.1;
+    pose[0] = x; pose[1] = y; pose[2] = co; pose[3] = si; pose[4] = -my; pose[5] = mx; pose[6] = eau || profond ? 1 : Math.min(1, .6 + .4 * Math.max(glisse, frein)); pose[7] = large * (1 + 1.1 * travers + .3 * profond);
+    pose[8] = Math.min(1, e.us[0] + glisse * .3 + profond * .35); pose[9] = Math.min(1, e.us[1] + glisse * .3 + profond * .35); pose[10] = (mx * si - my * co) * (1 + glisse) * -1.1;
     frais = mode === 'boue' ? 8 : 0; if (e.ok) for (const f of fenetres) bandes(f, p, 0, pose, 0); frais = 0;
     if (!eau && (!e.ok || Math.hypot(x - e.j[0], y - e.j[1]) > 1.7)) { if (!e.ok) e.noeud = -1; noter(e, pose); e.j.set(pose); }
     p.set(pose); e.ok = true;
@@ -189,5 +193,5 @@ const Traces = (() => {
   // roues du modèle courant : [avance, écart à gauche, directrice], et largeur de pneu
   function modele(r, demi) { roues = r; large = demi; }
   for (const th of ['stade', 'tokyo', 'touge', 'canyon', 'boue']) Decor.part(th, 'traces', 1, demarrer);
-  return { u, LIRE, BOUE, brancher, modele, get demi() { return ctx ? ctx.HW : 7.5; }, get mode() { return mode; }, get carte() { return cible; }, SILLAGE, modeDe, image, vider };
+  return { u, LIRE, BOUE, brancher, modele, get circuit() { return ctx ? ctx.T : null; }, get demi() { return ctx ? ctx.HW : 7.5; }, get mode() { return mode; }, get carte() { return cible; }, SILLAGE, modeDe, image, vider };
 })();
