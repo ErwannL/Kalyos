@@ -72,16 +72,28 @@ const Mobile = (() => {
     pro: { nom: 'Pro', mot: 'Toi seul diriges et freines. Le gaz reste automatique, sauf si tu changes le réglage.', doigt: { niveau: 'pro', guidage: 0, frein: 0, aide: 'normale' } },
   };
   const tourAngle = a => a - Math.round(a / 6.283185307179586) * 6.283185307179586;
-  const secours = { frein: 0, cote: 0, bloque: 0, recul: 0, repos: 0 };                 // ce que le jeu fait à la place du joueur, pour le petit signe à l'écran
+  const secours = { frein: 0, cote: 0, bloque: 0, recul: 0, repos: 0, seul: 0, pas: 0, voiture: null };                 // ce que le jeu fait à la place du joueur, pour le petit signe à l'écran
+  /* Avec le guidage, la voiture ne court pas toute seule. Règle : cinq secondes de virages sans aucun geste, et elle s'arrête pour attendre le joueur (une ligne droite
+     compte trois fois moins : on a le droit de ne rien y faire). Si elle a passé plus d'un cinquième de la course à attendre ainsi, le temps n'est pas classé (`merite`). */
+  const PATIENCE = 300, SEUL = .2;
+  function attendre(x, g, h, c, T, R) {
+    if (secours.voiture !== c) Object.assign(secours, { voiture: c, repos: 0, seul: 0, pas: 0, bloque: 0, recul: 0 }); secours.pas++;
+    if (!R.guidage || !REG().gazAuto || Math.abs(x) > .05 || h || g < 0) { secours.repos = 0; return false; }
+    let vire = false; for (let d = 0; d < 45 && !vire; d += 5) vire = Math.abs(T.K[(c.idx + d) % T.N]) > .004;
+    const avant = secours.repos; secours.repos += vire || avant > PATIENCE ? 1 : .3; if (secours.repos <= PATIENCE) return false; secours.seul++;
+    if (avant <= PATIENCE || Math.floor(avant / 360) !== Math.floor(secours.repos / 360)) dire(REG().volant === 'incline' ? 'À toi de conduire : tourne le téléphone pour repartir.' : REG().volant === 'boutons' ? 'À toi de conduire : touche une flèche pour repartir.' : 'À toi de conduire : glisse le pouce pour repartir.');
+    return true;
+  }
+  const merite = c => secours.voiture !== c || secours.seul <= secours.pas * SEUL;
+  const LEVE = { marge: .85, dec: 10, fort: 1.05, g: -.8 };
   function guider([x, g, h], c, T, R) {
-    secours.frein = secours.cote = 0; if (!c || c.done || c.air) return [x, g, h];
+    secours.frein = secours.cote = 0; if (!c || c.done || c.air) return [x, g, h]; const attend = attendre(x, g, h, c, T, R);
     // Coincé contre un mur : en Facile, la voiture recule toute seule en se remettant face à la route
     if (R.guidage > .5) {
-      secours.bloque = c.t < 2 || Math.abs(c.vf) > 2 || secours.recul ? 0 : secours.bloque + 1; if (secours.bloque > 35) { secours.recul = 75; secours.bloque = 0; } if (c.t < .1) secours.recul = 0;
+      secours.bloque = attend || c.t < 2 || Math.abs(c.vf) > 2 || secours.recul ? 0 : secours.bloque + 1; if (secours.bloque > 35) { secours.recul = 75; secours.bloque = 0; } if (c.t < .1) secours.recul = 0;
       if (secours.recul > 0) { secours.recul--; return [borne(tourAngle(c.h - Math.atan2(T.TY[c.idx], T.TX[c.idx])) * 2, -1, 1), -1, 0]; }
     }
-    // En Facile, la voiture ne gagne pas la course toute seule : sans aucun geste pendant cinq secondes, elle ralentit et attend le joueur
-    if (R.guidage > .5) { secours.repos = Math.abs(x) > .05 || h || g < 0 || c.t < .1 ? 0 : secours.repos + 1; if (g > 0 && secours.repos > 300) g = Math.max(.4, 1 - (secours.repos - 300) / 120); }
+    if (attend) { const f = 1 - (secours.repos - PATIENCE) / 90; g = f > 0 ? Math.min(g, f) : c.vf > 1 ? -.5 : 0; secours.frein = g < 0 ? 1 : .5; h = 0; } // elle ralentit, s'arrête, et repart au premier geste
     if (c.vf < 5) return [x, g, h]; const v = c.vf, N = T.N, F = T.phy || { grip: T.drift ? 25 : 27, ks: T.drift ? 25 * T.ks : 33 }, adh = F.grip * (c.sol ? c.sol.g : 1), V = T.points ? null : T.voie;
     if (R.guidage) {
       const large = Math.max(.5, T.hw - 2.6), d = 6 + v * .42, j = (c.idx + Math.round(d)) % N, voie = V ? V[j] : 0;
@@ -108,6 +120,12 @@ const Mobile = (() => {
       for (let d = 0; d < 120; d += 3) { const i = (c.idx + d) % N, k = Math.abs(T.K[i]) + (V ? Math.abs(V[(i + 6) % N] - 2 * V[i] + V[(i + N - 6) % N]) / 36 : 0); if (k < .004) continue; const m = adh * marge * (T.points ? 1.05 : 1) / k + 2 * dec * d; if (v * v > m) trop = Math.max(trop, v * v / m); }
       if (trop && h) { if (trop > 1.3) { h = 0; g = -.7; } else g = .06; secours.frein = .5; } // en glisse : un filet de gaz, car gaz coupé serre le frein à main
       else if (trop || besoin > .85 && lat * lat > 4) { g = trop < 1 && besoin < 1.3 ? 0 : trop < 1 ? -.5 : trop > 1.12 ? -.8 : 0; secours.frein = g < 0 ? 1 : .5; }
+    }
+    /* Sans aide au freinage, le pouce qui tient Drift ne peut pas aussi tenir Frein, et le gaz automatique pousserait la voiture dans le mur extérieur.
+       Le gaz étant tenu par le jeu, c'est au jeu de le lâcher : il lève, puis freine un peu, si la glisse arrive trop vite pour le virage. */
+    else if (h && T.drift && !T.points && g > 0 && REG().gazAuto) {
+      const tient = (F.glisse || 22) * (c.sol ? c.sol.g : 1) * LEVE.marge; let trop = 0; for (let d = 0; d < 60; d += 3) { const k = Math.abs(T.K[(i + d) % N]); if (k > .008) trop = Math.max(trop, v * v / (tient / k + 2 * LEVE.dec * d)); }
+      if (trop > 1) { g = trop > LEVE.fort ? LEVE.g : .06; secours.frein = g < 0 ? 1 : .5; }
     }
     return [x, g, h];
   }
@@ -234,5 +252,5 @@ const Mobile = (() => {
     $('guChoix').onclick = e => { const k = e.target.closest?.('[data-n]')?.dataset.n; if (k) niveauChoisi(k); }; $('guNon').onclick = () => fermerGuide(); $('bVue').onclick = () => { $('bCam').click(); }; $('tPlein').hidden = !(plein.possible && screen.orientation?.lock); $('tPlein').onclick = () => { refuse = false; plein.entrer(); };
     if (window.claude?.use) permissions = claude.use('permissions'); placer();
   }
-  return { init, get pret() { return !!J; }, plein, placer, commandes, image, fige, reprise, guider, piloter, choisirNiveau, get niveau() { return niveau(); }, PREREGLAGES, secours, vibre, editer, choisirDirection, dire, incline, ORDRE, get guide() { return !!guide; }, get verrou() { return !!verrou; } };
+  return { init, get pret() { return !!J; }, plein, placer, commandes, image, fige, reprise, guider, piloter, merite, choisirNiveau, get niveau() { return niveau(); }, PREREGLAGES, secours, vibre, editer, choisirDirection, dire, incline, LEVE, ORDRE, get guide() { return !!guide; }, get verrou() { return !!verrou; } };
 })();

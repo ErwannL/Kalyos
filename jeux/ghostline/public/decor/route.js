@@ -197,8 +197,17 @@ const RouteKit = (() => {
       // verglas : plaques lisses et sombres entre les bords, là où la neige a fondu puis gelé
       float glace=smoothstep(.60,.70,mc1.g*.55+mc2.r*.45+vieux*.05)*(1.-rive)*(1.-.75*frotte)*(1.-toit);
       vec3 sol=col*mix(.50,.62,g1.b), tasse=mix(vec3(.20,.225,.265),vec3(.38,.415,.465),smoothstep(.12,.85,ep+(mc3.a-.5)*.35));
+      #if defined(STADE)||defined(FINE)
+        // plein jour : neige damée claire ; le fond d'une trace garde une pellicule de neige fondue, jamais du bitume noir
+        tasse=mix(vec3(.40,.435,.49),vec3(.60,.64,.69),smoothstep(.12,.85,ep+(mc3.a-.5)*.35)); sol=mix(sol,vec3(.215,.24,.28)*(.75+.5*gv.b),.35+.45*min(1.,tr.r*1.2));
+      #endif
       vec3 nei=mix(tasse,vec3(.76,.80,.86),max(rive*rive*.9,bosse*.75))*(.88+.16*gv.b+.06*g1.a);
-      nei*=1.-.60*creux; nei=mix(nei,nei*vec3(.78,.92,1.14),.7*creux);
+      #if defined(STADE)||defined(FINE)
+        nei*=1.-.36*creux;
+      #else
+        nei*=1.-.60*creux;
+      #endif
+       nei=mix(nei,nei*vec3(.78,.92,1.14),.7*creux);
       #ifdef TOKYO
         nei*=.72;
       #elif defined(FINE)
@@ -209,8 +218,12 @@ const RouteKit = (() => {
       float pres=smoothstep(17.,7.,loin)*smoothstep(.35,.55,tr.r)*(1.-frotte); 
       if(pres>0.){float c=abs(fract(off*5.5)-.5),q=fract(s*8.5+c*1.3),l=smoothstep(.30,.42,abs(q-.5))+smoothstep(.40,.47,c);l=min(l,1.);nei*=1.+pres*(l*.30-.14);pn+=vec3(dFdx(l),0.,dFdy(l))*pres*.25;}
       pn.xz+=gr*2.5; nei*=1.-.35*clamp(length(gr)*.6,0.,1.)*tr.r;
-      col=mix(sol,nei,cou); rugo=mix(.36,mix(.80,.52,creux*.7),cou); pente=mix(pente*.7,pn,cou);
-      vec3 gl=mix(col*.62,vec3(.13,.165,.205)*(.8+.4*mc3.r),.72); float gk=glace*(1.-.5*cou*(1.-glace))*.80; col=mix(col,gl,gk); rugo=mix(rugo,.10+.12*g2.b,gk); pente*=1.-.82*gk;
+      col=mix(sol,nei,cou); rugo=mix(mix(.36,.62,toit),mix(.80,.52,creux*.7),cou); pente=mix(pente*.7,pn,cou);
+      vec3 gl=mix(col*.62,vec3(.13,.165,.205)*(.8+.4*mc3.r),.72);
+      #if defined(STADE)||defined(FINE)
+        gl=mix(col*.62,vec3(.30,.36,.43)*(.8+.4*mc3.r),.72); // la glace rend le bleu du ciel
+      #endif
+      float gk=glace*(1.-.5*cou*(1.-glace))*.80; col=mix(col,gl,gk); rugo=mix(rugo,.10+.12*g2.b,gk); pente*=1.-.82*gk;
       // la peinture se devine sous la couche mince
       float pv=max(blanc,jaune); col=mix(col,mix(vec3(.80,.82,.84),vec3(.78,.55,.20),step(blanc,jaune-.001)),pv*.30*(1.-.6*cou)*(1.-gk*.4));
       // cristaux qui accrochent la lumière

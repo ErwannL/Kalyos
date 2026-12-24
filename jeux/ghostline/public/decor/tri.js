@@ -1,3 +1,35 @@
+/* Ce que le relief et les immeubles cachent (qualités 2 et 3). Autour de la caméra, pour 512 directions et 9 distances : la pente au-dessous de laquelle on ne voit rien.
+   Un objet dont la sphère entière passe sous cette pente, dans toutes ses directions, n'est pas dessiné. Tout est arrondi du côté prudent. */
+const Masque = (() => {
+  'use strict';
+  const NB = 512, AN = [16, 26, 40, 60, 85, 120, 170, 240, 340], NA = AN.length, TAU = Math.PI * 2, PASB = TAU / NB;
+  // Vrai si la sphère (x, z, rayon r), dont le sommet est à `top`, est entièrement cachée
+  function cache(v, x, z, r, top) {
+    const T = v.masque; if (!T) return false; const { p } = v, dx = x - p.x, dz = z - p.z, D = Math.sqrt(dx * dx + dz * dz), n = D - r - 1; if (n < AN[0]) return false; let k = NA - 1; while (AN[k] > n) k--;
+    const s = (top - p.y + .4) / (top > p.y ? n : D + r), a = Math.atan2(dz, dx), e = Math.asin(Math.min(1, r / D)) + 1.2 / D; for (let i = Math.floor((a - e) / PASB), f = Math.floor((a + e) / PASB); i <= f; i++) if (T[(i % NB + NB) % NB * NA + k] < s) return false; return true;
+  }
+  // sol(x, z) : altitude du terrain (repère de three), ou null ; blocs : immeubles { x, y, h, w, d, H }
+  const creer = function (sol, blocs) {
+    const PAS = 6, G = new Map(), haut = (i, j) => { const k = i * 65536 + j; let v = G.get(k); if (v === undefined) { v = sol(i * PAS, j * PAS); if (!(v > -1e4)) v = -1e4; if (G.size > 200000) G.clear(); G.set(k, v); } return v; };
+    const B = (blocs || []).filter(b => b.H > 9 && b.w > 5 && b.d > 5).map(b => { const c = Math.cos(b.h), s = Math.sin(b.h), e = /gradins|courbe/.test(b.st) ? [.4, .5] : [.44, .82], u = b.w * e[0], v = b.d * e[0]; return { x: b.x, z: -b.y, top: b.H * e[1], R: Math.hypot(b.w, b.d) / 2, P: [[u, v], [u, -v], [-u, v], [-u, -v]].map(([p, q]) => [b.x + c * p - s * q, -(b.y + s * p + c * q)]) }; });
+    // v : { p, q, f } ; remplit v.masque
+    function calculer(v, cam) {
+      const T = v.masque ||= new Float32Array(NB * NA); T.fill(-1e3); const { p } = v, d = cam.getWorldDirection(new THREE.Vector3()), a0 = Math.atan2(d.z, d.x), demi = Math.min(Math.PI, Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect) + .35);
+      if (Math.abs(d.y) > .5) { v.masque = null; return; } // vue plongeante : rien à cacher
+      if (sol) for (let i = -Math.ceil(demi / PASB); i <= demi / PASB; i++) { const b = Math.floor((a0 + i * PASB) / PASB), a = (b + .5) * PASB, co = Math.cos(a), si = Math.sin(a), o = (b % NB + NB) % NB * NA; let k = 0; for (let t = 9; t < 335; t *= 1.09) {
+        const x = (p.x + co * t) / PAS, z = (p.z + si * t) / PAS, u = Math.floor(x), w = Math.floor(z), s = (Math.min(haut(u, w), haut(u + 1, w), haut(u, w + 1), haut(u + 1, w + 1)) - 1.2 - p.y) / t; while (AN[k] < t + 4) k++; if (s > T[o + k]) T[o + k] = s; } }
+      for (const b of B) {
+        const dx = b.x - p.x, dz = b.z - p.z, D = Math.sqrt(dx * dx + dz * dz); if (D > 330 || D < b.R + 2 || dx * d.x + dz * d.z < -b.R) continue; const c = Math.atan2(dz, dx); let g = 0, h = 0, f = 0;
+        for (const [x, z] of b.P) { let a = Math.atan2(z - p.z, x - p.x) - c; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU; if (a < g) g = a; if (a > h) h = a; f = Math.max(f, Math.hypot(x - p.x, z - p.z)); }
+        let k = 0; while (k < NA && AN[k] < f) k++; if (k === NA) continue; const s = (b.top - p.y - 1) / f; for (let i = Math.ceil((c + g) / PASB); i + 1 <= (c + h) / PASB; i++) { const o = (i % NB + NB) % NB * NA + k; if (s > T[o]) T[o] = s; }
+      }
+      for (let o = 0; o < T.length; o += NA) for (let k = 1; k < NA; k++) if (T[o + k - 1] > T[o + k]) T[o + k] = T[o + k - 1];
+    }
+    return { calculer, cache };
+  };
+  creer.cache = cache; return creer;
+})();
+
 /* Tri des instances : seules celles que les caméras voient partent à la carte graphique.
    Concerne les gros lots immobiles et sans ombre. Un lot qu'un décor se met à bouger (setMatrixAt) quitte le tri tout seul. */
 const Tri = (() => {
@@ -5,8 +37,9 @@ const Tri = (() => {
   const MARGE = .17, S = new THREE.Vector3(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4();
   const instancies = g => Object.values(g.attributes).filter(a => a.isInstancedBufferAttribute);
 
-  return function (grp, brume = 1e9, fin = 0) { // brume : distance où tout ce qui y est sensible a disparu ; fin : taille apparente minimale (qualités 0 et 1), 0 = comme aux qualités hautes
-    const PORTEE = fin ? 2 / fin : 340, PAS = fin ? 6 : 1.2, PLUS = fin ? 2 : 0;
+  return function (grp, brume = 1e9, fin = 0, masque = null) { // brume : distance où tout ce qui y est sensible a disparu ; fin : taille apparente minimale (qualités 0 et 1), 0 = comme aux qualités hautes
+    let plus = null; // tranches et doublures des qualités 2 et 3
+    const PORTEE = fin ? 2 / fin : 270, PAS = fin ? 6 : 1.2, PLUS = fin ? 2 : 0;
     const lots = [], usage = new Map(); let vues = [], finesse = 1, total = 0; const DENSE = fin > .01 ? 20 : 34; // végétation lointaine : pleine densité jusqu'à DENSE fois le rayon d'un pied, puis de plus en plus claire
     grp.traverse(m => { if (m.geometry) usage.set(m.geometry, (usage.get(m.geometry) || 0) + 1); });
     grp.traverse(m => {
@@ -15,13 +48,13 @@ const Tri = (() => {
       if (!g.boundingSphere) g.computeBoundingSphere(); const n = m.userData.full || m.count, b = g.boundingSphere, sph = new Float32Array(n * 4);
       const listes = [m.instanceMatrix, m.instanceColor, ...extra].filter(Boolean).map(a => ({ a, src: a.array.slice(), k: a.itemSize }));
       for (let i = 0; i < n; i++) { M.fromArray(listes[0].src, i * 16); M.decompose(V, Q, S); V.copy(b.center).applyMatrix4(M); sph.set([V.x, V.y, V.z, b.radius * Math.max(Math.abs(S.x), Math.abs(S.y), Math.abs(S.z)) + (m.userData.debord || 1.5) + PLUS], i * 4); }
-      const part = (() => { let q = m; while (q.parent && q.parent !== grp) q = q.parent; return q.userData.part || m.userData.part; })(), lot = { m, n, tri: sommets / 3, clair: fin && n > 60 && /^(flore|horizon|decor|terrain|moments|ciel|boue)$/.test(part) ? Float32Array.from({ length: n }, (_, i) => DENSE / (.12 + .88 * (i * .6180339887 % 1))) : null, max: m.material.fog === false ? 1e9 : brume, bord: (m.userData.debord || 1.5) + PLUS, lim: m.count, mur: m.userData.mur ? Float32Array.from({ length: n * 2 }, (_, i) => { const o = (i >> 1) * 16, A = listes[0].src, l = Math.hypot(A[o + 8], A[o + 10]); return m.userData.mur.includes(A[o + 3]) || !l ? 0 : A[o + 8 + (i & 1) * 2] / l; }) : null, sph, listes, vus: new Int32Array(n).fill(-1), nb: -1 }; lots.push(lot); m.userData.tri = lot; if (fin) jumeau(lot, sommets / 3);
+      const part = (() => { let q = m; while (q.parent && q.parent !== grp) q = q.parent; return q.userData.part || m.userData.part; })(), lot = { m, n, tri: sommets / 3, clair: fin && n > 60 && /^(flore|horizon|decor|terrain|moments|ciel|boue)$/.test(part) ? Float32Array.from({ length: n }, (_, i) => DENSE / (.12 + .88 * (i * .6180339887 % 1))) : null, max: m.material.fog === false ? 1e9 : brume, bord: (m.userData.debord || 1.5) + PLUS, lim: m.count, mur: m.userData.mur ? Float32Array.from({ length: n * 2 }, (_, i) => { const o = (i >> 1) * 16, A = listes[0].src, l = Math.hypot(A[o + 8], A[o + 10]); return m.userData.mur.includes(A[o + 3]) || !l ? 0 : A[o + 8 + (i & 1) * 2] / l; }) : null, sph, listes, vus: new Int32Array(n).fill(-1), nb: -1 }; lots.push(lot); m.userData.tri = lot; jumeau(lot, sommets / 3);
       m.setMatrixAt = function (i, mat) { sortir(lot); this.setMatrixAt(i, mat); };
     });
     // Qualités 0 et 1 : au-delà de `loin` mètres, un modèle bien plus simple prend le relais (un appel de plus, beaucoup de triangles en moins)
     function jumeau(lot, t) {
-      if (t < 44 || t * lot.n < 14000 || typeof Allege === 'undefined' || lot.m.material.transparent || lot.m.material.alphaTest || lot.m.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return; const { m, n } = lot, loin = fin > .01 ? 34 : 60; let e = 0; for (let i = 0; i < n; i++) { M.fromArray(lot.listes[0].src, i * 16); e = Math.max(e, M.getMaxScaleOnAxis()); }
-      const second = lot.f, loinB = second ? loin * 2.8 : loin, tA = second ? lot.triF : t, g = Allege.simplifier(m.geometry, loinB * fin * .9 / (e || 1)), tB = (g.index ? g.index.count : g.attributes.position.count) / 3; if (second && (tB > tA * .6 || (tA - tB) * n < 160000 || fin > .01)) return; if (!second && ((g.index ? g.index.count : g.attributes.position.count) / 3 > t * .6 || (t - (g.index ? g.index.count : g.attributes.position.count) / 3) * n < 45000)) return;
+      if (t < 44 || t * lot.n < 14000 || typeof Allege === 'undefined' || lot.m.material.transparent || lot.m.material.alphaTest || lot.m.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return; const { m, n } = lot, loin = !fin ? 60 : fin > .01 ? 34 : 60, k = fin || .0009; let e = 0; for (let i = 0; i < n; i++) { M.fromArray(lot.listes[0].src, i * 16); e = Math.max(e, M.getMaxScaleOnAxis()); }
+      const second = lot.f, loinB = second ? loin * 2.8 : loin, tA = second ? lot.triF : t, g = Allege.simplifier(m.geometry, loinB * k * .9 / (e || 1)), tB = (g.index ? g.index.count : g.attributes.position.count) / 3; if (second && (tB > tA * .6 || (tA - tB) * n < 160000 || fin > .01)) return; if (!second && ((g.index ? g.index.count : g.attributes.position.count) / 3 > t * .6 || (t - (g.index ? g.index.count : g.attributes.position.count) / 3) * n < 45000)) return;
       const q = new THREE.BufferGeometry(); for (const k in g.attributes) if (!m.geometry.attributes[k] || !m.geometry.attributes[k].isInstancedBufferAttribute) q.setAttribute(k, g.attributes[k]); q.setIndex(g.index); const f = new THREE.InstancedMesh(q, m.material, 1), L = [], copie = a => { const b = new a.constructor(a.array.slice(), a.itemSize, a.normalized); b.usage = a.usage; L.push(b); return b; };
       f.instanceMatrix = copie(m.instanceMatrix); if (m.instanceColor) f.instanceColor = copie(m.instanceColor); for (const k in m.geometry.attributes) { const a = m.geometry.attributes[k]; if (a.isInstancedBufferAttribute) q.setAttribute(k, copie(a)); } f.instanceMatrix.usage = THREE.StaticDrawUsage;
       f.frustumCulled = false; f.receiveShadow = m.receiveShadow; f.renderOrder = m.renderOrder; f.name = (m.name || '') + ' loin'; f.userData = { part: m.userData.part, reflet: m.userData.reflet, mobile: true }; f.count = 0; f.matrixAutoUpdate = false; f.matrix.copy(m.matrix); (m.parent || grp).add(f); const doublure = { f, tri: tB, L, vus: new Int32Array(n).fill(-1), k: 0, change: false, d2: loinB * loinB }; if (second) { lot.loins.push(doublure); return; }
@@ -41,19 +74,20 @@ const Tri = (() => {
     return {
       lots, limite(m, n) { const l = m.userData.tri; if (!l || typeof l !== 'object') return false; l.lim = n; vues = []; return true; },
       get total() { return total; }, // triangles envoyés par les lots triés
+      get plus() { return plus; }, brancher(x) { plus = x; vues = []; },
       // f : finesse (1 = normale, moins = on allège plus près), voir world.js
       maj(cams, miroir, f = 1) {
-        if (vues.length === cams.length && Math.abs(f - finesse) < .03 && !cams.some((c, i) => bouge(vues[i], c))) return null; vues = cams.map(plans); finesse = f; total = 0;
+        if (vues.length === cams.length && Math.abs(f - finesse) < .03 && !cams.some((c, i) => bouge(vues[i], c))) { if (plus) plus.maj(vues, false, miroir); return null; } vues = cams.map(plans); if (masque) vues.forEach((v, i) => masque.calculer(v, cams[i])); finesse = f; total = 0;
         for (const l of lots) {
           const { sph, vus } = l; let k = 0, change = false; const F = l.loins; if (F) for (const q of F) { q.k = 0; q.change = false; }
           for (let i = 0; i < l.lim; i++) {
             const o = i * 4, x = sph[o], y = sph[o + 1], z = sph[o + 2], r = -sph[o + 3]; let ok = false, dm = 1e12; const vrai = -r - l.bord, portee = Math.min(l.max + vrai, vrai * PORTEE * f, l.clair ? vrai * l.clair[i] * f : 1e9), p2 = portee * portee; // plus loin, il ferait moins de deux points à l'écran
-            for (let v = 0; v < vues.length; v++) { const p = vues[v].p, a = vues[v].L[0], b = vues[v].L[1], q2 = (p.x - x) ** 2 + (p.z - z) ** 2; if (q2 > p2) continue; if (l.mur && q2 > 100) { const e = l.mur[i * 2] * (p.x - x) + l.mur[i * 2 + 1] * (p.z - z); if (e < 0 && e * e > q2 * .12) continue; } /* mur vu de dos */ if (q2 < dm) dm = q2; if ((a[0] * x + a[1] * y + a[2] * z + a[3] > r && b[0] * x + b[1] * y + b[2] * z + b[3] > r) || (miroir && a[0] * x - a[1] * y + a[2] * z + a[3] > r && b[0] * x - b[1] * y + b[2] * z + b[3] > r)) { ok = true; break; } }
+            for (let v = 0; v < vues.length; v++) { const p = vues[v].p, a = vues[v].L[0], b = vues[v].L[1], q2 = (p.x - x) ** 2 + (p.z - z) ** 2; if (q2 > p2) continue; if (l.mur && q2 > 100) { const e = l.mur[i * 2] * (p.x - x) + l.mur[i * 2 + 1] * (p.z - z); if (e < 0 && e * e > q2 * .12) continue; } /* mur vu de dos */ if (q2 < dm) dm = q2; if ((a[0] * x + a[1] * y + a[2] * z + a[3] > r && b[0] * x + b[1] * y + b[2] * z + b[3] > r) || (miroir && a[0] * x - a[1] * y + a[2] * z + a[3] > r && b[0] * x - b[1] * y + b[2] * z + b[3] > r)) { if (masque && masque.cache(vues[v], x, z, -r, y - r)) continue; ok = true; break; } }
             if (ok && F && dm > F[0].d2 * f * f) { const q = F[1] && dm > F[1].d2 * f * f ? F[1] : F[0]; if (q.vus[q.k] !== i) { q.vus[q.k] = i; q.change = true; } q.k++; } else if (ok) { if (vus[k] !== i) { vus[k] = i; change = true; } k++; }
           }
           if (change) envoyer(l, l.listes, vus, k); l.m.count = k; l.m.userData.vide = !k; if (F) for (const q of F) { if (q.change) envoyer(l, q.L, q.vus, q.k); q.f.count = q.k; q.f.visible = q.k > 0; total += q.k * q.tri; } total += k * l.tri;
         }
-        return vues;
+        if (plus) plus.maj(vues, true, miroir); return vues;
       },
     };
   };
@@ -189,8 +223,8 @@ const AtelierAllege = () => { // fonction autonome : son texte part aussi dans l
     const nc = cases.nb, G = nc * G4, deb = new Uint32Array(G + 1); for (let t = 0; t < T; t++) deb[rang[t] + 1]++; for (let i = 0; i < nb; i += 2) deb[bords[i] + 1]++; for (let k = 0; k < seuls.length; k += 2) for (let t = seuls[k]; t < seuls[k + 1]; t++) { deb[rang[t] + 5]++; deb[rang[t] + 9]++; deb[rang[t] + 13]++; } for (let i = 0; i < G; i++) deb[i + 1] += deb[i];
     const pos = deb.slice(), src = index(nv, ni + (nb / 2 + nSeuls * 3) * 3), poser = (g, t) => { const o = pos[g]++ * 3; src[o] = tv[t * 3]; src[o + 1] = tv[t * 3 + 1]; src[o + 2] = tv[t * 3 + 2]; }; for (let t = 0; t < T; t++) poser(rang[t], t); for (let i = 0; i < nb; i += 2) poser(bords[i], bords[i + 1]); for (let k = 0; k < seuls.length; k += 2) for (let t = seuls[k]; t < seuls[k + 1]; t++) { poser(rang[t] + 4, t); poser(rang[t] + 8, t); poser(rang[t] + 12, t); }
     const g = new THREE.BufferGeometry(); compacter(g, { P, at, n: nv }, false); const dyn = new THREE.BufferAttribute(new src.constructor(proches), 1); dyn.setUsage(THREE.DynamicDrawUsage); g.setIndex(dyn); g.drawRange.count = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
-    const sph = new Float32Array(nc * 4); for (let i = 0; i < nc; i++) { const o = i * 6, b = boites, x = b[o] + b[o + 3], y = b[o + 1] + b[o + 4], z = b[o + 2] + b[o + 5]; sph.set([(b[o] - b[o + 3]) / 2, (b[o + 1] - b[o + 4]) / 2, (b[o + 2] - b[o + 5]) / 2, Math.sqrt(x * x + y * y + z * z) / 2], i * 4); }
-    return { g, dyn, src, deb, sph, nc, n: proches, cle: 0, niv: new Uint8Array(nc) };
+    const sph = new Float32Array(nc * 4), haut = new Float32Array(nc); for (let i = 0; i < nc; i++) { const o = i * 6, b = boites, x = b[o] + b[o + 3], y = b[o + 1] + b[o + 4], z = b[o + 2] + b[o + 5]; haut[i] = -b[o + 4]; sph.set([(b[o] - b[o + 3]) / 2, (b[o + 1] - b[o + 4]) / 2, (b[o + 2] - b[o + 5]) / 2, Math.sqrt(x * x + y * y + z * z) / 2], i * 4); }
+    return { haut, g, dyn, src, deb, sph, nc, n: proches, cle: 0, niv: new Uint8Array(nc) };
   }
   // Copie dans l'index les morceaux retenus. voit(case) -> 0 (rien) ou niveau * 8 + nombre de classes à dessiner (1 à 4, les grandes d'abord)
   function remplir(l, voit) {
@@ -359,7 +393,7 @@ const AtelierAllege = () => { // fonction autonome : son texte part aussi dans l
       // vues : [{ p, L: [plan gauche, plan droit] }] calculées par Tri
       maj(vues, finesse = 1) {
         voir(vues); this.total = 0; const L = LOIN.map(l => l * finesse), T2 = TAILLES.map(t => t / (seuil / finesse));
-        for (const l of lots) { const { sph } = l; remplir(l, c => { const x = sph[c * 4], y = sph[c * 4 + 1], z = sph[c * 4 + 2], r = sph[c * 4 + 3] + MARGE; let k = 0, d0 = 1e9; for (let v = 0; v < vues.length; v++) { const p = vues[v].p, a = vues[v].L[0], b = vues[v].L[1], e = Math.sqrt((p.x - x) ** 2 + (p.z - z) ** 2) - r; if (e > l.max || a[0] * x + a[1] * y + a[2] * z + a[3] < -r || b[0] * x + b[1] * y + b[2] * z + b[3] < -r) continue; const u = e < T2[0] ? 4 : e < T2[1] ? 3 : e < T2[2] ? 2 : 1; if (u > k) k = u; if (e < d0) d0 = e; } if (!k) return 0;
+        for (const l of lots) { const { sph } = l; remplir(l, c => { const x = sph[c * 4], y = sph[c * 4 + 1], z = sph[c * 4 + 2], r = sph[c * 4 + 3] + MARGE; let k = 0, d0 = 1e9; for (let v = 0; v < vues.length; v++) { const p = vues[v].p, a = vues[v].L[0], b = vues[v].L[1], e = Math.sqrt((p.x - x) ** 2 + (p.z - z) ** 2) - r; if (e > l.max || a[0] * x + a[1] * y + a[2] * z + a[3] < -r || b[0] * x + b[1] * y + b[2] * z + b[3] < -r || vues[v].masque && Masque.cache(vues[v], x, z, r - MARGE + 1, l.haut[c])) continue; const u = e < T2[0] ? 4 : e < T2[1] ? 3 : e < T2[2] ? 2 : 1; if (u > k) k = u; if (e < d0) d0 = e; } if (!k) return 0;
           let n = 0; while (n < 3 && d0 > L[n] * (l.niv[c] > n ? .9 : 1)) n++; l.niv[c] = n; return k + n * 8; }); // 10 % d'écart entre l'aller et le retour : un morceau à la limite ne change pas de finesse à chaque image
           this.total += l.g.drawRange.count / 3; }
       },
@@ -383,6 +417,157 @@ const AtelierAllege = () => { // fonction autonome : son texte part aussi dans l
 };
 const Allege = AtelierAllege(); Decor.noyau('alleger', () => `(${AtelierAllege})().calcul`);
 
+/* Qualités 2 et 3 : la même image avec moins de triangles.
+   - tranches : les grands maillages fixes (chaussée, terrain, glissières) sont rangés par cases de terrain ; seules les cases vues partent à la carte,
+     et les cases lointaines utilisent une version où les sommets distants de moins d'un point à l'écran sont réunis (mêmes sommets, index plus court) ;
+   - doublures : les objets en série que chaque décor gère lui-même gardent leur maillage d'origine, qui n'est plus dessiné. Ses exemplaires visibles sont
+     recopiés dans une doublure proche et une ou deux doublures simplifiées. Les petites plantes s'éclaircissent au loin en rapetissant : rien n'apparaît d'un coup ;
+   - ombres, reflets et sonde ont leurs propres listes : les cases et objets de leur zone seulement. */
+const Tranches = (() => {
+  'use strict';
+  const M = new THREE.Matrix4(), V = new THREE.Vector3(), RIEN = THREE.Object3D.prototype.onBeforeRender, APRES = THREE.Object3D.prototype.onAfterRender;
+  const nbTri = g => (g.index ? g.index.count : g.attributes.position.count) / 3, identite = m => m.matrixWorld.elements.every((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) < 1e-4);
+  const enSerie = g => Object.values(g.attributes).some(a => a.isInstancedBufferAttribute || a.isInterleavedBufferAttribute);
+  const PLANTES = /^(flore|plantes|bord|bords)$/, MARGE = 3;
+
+  // Générateur : `yield` rend la main à la page pendant un chargement souple
+  return function* (grp, niveau, brume, masque) {
+    const K = niveau > 2 ? .0008 : .0011, LOIN = niveau > 2 ? [55, 170] : [42, 130], fixes = [], series = [], usage = new Map(); let total = 0, vues = [], miroir = false;
+    grp.updateMatrixWorld(true); grp.traverse(m => { if (m.geometry) usage.set(m.geometry, (usage.get(m.geometry) || 0) + 1); });
+    const metres = []; grp.traverse(m => { if (m.isMesh && !m.isReflector && !Array.isArray(m.material) && !/^(gens|traces|feuilles|allege)$/.test(m.userData.part) && m.geometry.attributes.position && !m.material.wireframe) metres.push(m); });
+    /* ---------- grands maillages fixes ---------- */
+    function tranche(m) {
+      const g = m.geometry, p = g.attributes.position, t = nbTri(g); if (t < 2500 || usage.get(g) > 1 || g.groups.length || g.drawRange.count < Infinity || p.isInterleavedBufferAttribute || p.usage === THREE.DynamicDrawUsage || enSerie(g) || g.morphAttributes.position || !(m.material.isMeshStandardMaterial || m.material.isMeshBasicMaterial || m.material.isMeshLambertMaterial) || m.material.transparent || m.onAfterRender !== APRES) return null;
+      if (!g.boundingSphere) g.computeBoundingSphere(); const R = g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis(); if (R < 45) return null;
+      const n = p.count, e = m.matrixWorld.elements, W = new Float32Array(n * 3), C = R > 2200 ? 110 : R > 350 ? 38 : 30; for (let i = 0; i < n; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); for (let j = 0; j < 3; j++) W[i * 3 + j] = e[j] * x + e[4 + j] * y + e[8 + j] * z + e[12 + j]; }
+      const I0 = g.index ? g.index.array : null, nI = t * 3 | 0, cases = new Map(), de = new Uint16Array(t), boites = [];
+      for (let k = 0; k < t; k++) {
+        const a = (I0 ? I0[k * 3] : k * 3) * 3, b = (I0 ? I0[k * 3 + 1] : k * 3 + 1) * 3, c = (I0 ? I0[k * 3 + 2] : k * 3 + 2) * 3, u = Math.floor((W[a] + W[b] + W[c]) / 3 / C), v = Math.floor((W[a + 2] + W[b + 2] + W[c + 2]) / 3 / C), cle = u * 8192 + v; let id = cases.get(cle);
+        if (id === undefined) { id = cases.size; if (id > 60000) return null; cases.set(cle, id); boites.push([1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); } de[k] = id; const B = boites[id]; for (const o of [a, b, c]) for (let j = 0; j < 3; j++) { const w = W[o + j]; if (w < B[j]) B[j] = w; if (w > B[j + 3]) B[j + 3] = w; }
+      }
+      const nc = cases.size; if (nc < 3) return null; const sph = new Float32Array(nc * 4); boites.forEach((B, i) => sph.set([(B[0] + B[3]) / 2, (B[1] + B[4]) / 2, (B[2] + B[5]) / 2, Math.hypot(B[3] - B[0], B[4] - B[1], B[5] - B[2]) / 2 + MARGE], i * 4));
+      const Type = n > 65535 ? Uint32Array : Uint16Array, range = f => { // f(k, j) : sommet j du triangle k, ou -1 si le triangle a disparu
+        const deb = new Uint32Array(nc + 1); let q = 0; for (let k = 0; k < t; k++) if (f(k, 0) >= 0) { deb[de[k] + 1] += 3; q += 3; } for (let i = 0; i < nc; i++) deb[i + 1] += deb[i]; const pos = deb.slice(), src = new Type(q); for (let k = 0; k < t; k++) if (f(k, 0) >= 0) { const o = pos[de[k]]; pos[de[k]] += 3; for (let j = 0; j < 3; j++) src[o + j] = f(k, j); } return { src, deb }; };
+      const N = [range((k, j) => I0 ? I0[k * 3 + j] : k * 3 + j)]; N[0].nb = nI;
+      const alpha = m.material.alphaTest || m.material.alphaMap; let nb = nI; if (!alpha && t > 6000) for (const L of LOIN) { const F = reduire(m, g, W, n, t, I0, L * K); if (F.nb < nb * .72) { const r = range((k, j) => F.J[k * 3] === F.vide ? -1 : F.J[k * 3 + j]); r.d = L; nb = F.nb; N.push(r); } }
+      const lot = { haut: Float32Array.from(boites, B => B[4]), lourd: partOf(m) === 'rue' && t > 38000, m, g, N, nc, sph, origine: g.index, max: m.material.fog === false ? 1e9 : brume, mat: m.matrixWorld.clone(), Type, nI, listes: {}, avant: null, frustum: m.frustumCulled }; m.frustumCulled = false; lot.vue = liste(lot, 'vue'); g.setIndex(lot.vue.a); return lot;
+    }
+    // Sommets voisins réunis : chaque sommet est remplacé par le premier de sa case (même direction, même couleur, mêmes réglages)
+    function reduire(m, g, W, n, t, I0, tol) {
+      let tm = 1024; while (tm < n * 1.6) tm *= 2; const rep = new Int32Array(n), T = new Int32Array(tm).fill(-1), H1 = new Int32Array(n), H2 = new Int32Array(n), f = 1 / tol, at = Object.keys(g.attributes).filter(k => k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'uv2').map(k => g.attributes[k]), N = g.attributes.normal, U = m.material.map || m.material.normalMap ? g.attributes.uv : null; // case de texture : pas trop d'étirement
+      for (const a of at) a.ech = a.normalized ? 7 / (a.array.BYTES_PER_ELEMENT === 1 ? 255 : 65535) : 7; const NA = N && N.array, ns = N && N.itemSize, ne = N ? N.normalized ? 1.6 / (NA.BYTES_PER_ELEMENT === 1 ? 127 : 32767) : 1.6 : 0;
+      for (let i = 0; i < n; i++) {
+        let h = Math.imul(Math.round(W[i * 3] * f), 73856093) ^ Math.imul(Math.round(W[i * 3 + 1] * f), 19349663) ^ Math.imul(Math.round(W[i * 3 + 2] * f), 83492791), h2 = Math.imul(Math.round(W[i * 3] * f), 2654435) + Math.imul(Math.round(W[i * 3 + 1] * f), 40503) + Math.round(W[i * 3 + 2] * f) | 0;
+        if (N) { const q = Math.round(NA[i * ns] * ne) * 25 + Math.round(NA[i * ns + 1] * ne) * 5 + Math.round(NA[i * ns + 2] * ne); h = Math.imul(h ^ q, 0x2c1b3c6d); h2 = Math.imul(h2, 31) + q | 0; }
+        for (const a of at) { const A = a.array, s = a.itemSize, ech = a.ech; for (let j = 0; j < s; j++) { const q = Math.round(A[i * s + j] * ech); h = Math.imul(h ^ q, 0x01000193); h2 = Math.imul(h2, 31) + q | 0; } }
+        if (U) { const q = Math.floor(U.getX(i)) * 7919 + Math.floor(U.getY(i)); h = Math.imul(h ^ q, 0x01000193); h2 = h2 * 31 + q | 0; }
+        H1[i] = h; H2[i] = h2; let q = (h ^ h >>> 15) & tm - 1, r; while ((r = T[q]) >= 0 && (H1[r] !== h || H2[r] !== h2)) q = q + 1 & tm - 1; if (r < 0) T[q] = r = i; rep[i] = r;
+      }
+      const vide = 0xffffffff, J = new Uint32Array(t * 3); let nb = 0; for (let k = 0; k < t; k++) { const a = rep[I0 ? I0[k * 3] : k * 3], b = rep[I0 ? I0[k * 3 + 1] : k * 3 + 1], c = rep[I0 ? I0[k * 3 + 2] : k * 3 + 2]; if (a === b || b === c || a === c) { J[k * 3] = vide; continue; } J[k * 3] = a; J[k * 3 + 1] = b; J[k * 3 + 2] = c; nb += 3; }
+      return { J, vide, nb };
+    }
+    const liste = (l, nom) => l.listes[nom] ||= (() => { const a = new THREE.BufferAttribute(new l.Type(nom === 'vue' ? l.nI : 3), 1); a.setUsage(THREE.DynamicDrawUsage); return { a, niv: new Uint8Array(l.nc), cle: 0, n: 0 }; })();
+    // voit(case) : 0 rien, sinon 1 + finesse voulue
+    function remplir(l, nom, voit) {
+      const q = liste(l, nom), { N, nc } = l; let cle = 7, n = 0; for (let c = 0; c < nc; c++) { const k = Math.min(voit(c, q.niv[c]), N.length); q.niv[c] = k; if (k) { cle = Math.imul(cle, 31) + c * 4 + k | 0; n += N[k - 1].deb[c + 1] - N[k - 1].deb[c]; } }
+      if (cle === q.cle) return q; q.cle = cle; q.n = n; if (n > q.a.array.length) { const a = new THREE.BufferAttribute(new l.Type(Math.min(l.nI, Math.ceil(n * 1.5))), 1); a.setUsage(THREE.DynamicDrawUsage); perimes.push(q.a); q.a = a; if (nom === 'vue') l.g.setIndex(a); } const D = q.a.array; let o = 0;
+      for (let c = 0; c < nc; c++) { const k = q.niv[c]; if (!k) continue; let { src, deb } = N[k - 1], a = deb[c], b = deb[c + 1]; while (c + 1 < nc && q.niv[c + 1] === k) b = deb[++c + 1]; if (b > a) { D.set(src.subarray(a, b), o); o += b - a; } } // cases voisines : une seule copie
+      if (n) { q.a.updateRange.count = n; q.a.needsUpdate = true; } return q;
+    }
+    const perimes = [];
+    const niveauDe = (l, d, avant) => { let k = 1; while (k < l.N.length && d > l.N[k].d * (avant > k ? .93 : 1)) k++; return k; };
+
+    /* ---------- objets en série ---------- */
+    function serie(m) {
+      const g = m.geometry, t = nbTri(g), cap = m.instanceMatrix.count, a = m.material; if (m.userData.tri || t * cap < 5000 || cap < 2 || m.layers.mask !== 1 || a.transparent || enSerie(g) || m.onBeforeRender !== RIEN || m.onAfterRender !== APRES || !identite(m) || /^(saut feux)$/.test(m.name)) return null;
+      if (!g.boundingSphere) g.computeBoundingSphere(); let e = 0; const A = m.instanceMatrix.array; for (let i = 0; i < cap; i++) { M.fromArray(A, i * 16); if (A[i * 16 + 15]) e = Math.max(e, M.getMaxScaleOnAxis()); } if (!(e > 0)) e = 1.6; e = Math.min(e, 12);
+      const G = [g], D = [0], coupe = a.alphaTest || a.alphaMap || a.map, L = t * cap > 60000 ? LOIN : [LOIN[0] * 1.3]; let tA = t; if (!coupe && t >= 60 && t * cap > 30000) for (const d of L) { const s = Allege.simplifier(g, +(d * K / e).toPrecision(2)), ts = nbTri(s); if (ts < tA * .66 && (tA - ts) * cap > 6000) { G.push(s); D.push(d); tA = ts; } }
+      const part = partOf(m), poids = t * cap, muet = m.userData.reflet === false || part === 'flore' && poids > 90000 || part === 'rue' && poids > 38000 || part === 'ciel' && poids > 30000;
+      const creer = (h, nom) => { const q = new THREE.InstancedMesh(h, a, 1); q.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (m.instanceColor) { q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); q.instanceColor.setUsage(THREE.DynamicDrawUsage); } q.count = 0; q.visible = false; q.frustumCulled = false; q.matrixAutoUpdate = false; q.receiveShadow = m.receiveShadow; q.renderOrder = m.renderOrder; q.name = nom; q.userData = { part, mobile: true }; if (muet) q.userData.reflet = false; q.customDepthMaterial = m.customDepthMaterial; q.vus = new Float64Array(cap).fill(-1); (m.parent || grp).add(q); return q; };
+      const F = G.map((h, i) => creer(h, (m.name || part) + (i ? ' loin' : ' pres'))), s = { m, F, D, t: G.map(nbTri), c: g.boundingSphere.center.length() + g.boundingSphere.radius, creer, G, O: null, version: -1, nb: -1, vu: false, clair: PLANTES.test(part) && cap > 250 && t < 700 ? (niveau > 2 ? 62 : 46) : 0, max: a.fog === false ? 1e9 : brume, cle: -1 };
+      m.layers.mask = 0; m.userData.double = s; return s;
+    }
+    function partOf(m) { let q = m; while (q.parent && q.parent !== grp) q = q.parent; return q.userData.part || m.userData.part || ''; }
+    const rayon = (A, o, c) => c * Math.sqrt(Math.max(A[o] * A[o] + A[o + 1] * A[o + 1] + A[o + 2] * A[o + 2], A[o + 4] * A[o + 4] + A[o + 5] * A[o + 5] + A[o + 6] * A[o + 6], A[o + 8] * A[o + 8] + A[o + 9] * A[o + 9] + A[o + 10] * A[o + 10]));
+    // Pose l'exemplaire i de la source au rang k ; f : taille (1, ou moins quand il s'efface)
+    function copier(q, k, A, C, i, f, neuf) { const v = i + (f < 1 ? f * .5 : .75); if (!neuf && q.vus[k] === v) return; q.vus[k] = v; q.change = true; const o = i * 16, w = k * 16, B = q.instanceMatrix.array; for (let j = 0; j < 16; j++) B[w + j] = A[o + j]; if (f < 1) for (let j = 0; j < 11; j++) B[w + j] *= f; if (C) { const E = q.instanceColor.array; E[k * 3] = C[i * 3]; E[k * 3 + 1] = C[i * 3 + 1]; E[k * 3 + 2] = C[i * 3 + 2]; } }
+    function envoyer(q, n, couleur) { q.count = n; q.visible = n > 0; if (n && q.change) { q.instanceMatrix.updateRange.count = n * 16; q.instanceMatrix.needsUpdate = true; if (couleur) { q.instanceColor.updateRange.count = n * 3; q.instanceColor.needsUpdate = true; } } q.change = false; }
+    const rangs = [0, 0, 0], cachee = (x, z, r, top) => { for (let v = 0; v < vues.length; v++) if (!masque.cache(vues[v], x, z, r, top)) return false; return vues.length > 0; };
+    function suivre(s, bouge) {
+      const { m, F, D } = s, ver = m.instanceMatrix.version + (m.instanceColor ? m.instanceColor.version : 0), neuf = ver !== s.version; if (!m.visible || !m.count) { for (const q of F) { q.visible = false; q.count = 0; } s.nb = -1; s.version = -1; return; } if (!neuf && !bouge && s.nb === m.count) return; s.version = ver; s.nb = m.count;
+      const A = m.instanceMatrix.array, C = m.instanceColor && m.instanceColor.array, R0 = s.c, nv = F.length; rangs[0] = rangs[1] = rangs[2] = 0;
+      for (let i = 0; i < m.count; i++) {
+        const o = i * 16, x = A[o + 12], y = A[o + 13], z = A[o + 14], r = rayon(A, o, R0); if (!r) continue; const R = r + 1.2; let d = 1e12;
+        for (let v = 0; v < vues.length; v++) { const p = vues[v].p, a = vues[v].L[0], b = vues[v].L[1], q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d && (a[0] * x + a[1] * y + a[2] * z + a[3] > -R && b[0] * x + b[1] * y + b[2] * z + b[3] > -R || miroir && a[0] * x - a[1] * y + a[2] * z + a[3] > -R && b[0] * x - b[1] * y + b[2] * z + b[3] > -R)) d = q; }
+        if (d > 1e11) continue; d = Math.sqrt(d); let fin = Math.min(s.max + r, r * 270); if (s.clair) { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; fin = Math.min(fin, Math.max(26, Math.min(r, 1.6) * s.clair / (.16 + .84 * (h - Math.floor(h))))); }
+        if (d > fin) continue; if (masque && cachee(x, z, r, y + r)) continue; const f = d > fin * .8 && fin < s.max ? Math.max(.125, Math.min(1, Math.ceil((1 - d / fin) * 40) / 8)) : 1; let k = 0; while (k + 1 < nv && d - r > D[k + 1]) k++; copier(F[k], rangs[k]++, A, C, i, f, neuf);
+      }
+      for (let k = 0; k < nv; k++) { envoyer(F[k], rangs[k], C); }
+    }
+
+    /* ---------- voitures et arbres dans l'ombre et le reflet ----------
+       Ombre : toutes les pièces d'une voiture qui bougent ensemble forment un seul volume, simplifié à la finesse de la carte d'ombre. Reflet : pièces simplifiées, sans vitres. */
+    const autos = [], nu = g => { const q = new THREE.BufferGeometry(); q.setAttribute('position', g.attributes.position); q.setIndex(g.index); if (g.drawRange.count < Infinity) q.setDrawRange(g.drawRange.start, g.drawRange.count); return q; };
+    const reduit = (L, tol) => { let n = 0, k = 0; for (const g of L) { n += g.attributes.position.count; k += nbTri(g) * 3; } const P = new Float32Array(n * 3), I = new Uint32Array(k); let b = 0, o = 0; for (const g of L) { const p = g.attributes.position, c = p.count; for (let i = 0; i < c; i++) { P[(b + i) * 3] = p.getX(i); P[(b + i) * 3 + 1] = p.getY(i); P[(b + i) * 3 + 2] = p.getZ(i); } const m = nbTri(g) * 3, A = g.index && g.index.array; for (let i = 0; i < m; i++) I[o++] = (A ? A[i] : i) + b; b += c; } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(P, 3)); q.setIndex(new THREE.BufferAttribute(I, 1)); return Allege.simplifier(q, tol); };
+    function* preparerAutos(scene) {
+      for (const G of scene.children) { if (!G.isGroup || G === grp) continue; const L = G.children.filter(m => m.isInstancedMesh && m.geometry.attributes.iSty); if (!L.length) continue; const lots = new Map(); for (const m of L) { const k = m.geometry.attributes.iSty.data; (lots.get(k) || lots.set(k, []).get(k)).push(m); }
+        for (const A of lots.values()) { if (Decor.souffle()) yield; const garde = A[0].userData.auto; if (garde) { autos.push(garde); continue; } const C = A.filter(m => m.castShadow || m.userData.ombre), chef = C.reduce((a, m) => !a || nbTri(m.geometry) > nbTri(a.geometry) ? m : a, null), o = { A, C, chef, g: C.length ? reduit(C.map(m => m.geometry), .035) : null, refl: null }; A[0].userData.auto = o; autos.push(o);
+          if (miroirVoulu) o.refl = A.map(m => { const g = m.geometry, t = nbTri(g); if (m.material.transparent || t < 900) return m.material.transparent ? 0 : g; if (Decor.souffle && m.geometry.attributes.uv && m.material.map) return g; const q = Allege.simplifier(socle(g), .045); if (nbTri(q) > t * .75) return g; for (const k in g.attributes) if (!q.attributes[k]) q.setAttribute(k, g.attributes[k]); return q; }); } }
+    }
+    const socle = g => { const q = new THREE.BufferGeometry(), n = g.attributes.position.count; for (const k in g.attributes) { const a = g.attributes[k]; if (a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.count !== n) continue; q.setAttribute(k, a); } q.setIndex(g.index); return q; };
+    let miroirVoulu = false; const change = []; const troquer = (m, g) => { change.push(m, m.geometry, m.visible); if (g) m.geometry = g; else m.visible = false; };
+    const defaire = () => { for (let i = 0; i < change.length; i += 3) { change[i].geometry = change[i + 1]; change[i].visible = change[i + 2]; } change.length = 0; };
+    const autosOmbre = () => { for (const o of autos) if (o.g && o.chef.visible && o.chef.parent.visible && o.chef.castShadow) for (const m of o.C) troquer(m, m === o.chef ? o.g : null); for (const q of arbres) if (q.m.visible) troquer(q.m, q.g); };
+    const arbres = [];
+
+    /* ---------- passes à part : ombre du soleil, reflet de la route, sonde des carrosseries ---------- */
+    const axeX = new THREE.Vector3(), axeY = new THREE.Vector3(), but = new THREE.Vector3();
+    function ombres(soleil) {
+      autosOmbre();
+      const n = V.copy(soleil.position).sub(but.copy(soleil.target.position)).normalize(), c = soleil.shadow.camera.right; axeX.set(0, 1, 0).cross(n).normalize(); axeY.copy(n).cross(axeX);
+      const u0 = but.dot(axeX), v0 = but.dot(axeY), dedans = (x, y, z, r) => Math.abs(x * axeX.x + y * axeX.y + z * axeX.z - u0) < c + r && Math.abs(x * axeY.x + y * axeY.y + z * axeY.z - v0) < c + r;
+      for (const l of fixes) if (l.m.castShadow && l.m.visible) { const { sph } = l; poser(l, remplir(l, 'ombre', k => dedans(sph[k * 4], sph[k * 4 + 1], sph[k * 4 + 2], sph[k * 4 + 3]) ? 2 : 0)); }
+      const cle = Math.round(u0) + ':' + Math.round(v0);
+      for (const s of series) {
+        const { m } = s; if (!m.castShadow || !m.visible || !m.count) { if (s.O) s.O.visible = false; continue; } const q = s.O ||= Object.assign(s.creer(s.G[Math.min(1, s.G.length - 1)], 'ombre'), { castShadow: true }), ver = m.instanceMatrix.version + ':' + m.count; if (q.cle === cle && q.ver === ver) { q.visible = q.count > 0; continue; } const neuf = q.ver !== ver; q.cle = cle; q.ver = ver;
+        const A = m.instanceMatrix.array; let k = 0; for (let i = 0; i < m.count; i++) { const o = i * 16, r = rayon(A, o, s.c); if (r && dedans(A[o + 12], A[o + 13], A[o + 14], r + 1)) copier(q, k++, A, null, i, 1, neuf); } envoyer(q, k, null);
+      }
+    }
+    const poser = (l, q) => { if (!l.pose) { l.pose = true; l.garde = l.m.visible; } l.g.setIndex(q.a); l.g.setDrawRange(0, q.n); if (!q.n) l.m.visible = false; };
+    const autour = (p, R, k0) => { for (const l of fixes) if (l.m.visible && l.m.userData.reflet !== false) { const { sph } = l; poser(l, remplir(l, k0, k => { const d = Math.hypot(sph[k * 4] - p.x, sph[k * 4 + 2] - p.z) - sph[k * 4 + 3]; return d > R ? 0 : niveauDe(l, d * 2.5, 0); })); } };
+    const rendre = () => { defaire(); for (const l of fixes) if (l.pose) { l.pose = false; l.m.visible = l.garde; l.g.setIndex(l.vue.a); l.g.setDrawRange(0, l.vue.n); } for (const s of series) if (s.O) s.O.visible = false; };
+    const sortir = l => { l.g.setIndex(l.origine); l.g.setDrawRange(0, Infinity); l.m.frustumCulled = l.frustum; fixes.splice(fixes.indexOf(l), 1); };
+    // Fusion : les maillages fixes d'une même matière et de mêmes réglages partent en un seul appel (chaussée et bords, rue, terrain)
+    const boue = metres.some(m => partOf(m) === 'bords'), familles = new Map(); for (const m of metres) { // boue : les morceaux de terrain s'allument et s'éteignent un à un
+      const g = m.geometry, p = g.attributes.position; if (m.isInstancedMesh || !(boue ? /^(route|rue)$/ : /^(route|rue|terrain)$/).test(partOf(m)) || !m.visible || m.children.length || m.parent !== grp || m.customDepthMaterial || m.material.transparent || !m.material.isMeshStandardMaterial || m.onBeforeRender !== RIEN || m.onAfterRender !== APRES || !identite(m) || usage.get(g) > 1 || g.groups.length || g.drawRange.count < Infinity || enSerie(g) || p.usage === THREE.DynamicDrawUsage || g.morphAttributes.position || m.layers.mask !== 1) continue;
+      const cle = [partOf(m), m.material.uuid, m.castShadow, m.receiveShadow, m.renderOrder, m.userData.reflet === false, partOf(m) === 'rue' && nbTri(g) > 38000, ...Object.keys(g.attributes).sort().map(k => { const a = g.attributes[k]; return k + a.itemSize + a.array.constructor.name + a.normalized; })].join(); (familles.get(cle) || familles.set(cle, []).get(cle)).push(m);
+    }
+    for (const L of familles.values()) {
+      if (L.length < 2) continue; if (Decor.souffle()) yield; const g = new THREE.BufferGeometry(), a0 = L[0].geometry.attributes; let nv = 0, ni = 0; for (const m of L) { nv += m.geometry.attributes.position.count; ni += nbTri(m.geometry) * 3; }
+      for (const k in a0) { const A = new a0[k].array.constructor(nv * a0[k].itemSize); let e = 0; for (const m of L) { A.set(m.geometry.attributes[k].array, e); e += m.geometry.attributes[k].array.length; } g.setAttribute(k, a0[k].isFloat16BufferAttribute ? new THREE.Float16BufferAttribute(A, a0[k].itemSize, a0[k].normalized) : new THREE.BufferAttribute(A, a0[k].itemSize, a0[k].normalized)); }
+      const I = new (nv > 65535 ? Uint32Array : Uint16Array)(ni); let b = 0, o = 0; for (const m of L) { const q = m.geometry, n = nbTri(q) * 3, A = q.index && q.index.array; for (let i = 0; i < n; i++) I[o++] = (A ? A[i] : i) + b; b += q.attributes.position.count; } g.setIndex(new THREE.BufferAttribute(I, 1));
+      const f = new THREE.Mesh(g, L[0].material); f.castShadow = L[0].castShadow; f.receiveShadow = L[0].receiveShadow; f.renderOrder = L[0].renderOrder; f.name = 'fusion'; f.userData = { part: partOf(L[0]), reflet: L[0].userData.reflet }; grp.add(f); f.updateMatrixWorld(true); usage.set(g, 1); for (const m of L) { m.layers.mask = 0; m.userData.fondu = true; metres.splice(metres.indexOf(m), 1); } metres.push(f);
+    }
+    for (const m of metres) {
+      if (Decor.souffle()) yield;
+      if (m.isInstancedMesh) { const s = serie(m); if (s) series.push(s); } else { const t = tranche(m); if (t) fixes.push(t); }
+    }
+    for (const m of metres) if (m.isInstancedMesh && m.castShadow && !m.material.alphaTest && !m.material.alphaMap && !m.customDepthMaterial && !m.userData.tri && !m.userData.double && nbTri(m.geometry) > 900) { let e = 0; const A = m.instanceMatrix.array; for (let i = 0; i < m.instanceMatrix.count; i++) { M.fromArray(A, i * 16); e = Math.max(e, M.getMaxScaleOnAxis()); } if (Decor.souffle()) yield; const g = reduit([m.geometry], +(.06 / Math.max(.8, Math.min(e || 1.5, 8))).toPrecision(2)); if (nbTri(g) < nbTri(m.geometry) * .75) arbres.push({ m, g }); }
+    const api = {
+      autos: function* (scene, reflet) { miroirVoulu = reflet; autos.length = 0; yield* preparerAutos(scene); },
+      fixes, series, get total() { return total; }, ombres, rendre, autour, sonde: p => autour(p, 190, 'sonde'), miroir: p => { autour(p, 120, 'miroir'); for (const o of autos) if (o.refl) o.A.forEach((m, i) => { if (m.visible && o.refl[i] !== m.geometry) troquer(m, o.refl[i] || null); }); for (const l of fixes) if (l.lourd && l.m.visible) { if (!l.pose) poser(l, l.vue); l.m.visible = false; } }, // un décor de rue très détaillé ne se voit pas dans un reflet flou
+      // vues : calculées par Tri ; bouge : la caméra a changé depuis la dernière fois
+      maj(vs, bouge, mir) {
+        vues = vs; miroir = mir; if (perimes.length) perimes.length = 0;
+        for (const s of series) suivre(s, bouge); if (!bouge) return;
+        for (let i = fixes.length - 1; i >= 0; i--) if (!fixes[i].m.matrixWorld.equals(fixes[i].mat)) sortir(fixes[i]); // posé dans un groupe qui bouge
+        for (const l of fixes) { if (!l.m.visible) continue; const { sph } = l, q = remplir(l, 'vue', (c, av) => { const x = sph[c * 4], y = sph[c * 4 + 1], z = sph[c * 4 + 2], r = sph[c * 4 + 3]; let d = 1e9; for (let v = 0; v < vues.length; v++) { const p = vues[v].p, a = vues[v].L[0], b = vues[v].L[1]; if (a[0] * x + a[1] * y + a[2] * z + a[3] < -r || b[0] * x + b[1] * y + b[2] * z + b[3] < -r) continue; const e = Math.sqrt((p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2) - r; if (e < d) d = e; } return d > l.max || masque && d > 16 && cachee(x, z, r, l.haut[c]) ? 0 : niveauDe(l, d, av); }); l.g.setDrawRange(0, q.n); }
+      },
+    };
+    return api;
+  };
+})();
+
 /* L'appareil du joueur : ce qu'il peut tenir, matières légères, résolution variable, préparation des shaders, ménage en mémoire. */
 const Appareil = (() => {
   'use strict';
@@ -402,8 +587,9 @@ const Appareil = (() => {
   const CLE = 'mcia:mesure';
   function ajuster(p) {
     let m = null; try { m = JSON.parse(localStorage.getItem(CLE)); } catch (e) { } if (!m || m.v !== 1 || m.nom !== p.carte) { m = /SwiftShader|llvmpipe|softpipe/i.test(p.carte) && !Appareil.essai ? null : mesurer(); if (m) { m.v = 1; m.nom = p.carte; try { localStorage.setItem(CLE, JSON.stringify(m)); } catch (e) { } } } // rendu logiciel : machines d'essai seulement
-    p.mesure = m; if (!m) return p; const lent = m.processeur > 30, g = m.carte;
-    if (p.mobile) { p.conseil = lent || g > 15 || p.faible && g > 8 ? 0 : 1; p.fort = g < 4 && m.processeur < 14; } else p.conseil = Math.min(p.conseil, g > 24 ? 0 : g > 9 || lent ? 1 : g > 2.2 ? 2 : 3); return p;
+    p.mesure = m; if (!m) { p.conseil = Math.min(p.conseil, 2); return p; } // pas de mesure : on ne promet pas la qualité 3
+    const lent = m.processeur > 30, g = m.carte, plein = g * Math.max(1, innerWidth * innerHeight * Math.min(devicePixelRatio || 1, 2) ** 2 / 2.1e6); // plein : coût ramené aux points de cet écran, 1920 x 1080 au moins
+    if (p.mobile) { p.conseil = lent || g > 15 || p.faible && g > 8 ? 0 : 1; p.fort = g < 4 && m.processeur < 14; } else p.conseil = Math.min(p.conseil, g > 24 ? 0 : plein > 9 || lent ? 1 : plein > 1.2 || m.processeur > 18 || p.coeurs < 6 ? 2 : 3); return p;
   }
   function mesurer() {
     const debut = performance.now(); let carte = 0, gl = null;

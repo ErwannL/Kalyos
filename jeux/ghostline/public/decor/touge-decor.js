@@ -5110,15 +5110,15 @@
       const n = Math.round((b - a) / 3);
       // voussoirs posés un à un : chacun reçoit la lumière selon sa distance aux lampes, et n'a pas tout à fait l'âge du voisin
       for (let k = 0; k < n * 2; k++)
-        for (let j = 0; j < 26; j++) {
-          const [om, ym] = arc((j + 0.5) / 26),
+        for (let j = 0; j < 52; j++) {
+          const [om, ym] = arc((j + 0.5) / 52),
             lampe = Math.hypot(Math.abs(om) - (HW - 0.8), ym - 6.6),
             lit = (0.1 + 0.62 * Math.exp(-lampe * lampe * 0.16)) * (0.985 + r() * 0.03),
             bas = ym < 1.5; // soubassement sombre, encrassé par le trafic
           R.push([
             nappe(
               (u, v) => {
-                const [o, y] = arc((j + u) / 26);
+                const [o, y] = arc((j + u) / 52);
                 return pt(a + ((b - a) * (k + v)) / (n * 2), o, y);
               },
               2,

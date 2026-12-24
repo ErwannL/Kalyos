@@ -114,7 +114,7 @@ Cars.hd.touge = (() => {
      o : trous, pas (ou gu / gv), joint (retrait des bords), bord (profondeur du pli), ref (point intérieur), dos (doublure à cette distance)
      -> { peau, bord, dos } */
   function* panneau(F, contour, o = {}) {
-    const { trous = [], pas = .045, joint = .0022, bord = .012, ref = [0, .45, 0], dos = 0 } = o;
+    const { trous = [], pas = .045, joint = Cars.net ? .0006 : .0022, bord = .012, ref = [0, .45, 0], dos = 0 } = o;
     const boucles = [contour, ...trous].map((C, i) => { C = alleger(serrer(C, o.fin || .02), o.fin ? o.fin * 4 : .13); if (aire(C) > 0 === i > 0) C.reverse(); const d = dehors(C), k = i ? -joint * .5 : joint; return C.map((p, j) => [p[0] - d[j][0] * k, p[1] - d[j][1] * k]); });
     if (souffle()) yield; let C = boucles[0];
     for (const t of boucles.slice(1)) { // relie chaque trou au bord par une fente sans largeur
@@ -287,8 +287,8 @@ Cars.hd.touge = (() => {
     vitre.push(paire(verre((x, u) => { const p = pavillon(x, u); p[2] -= .006; return p; }, VP.map(p => hR(...p)))), paire(verre((x, u) => { const p = pavillon(x, u); p[2] -= .006; return p; }, VQ.map(p => hR(...p)))));
     // joints de vitres en caoutchouc
     if (souffle()) yield; const tour = (F, c, prof, d = .045, dy = [0, 0, 0]) => { const p = serrer(c, d).map(q => F(...q).map((v, i) => v + dy[i])), n = serrer(c, d).map(q => { const a = F(...q), b = F(q[0] + .001, q[1]), k = F(q[0], q[1] + .001), N = v3(b).sub(v3(a)).cross(v3(k).sub(v3(a))).normalize(); if (N.y < 0 || (abs(N.y) < .55 && N.z * a[2] < 0)) N.negate(); return N.toArray(); }); return bande(p, prof, i => n[i], { boucle: true }); };
-    if (souffle()) yield; for (const c of [VP, VQ]) prop.push([paire(tour(pavillon, c.map(p => hR(...p)), carre(.02, .012, 0, -.001))), GOMME, { rough: .5 }]);
-    prop.push([tour(toitF, cadre(.302, .835, .036), carre(.024, .01, 0, .001)), GOMME, { rough: .5 }]);
+    if (souffle()) yield; for (const c of [VP, VQ]) prop.push([paire(tour(pavillon, c.map(p => hR(...p)), Cars.net ? carre(.032, .018, 0, .001) : carre(.02, .012, 0, -.001))), GOMME, { rough: .5 }]);
+    prop.push([tour(toitF, cadre(.302, .835, .036), Cars.net ? carre(.036, .016, 0, .002) : carre(.024, .01, 0, .001)), GOMME, { rough: .5 }]);
     // montant central noir et séparation de porte
     prop.push([paire(bande(suite(.9, 1.245, 8).map(y => { const p = pavillon(-.408, y - rail(-.408)); p[2] += .002; return p; }), carre(.07, .006), [0, 0, 1])), NOIR, { rough: .3 }]);
     if (souffle()) yield; prop.push([paire(bande(suite(.9, 1.24, 8).map(y => { const p = pavillon(-.408, y - rail(-.408)); p[2] += .0035; return p; }), carre(.006, .006), [0, 0, 1])), '#000000', { rough: 1 }]);
@@ -383,7 +383,7 @@ Cars.hd.touge = (() => {
     // bavettes derrière les roues
     if (souffle()) yield; for (const c of [WX, -WX]) { if (souffle()) yield; prop.push([deux(z => ext(poly([[-.105, .0], [.105, 0], [.1, -.17], [-.1, -.17]]), .007, .002).rotateY(PI / 2).rotateZ(-.08).translate(c - RA + .015, .275, z * .715)), '#0f1012', { rough: .85 }], [deux(z => box(.012, .018, .19, c - RA + .013, .262, z * .715)), '#5b5f65', { metal: .8, rough: .4 }]); }
     if (souffle()) yield; yield* retroviseurs(S); antenne(prop);
-    prop.push([joints, '#040405', { rough: 1 }], [double, '#77787a', { rough: .95 }]);
+    prop.push([joints, Cars.net ? '#26272a' : '#040405', { rough: 1 }], [double, '#77787a', { rough: .95 }]);
   }
 
   function essuie(prop, a, z1, x1) {
@@ -403,7 +403,7 @@ Cars.hd.touge = (() => {
     prop.push([pose(plat(.33, .135, .007, .006)), '#e9ece8', { rough: .35 }], [pose(bande(serrer([[-.158, -.0605], [.158, -.0605], [.158, .0605], [-.158, .0605]], .2).map(p => [...p, .004]), carre(.004, .003, 0, 0, .001), [0, 0, 1], { boucle: true })), '#d5d9d4', { rough: .3 }], [N, '#0f5a34', { rough: .4 }],
       [[-.1, .1].map(u => pose(disque(.007, .006, 12).translate(u, .05, .006))), INOX, { metal: 1, rough: .25 }], [pose(plat(.35, .15, .008, .006).translate(0, 0, -.006)), NOIR, { rough: .5 }]);
   }
-  function crochet(prop, x, y, z) { const t = new THREE.TorusGeometry(.026, .007, 8, 20).rotateX(PI / 2).scale(1.3, 1, 1).translate(x + Math.sign(x) * .05, y, z); prop.push([[t, box(.06, .014, .03, x, y, z)], '#c2281c', { rough: .4 }]); }
+  function crochet(prop, x, y, z) { if (Cars.net) return; /* trop petit pour un téléphone */ const t = new THREE.TorusGeometry(.026, .007, 8, 20).rotateX(PI / 2).scale(1.3, 1, 1).translate(x + Math.sign(x) * .05, y, z); prop.push([[t, box(.06, .014, .03, x, y, z)], '#c2281c', { rough: .4 }]); }
   function antenne(prop) { const x = .84, z = -.755, y = caisse(x, bordH(x) + z)[1]; prop.push([[new THREE.CylinderGeometry(.008, .012, .02, 12).translate(x, y + .006, z)], NOIR], [rod([x, y, z], [x - .16, y + .42, z + .045], .0016), INOX, { metal: 1, rough: .2 }], [ball(.004, .004, .004, x - .16, y + .42, z + .045), NOIR]); }
 
   function* phares(S, { x0, x1, z0, z1 }) {
@@ -484,8 +484,8 @@ Cars.hd.touge = (() => {
     // ligne d'échappement
     if (souffle()) yield; P([tuyau(courbe3([[1.15, .17, -.2], [.9, .15, -.22], [.3, .15, -.2], [-.6, .15, -.2], [-1.0, .17, -.3], [-1.3, .175, -.38], [-1.55, .19, -.38]], 26), .024, 8), loft([[-.05, .15, -.2, .03, .03, 2], [-.09, .15, -.2, .075, .045, 2.4], [-.42, .15, -.2, .075, .045, 2.4], [-.46, .15, -.2, .03, .03, 2]], 9, 14)], '#8a7f74', { metal: .9, rough: .35 });
     if (souffle()) yield; P(loft([[-1.53, .215, -.4, .04, .03, 2], [-1.57, .22, -.4, .15, .072, 2.6], [-1.87, .22, -.4, .15, .072, 2.6], [-1.91, .225, -.4, .03, .03, 2]], 10, 18), '#9aa0a6', { metal: .9, rough: .3 });
-    const tube = (r0, r1, a, b) => new THREE.LatheGeometry([[r1, 0], [r1, b - a], [r0, b - a], [r0, 0]].map(q => new THREE.Vector2(...q)), 28).rotateZ(PI / 2).translate(-a, .238, -.4);
-    if (souffle()) yield; P(tube(.047, .036, 1.9, 2.17), '#d5d9dd', { metal: 1, rough: .15 }); P(versArriere(disque(.037, .004), -1.98, .238, -.4), '#050505', { rough: 1 });
+    const tube = (r0, r1, a, b) => new THREE.LatheGeometry([[r1, 0], [r1, b - a], [r0, b - a], [r0, 0]].map(q => new THREE.Vector2(...q)), 28).rotateZ(PI / 2).translate(-a, .252, -.4);
+    if (souffle()) yield; P(tube(.047, .036, 1.9, 2.1), '#d5d9dd', { metal: 1, rough: .15 }); P(versArriere(disque(.037, .004), -1.98, .252, -.4), '#050505', { rough: 1 });
     // réservoir et roue de secours
     P([loft([[-1.5, .23, .3, .2, .06, 4], [-1.9, .24, .3, .2, .06, 4]], 6, 20)], '#1a1c1e', { rough: .6 });
   }

@@ -196,7 +196,7 @@
   /* Panneau : contour projeté sur la surface F.
      o : { tas, mat, contour, trous: [[points] ou { pts, tunnel: [dx, dy, dz], c }], maille, jeu, bord, d (décalage), lignes (points forcés), doublure (matière du revers), sans } */
   function* panneau(A, F, carte, o) {
-    const jeu = o.jeu ?? .0022, maille = o.maille || .05, trous = (o.trous || []).map(t => t.pts ? t : { pts: t });
+    const jeu = o.jeu ?? (Cars.net ? .0006 : .0022), /* Cars.net : version téléphone, joints dessinés par la matière (car-leger.js) */ maille = o.maille || .05, trous = (o.trous || []).map(t => t.pts ? t : { pts: t });
     const boucles = [preparer(o.contour, false, o.fin || .045, jeu), ...trous.map(t => preparer(t.pts, true, t.fin || o.fin || .024, t.pts.jeu ?? jeu))];
     const pts = boucles.flat().map(p => [p[0], p[1]]), nb = pts.length, B = boucles[0];
     if (souffle()) yield; const x0 = min(...B.map(p => p[0])), x1 = max(...B.map(p => p[0])), y0 = min(...B.map(p => p[1])), y1 = max(...B.map(p => p[1])), marge = maille * .6;
@@ -278,6 +278,7 @@
   }
   // Cordon posé sur une surface (joints de vitres) : points { p, n }
   function cordon(S, w, h, ferme = true) {
+    if (Cars.net) { w *= 1.5; h *= 1.6; } // téléphone : assez large pour rester un trait plein
     const n = S.length, R = S.map((s, i) => { const a = S[ferme ? (i + n - 1) % n : max(0, i - 1)].p, b = S[ferme ? (i + 1) % n : min(n - 1, i + 1)].p, c = unit(croix(moins(b, a), s.n)); return [[-w, -.004], [-w * .7, h], [w * .7, h], [w, -.004]].map(([u, v]) => plus(plus(s.p, c, u), s.n, v)); });
     if (ferme) R.push(R[0]); return anneaux(R, { ferme: false, vers: S[0].n });
   }
@@ -498,7 +499,7 @@
     if (souffle()) yield; A.prop.add(boite(.2, .17, 1.46, -1.97, .265, 0), { c: '#0a0b0d', rough: .9 });
 
     // crochets de remorquage
-    for (const [x, z, y, n] of [[2.27, -.34, .215, 1], [-2.27, -.52, .235, -1]]) { if (souffle()) yield; A.prop.add(tore(.03, .008, 24, 8).translate(x, y, z), { c: '#ff1f3c', rough: .35, metal: .3 }); A.prop.add(boite(.12, .014, .022, x - n * .085, y, z), { c: '#ff1f3c', rough: .35, metal: .3 }); }
+    for (const [x, z, y, n] of Cars.net ? [] : [[2.27, -.34, .215, 1], [-2.27, -.52, .235, -1]]) { if (souffle()) yield; A.prop.add(tore(.03, .008, 24, 8).translate(x, y, z), { c: '#ff1f3c', rough: .35, metal: .3 }); A.prop.add(boite(.12, .014, .022, x - n * .085, y, z), { c: '#ff1f3c', rough: .35, metal: .3 }); }
 
     // ouïes du capot : lamelles et moteur deviné dessous
     for (let k = 0; k < 5; k++) { if (souffle()) yield; A.peau2.add(plaque([[-.026, -.014], [.018, .004], [.02, .01], [-.027, -.007]], .176, .001).translate(1.33 + k * .049, dessus(1.33 + k * .049, .42) - .009, .422), {}, 1); }

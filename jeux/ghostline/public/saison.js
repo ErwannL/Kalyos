@@ -81,6 +81,17 @@ const Saison = (() => {
   /* ================= carte des abris : hauteur du plus haut toit au-dessus de chaque point, vue du ciel ================= */
   let cible = null, matHaut = null;
   const SANS_ABRI = new Set(['flore', 'ciel', 'horizon', 'gens', 'vie', 'ombres', 'saison', 'plantes', 'traces', 'feuilles']);
+  /* Seuls les vrais toits abritent : on efface de la carte ce qui fait moins de 5 m de large (portique, banderole, torii, poutre), qui laissait
+     des bandes de bitume nu en travers de la neige. Le plus bas des environs, puis le plus haut : les toits larges gardent leur bord. */
+  let cible2 = null, matOuvre = null;
+  function ouvrir(R, W, H, couleur, alpha) {
+    cible2 = cible2 || new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, stencilBuffer: false, depthBuffer: false });
+    matOuvre = matOuvre || new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, pas: { value: new THREE.Vector2() }, haut: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: 'varying vec2 u;uniform sampler2D t;uniform vec2 pas;uniform float haut;void main(){float h=texture2D(t,u).r;for(int i=0;i<24;i++){float a=float(i)*.7854,r=i<8?1.:i<16?.66:.33;float q=texture2D(t,u+pas*r*vec2(cos(a),sin(a))).r;h=haut>.5?max(h,q):min(h,q);}gl_FragColor=vec4(h);}' });
+    const g = new THREE.PlaneGeometry(2, 2), s = new THREE.Scene(), q = new THREE.Mesh(g, matOuvre), cam = new THREE.Camera(), avant = R.getRenderTarget(), auto = R.shadowMap.autoUpdate, U = matOuvre.uniforms; q.frustumCulled = false; s.add(q); R.shadowMap.autoUpdate = false; U.pas.value.set(2.6 / W, 2.6 / H);
+    for (const [src, dst, k] of [[cible, cible2, 0], [cible2, cible, 1]]) { U.t.value = src.texture; U.haut.value = k; R.setRenderTarget(dst); R.render(s, cam); }
+    R.setRenderTarget(avant); R.setClearColor(couleur, alpha); R.shadowMap.autoUpdate = auto; g.dispose(); U.t.value = null;
+  }
   function abris(ctx) {
     preparer(); const { T, grp, R } = ctx, [x0, y0, x1, y1] = T.box, m = 45, W = x1 - x0 + 2 * m, H = y1 - y0 + 2 * m, z0 = (T.Z ? Math.min(...T.Z) : 0) - 12, z1 = (T.Z ? Math.max(...T.Z) : 0) + 45;
     cible = cible || new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, stencilBuffer: false });
@@ -90,6 +101,7 @@ const Saison = (() => {
     grp.traverse(q => { if (!q.geometry || !q.visible) return; const a = [].concat(q.material)[0]; if (q.isReflector || !a || !a.isMeshStandardMaterial || a.transparent || SANS_ABRI.has(q.parent === grp ? q.userData.part : '') || q.userData.mobile) { q.visible = false; caches.push(q); } });
     const parent = grp.parent, avant = R.getRenderTarget(), c = new THREE.Color(), al = R.getClearAlpha(), om = R.shadowMap.autoUpdate; R.getClearColor(c); s.add(grp); s.overrideMaterial = matHaut; R.shadowMap.autoUpdate = false; R.setRenderTarget(cible); R.setClearColor(0, 0); R.clear(); R.render(s, cam);
     R.setRenderTarget(avant); R.setClearColor(c, al); R.shadowMap.autoUpdate = om; parent.add(grp); for (const q of caches) q.visible = true;
+    ouvrir(R, W, H, c, al);
     // u = (x - gauche) / largeur ; v = 1 en haut de la vue, donc du côté de z = -y1
     u.abri.value = cible.texture; u.abriBoite.value.set(x0 - m, -(y0 - m), 1 / W, -1 / H); u.abriZ.value.set(z0, z1 - z0);
   }
@@ -113,7 +125,7 @@ const Saison = (() => {
     },
     canyon: {
       printemps: { fog: [0xf2bfa0, 220, 2600], sun: [0xffd2a0, 2.1], gout: [1, 1.03, 1.04, 1] },
-      automne: { fog: [0xf2b070, 200, 2300], sun: [0xffb866, 2.2], hemi: [0xffd8a8, 0xa8552e, .7], gout: [1.08, 1, .84, 1.05] },
+      automne: { fog: [0xf2b070, 200, 2300], sun: [0xffb866, 2.2], hemi: [0xffd8a8, 0xa8552e, .86], gout: [1.08, 1, .84, 1.05] },
       hiver: { fog: [0xc9c2d6, 200, 2300], sky: ['#2b4a8c', '#a9b4d6', '#ffe6cf'], hemi: [0xd4dcff, 0x9a88a0, .74], sun: [0xffdcc0, 1.8], bloom: [.2, .5, 1.05], expo: .95, smoke: [.9, .86, .9, .6], lueur: [.02, .025, .05], gout: [.74, .98, 1.42, .5] },
     },
     boue: {

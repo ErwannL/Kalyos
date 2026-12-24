@@ -15,7 +15,7 @@ const Flotte = (() => {
   'use strict';
   /* ---------- budgets, en triangles : [qualité 0, qualité 1] ---------- */
   const BUDGET = {
-    pres: { corps: [4000, 7600], feux: [360, 620], dedans: [0, 1500], roue: [700, 1180], moyeu: [60, 130], volant: [0, 160], verre: [280, 420], aile: [220, 420], pont: [90, 190], lien: [14, 36] },
+    pres: { corps: [4300, 7600], feux: [360, 620], dedans: [0, 1500], roue: [625, 1180], moyeu: [60, 130], volant: [0, 160], verre: [280, 420], aile: [220, 420], pont: [90, 190], lien: [14, 36] },
     moyen: { corps: [1500, 2900], feux: [160, 300], dedans: [0, 0], roue: [200, 340], moyeu: [0, 40], volant: [0, 0], verre: [130, 190], aile: [110, 200], pont: [40, 70], lien: [0, 14] },
     loin: { corps: [760, 1250], feux: [60, 110], dedans: [0, 0], roue: [56, 84], moyeu: [0, 0], volant: [0, 0], verre: [64, 80], aile: [60, 90], pont: [0, 0], lien: [0, 0] },
     cabine: { corps: [2200, 3600], feux: [0, 0], dedans: [8000, 14000], roue: [60, 90], moyeu: [0, 0], volant: [1100, 2000], verre: [90, 160], aile: [60, 90], pont: [0, 0], lien: [0, 0] },
@@ -118,8 +118,9 @@ const Flotte = (() => {
   const tris = g => g ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0;
 
   /* ---------- niveaux de détail d'un modèle ---------- */
-  function* preparer(R, th) { // une seule fois par modèle : pièces triées, encore détaillées
-    const f = Cars.hd[th], d = f.etapes ? yield* f.etapes() : f(), verre = [], corps = [], tete = [];
+  function* preparer(R, th, q) { // une seule fois par modèle : pièces triées, encore détaillées
+    Cars.net = true; const f = Cars.hd[th], d = f.etapes ? yield* f.etapes() : f(), verre = [], corps = [], tete = [];
+    Cars.net = false;
     for (const [, m] of d.body) if (typeof m !== 'string' && !creer.livrees[th]) creer.livrees[th] = m.userData.livree ? { uDeco: m.userData.livree.uDeco } : { uPeau: { value: m.map }, uFini: { value: m.roughnessMap } };
     for (const q of d.body) { const [, m, o = {}] = q; if (m === 'lens') continue; if (souffle()) yield; if (/^glass/.test(m)) verre.push(lire(q, th, 0)); else (o.head ? tete : corps).push(lire(q, th, 0)); }
     if (souffle()) yield; const G = joindre([...corps, ...tete]); if (souffle()) yield; const V = verre.length ? yield* dehorsVers(joindre(verre)) : null, nG = tris(G), nTete = tete.reduce((s, g) => s + tris(g), 0), tout = V ? joindre([G, V]) : G, r = 2.55, C = [0, .62, 0], px = (TUILE / (2 * r)) ** 2;
@@ -132,12 +133,22 @@ const Flotte = (() => {
     // séparer la roue (qui tourne) de l'étrier (fixe), et le pneu du reste
     const fin = W.g.attributes.position.count, idx = tw.index.array, [roues, moyeu] = partager(tw, t => idx[t * 3] < fin), ir = roues.index.array, X = roues.attributes.aux.array, [pneu, jante] = partager(roues, t => Math.round(X[ir[t * 3] * 4 + 1]) === 6);
     if (souffle()) yield; const seul = L => joindre(L.map(q => lire(q, th, 0)));
-    if (souple()) yield; const ailes = Garage.ailerons(d, false); if (souple()) yield; const XF = G.attributes.aux.array, IE = ext.index.array, [feux, tole] = partager(ext, t => { const k = XF[IE[t * 3] * 4 + 1]; return k > 23.5 && k < 25.5; }); // les feux à part : ils ne doivent jamais fondre avec la tôle
-    if (souffle()) yield; const net = function* (g, t) { const e = yield* epurer(g, t); if (souffle()) yield; return e; }, S = { d, th, feux: tris(feux) ? feux : null, etoile: etoile(jante, pneu) };
-    S.ext = yield* net(tole, .06); S.int = V ? yield* net(int, .09) : null; S.verre = V; S.moyeu = H ? yield* net(moyeu, .04) : null; S.pneu = pneu; S.jante = yield* net(jante, .03); S.volant = d.steer ? yield* net(un(seul(d.steer.parts)), .04) : null;
-    S.ailes = []; for (const k of AILES) S.ailes.push(ailes[k] ? yield* net(un(lire([ailes[k], 'verni'], th, 0)), .05) : null);
+    if (souple()) yield; const ailes = Garage.ailerons(d, false); if (souple()) yield; const XF = G.attributes.aux.array, IE = ext.index.array, [feux, tole] = partager(ext, t => { const k = XF[IE[t * 3] * 4 + 1]; return k > 23.5 && k < 25.5 || k > 4.5 && k < 5.5; }); // les feux à part : ils ne doivent jamais fondre avec la tôle
+    if (souffle()) yield; const trie = function* (g, t) { const e = yield* epurer(g, t); if (souffle()) yield; return e; }, S = { d, th, feux: tris(feux) ? feux : null, etoile: etoile(jante, pneu) };
+    const nue = sansPlaques(tole, th); if (nue.plaques) S.plaques = nue.plaques;
+    S.ext = yield* trie(nue.tole, th === 'stade' ? .07 : [.14, .1][q]); S.int = V ? yield* trie(int, .09) : null; S.verre = V; S.moyeu = H ? yield* trie(moyeu, .04) : null; S.pneu = pneu; S.jante = yield* trie(jante, .03); S.volant = d.steer ? yield* trie(un(seul(d.steer.parts)), .04) : null;
+    S.ailes = []; for (const k of AILES) S.ailes.push(ailes[k] ? yield* trie(un(lire([ailes[k], 'verni'], th, 0)), .05) : null);
     S.pont = d.ponts ? seul(d.ponts) : null; S.liens = (d.liens || []).map(q => seul(q.parts)); S.corps = G; S.nTete = nTete;
     return S;
+  }
+  /* Plaques : la tôle emboutie est retirée du modèle (simplifiée avec la carrosserie, elle s'ébréchait) et remplacée par un rectangle propre,
+     juste devant. Le texte est peint par la matière. */
+  function sansPlaques(g, th) {
+    const F = FICHES[th].plaque; if (!F) return { tole: g }; const A = g.attributes, P = A.position.array, C = A.color.array, X = A.aux.array, I = g.index.array, xs = [0, 0]; let modele = [-1, -1];
+    const [, tole] = partager(g, t => { let s = -1; for (let k = 0; k < 3; k++) { const i = I[t * 3 + k], x = P[i * 3], j = x > 0 ? 0 : 1, [y, z, l, h] = F[3 + j]; if (Math.abs(x) < 1.7 || Math.abs(P[i * 3 + 2] - z) > l + .004 || Math.abs(P[i * 3 + 1] - y) > h + .004) return false; s = j; } const i = I[t * 3], c = i * 3; if (Math.round(X[i * 4 + 1]) !== 0 || Math.abs(xs[s] || P[c]) > 9) return false; const clair = C[c] + C[c + 1] + C[c + 2] > .9; if (clair) { if (Math.abs(P[c]) > Math.abs(xs[s])) xs[s] = P[c]; modele[s] = i; } return clair; });
+    const L = []; for (let s = 0; s < 2; s++) { const i0 = modele[s]; if (i0 < 0) continue; const [y, z, l, h] = F[3 + s], d = s ? -1 : 1, x = xs[s] + d * .006, r = new THREE.BufferGeometry(), pos = [], nor = []; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(x, y + b * h, z - d * a * l); nor.push(d, 0, 0); }
+      r.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); r.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); for (const k of ['color', 'aux', 'os', 'lim', 'uv']) { const t = A[k].itemSize, a = new Float32Array(4 * t); for (let i = 0; i < 4; i++) for (let j = 0; j < t; j++) a[i * t + j] = A[k].array[i0 * t + j]; r.setAttribute(k, new THREE.BufferAttribute(a, t)); } r.setIndex(new THREE.BufferAttribute(Uint32Array.of(0, 1, 2, 0, 2, 3), 1)); L.push(un(r)); }
+    return { tole, plaques: L };
   }
   const un = g => { if (!g.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i), 1)); if (!g.attributes.ao) g.setAttribute('ao', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); return g; };
   // Les vitres regardent vers l'extérieur, quel que soit le sens où le modèle les a tournées
@@ -204,7 +215,7 @@ const Flotte = (() => {
   // Assemble un niveau : g(nom) rend la pièce simplifiée
   function* niveau(S, nom, q, g) {
     const L = [], { d, th } = S, cabine = nom === 'cabine', opaque = cabine || !BUDGET[nom].dedans[q]; // vitres pleines quand on ne dessine pas l'intérieur
-    L.push(g('ext'), g('feux'), g('int')); const verre = cabine ? null : g('verre'); const optiques = cabine ? null : g('optiques'); if (opaque && verre) L.push(verre); const pneu = pneuDe(S, nom, q), jante = nom === 'loin' || nom === 'moyen' && th === 'stade' ? S.etoile : g('jante'), my = g('moyeu');
+    L.push(g('ext'), g('feux'), g('int'), ...(cabine ? [] : S.plaques || [])); const verre = cabine ? null : g('verre'); const optiques = cabine ? null : g('optiques'); if (opaque && verre) L.push(verre); const pneu = pneuDe(S, nom, q), jante = nom === 'loin' || nom === 'moyen' && th === 'stade' ? S.etoile : g('jante'), my = g('moyeu');
     for (let k = 0; k < 4; k++) { L.push(osDe(pneu, OS.roue + k), osDe(jante, OS.roue + k)); if (my) L.push(osDe(my, OS.moyeu + k)); }
     L.push(osDe(g('volant'), OS.volant)); S.ailes.forEach((_, i) => L.push(osDe(g('aile' + i), 0, i + 1)));
     for (let k = 0; k < 2; k++) L.push(osDe(g('pont'), OS.pont + k)); let o = OS.lien; (d.liens || []).forEach((q2, i) => { for (let k = 0; k < q2.pts.length; k++, o++) L.push(osDe(g('lien' + i), o)); });
@@ -241,27 +252,76 @@ const Flotte = (() => {
     tokyo: { tete: 'uniform sampler2D uPeau,uFini;', code: `if(gSty.y<.5){vec4 gT=texture2D(uFini,gUv),k=texture2D(uPeau,gUv);k.rgb*=k.rgb;float ac=smoothstep(.45,.9,gT.b);diffuseColor.rgb=k.rgb*mix(vec3(1.),gTeinte,gT.r);diffuseColor.rgb=mix(diffuseColor.rgb,gAcc.rgb,ac);gM=max(gT.r,ac);gA=step(.5,ac);if(gM<.5){rugo=gT.g;meta=gT.b;}}
       else{diffuseColor.rgb=gDecor(gTeinte);gM=1.;}` },
   };
-  const COULEUR = th => `int gK=int(vAux.y+.5);float gC=0.,rugo=vAux.z,meta=vAux.w,gExpo=gInfo.y<.5?-1.:gInfo.y>1.5?1.:0.,gCoat=0.;diffuseColor.rgb=vTe.rgb;
+  /* Mesures de chaque voiture, pour ce que la matière dessine elle-même sur téléphone :
+     plaques [texte, encre, fond, [avant : y, z, demi-largeur, demi-hauteur], [arrière : pareil]] ;
+     joints [porte arrière en bas, en haut, porte avant, bas de porte, ceinture, capot x, capot z au fond, capot z au nez] ;
+     habitacle [arrière, avant, ceinture, toit], tête du pilote [x, y, z, rayon] ; feux arrière [x, y, z, taille] pour la lueur du frein. */
+  const FICHES = {
+    stade: { feux: [-2.45, .4, 0, .3] },
+    tokyo: { plaque: ['34-12', '#12643a', '#e9edf0', [.5, 0, .165, .0475], [.455, 0, .165, .05]], joints: [-.42, -.503, .765, .25, .9, 1.027, .67, .6], cabine: [-1.35, .8, .92, 1.21], tete: [-.13, 1.02, .36, .13], feux: [-2.24, .683, .58, .5] },
+    touge: { plaque: ['24-26', '#0f5a34', '#e9ece8', [.392, 0, .165, .0675], [.705, 0, .165, .0675]], joints: [-.425, -.425, .75, .5, .89, .937, .702, .698], cabine: [-1.3, .6, .91, 1.21], tete: [-.13, 1.03, .36, .115], cheveux: 1, feux: [-2.08, .705, .6, .5] },
+    canyon: { plaque: ['GL 808', '#4a1d10', '#f0c26a', [.492, 0, .15, .0425], [.47, 0, .165, .0525]], joints: [-.57, -.638, .602, .25, .92, .768, .7, .64], cabine: [-1.45, .52, .94, 1.21], tete: [-.3, 1.02, .37, .13], feux: [-2.36, .77, .5, .62] },
+    boue: { plaque: ['GL 4X4', '#15181c', '#eceade', [.655, -.42, .13, .04], [.605, -.28, .14, .045]], joints: [-.5, -.5, .62, .545, 1.05, .745, .635, .635], cabine: [-1.95, .55, 1.07, 1.6], tete: [-.12, 1.36, .36, .14], feux: [-2.1, .86, .7, .4] },
+  };
+  // Une plaque par monde, écrite une fois dans une petite image avec ses réductions : nette de près, propre de loin
+  const plaques = {};
+  function plaqueImage(th) {
+    if (plaques[th]) return plaques[th]; const c = document.createElement('canvas'), g = c.getContext('2d'), P = FICHES[th].plaque; c.width = 256; c.height = 128; const t = plaques[th] = new THREE.CanvasTexture(c); t.anisotropy = 4; if (!P) return t;
+    const peindre = () => { g.fillStyle = P[2]; g.fillRect(0, 0, 256, 128); g.strokeStyle = g.fillStyle = P[1]; g.lineWidth = 5; g.strokeRect(7, 7, 242, 114); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 92px "Saira Condensed","Arial Narrow","DejaVu Sans Condensed",sans-serif'; g.save(); g.translate(128, 78); g.scale(Math.min(1.25, 214 / g.measureText(P[0]).width), .92); g.fillText(P[0], 0, 0); g.restore(); g.font = '700 22px "Saira Condensed","Arial Narrow",sans-serif'; g.fillText('GHOSTLINE', 128, 25); t.needsUpdate = true; };
+    peindre(); if (document.fonts) document.fonts.load('800 92px "Saira Condensed"', '0').then(f => { if (f.length) peindre(); }).catch(() => {}); return t;
+  }
+  // Joints de tôle : traits de 6 mm, toujours lissés, qui pâlissent quand ils deviennent plus fins qu'un point de l'écran
+  const JOINTS = th => { const J = FICHES[th].joints, f = v => v.toFixed(4); return J ? `if(gM>.5&&gA<1.5&&gSal.x<2.){vec3 jn=abs(normalize(gNor));vec2 jp=max(abs(dFdx(gPos.xy))+abs(dFdy(gPos.xy)),vec2(1e-4));float jz=max(fwidth(gPos.z),1e-4),jd=0.;
+      if(jn.z>.45&&gPos.y<${f(J[4])}&&gPos.y>${f(J[3] - .004)}){float xa=mix(${f(J[0])},${f(J[1])},smoothstep(${f(J[3])},.5,gPos.y));float w=max(jp.x,.006);jd=max(1.-smoothstep(.5,1.,abs(gPos.x-xa)/w),1.-smoothstep(.5,1.,abs(gPos.x-${f(J[2])})/w))*min(1.,.006/jp.x);
+        if(gPos.x>xa&&gPos.x<${f(J[2])}){float v=max(jp.y,.006);jd=max(jd,(1.-smoothstep(.5,1.,abs(gPos.y-${f(J[3])})/v))*min(1.,.006/jp.y));}}
+      if(jn.y>.6&&gPos.x>${f(J[5] - .02)}&&gPos.y<1.2){float zc=mix(${f(J[6])},${f(J[7])},clamp((gPos.x-${f(J[5])})/1.1,0.,1.)),w=max(jz,.006),v=max(jp.x,.006);jd=max(jd,(1.-smoothstep(.5,1.,abs(abs(gPos.z)-zc)/w))*min(1.,.006/jz));if(abs(gPos.z)<zc)jd=max(jd,(1.-smoothstep(.5,1.,abs(gPos.x-${f(J[5])})/v))*min(1.,.006/jp.x));}
+      diffuseColor.rgb*=1.-.86*jd;gCoat*=1.-jd;}` : ''; };
+  const PLAQUE = th => { const P = FICHES[th].plaque, f = v => v.toFixed(4), v4 = L => `vec4(${L.map(f)})`; return P ? `if(gK==0&&gInfo.x<.01&&abs(gPos.x)>1.7&&dot(vTe.rgb,vec3(.4))>.3){vec4 pl=gPos.x>0.?${v4(P[3])}:${v4(P[4])};vec2 q=vec2((pl.y-gPos.z)*sign(gPos.x),gPos.y-pl.x)/pl.zw;if(max(abs(q.x),abs(q.y))<1.04){diffuseColor.rgb=texture2D(uPlaque,clamp(q*.5+.5,.01,.99)).rgb;diffuseColor.rgb*=diffuseColor.rgb;rugo=.42;meta=0.;if(gGen.y>.5)gLueur=diffuseColor.rgb*.32;}}` : ''; };
+  /* Vitres pleines (qualité 0, adversaires) : l'habitacle est calculé le long du regard. Pilote casqué, dossiers, planche de bord,
+     et le jour qui passe par la vitre d'en face. */
+  const HABITACLE = th => { const C = FICHES[th].cabine, t = FICHES[th].tete, f = v => v.toFixed(4); return C ? `if(gK==26&&gPos.y>${f(C[2] - .09)}){
+      int li=int(gAcc.w+.5);vec4 a0=texelFetch(tOs,ivec2(0,li),0),a1=texelFetch(tOs,ivec2(1,li),0),a2=texelFetch(tOs,ivec2(2,li),0);vec3 dc=cameraPosition-vec3(a0.w,a1.w,a2.w),oe=vec3(dot(vec3(a0.x,a1.x,a2.x),dc),dot(vec3(a0.y,a1.y,a2.y),dc),dot(vec3(a0.z,a1.z,a2.z),dc)),rd=normalize(gPos-oe),ro=gPos;
+      float tz=((rd.z>0.?.62:-.62)-ro.z)/(abs(rd.z)<1e-3?1e-3:rd.z),tx=((rd.x>0.?${f(C[1])}:${f(C[0])})-ro.x)/(abs(rd.x)<1e-3?1e-3:rd.x),tt=max(0.,min(tz>0.?tz:9.,tx>0.?tx:9.));vec3 e=ro+rd*tt;
+      float jour=smoothstep(${f(C[2])},${f(C[2] + .05)},e.y)*smoothstep(${f(C[3])},${f(C[3] - .06)},e.y);vec3 iv=vec3(.012,.013,.016)+gCiel[1]*.07,dehors=(gCiel[2]*.6+gCiel[1]*.3)*.55+.015;iv=mix(iv,dehors,jour*.85);
+      for(int k=0;k<4;k++){vec3 c=k<2?vec3(${f(t[0])},${f(t[1])},${f(t[2])}):vec3(${f(t[0] - .16)},${f(t[1] - .22)},${f(t[2])}),r=k<2?vec3(${f(t[3])}):vec3(.08,.27,.19);if(k==1){c=vec3(${f(t[0] - .02)},${f(t[1] - .34)},${f(t[2])});r=vec3(.17,.22,.24);}if(k==3)c.z=-c.z;
+        vec3 a=(ro-c)/r,b=rd/r;float A=dot(b,b),B=dot(a,b),D=B*B-A*(dot(a,a)-1.);if(D<=0.)continue;float h=(-B-sqrt(D))/A;if(h<0.)continue;vec3 n=normalize((a+b*h)/r);float lu=.35+.65*clamp(n.y*.6+.4,0.,1.);
+        vec3 q=ro+rd*h;vec3 co=k==0?${FICHES[th].cheveux ? 'mix(vec3(.30,.17,.11),vec3(.012,.011,.012),step(.035,q.y-c.y-(q.x-c.x)*.35))' : 'mix(gTeinte*.8+.02,vec3(.02,.025,.035),step(.05,q.x-c.x)*step(abs(q.y-c.y),.05))'}:k==1?vec3(.035,.04,.055):vec3(.022);float bord=smoothstep(0.,.06*A,D);
+        iv=mix(iv,co*lu*(gGen.y>.5?.3:.75),bord);if(k==0||bord>.9)break;}
+      gLueur=iv*.75;diffuseColor.rgb=vec3(.004);}` : ''; };
+  // Bandes de course de la livrée d'origine : peintes et lissées (en relief, elles perçaient la tôle simplifiée)
+  const BANDES = {
+    canyon: `if(gK==20&&int(gSty.y+.5)==0&&gPos.y>.727&&(gPos.x>-1.68||gPos.y>.86)){vec3 bn=abs(normalize(gNor));float bz=abs(gPos.z),bp=max(fwidth(bz),1e-4),b=gB(.045-abs(bz-.26),bp)+gB(.0065-abs(bz-.3235),bp)*min(1.,.013/bp);b*=step(bn.z,.55)*step(.3,bn.y+step(1.9,gPos.x));diffuseColor.rgb=mix(diffuseColor.rgb,gAcc.rgb,min(b,1.));}`,
+    boue: `if(gK==20&&int(gSty.y+.5)==0&&gPos.x>.76&&gPos.x<1.79&&gPos.y<1.2){float bz=abs(gPos.z),bp=max(fwidth(bz),1e-4),b=gB(.055-abs(bz-.115),bp)+gB(.0075-abs(bz-.1975),bp)*min(1.,.015/bp);diffuseColor.rgb=mix(diffuseColor.rgb,gAcc.rgb,min(b,1.)*step(.6,abs(normalize(gNor).y)));}`,
+  };
+  const COULEUR = th => `vec3 gLueur=vec3(0.);int gK=int(vAux.y+.5);float gC=0.,rugo=vAux.z,meta=vAux.w,gExpo=gInfo.y<.5?-1.:gInfo.y>1.5?1.:0.,gCoat=0.;diffuseColor.rgb=vTe.rgb;
     if(gK>=40){gCoat=1.-smoothstep(.52,.7,rugo);gK-=40;if(gK==1){diffuseColor.rgb*=gTeinte;gM=1.;}else if(gK==3){diffuseColor.rgb=gAcc.rgb;gM=1.;gA=1.;}else{gC=float(gK);if(gInfo.x>.01){vec3 nn=abs(gNor);vec2 q=(nn.y>.6?gPos.xz:nn.x>.6?gPos.zy:gPos.xy)*230.;vec2 fw=fwidth(q);float net=1.-smoothstep(.25,.8,max(fw.x,fw.y));vec2 i=floor(q);diffuseColor.rgb*=mix(1.,mix(.78,mix(.5,1.2,step(1.5,mod(i.x+i.y,4.))),net),gInfo.x);}}}
     else if(gK>=20){
       if(gK==20){diffuseColor.rgb=gDecor(gTeinte);gM=1.;gCoat=1.;}
       else if(gK==21){gM=1.;gCoat=1.;if(gSty.z>1.5&&gSty.z<2.5&&gSty.y>.5)diffuseColor.rgb=gDecor(gTeinte);else{diffuseColor.rgb=gAcc.rgb;gA=1.;}}
       else if(gK==22){gCoat=1.;${LIVREES[th] ? LIVREES[th].code : ''}}
-      else if(gK==23)gCoat=.8;else if(gK==26)gCoat=1.;else if(gK==29){diffuseColor.rgb*=gAcc.rgb;gM=1.;gA=1.;gCoat=1.;}
-    }else{gC=float(gK);if(gK==1)diffuseColor.rgb*=gTeinte;}`;
+      else if(gK==23)gCoat=.35;else if(gK==26)gCoat=1.;else if(gK==29){diffuseColor.rgb*=gAcc.rgb;gM=1.;gA=1.;gCoat=1.;}
+    }else{gC=float(gK);if(gK==1)diffuseColor.rgb*=gTeinte;}
+    ${BANDES[th] || ''}
+    if(gM>.5){float l=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=max(vec3(0.),mix(vec3(l),diffuseColor.rgb,1.16));} // couleurs franches malgré l'étalonnage
+    ${JOINTS(th)}${PLAQUE(th)}
+    #ifdef PLEINES
+    ${HABITACLE(th)}
+    #endif`;
   /* Vernis des téléphones : au lieu d'une deuxième couche complète, un seul reflet du décor (Garage.FOND), plus net,
      les panneaux lumineux de l'image d'ambiance et l'éclat serré du soleil. */
   const VERNIS = `
     {vec3 gW=inverse4g(viewMatrix,-vViewPosition);float corps=gSal.x>=2.?0.:1.,ao=vTe.a,bas=mix(1.,mix(.5,1.,smoothstep(.06,.5,gPos.y)),corps)*mix(.32,1.,ao);
-      reflectedLight.indirectDiffuse*=mix(.5,1.,ao)*mix(.75,1.,bas);reflectedLight.directDiffuse*=mix(.55,1.,ao);reflectedLight.indirectSpecular*=bas*mix(.35,1.,smoothstep(-.35,.15,gRm.y));
-      bool chrome=gM>.5&&int(gSty.x+.5)==5;float kk=gK*gVer*(.055+.945*gF);if(chrome)kk=.75;
+      reflectedLight.indirectDiffuse*=mix(.5,1.,ao)*mix(.75,1.,bas);reflectedLight.directDiffuse*=mix(.55,1.,ao);if(gM<.5&&corps>.5&&gPos.y<.52)reflectedLight.directSpecular*=.25; // le bas de caisse est à l'ombre de la voiture
+     if(gInfo.x>.01||int(vAux.y+.5)==23)reflectedLight.indirectSpecular*=.4;reflectedLight.indirectSpecular*=bas*mix(.35,1.,smoothstep(-.35,.15,gRm.y));
+      bool chrome=gM>.5&&int(gSty.x+.5)==5;float kk=gK*gVer*((vAux.y>25.5&&vAux.y<26.5?.1:gM>.5?.085:.045)+.9*gF)/(1.+min(3.,length(fwidth(gRm))*2.5));if(chrome)kk=.75; // un reflet plus serré qu'un point de l'écran scintillerait
+
       if(kk>.004){vec3 fo=gFond(gRm,gW,max(gPos.y,.05),0.);
         #ifdef ENVMAP_TYPE_CUBE_UV
         fo=mix(fo,textureCubeUV(envMap,gRm,.12).rgb,.38);
         #endif
         if(gGen.y>.5&&gRm.y>.04){vec2 q=(gW.xz+gRm.xz*(6.5/gRm.y))/vec2(15.);q=(fract(q)-.5)*15.;float l2=dot(q,q);fo+=vec3(1.,.8,.52)*(7.*exp(-l2*1.3)+.45*exp(-l2*.1))*smoothstep(.04,.3,gRm.y);} // la nuit, des lampadaires défilent dans le vernis
         #if NUM_DIR_LIGHTS > 0
-        float so=max(dot(gRm,airSol.xyz),0.);fo+=directionalLights[0].color*(min(pow(so,700.)*26.,22.)+pow(so,60.)*.5)*gVer;
+        float so=max(dot(gRm,airSol.xyz),0.);fo+=directionalLights[0].color*(min(pow(so,700.)*26.,22.)+pow(so,60.)*.5)*gVer*(gM>.5||gK==26?1.:.2);
         #endif
         if(chrome)fo=mix(fo,vec3(dot(fo,vec3(.3,.55,.15))),.45)*mix(1.5,.75,smoothstep(.02,.3,abs(gRm.y)));
         totalEmissiveRadiance+=fo*kk*(chrome?diffuseColor.rgb*1.15:vec3(1.))*bas;}
@@ -270,14 +330,14 @@ const Flotte = (() => {
     const G = Garage.GLSL, verre = genre === 'verre', cab = genre === 'cabine', m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, envMapIntensity: 1, transparent: verre, depthWrite: !verre, side: cab ? THREE.DoubleSide : THREE.FrontSide }), A = Garage.uni, liv = LIVREES[th], U = creer.livrees[th] || {};
     m.extensions = { derivatives: true };
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, A, U, { tOs: { value: tOs }, uT: Decor.time });
+      Object.assign(s.uniforms, A, U, { tOs: { value: tOs }, uT: Decor.time, uPlaque: { value: plaqueImage(th) } });
       s.vertexShader = TETE_VS(th) + s.vertexShader.replace('#include <beginnormal_vertex>', `int bn=int(os.x+.5);vec3 objectNormal=normalize(vec3(dot(osL(bn,0).xyz,normal),dot(osL(bn,1).xyz,normal),dot(osL(bn,2).xyz,normal)));`).replace('#include <begin_vertex>', DEBUT_VS(th));
-      const pieces = G.PIECES.replace('float gC=vAux.y;', '').replace(/if\(gC>1\.5&&gC<2\.5\)\{[^\n]*\}\}/, 'if(gC>1.5&&gC<2.5){if(gJan.w>-.5){float L=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=gJan.rgb*clamp(.55+L*1.1,.6,1.15);roughnessFactor=floor(gJan.w+.001)*.01;metalnessFactor=fract(gJan.w+.001);}}').replace(/if\(gLim\.w>9\.5\)\{[^}]*\}/, cab ? x => x : '');
+      const pieces = G.PIECES.replace('float gC=vAux.y;', '').replace(/if\(gC>1\.5&&gC<2\.5\)\{[^\n]*\}\}/, 'if(gC>1.5&&gC<2.5){if(gJan.w>-.5){float L=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=gJan.rgb*clamp(.55+L*1.1,.6,1.15);roughnessFactor=floor(gJan.w+.001)*.01;metalnessFactor=fract(gJan.w+.001);}}').replace('vec3(1.,.035,.03)*(gFeu.x>.5?7.:1.4)','vec3(1.,.012,.01)*(gFeu.x>.5?(gGen.y>.5?4.5:2.8):gGen.y>.5?1.1:.5);if(gC>7.5&&gC<8.5)diffuseColor.rgb=vec3(.16,.003,.003)').replace(/if\(gLim\.w>9\.5\)\{[^}]*\}/, cab ? x => x : '');
       let f = s.fragmentShader.replace('#include <color_fragment>', COULEUR(th)).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rugo;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=meta;')
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*(gK<20?vAux.x:0.);if(gK==24)totalEmissiveRadiance+=vTe.rgb*(gInfo.z>.5?.6:5.);else if(gK==25){float b=gFeu.x>.5?7.:1.6;totalEmissiveRadiance+=vec3(b,b*.035,b*.03);diffuseColor.rgb=vec3(.2,.005,.005);}');
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*(gK<20?vAux.x:0.);totalEmissiveRadiance+=gLueur;if(gK==24)totalEmissiveRadiance+=vTe.rgb*(gInfo.z>.5?.6:5.);else if(gK==25){float b=gFeu.x>.5?(gGen.y>.5?4.5:2.8):gGen.y>.5?1.1:.55;totalEmissiveRadiance+=vec3(b,b*.012,b*.01);diffuseColor.rgb=vec3(.16,.003,.003);}');
       f = f.replace('#include <lights_physical_fragment>', pieces + '\nfloat gVer,gVerR;' + G.FINITION_NUE.replace('float gVer=clearcoat,gVerR=clearcoatRoughness;', 'gVer=gCoat;gVerR=.05;').replace('gK=.55', 'gKv=1.').replace(/\bgK=/g, 'gKv=') + `\nif(gM>.5||gCoat>.4){${G.SALIR}}else{${G.SALIR_PIECE.replace('gLim.w<9.5', cab ? 'gLim.w<9.5' : 'true')}}\nif(gC>8.5)totalEmissiveRadiance+=vec3(1.,.9,.68)*4.2;\n#include <lights_physical_fragment>`);
       f = f.replace('#include <aomap_fragment>', VERNIS.replace('gK*gVer', 'gKv*gVer') + (verre ? 'diffuseColor.a=clamp(.3+.6*gF+.5*max(0.,dot(totalEmissiveRadiance,vec3(.3))),0.,1.);' : ''));
-      s.fragmentShader = 'varying vec4 vAux,vTe,gEtat,gFeu,gJan,gLim;varying vec3 gInfo;' + (th === 'tokyo' ? 'varying vec2 gUv;' : '') + '\n' + G.FS_TETE + (liv ? liv.tete.replace(/PXU/g, '') : '') + (cab ? G.CADRANS : '') + '\n' + f.replace(/PXU/g, (390 / 2048).toFixed(5)).replace(/PXM/g, '390');
+      s.fragmentShader = (verre || cab ? '' : '#define PLEINES\n') + 'uniform highp sampler2D tOs;uniform sampler2D uPlaque;varying vec4 vAux,vTe,gEtat,gFeu,gJan,gLim;varying vec3 gInfo;' + (th === 'tokyo' ? 'varying vec2 gUv;' : '') + '\n' + G.FS_TETE + (liv ? liv.tete.replace(/PXU/g, '') : '') + (cab ? G.CADRANS : '') + '\n' + f.replace(/PXU/g, (390 / 2048).toFixed(5)).replace(/PXM/g, '390');
     };
     m.customProgramCacheKey = () => ['flotte', th, genre, q].join('-'); m.name = 'flotte ' + genre;
     if (typeof Regard !== 'undefined' && Regard.tramer) { // voitures transparentes devant la route à voir (camera.js) : même calcul, centre de la voiture lu dans les os
@@ -291,6 +351,15 @@ const Flotte = (() => {
   function creer({ R, scene, mats, max }) {
     if (!R.capabilities.isWebGL2) return null; const gl = R.getContext(), donnees = new Float32Array(LARGEUR * 4 * max), tOs = new THREE.DataTexture(donnees, LARGEUR, max, THREE.RGBAFormat, THREE.FloatType); tOs.internalFormat = 'RGBA32F'; tOs.minFilter = tOs.magFilter = THREE.NearestFilter; tOs.generateMipmaps = false; tOs.needsUpdate = true;
     const groupe = new THREE.Group(); groupe.name = 'flotte'; scene.add(groupe); const sources = {}, prets = {}; let ici = null;
+    /* Lueur du frein et du recul : deux halos sur les feux et la tache sur la route. Un appel de dessin pour toutes les voitures */
+    const lueurs = (() => {
+      const P = [], N = [], quad = (c, u, v, k) => { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { P.push(c[0] + u[0] * a + v[0] * b, c[1] + u[1] * a + v[1] * b, c[2] + u[2] * a + v[2] * b); N.push(a, b, k); } }, g = new THREE.BufferGeometry();
+      quad([0, 0, 1], [0, 0, 1], [0, 1, 0], 0); quad([0, 0, -1], [0, 0, 1], [0, 1, 0], 0); quad([-1, 0, 0], [0, 0, 1], [1, 0, 0], 1); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('coin', new THREE.Float32BufferAttribute(N, 3));
+      const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { F: { value: new THREE.Vector4() }, haut: { value: .02 } },
+        vertexShader: 'attribute vec3 coin;uniform vec4 F;uniform float haut;varying vec3 v;varying vec3 c;void main(){v=coin;c=instanceColor;vec3 p;if(coin.z<.5){p=vec3(F.x-.04,F.y+coin.y*F.w*.8,(position.z-coin.x)*F.z+coin.x*F.w*1.25);}else p=vec3(F.x-.65+coin.y*1.4,haut,coin.x*1.7);vec4 q=modelViewMatrix*instanceMatrix*vec4(p,1.);if(coin.z<.5)q.xyz*=1.-.22/max(1.,length(q.xyz));gl_Position=projectionMatrix*q;}',
+        fragmentShader: 'varying vec3 v;varying vec3 c;void main(){float r=max(0.,1.-length(v.xy)),a=v.z<.5?r*r*r*.3+pow(r,9.)*.3:pow(r,1.6)*.16;gl_FragColor=vec4(c*a,1.);}' }), q = new THREE.InstancedMesh(g, m, max);
+      m.name = 'flotte lueurs'; q.setColorAt(0, new THREE.Color()); q.frustumCulled = false; q.matrixAutoUpdate = false; q.renderOrder = 4; q.visible = false; groupe.add(q); return q;
+    })(), ROUGE = new THREE.Color(1, .02, .012), BLANC = new THREE.Color(.5, .5, .46);
     const lot = (geo, n) => { const b = new THREE.InstancedInterleavedBuffer(new Float32Array(n * ONCES * 4), ONCES * 4, 1); b.setUsage(THREE.DynamicDrawUsage); ['iAcc', 'iSty', 'iEtat', 'iFeu', 'iSale', 'iTei', 'iJan'].forEach((k, i) => { const a = new THREE.InterleavedBufferAttribute(b, 4, i * 4); for (const g of geo) if (g) g.setAttribute(k, a); }); return b; };
     const maille = (g, m, ordre = 0) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.castShadow = false; q.receiveShadow = true; q.renderOrder = ordre; q.visible = false; groupe.add(q); return q; };
     function monter(nom, G, n, mo, mv) { return { nom, n: 0, cap: n, b: lot([G.opaque, G.verre], n), o: maille(G.opaque, mo), v: G.verre ? maille(G.verre, mv, 3) : null, G }; }
@@ -299,7 +368,7 @@ const Flotte = (() => {
       const cle = th + q; for (const k in prets) if (k !== cle || prets[k].rate) { // raté : contexte perdu pendant la préparation
         const p = prets[k]; for (const n in p.N) { const l = p.N[n]; groupe.remove(l.o); l.o.geometry.dispose(); if (l.v) { groupe.remove(l.v); l.v.geometry.dispose(); } } for (const m of p.M) m.dispose(); for (const o of [p.glaces, p.essai]) if (o) { groupe.remove(o); o.geometry.dispose(); } delete prets[k]; }
       if (prets[cle]) { ici = prets[cle]; return ici.d; }
-      const t0 = performance.now(), S = yield* preparer(R, th); if (souple()) yield; const J = yield* travaux(S, NOMS, q), noms = Object.keys(J), L = noms.map(n => J[n]), opaque = matiere(th, 'opaque', tOs, q); if (souple()) yield; const verre = matiere(th, 'verre', tOs, q), moi = ici = prets[cle] = { d: S.d, N: {}, M: [opaque, verre], th, q, S, bilan: {}, rate: gl.isContextLost() };
+      const t0 = performance.now(), S = yield* preparer(R, th, q); if (souple()) yield; const J = yield* travaux(S, NOMS, q), noms = Object.keys(J), L = noms.map(n => J[n]), opaque = matiere(th, 'opaque', tOs, q); if (souple()) yield; const verre = matiere(th, 'verre', tOs, q), moi = ici = prets[cle] = { d: S.d, N: {}, M: [opaque, verre], th, q, S, bilan: {}, rate: gl.isContextLost() };
       const poser = function* (F) { if (prets[cle] !== moi) return; const N = {}; for (let i = 0; i < NOMS.length; i++) { const nom = NOMS[i], G = yield* niveau(S, nom, q, n => { const k = noms.indexOf(n); return k < 0 ? null : F[k][i]; }); if (prets[cle] !== moi) return; N[nom] = monter(nom, G, [4, 8, max][i], opaque, verre); moi.bilan[nom] = [tris(G.opaque), tris(G.verre)]; } Object.assign(moi.N, N); S.ext = S.feux = S.int = S.jante = S.moyeu = null; if (typeof World !== 'undefined' && World.log) console.warn('décor flotte', t1 - t0 | 0, '+', performance.now() - t1 | 0, 'ms', JSON.stringify(moi.bilan)); }, t1 = performance.now();
       const ici2 = () => fonte(Garage.fondre)(L); const mou = souple(); moi.M.push(moi.mCab = matiere(th, 'cabine', tOs, q)); glaces(moi);
       for (const k of ['body', 'wheel', 'hub', 'ponts']) if (S.d[k]) S.d[k] = S.d[k].length ? [] : S.d[k]; if (S.d.steer) S.d.steer.parts = null; for (const l of S.d.liens || []) l.parts = null; // le modèle détaillé ne sert plus : 20 à 40 Mo rendus
@@ -326,7 +395,7 @@ const Flotte = (() => {
     /* file : [{ c, s, off, d, inside }] ; H : { etat, salir, suspendre, bosse, zT, relief (altitudes ou nul), t, sol(i, base, q) appelé avec la matrice au sol } */
     function dessiner(file, H) {
       const { d, N } = ici, n = Math.min(max, file.length); if (!N.loin) return; ordre.length = 0; // sans niveaux : ils sont encore dans l'atelier
-      for (let i = 0; i < n; i++) { ordre.push(file[i]); if (file[i].inside && !N.cabine && !ici.creuse) creuser(ici, true); } ordre.sort(parDistance); for (const k in N) N[k].n = 0; const gl4 = ici.glaces; let nG = 0; const capP = ici.q ? 2 : 1; let nP = 0, nM = 0;
+      for (let i = 0; i < n; i++) { ordre.push(file[i]); if (file[i].inside && !N.cabine && !ici.creuse) creuser(ici, true); } ordre.sort(parDistance); for (const k in N) N[k].n = 0; const gl4 = ici.glaces; let nG = 0; const capP = ici.q ? 2 : 1; let nP = 0, nM = 0, nL = 0;
       for (const q of ordre) if (creer.forcer) q.lot = N[creer.forcer]; else if (q.inside && N.cabine) q.lot = N.cabine; else if (nP < capP && q.d < 16) { nP++; q.lot = N.pres; } else if (nM < 6 && q.d < (ici.q ? 42 : 26)) { nM++; q.lot = N.moyen; } else q.lot = N.loin;
       for (let i = 0; i < n; i++) {
         const q = file[i], { c, s, off, inside } = q, L = q.lot, co = Math.cos(c.h), si = Math.sin(c.h), z = H.zT(c.x, c.y), p = H.relief ? Math.atan2(H.zT(c.x + co * 1.3, c.y + si * 1.3) - H.zT(c.x - co * 1.3, c.y - si * 1.3), 2.6) : 0, e = H.etat(i, c), vib = c.air ? 0 : Math.min(1, Math.abs(e.v) / 25), roulis = c.roll || 0, haut = c.alt || 0, tang = p + (c.tang || 0);
@@ -343,12 +412,14 @@ const Flotte = (() => {
           for (let k = 0; k < 2; k++) { const j = k * 2, b0 = sus ? sus.roues[j] : 0, b1 = sus ? sus.roues[j + 1] : 0; E.set(-Math.atan2(b0 - b1, Math.abs(dt[j][1]) * 2), 0, 0); P[k].compose(V.set(dt[j][0], d.r + (b0 + b1) / 2, 0), Q.setFromEuler(E), UN).premultiply(Mb); }
           let o = OS.lien; for (const g of d.liens || []) for (const [k, a, b] of g.pts) deposer(i, o++, tendu(V2.set(a[0], a[1], a[2]).applyMatrix4(Mt), V3.set(b[0], b[1], b[2]).applyMatrix4(P[k]), A)); P[0].multiply(DEMI); deposer(i, OS.pont, P[0]); deposer(i, OS.pont + 1, P[1]);
         }
+        if ((c.brake || c.recul) && !off && !inside && q.d < 70) { lueurs.setMatrixAt(nL, Mt); lueurs.setColorAt(nL++, c.brake ? ROUGE : BLANC); }
         const neon = s.neon === 'arc' ? Garage.arc(H.t + i * .7) : s.neon, a = L.b.array, o = L.n++ * ONCES * 4, sale = q.sale = H.salir(e, c, off); q.neon = neon;
         a[o] = s.accent.r; a[o + 1] = s.accent.g; a[o + 2] = s.accent.b; a[o + 3] = i; a[o + 4] = s.finition; a[o + 5] = s.motif; a[o + 6] = s.gabarit; a[o + 7] = s.numero; a[o + 8] = Math.abs(e.v) * 3.6; a[o + 9] = e.regime; a[o + 10] = e.rapport; a[o + 11] = c.frein !== undefined ? c.frein : e.frein;
         a[o + 12] = c.brake ? 1 : 0; a[o + 13] = c.recul || e.rapport < 0 ? 1 : 0; a[o + 14] = e.aero; a[o + 15] = Garage.paquet(neon); a[o + 16] = sale; a[o + 17] = roulis + (sus ? sus.roulis : 0); a[o + 18] = tang + (sus ? sus.tangage : 0); a[o + 19] = c.h;
         a[o + 20] = s.peinture.r; a[o + 21] = s.peinture.g; a[o + 22] = s.peinture.b; a[o + 23] = 1 + AILES.indexOf(s.aileron) + (off ? 10 : 0); a[o + 24] = s.jante[0]; a[o + 25] = s.jante[1]; a[o + 26] = s.jante[2]; a[o + 27] = s.jante[3];
       }
       for (const k in N) { const l = N[k], v = l.n > 0; l.o.visible = v; if (l.v) l.v.visible = v; if (!v) continue; l.o.geometry.instanceCount = l.n; if (l.v) l.v.geometry.instanceCount = l.n; l.b.updateRange.count = l.n * ONCES * 4; l.b.needsUpdate = true; }
+      lueurs.visible = nL > 0; if (nL) { lueurs.count = nL; lueurs.material.uniforms.F.value.fromArray(FICHES[ici.th].feux); lueurs.instanceMatrix.needsUpdate = lueurs.instanceColor.needsUpdate = true; }
       if (gl4) { gl4.visible = nG > 0; gl4.count = Math.max(1, nG); if (nG) gl4.instanceMatrix.needsUpdate = true; }
       const p = R.properties.get(tOs); if (p.__webglTexture && p.__version === tOs.version && n) { R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(gl.TEXTURE_2D, p.__webglTexture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LARGEUR, n, gl.RGBA, gl.FLOAT, donnees); } else tOs.needsUpdate = true; // les lignes utiles seulement
     }

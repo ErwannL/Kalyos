@@ -79,7 +79,7 @@ body.lecon .vh :is(.hc,.hg,.hd,.drf,.obj,.keys,.vir),body.lecon :is(#map,#bVue){
     const face = Math.cos(c.h) * T.TX[c.idx] + Math.sin(c.h) * T.TY[c.idx]; e.fuite = face < -.2 || c.bump > 0 && Math.abs(c.vf) < 3 ? e.fuite + DT : Math.max(0, e.fuite - DT * .5);
     if (e.fuite > 1.6 || c.idx > T.N - 60) { const mal = e.fuite > 1.6; poser(h, T, LECONS[e.n].depart); if (mal) { dire('On reprend au début', [], 'mal', true); e.tDit = e.t + .8; } return true; }
     const v = Math.max(0, c.vf), w = e.L.find(q => q.b > c.idx); if (!w) { dire('Accélère', ['gaz']); return false; } const cote = w.s > 0 ? 'g' : 'd', dist = w.a - c.idx, dans = dist <= 0; if (c.gas < 0 && v > 8) e.freine += DT;
-    if (w !== e.v) { e.v = w; e.rate = 0; e.glisse = 0; e.vu = false; e.lent = 0; } if (c.bump > 1.5 && dist < 25) e.rate = 1; if (dans && !e.vu) { e.vu = true; if (c.idx > w.a + 12) e.rate = 2; }
+    if (w !== e.v) { e.v = w; e.rate = 0; e.glisse = 0; e.vu = false; e.lent = 0; } if (c.bump > 1.5 && dist < 25) { if (e.rate !== 1) e.heurt = e.t; e.rate = 1; } if (dans && !e.vu) { e.vu = true; if (c.idx > w.a + 12) e.rate = 2; }
     const trop = e.trop = v > w.v * (e.trop ? .98 : dans ? 1.2 : 1.06) && dist < Math.max(0, v * v - w.v * w.v) / 52 + v * .6; // il faut commencer à freiner
     return (e.n ? glisser : tourner)(c, w, v, cote, dist, dans, trop), false;
   }
@@ -94,7 +94,7 @@ body.lecon .vh :is(.hc,.hg,.hd,.drf,.obj,.keys,.vir),body.lecon :is(#map,#bVue){
     const a = Math.abs(c.slip); if (a > .2 && dist < 12) e.glisse += DT; if (e.rate === 1) e.glisse = 0; pips(e.compte === w ? 0 : borne(e.glisse / TENUE, 0, 1));
     if (e.compte !== w && e.glisse >= TENUE) { e.compte = w; point('Belle glisse ! Lâche tout pour te redresser'); e.tDit = e.t + 1; return; }
     if (e.compte === w) { if (e.t > e.tDit) dire(a > .2 ? 'Lâche tout pour te redresser' : 'Encore une au prochain virage'); return; }
-    if (e.rate === 1 && dans) { dire('Mur touché : arrive moins vite', ['frein'], 'mal', true); return; }
+    if (e.rate === 1 && dans) { if (e.t - e.heurt < 1.2) dire('Mur touché : arrive moins vite', [], 'mal', true); else dire(trop ? 'Freine un peu' : v > 12 ? 'Suis la route' : 'Repars', trop ? ['frein'] : v > 12 ? [cote] : ['gaz', cote]); return; } // le conseil est bref : l'élève doit pouvoir ressortir du mur
     if (v < 13) { dire('Accélère', ['gaz']); return; }
     if (a > .2 && dans) dire('Garde les deux touches', ['main', cote], 'bien'); else if (trop) dire('Freine un peu', ['frein']); else if (dans && c.idx < w.b - 18 || !dans && dist < v * .26) dire(w.s > 0 ? 'Tiens les deux : glisse à gauche' : 'Tiens les deux : glisse à droite', ['main', cote], '', true); else if (dist < v * 1.1 && v > 12) dire(w.s > 0 ? 'Glisse à gauche dans un instant' : 'Glisse à droite dans un instant', ['main', cote]); else dire('Accélère', ['gaz']);
   }

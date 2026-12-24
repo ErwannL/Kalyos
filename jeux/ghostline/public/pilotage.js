@@ -17,13 +17,15 @@ const Pilotage = (() => {
   /* route : redresse vers la route quand on ne touche à rien (force par seconde, rotation maximale en rad/s) ; mur : écarte du bord ;
      virage : part du virage à venir que la voiture suit seule ; frein : lève le pied si l'on arrive bien trop vite ; tient : la glisse suit la route */
   const FORCE = {
-    normale: { route: 1.1, routeMax: .1, virage: .35, mur: 0, frein: 0, tient: 1, angle: .42 },
-    arcade: { route: 0, routeMax: 0, virage: .9, mur: 1, frein: 1, tient: 1, angle: .42 },
+    normale: { route: 1.1, routeMax: .1, virage: .35, mur: 0, frein: 0, tient: 1, angle: .42, travers: .42 },
+    arcade: { route: 0, routeMax: 0, virage: .9, mur: 1, frein: 1, tient: 1, angle: .42, travers: .2 },
   };
   /* Sur les circuits de glisse : sautG, première réponse d'un appui bref ; revientG, retour du nez quand on lâche après un virage (faible : la trajectoire
      rattrape le nez, sans le faire repartir de l'autre côté) ; sortie, tientS et predS, fin de dérapage : on redresse fort, en prévoyant l'élan du nez.
-     angleP : angle visé quand la glisse rapporte des points. */
-  const REGL = { bas: 7.5, haut: 5.5, saut: .2, lache: 20, frein: .8, nez: .35, nezG: .35, tient: 4, revient: 1.2, seuil: .55, angleP: .95, pauseP: -.3, repriseP: .2, pBas: 1, pHaut: 1.2, main: 30, avance: .3, sautG: .5, revientG: .15, tientS: 8, sortie: 2.6, predS: .15 };
+     angleP : angle visé quand la glisse rapporte des points. Au score seulement : lanceP, angle à partir duquel le frein à main est rendu (plus grand : la glisse compte plus tôt) ;
+     doseP, serreP : elle suit la courbe avec moins de coups de frein à main ; freinP : freiner en glisse ne casse pas la chaîne, sauf si la voiture va manquer le virage (rateP).
+     traversF : à quel point le volant donne vite l'angle pris en freinant dans le virage (FORCE.travers). */
+  const REGL = { bas: 7.5, haut: 5.5, saut: .2, lache: 20, frein: .8, nez: .35, nezG: .35, tient: 4, revient: 1.2, seuil: .55, angleP: .95, pauseP: -.3, repriseP: .2, pBas: 1, pHaut: 1.2, main: 30, avance: .3, sautG: .5, revientG: .15, tientS: 8, sortie: 2.6, predS: .15, lanceP: .3, doseP: .6, serreP: 2.8, freinP: .1, viseP: .8, rateP: .9, traversF: 2 };
   const etat = () => ({ w: 0, st: 0, g: 0, hb: 0, sens: 0, avantHb: 0, pose: 0, limite: 0, sort: 0, glisse: 0, repos: 0, pause: 0, doses: 0, coup: 0, contre: 0, tenue: 0 });
   // Mêmes nombres que la simulation
   function voiture(T) { return T.phy || (T.drift ? { grip: 25, glisse: 22, eng: 17, frein: 32, vmax: 82, ks: 25 * T.ks } : { grip: 27, glisse: 27, eng: 17, frein: 32, vmax: 82, ks: 27 * 1.22 }); }
@@ -45,7 +47,7 @@ const Pilotage = (() => {
     const F0 = FORCE[R?.aide || 'normale']; let [x, gaz, main] = brut; if (!F0 || !c || !e) return brut; if (main && !T.drift) { gaz = -1; main = 0; } // hors des circuits de glisse, le frein à main freine
     main = main ? 1 : 0; const source = x ? e.source = R.source || 'manette' : e.source || R.source || 'manette', v = c.vf; c.pilote = e;
     const F = voiture(T), sens = R.sens || 1, w = volant(x, v, sens, source, e, dt, T.drift ? REGL.sautG : REGL.saut), appui = main && !e.avantHb; e.avantHb = main;
-    if (v < 4 || c.air || c.done) { e.sens = 0; e.glisse = 0; e.limite = 0; return rendre(e, v < 4 ? w : w * .6, gaz, T.drift ? main : 0, w); }
+    if (v < 4 || c.air || c.done) { e.sens = 0; e.glisse = 0; e.limite = 0; return rendre(e, v < 4 ? w : w * .6, gaz, T.drift && !(v < 3 && gaz && !c.air && !c.done) ? main : 0, w); /* presque à l'arrêt, gaz ou marche arrière l'emportent sur le frein à main : on ressort d'un mur même en le tenant */ }
     const adh = c.sol ? c.sol.g : 1, gl = T.drift && v > 5 ? Math.atan2(c.vl, v) : 0, plein = v / (8.5 + v * v / F.ks); // plein : rotation à fond de volant
     let g = gaz, hb = 0, but, facteur = 1;
 
@@ -63,13 +65,13 @@ const Pilotage = (() => {
       /* En glisse, la trajectoire tourne d'un rayon imposé par la vitesse. On le compare à celui de la route : assez serrée, on glisse à plein ;
          un peu plus large, des petits coups de frein à main ouvrent la trajectoire ; bien plus large, l'arrière raccroche et repart dès que ça resserre. */
       const i = c.idx, d = Math.round(3 + v * .28), k = courbure(T, i, d) * s, m = (i + (d >> 1)) % T.N, travers = tourne(Math.atan2(T.TY[m], T.TX[m]) - Math.atan2(c.vy, c.vx)) * s, bord = c.off * s / T.hw; // bord > 0 : côté intérieur
-      const tire = (F.glisse * adh * Math.cos(gl) + a * Math.sin(Math.max(.1, angle))) / (v * v), besoin = (k + travers * 1.6 / v - Math.max(0, bord - .15) * .012 + Math.max(0, -bord - .2) * .01) / tire * (pousse > .3 ? 1 : pousse < -.3 ? .4 : .8), force0 = F0.tient;
+      const tire = (F.glisse * adh * Math.cos(gl) + a * Math.sin(Math.max(.1, angle))) / (v * v), besoin = (k + travers * (T.points ? REGL.serreP : 1.6) / v - Math.max(0, bord - .15) * .012 + Math.max(0, -bord - .2) * .01) / tire * (pousse > .3 ? 1 : pousse < -.3 ? .4 : .8), force0 = F0.tient;
       if (e.pause) { if (besoin > (T.points ? REGL.repriseP : .62)) { e.pause = 0; e.glisse = 0; } } else if (e.glisse > .35 && besoin < (T.points ? REGL.pauseP : .42) && force0) e.pause = 1;
       if (e.pause) {
         const max = Math.min(plein, F.grip * adh * usage(a) / v); facteur = Math.abs(gl) > .13 ? 1.15 : 1; but = borne(s * besoin * tire * v, -max, max) + redresse(gl);
       } else {
-        const vise = (T.points ? REGL.angleP : F0.angle) * mel(.62, 1.12, pousse) * (main || T.points ? 1 : .85) * (gaz < 0 ? .6 : 1), manque = angle < Math.min(.17, vise * .55); hb = manque || main && !gaz && besoin < .85 ? 1 : 0; if (gaz < 0) g = gaz * .8; // freiner en glisse : les pneus tournent toujours autant
-        if (!hb && force0) { e.doses += borne((.92 - besoin) * .9, 0, .5); if (e.doses >= 1) { e.doses = Math.min(1, e.doses - 1); e.coup = 3; } if (e.coup > 0) { e.coup--; hb = angle > .1 ? 1 : 0; } }
+        const vise = (T.points ? REGL.angleP : F0.angle) * mel(.62, 1.12, pousse) * (main || T.points ? 1 : .85) * (gaz < 0 ? T.points ? REGL.viseP : .6 : 1), manque = angle < Math.min(T.points ? REGL.lanceP : .17, vise * .55); hb = manque || main && !gaz && besoin < .85 ? 1 : 0; if (gaz < 0) g = gaz * (T.points && besoin < REGL.rateP ? REGL.freinP : .8); // freiner en glisse : les pneus tournent toujours autant
+        if (!hb && force0) { e.doses += borne(((T.points ? REGL.doseP : .92) - besoin) * .9, 0, .5); if (e.doses >= 1) { e.doses = Math.min(1, e.doses - 1); e.coup = 3; } if (e.coup > 0) { e.coup--; hb = angle > .1 ? 1 : 0; } }
         const glisse = Math.abs(gl) > .13, force = hb ? F.grip * .44 : glisse ? F.glisse : F.grip; facteur = hb ? 1.6 : glisse ? 1.15 : 1;
         but = s * ((force * adh * Math.cos(gl) + (hb ? 0 : a) * Math.sin(Math.abs(gl))) / v + borne((vise - angle) * 5, -2.4, 2.4));
       }
@@ -82,7 +84,7 @@ const Pilotage = (() => {
       const travers = T.drift && gaz < 0 && fort > .3; if (gaz < 0 && fort > .1 && !travers) g = gaz * mel(1, REGL.frein, (fort - .1) / .6);
       const a = g > 0 ? g * F.eng * (1 - v / F.vmax) : g * F.frein, pneus = (derape ? F.glisse * Math.cos(gl) : F.grip * usage(a)) * adh / v + Math.max(0, a) * Math.sin(Math.max(0, angle)) / v, max = Math.min(plein, pneus);
       // En butée tenue, le nez entre un peu plus que la trajectoire : la voiture tourne mieux, sans jamais partir
-      const vise = travers ? .2 * Math.min(1, fort * 1.5) : (T.drift ? REGL.nezG * borne((fort - REGL.seuil) / (1 - REGL.seuil), 0, 1) : REGL.nez * borne((fort - REGL.seuil) / (1 - REGL.seuil), 0, 1)) * borne((e.tenue - .1) / .12, 0, 1);
+      const vise = travers ? F0.travers * Math.min(1, fort * REGL.traversF) : (T.drift ? REGL.nezG * borne((fort - REGL.seuil) / (1 - REGL.seuil), 0, 1) : REGL.nez * borne((fort - REGL.seuil) / (1 - REGL.seuil), 0, 1)) * borne((e.tenue - .1) / .12, 0, 1);
       if (e.sort && Math.abs(gl) < .05) e.sort = 0; // sort : la voiture finit un dérapage
       const rev = e.sort ? REGL.sortie : T.drift && !x ? REGL.revientG : REGL.revient; but = w * max + s * borne((vise - angle - (e.sort ? c.r * s * REGL.predS : 0)) * (e.sort ? REGL.tientS : REGL.tient), -rev, e.sort ? rev : 2); e.limite = pneus < plein ? fort : 0; facteur = derape ? 1.15 : 1;
       // Rien sous les doigts : la voiture se remet doucement dans le sens de la route

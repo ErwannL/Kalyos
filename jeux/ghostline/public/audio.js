@@ -28,9 +28,9 @@ const Son = (() => {
   const monter = (a, b, v) => { const u = borne((v - a) / (b - a)); return u * u * (3 - 2 * u); };
 
   // Vise une valeur en douceur, sans encombrer le moteur audio quand rien ne bouge
-  function viser(p, v, tau = .04) { if (!Number.isFinite(v)) return; const a = p.vise; if (a !== undefined && Math.abs(a - v) <= Math.abs(a) * .004 + 1e-5) return; p.vise = v; p.setTargetAtTime(v, maintenant(), tau); }
+  function viser(p, v, tau = .04) { if (!Number.isFinite(v)) return; const f = p.plafond; v = f ? borne(v, 20, f) : borne(v, Math.max(p.minValue, -1e5), Math.min(p.maxValue, 1e5)); const a = p.vise; if (a !== undefined && Math.abs(a - v) <= Math.abs(a) * .004 + 1e-5) return; p.vise = v; p.setTargetAtTime(v, maintenant(), tau); }
   const gain = (v, dst) => { const g = x.createGain(); g.gain.value = v; if (dst) g.connect(dst); return g; };
-  const biquad = (type, f, q, dst, g = 0) => { const b = x.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; if (dst) b.connect(dst); return b; };
+  const biquad = (type, f, q, dst, g = 0) => { const b = x.createBiquadFilter(), m = b.frequency.plafond = x.sampleRate * .46; b.type = type; b.frequency.value = Math.min(f, m); b.Q.value = q; b.gain.value = g; if (dst) b.connect(dst); return b; };
 
   /* ---------- mixage ---------- */
   function construire() {
@@ -41,13 +41,16 @@ const Son = (() => {
     // sur téléphone, un seul compresseur : le premier est court-circuité
     lim.threshold.value = -7; lim.knee.value = 3; lim.ratio.value = 16; lim.attack.value = .002; lim.release.value = .09;
     clip.curve = Float32Array.from({ length: 2049 }, (_, i) => { const v = (i / 1024 - 1) * 2, a = Math.abs(v); return Math.sign(v) * (a < .8 ? a : .8 + .17 * Math.tanh((a - .8) / .17)); });
-    N.general = gain(0, gain(.8, doux)); doux.connect(lim); const av = gain(.5 * .78, clip); if (allege.oui) { N.general.disconnect(); N.general.connect(gain(1.3, lim)); } lim.connect(av); clip.connect(x.destination);
+    N.general = gain(0, gain(.8, doux)); doux.connect(lim); const av = gain(.5 * .78, clip); if (allege.oui) { N.general.disconnect(); N.general.connect(gain(1.3, lim)); } lim.connect(av); clip.connect(x.destination); N.av = av; N.clip = clip;
+    N.sonde = x.createAnalyser(); N.sonde.fftSize = 256; av.connect(N.sonde); // écoutée par soigner()
     // tout sauf les menus passe par le filtre de pause
     N.pauseG = gain(1, N.general); N.pauseF = biquad('lowpass', 19000, .5, N.pauseG);
-    N.moteurs = gain(0, N.pauseF); N.effets = gain(0, N.pauseF); N.musiqueVol = gain(0, N.pauseF); N.musique = gain(1, allege.oui ? N.musiqueVol : biquad('peaking', 3000, .7, biquad('highshelf', 5200, .7, N.musiqueVol, -3.5), -2)); // la musique laisse l'aigu aux pneus et aux chocs : moins de fatigue N.menus = gain(0, N.general);
+    // un haut-parleur de téléphone ne rend rien sous 300 Hz : le moteur y est porté par son médium, la musique et le vent reculent
+    N.moteurs = gain(0, allege.oui ? biquad('peaking', 850, .6, N.pauseF, 4) : N.pauseF); N.effets = gain(0, N.pauseF); N.musiqueVol = gain(0, N.pauseF); N.musique = gain(1, allege.oui ? gain(.84, N.musiqueVol) : biquad('peaking', 3000, .7, biquad('highshelf', 5200, .7, N.musiqueVol, -3.5), -2)); // la musique laisse l'aigu aux pneus et aux chocs : moins de fatigue
+    N.menus = gain(0, N.general);
     N.revDst = gain(1, N.pauseF); N.rev = gain(1); // envoi vers la réverbération du lieu
     N.moteursRev = gain(.12, N.rev); N.moteurs.connect(N.moteursRev);
-    if (allege.oui) N.menusRev = gain(.2, N.rev); else { const rm = x.createConvolver(); rm.normalize = false; rm.buffer = O.impulsion(1.3, .4, [], .008, 3); rm.connect(gain(.55, N.menus)); N.menusRev = gain(.36, rm); }
+    if (allege.oui) N.menusRev = gain(.2, N.rev); else { const rm = x.createConvolver(); rm.normalize = false; rm.buffer = O.cher('menus', () => O.impulsion(1.3, .4, [], .008, 3)); rm.connect(gain(.55, N.menus)); N.menusRev = gain(.36, rm); }
     N.menusSec = gain(.62, N.menus); N.menusSec.connect(N.menusRev);
     N.jeu = gain(1, N.effets); N.jeuRev = gain(.25, N.rev); N.jeuEnv = gain(1, N.jeuRev); N.effetsVol = N.jeuRev;
     N.ambiance = gain(0, N.effets);
@@ -74,12 +77,12 @@ const Son = (() => {
   const MOTEURS = {
     // V10 : on l'entend hurler sans vriller l'oreille. Régime ramené à 12 600 tr/min, et un banc plus faible qui rend le grave
     stade: { nom: 'V10 atmosphérique', ralenti: 2900, rouge: 12600, allures: [17, 27, 37, 47, 57, 68, 80], passage: .045, feux: regulier(10, [0, 1]), ecart: .2, tuyau: .78, retour: .55, bancs: .5, formants: [[250, 1.1, 1.5], [520, 1.3, 1.7], [1150, 1.8, .7], [2300, 2, .32]], dur: .4, sat: 2, souffle: .18, aigu: 5600, grave: 80, vol: .84, pets: 5, gravePet: 1.35, gargouille: 0, coupure: 23, ring: [1900, .5], engrenage: .014, cockpit: [3000, 210, 5] },
-    tokyo: { nom: '6 en ligne turbo', ralenti: 950, rouge: 8300, allures: [17, 28, 40, 53, 66, 80], passage: .13, feux: regulier(6, [0, 1]), ecart: .12, tuyau: 1.5, retour: .62, formants: [[210, 1.6, 1.2], [560, 2, .9], [1500, 2, .4]], dur: .4, sat: 2.4, souffle: .2, aigu: 5200, grave: 38, vol: .95, pets: 5, gravePet: .85, gargouille: 0, coupure: 15, ring: [900, .6], turbo: 1, sifflet: [2300, 4300, .012], engrenage: .008, cockpit: [1500, 125, 7] },
+    tokyo: { nom: '6 en ligne turbo', ralenti: 950, rouge: 8300, allures: [17, 28, 40, 53, 66, 80], passage: .13, feux: regulier(6, [0, 1]), ecart: .12, tuyau: 1.5, retour: .62, formants: [[210, 1.6, 1.2], [560, 2, .9], [1500, 2, .4]], dur: .4, sat: 2.4, souffle: .2, aigu: 5200, grave: 38, vol: 1.03, pets: 5, gravePet: .85, gargouille: 0, coupure: 15, ring: [900, .6], turbo: 1, sifflet: [2300, 4300, .012], engrenage: .008, cockpit: [1500, 125, 7] },
     // 4 cylindres : sec et râpeux, l'admission aboie entre 700 Hz et 2 kHz
     touge: { nom: '4 cylindres 16 soupapes', ralenti: 900, rouge: 8100, allures: [15, 25, 36, 48, 62, 80], passage: .15, feux: regulier(4, [0, 0, 1, 1]), ecart: .24, tuyau: .86, retour: .5, bancs: .2, formants: [[330, 1.6, .55], [820, 1.8, 1.5], [1750, 2.2, 1], [2900, 2.4, .3]], dur: .22, sat: 2.7, souffle: .34, aigu: 5200, grave: 60, vol: 1, pets: 4, gravePet: 1.15, gargouille: 5, coupure: 17, ring: [1300, 1], engrenage: .01, cockpit: [1800, 150, 6] },
-    canyon: { nom: 'V8 croisé', ralenti: 720, rouge: 6400, allures: [19, 31, 43, 55, 67, 80], passage: .17, feux: [[0, 0], [90, 1], [180, 1], [270, 0], [360, 1], [450, 0], [540, 0], [630, 1]], ecart: .3, tuyau: 1.9, retour: .66, formants: [[120, 1.4, 1.4], [340, 1.8, 1], [1150, 2, .4]], dur: .42, sat: 3, souffle: .22, aigu: 4300, grave: 28, vol: 1.02, pets: 6, gravePet: .62, gargouille: 9, coupure: 12, ring: [520, .7], engrenage: .006, cockpit: [1200, 95, 7] },
+    canyon: { nom: 'V8 croisé', ralenti: 720, rouge: 6400, allures: [19, 31, 43, 55, 67, 80], passage: .17, feux: [[0, 0], [90, 1], [180, 1], [270, 0], [360, 1], [450, 0], [540, 0], [630, 1]], ecart: .3, tuyau: 1.9, retour: .66, formants: [[120, 1.4, 1.4], [340, 1.8, 1], [1150, 2, .4]], dur: .42, sat: 3, souffle: .22, aigu: 4300, grave: 28, vol: 1.14, pets: 6, gravePet: .62, gargouille: 9, coupure: 12, ring: [520, .7], engrenage: .006, cockpit: [1200, 95, 7] },
     // 4x4 : gros V8 diesel à deux turbos. Lent, cogneur, il claque à chaque allumage ; la boîte et le pont sifflent plus fort que partout ailleurs
-    boue: { nom: 'V8 diesel tout-terrain', ralenti: 560, rouge: 4100, allures: [9, 16.5, 26, 38, 55], passage: .22, feux: [[0, 0], [90, 1], [180, 0], [270, 1], [360, 1], [450, 0], [540, 1], [630, 0]], ecart: .3, tuyau: 2.5, retour: .62, bancs: .3, formants: [[88, 1.3, 1.5], [215, 1.7, 1.3], [520, 2, .8], [1350, 2, .3]], dur: .5, sat: 3.2, souffle: .3, cogne: .95, aigu: 3600, grave: 24, vol: 1.02, pets: 2, gravePet: .5, gargouille: 0, coupure: 9, ring: [420, .9], turbo: .8, sifflet: [1500, 2300, .02], soupir: 1, engrenage: .016, transfert: .012, cockpit: [1300, 85, 6] },
+    boue: { nom: 'V8 diesel tout-terrain', ralenti: 560, rouge: 4100, allures: [9, 16.5, 26, 38, 55], passage: .22, feux: [[0, 0], [90, 1], [180, 0], [270, 1], [360, 1], [450, 0], [540, 1], [630, 0]], ecart: .3, tuyau: 2.5, retour: .62, bancs: .3, formants: [[88, 1.3, 1.5], [215, 1.7, 1.3], [520, 2, .8], [1350, 2, .3]], dur: .5, sat: 3.2, souffle: .3, cogne: .95, aigu: 3600, grave: 24, vol: 1.14, pets: 2, gravePet: .5, gargouille: 0, coupure: 9, ring: [420, .9], turbo: .8, sifflet: [1500, 2300, .02], soupir: 1, engrenage: .016, transfert: .012, cockpit: [1300, 85, 6] },
   };
   let NR = 7; // nombre de régimes calculés (5 sur téléphone)
   function rendreCycle(M, regime, charge, graine) {
@@ -156,10 +159,11 @@ const Son = (() => {
       this.charge += (c - this.charge) * (1 - Math.exp(-dt / (c > this.charge ? .03 : .045)));
       const n = borne((this.regime - M.ralenti) / (R - M.ralenti)), tremble = n < .02 ? Math.sin(t * 13) * .01 + Math.sin(t * 7.3) * .008 : 0;
       // un moteur n'est jamais parfaitement régulier : trois hasards lissés, sur la hauteur, la force et le souffle
-      this.vie += (Math.random() - .5) * Math.sqrt(dt) * 2.2 - this.vie * dt * 5; this.vie2 += (Math.random() - .5) * Math.sqrt(dt) * 5 - this.vie2 * dt * 26; const regime = this.regime * (1 + osc + tremble + this.vie * .006 + this.vie2 * .003), son = regime * p.doppler * this.sig;
+      // (retour vers zéro en exponentielle : écrit « -= vie2 * dt * 26 », il s'emballait sous 13 images par seconde et rendait la hauteur infinie)
+      this.vie = this.vie * Math.exp(-dt * 5) + (Math.random() - .5) * Math.sqrt(dt) * 2.2; this.vie2 = this.vie2 * Math.exp(-dt * 26) + (Math.random() - .5) * Math.sqrt(Math.min(dt, .04)) * 5; const regime = this.regime * (1 + osc + tremble + this.vie * .006 + this.vie2 * .003), son = regime * p.doppler * this.sig;
       // même rapport, plein gaz, longtemps : l'oreille s'habitue, le moteur recule un peu et laisse la musique passer
       this.tenu = c > .7 && this.passe <= 0 && v.depart === undefined && n > .6 ? this.tenu + dt : Math.max(0, this.tenu - dt * 6); const recul = 1 - .24 * monter(1.6, 7, this.tenu);
-      viser(this.cents.offset, 1200 * Math.log2(son / this.ref), allege.oui ? .022 : .012);
+      viser(this.cents.offset, borne(1200 * Math.log2(son / this.ref), -6000, 6000), allege.oui ? .022 : .012);
       const L = this.couches[0].b, pos = Math.log(regime / L[0].regime) / Math.log(L[1].regime / L[0].regime);
       const ch = this.charge, wc = this.moi ? Math.sqrt(ch) : .45 + .55 * ch, wd = Math.sqrt(1 - ch) * .75; viser(this.couches[0].g.gain, wc, .015); if (this.couches[1]) viser(this.couches[1].g.gain, wd, .02);
       for (const C of this.couches) if (C) C.b.forEach((b, i) => { const d = Math.abs((i === 0 && pos < 0 || i === L.length - 1 && pos > L.length - 1) ? 0 : pos - i); viser(b.w, d >= 1 ? 0 : Math.cos(d * Math.PI / 2) ** 1.4, .015); });
@@ -298,7 +302,7 @@ const Son = (() => {
   const relier = (n, o, s, f) => { const d = sortieDe(o); n.connect(d); if (d === N.jeu) n.connect(N.jeuEnv); s.onended = () => { n.disconnect(); f?.disconnect(); if (o.pan) d.disconnect(); }; };
   function jouerTampon(b, o) { const s = x.createBufferSource(), g = gain(o.v ?? 1), t = o.t ?? maintenant(); s.buffer = b; s.playbackRate.value = o.taux ?? 1; s.connect(g); if (o.fc) { const f = biquad('lowpass', o.fc, .6, null); g.connect(f); relier(f, o, s, g); } else relier(g, o, s); s.start(t); if (o.d) { g.gain.setTargetAtTime(0, t + o.d, .08); s.stop(t + o.d + .6); } }
   function ton(o) { const { t = maintenant(), f, f2, d = .1, v = .2, type = 'sine', a = .003 } = o, s = x.createOscillator(), g = gain(0); s.type = type; s.frequency.setValueAtTime(f, t); if (f2) s.frequency.exponentialRampToValueAtTime(f2, t + (o.df || d)); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setTargetAtTime(0, t + a + (o.tenue || 0), d / 3); s.connect(g); relier(g, o, s); s.start(t); s.stop(t + a + (o.tenue || 0) + d * 2.2); }
-  function souffle(o) { const { t = maintenant(), f = 1000, f2 = f, q = 1, d = .3, v = .2, a = .01, type = 'bandpass' } = o, s = x.createBufferSource(), b = biquad(type, f, q, null), g = gain(0); s.buffer = boucle('bruit'); s.loop = true; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f2, t + a + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setTargetAtTime(0, t + a, d / 3); s.connect(b); b.connect(g); relier(g, o, s, b); s.start(t, Math.random()); s.stop(t + a + d * 2.2); }
+  function souffle(o) { const { t = maintenant(), f = 1000, f2 = f, q = 1, d = .3, v = .2, a = .01, type = 'bandpass' } = o, s = x.createBufferSource(), b = biquad(type, f, q, null), g = gain(0); s.buffer = boucle('bruit'); s.loop = true; { const m = b.frequency.plafond; b.frequency.setValueAtTime(Math.min(f, m), t); b.frequency.exponentialRampToValueAtTime(Math.min(f2, m), t + a + d); } g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setTargetAtTime(0, t + a, d / 3); s.connect(b); b.connect(g); relier(g, o, s, b); s.start(t, Math.random()); s.stop(t + a + d * 2.2); }
   function noteI(inst, m, o) { const I = O.instrument(inst, m), s = x.createBufferSource(), g = gain(0), { t = maintenant(), d = .3, v = .2, a = .004, r = .08 } = o; s.buffer = I.b; s.loop = !!I.boucle; s.playbackRate.value = I.taux; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setTargetAtTime(0, t + d, r); s.connect(g); relier(g, o, s); s.start(t, I.boucle ? Math.random() : 0); s.stop(t + d + r * 7); }
   // Gamme pentatonique majeure (relative du morceau en cours) : les jingles tombent toujours justes
   function gamme(k, base = 60) { let pc = (Music.tonique + (Music.majeur ? 0 : 3)) % 12; if (pc > 7) pc -= 12; return base + pc + [0, 2, 4, 7, 9][((k % 5) + 5) % 5] + 12 * Math.floor(k / 5); }
@@ -342,7 +346,7 @@ const Son = (() => {
     // chaîne validée : la caisse se remplit, puis l'accord de repos
     banque(t, { force = .5 }) { const f = borne(force), n = 2 + Math.round(f * 7), r = racine(60), pas = .042; for (let k = 0; k < n; k++) { noteI('pince', gamme(5 + k), { t: t + k * pas, d: .05, v: .15 + .06 * f, pan: k % 2 ? .3 : -.3, dst: N.jeu }); noteI('vibra', gamme(5 + k), { t: t + k * pas, d: .06, v: .1, r: .05, dst: N.jeu }); } const u = t + n * pas; ton({ t: u, f: 130, f2: 52, d: .16 + .1 * f, v: .2 + .22 * f, dst: N.jeu }); accordI('vibra', [r + 12, r + 16, r + 19, r + 24].slice(0, 2 + Math.round(f * 2)), { t: u, d: .25 + .4 * f, v: .13 + .05 * f, roule: .018, r: .15, dst: N.jeu }); if (f > .3) { accordI('scies', [r, r + 7, r + 12, r + 16], { t: u, d: .1 + .35 * f, v: .03 + .035 * f, r: .14, dst: N.jeu }); jouerTampon(frapper('scintille'), { t: u, v: .03 + .1 * f, dst: N.jeu }); } if (f > .55) { creuser(.6, .5); jouerTampon(O.frappe('clap'), { t: u, v: .16, dst: N.jeu }); foule(f * .9, f > .8); } },
     // chaîne perdue au choc : tout s'arrête net, deux notes fausses tombent
-    cassure(t, { force = .5 }) { const f = borne(force), g = N.musique.gain; g.cancelScheduledValues(t); g.setValueAtTime(.12, t); g.setValueAtTime(.12, t + .16 + .16 * f); g.setTargetAtTime(1, t + .16 + .16 * f, .16); jouerTampon(O.frappe('cElec'), { t, v: .2 + .15 * f, taux: .7, dst: N.jeu }); const r = racine(48); noteI('etouffe', r, { t, d: .12, v: .3, r: .02, dst: N.jeu }); noteI('duo', r + 6, { t, d: .07, v: .1, r: .02, dst: N.jeu }); noteI('duo', r - 1, { t: t + .12, d: .13, v: .1 + .05 * f, r: .03, dst: N.jeu }); ton({ t: t + .12, f: 190, f2: 48, d: .26, v: .22, dst: N.jeu }); },
+    cassure(t, { force = .5 }) { const f = borne(force), g = N.musique.gain; g.cancelScheduledValues(t); g.setTargetAtTime(.12, t, .006); g.setTargetAtTime(1, t + .16 + .16 * f, .16); jouerTampon(O.frappe('cElec'), { t, v: .2 + .15 * f, taux: .7, dst: N.jeu }); const r = racine(48); noteI('etouffe', r, { t, d: .12, v: .3, r: .02, dst: N.jeu }); noteI('duo', r + 6, { t, d: .07, v: .1, r: .02, dst: N.jeu }); noteI('duo', r - 1, { t: t + .12, d: .13, v: .1 + .05 * f, r: .03, dst: N.jeu }); ton({ t: t + .12, f: 190, f2: 48, d: .26, v: .22, dst: N.jeu }); },
     // roues dans l'eau, roues dans la boue
     gue(t, { force = .5, pan = 0 }) { const f = borne(force); jouerTampon(frapper('gerbeEau'), { t, v: .14 + .5 * f, taux: 1.18 - .32 * f, pan, dst: N.jeu }); if (f > .45) jouerTampon(frapper('gerbeEau'), { t: t + .11, v: .2 * f, taux: 1.35, pan: -pan, fc: 3200, dst: N.jeu }); },
     plouf(t, { force = .5, pan = 0 }) { const f = borne(force); jouerTampon(frapper('plouf'), { t, v: .16 + .42 * f, taux: (1.15 - .3 * f) * (.94 + Math.random() * .12), pan, dst: N.jeu }); },
@@ -363,14 +367,16 @@ const Son = (() => {
     depassement(t, { pan = .6 }) { const s = x.createStereoPanner(), g = gain(1, s); s.connect(N.jeu); s.pan.setValueAtTime(-pan, t); s.pan.linearRampToValueAtTime(pan, t + .35); souffle({ t, f: 700, f2: 2600, q: .8, a: .13, d: .25, v: .2, dst: g }); noteI('vibra', gamme(7), { t: t + .06, d: .12, v: .2, dst: N.jeu }); noteI('vibra', gamme(10), { t: t + .13, d: .2, v: .22, dst: N.jeu }); foule(.35); },
   };
   const ECART = { palier: .1, banque: .3, cassure: .3, gue: .25, plouf: .25, reception: .12, frole: .16, envol: .3, survol: .035, xp: .03, choc: .13, turbo: .7, depassement: .4, feuArtifice: .05 };
-  function jouer(nom, o = {}) {
-    if (!x || !EFFETS[nom] || cache) return; const t = maintenant() + .004, a = dernierSon[nom];
+  const LIMITES = { force: [0, 1], pan: [-1, 1], n: [0, 20], rang: [0, 3], gros: [0, 1] };
+  function jouer(nom, options) {
+    if (!x || !EFFETS[nom] || cache || !horsLigne && x.state !== 'running' && performance.now() - tReveil > 1500) return; const o = { ...options }; for (const k in LIMITES) if (o[k] !== undefined) { if (Number.isFinite(o[k])) o[k] = borne(o[k], ...LIMITES[k]); else delete o[k]; }
+    const t = maintenant() + .004, a = dernierSon[nom];
     if (a && t - a.t < (ECART[nom] ?? .06) && !(nom === 'choc' && (o.force ?? .5) > a.f + .25)) return;
-    dernierSon[nom] = { t, f: o.force ?? .5 }; EFFETS[nom](t, o || {});
+    dernierSon[nom] = { t, f: o.force ?? .5 }; EFFETS[nom](t, o);
   }
 
   /* ---------- ambiance et conduite ---------- */
-  const AMBIANCES = { stade: [['foule', .24]], tokyo: [['pluie', .15], ['ville', .15]], touge: [['grillons', .055]], canyon: [['desert', .22]], boue: [['foret', .15], ['torrent', .05]], neige: [['ville', .17]], nuit: [['desert', .13]] }; // neige et nuit : l'hiver, sans pluie ni grillons
+  const AMBIANCES = { stade: [['foule', .31]], tokyo: [['pluie', .18], ['ville', .18]], touge: [['grillons', .075]], canyon: [['desert', .22]], boue: [['foret', .15], ['torrent', .05]], neige: [['ville', .17]], nuit: [['desert', .13]] }; // neige et nuit : l'hiver, sans pluie ni grillons
   const hiver = () => typeof Saison !== 'undefined' && Saison.actuelle === 'hiver';
   /* Une boucle qui ne tourne que lorsqu'on l'entend : même muette, une source coûte du calcul.
      Si sa matière n'est pas encore calculée, elle entre dès qu'elle est prête. */
@@ -452,15 +458,21 @@ const Son = (() => {
   }
   function finTension() { if (!tens) return; const T = tens, t = maintenant(); tens = null; T.g.gain.cancelScheduledValues(t); T.g.gain.setTargetAtTime(0, t, .02); for (const o of [T.o, T.p]) o.stop(t + .15); T.o.onended = () => T.g.disconnect(); }
 
+  // Ce qu'une voiture peut valoir au pire. Tout ce qui vient d'ailleurs (réseau, rejeu, physique en déroute) passe par ici.
+  const BORNES = { x: [-1e5, 1e5], y: [-1e5, 1e5], h: [-1e4, 1e4], vf: [-150, 150], vl: [-100, 100], gaz: [-1, 1], bump: [0, 60], choc: [0, 60], drift: [0, 1], brule: [0, 1], depart: [0, 1.1], vol: [0, 30], alt: [-10, 200], combo: [0, 1e7], pts: [0, 1e9], mult: [1, 5], chaine: [0, 1e9], hold: [0, 10] };
+  function borner(o) { for (const k in BORNES) if (o[k] !== undefined) { const v = +o[k], [a, b] = BORNES[k]; o[k] = Number.isFinite(v) ? borne(v, a, b) : borne(0, a, b); } return o; }
+
   function image(e) {
-    if (!x || !e) return; derniere = horsLigne ? 0 : performance.now(); Music.tension = Math.max(e.tension || 0, elan); if (e.course) Music.final = !!e.final; acc += e.dt || 0;
+    if (!x || !e) return; if (!horsLigne && x.state !== 'running') { derniere = performance.now(); return; } // contexte suspendu : rien ne s'empile, rien n'éclate au retour
+    derniere = horsLigne ? 0 : performance.now(); const tension = borne(e.tension); Music.tension = Math.max(tension, elan); if (e.course) Music.final = !!e.final; acc += borne(e.dt, 0, .25);
     if (acc < (allege.oui ? .024 : .011)) { for (const v of e.voitures || []) if (v.bump > 1 || v.choc > 0) { const r = recus.get(v.id) || recus.set(v.id, { bump: 0, choc: 0 }).get(v.id); r.bump = Math.max(r.bump, v.bump || 0); r.choc = Math.max(r.choc, v.choc || 0); } return; } const dt = Math.min(.1, acc); acc = 0;
     const th = MOTEURS[e.theme] ? e.theme : 'stade'; if (th !== theme) changerTheme(th);
-    const t = maintenant(), L = (e.voitures || []).map(v => { const r = recus.get(v.id); const o = { ...v, drift: angle(v), bump: Math.max(v.bump || 0, r?.bump || 0), choc: Math.max(v.choc || 0, r?.choc || 0) }; for (const k in o) if (typeof o[k] === 'number' && !Number.isFinite(o[k])) o[k] = 0; return o; }), E = e.oreille || L.find(v => v.moi) || { x: 0, y: 0, h: 0 }, roule = !!e.course; recus.clear(); objets = e.objets || []; if (!roule) elan = 0;
+    const t = maintenant(), L = (e.voitures || []).map(v => { const r = recus.get(v.id); const o = { ...v, drift: angle(v), bump: Math.max(v.bump || 0, r?.bump || 0), choc: Math.max(v.choc || 0, r?.choc || 0) }; return borner(o); }), E = borner({ x: 0, y: 0, h: 0, ...(e.oreille || L.find(v => v.moi)) }), roule = !!e.course; recus.clear(); objets = e.objets || []; if (!roule) elan = 0;
     if (!roule) { for (const v of voix) v.couper(); for (const k of LITS) conduite[k].regler(0, .12); finTension(); suivis.clear(); }
     viser(N.ambiance.gain, pause ? .3 : roule ? 1 : .45, .6);
     if (typeof Decor !== 'undefined' && Decor.public && !Decor.public.reaction) Decor.public.reaction = (nom, f) => { if (amb && nom === 'drift' && f > .3 && maintenant() - tFoule > 3) foule(f * .7, f > .75); }; // un beau dérapage devant le public
-    reactionFoule *= Math.exp(-dt * .45); amb.forEach(a => a.l.regler(a.v * (th === 'stade' ? .75 + .5 * (e.tension || 0) + reactionFoule * .9 : 1) * (E.cockpit ? .6 : 1) * (roule ? 1 - .6 * borne((moiAvant - 8) / 40) : 1), .25)); // à grande vitesse, le vent couvre le lieu
+    const mv = allege.oui ? .72 : 1; // boucles sur une seule voie : elles s'ajoutent dans les deux oreilles
+    reactionFoule *= Math.exp(-dt * .45); amb.forEach(a => a.l.regler(a.v * mv * (th === 'stade' ? .75 + .5 * tension + reactionFoule * .9 : 1) * (E.cockpit ? .6 : 1) * (roule ? 1 - .5 * borne((moiAvant - 8) / 40) : 1), .25)); // à grande vitesse, le vent couvre le lieu
     if (t > prochainEvt && !pause) { const l = LOINTAINS[th]; l[Math.random() * l.length | 0](); prochainEvt = t + 5 + Math.random() * 9; }
     if (!roule) { oreille.pret = false; moiAvant = 0; return; }
 
@@ -501,8 +513,8 @@ const Son = (() => {
     tendre(danger, t); moiAvant = V;
     const c = conduite, u = borne(V / 75), w = borne(Vsol / 75), ck = E.cockpit ? 1 : 0, froid = hiver(), piste = th === 'boue' ? [.03, froid ? .3 : .5, .1] : froid ? { stade: [.16, .16, .05], tokyo: [.2, .12, .22], touge: [.14, .18, 0], canyon: [.1, .3, 0] }[th] : { stade: [1, 0, 0], tokyo: [.6, 0, .85], touge: [1, .1, 0], canyon: [.3, .85, 0] }[th]; // [gomme qui crie, gravier, eau projetée]
     c.neige.regler(froid ? .2 * monter(1.5, 22, Vsol) + .34 * gl : 0, .06, .72 + .45 * w + .2 * gl);
-    c.vent.regler(.36 * u ** 1.9 * (ck ? .75 : 1) + .2 * haut * (ck ? .6 : 1), .08); viser(c.ventF.frequency, (260 + 3400 * u ** 1.5 + 900 * haut) * (ck ? .45 : 1), .1);
-    c.roul.regler(.2 * w ** .8 * (th === 'canyon' ? 1.35 : 1) * (ck ? 1.35 : 1), .06, .7 + .7 * u); viser(c.roulF.frequency, 260 + 1500 * u, .1);
+    c.vent.regler(mv * .36 * u ** 1.9 * (ck ? .75 : 1) + mv * .2 * haut * (ck ? .6 : 1), .08); viser(c.ventF.frequency, (260 + 3400 * u ** 1.5 + 900 * haut) * (ck ? .45 : 1), .1);
+    c.roul.regler(mv * .2 * w ** .8 * (th === 'canyon' ? 1.35 : 1) * (ck ? 1.35 : 1), .06, .7 + .7 * u); viser(c.roulF.frequency, 260 + 1500 * u, .1);
     // glisse longue : le cri s'efface au profit du grondement de la gomme, et ne tient jamais la même note
     const tenue = monter(.6, 2.2, long), vague = Math.sin(t * .83) * .5 + Math.sin(t * 2.17 + 1) * .3 + Math.sin(t * 5.3) * .2, cri = piste[0] * gl ** 1.3 * (ck ? .7 : 1);
     c.cris.regler(cri * .28 * (1 - .58 * tenue) * (1 + .22 * vague * tenue), .045, .8 + .22 * gl + .22 * u + .07 * vague * tenue - .1 * tenue, .08); viser(c.crisF.frequency, 9000 - 5600 * tenue, .15); c.gomme.regler((.12 + .34 * tenue) * cri, .07, .72 + .5 * u + .2 * gl + .06 * vague, .12); viser(c.pan.pan, borne(glisse * .25, -.3, .3), .1);
@@ -519,11 +531,26 @@ const Son = (() => {
      « interrupted » après un appel, Siri ou un réveil, et l'horloge qui reste figée alors que le contexte se dit en marche. */
   let montre = { t: -1, fige: 0, essai: 0 };
   function veiller() {
-    if (!x || cache) return; if (theme && performance.now() - derniere > 350) taire(); const m = montre, t = performance.now();
+    if (!x || cache) return; if (x.state === 'running' && soigner()) return; if (theme && performance.now() - derniere > 350) taire(); const m = montre, t = performance.now();
     if (x.state !== 'running') { m.fige = 0; if (arme && dejaJoue && t - m.essai > 1500) { m.essai = t; x.resume()?.catch?.(() => {}); } return; }
     dejaJoue = true; if (x.currentTime !== m.t) { m.t = x.currentTime; m.fige = 0; return; } if (++m.fige === 8) { const c = x; c.suspend()?.then?.(() => c === x && !cache && c.resume()).catch?.(() => {}); } else if (m.fige >= 25) { m.fige = 0; renaitre(); }
   }
-  let dejaJoue = false;
+  let dejaJoue = false, tReveil = 0;
+  /* Dernier filet. Une valeur non finie suffit à rendre muets pour de bon un filtre, une réverbération ou un compresseur.
+     Dès que la sortie n'est plus lisible, tout le mixage est refait à neuf dans le même contexte : les sons calculés sont gardés,
+     la musique reprend à sa place, les moteurs reviennent à l'image suivante. Si cela se répète, on repart d'un contexte neuf. */
+  let soins = 0, tSoins = [], tampon = null;
+  function soigner() {
+    if (!x || !N.sonde) return false; tampon ||= new Float32Array(256); N.sonde.getFloatTimeDomainData(tampon); let s = 0; for (const v of tampon) s += v; if (Number.isFinite(s)) return false;
+    const t = horsLigne ? x.currentTime * 1000 : performance.now(); tSoins = tSoins.filter(q => t - q < 10000); if (tSoins.length && t - tSoins[tSoins.length - 1] < 300) return false;
+    soins++; tSoins.push(t); console.info('son : filtre en panne, mixage refait'); if (tSoins.length > 4 && !horsLigne) { tSoins = []; renaitre(); } else refaire(); return true;
+  }
+  function refaire() {
+    const v = N, a = amb, c = conduite, L = voix; if (tens) for (const o of [tens.o, tens.p]) o.stop();
+    v.av.disconnect(); v.clip.disconnect(); v.general.disconnect(); for (const q of L) for (const s of q.sources) try { s.stop(); } catch { /* pas commencée */ }
+    for (const l of [...(a || []).map(q => q.l), ...(c ? LITS.map(k => c[k]) : [])]) l.arreter();
+    N = {}; voix = []; theme = null; amb = conduite = tens = null; const e = gain(1); Music.refaire(e); construire(); e.connect(N.musique); if (pause) Son.pause(true);
+  }
   // Repart d'un contexte neuf, avec la même musique
   function renaitre() { const m = Music.nom, c = x; x = null; c.onstatechange = null; c.close()?.catch?.(() => {}); attente = m; montre = { t: -1, fige: 0, essai: 0 }; reveiller(); }
   /* iPhone et bouton silencieux : par défaut le jeu le respecte et laisse jouer la musique du téléphone, comme un jeu de l'App Store.
@@ -559,7 +586,7 @@ const Son = (() => {
   function reveiller(ctx) {
     try {
       if (!x) {
-        if (ctx && typeof ctx.createGain !== 'function') ctx = null; horsLigne = !!ctx; allege.oui = allege.choix === 'auto' ? !horsLigne && telephone() : allege.choix; NR = allege.oui ? 5 : 7;
+        if (ctx && typeof ctx.createGain !== 'function') ctx = null; horsLigne = !!ctx; tReveil = performance.now(); allege.oui = allege.choix === 'auto' ? !horsLigne && telephone() : allege.choix; NR = allege.oui ? 5 : 7;
         if (!horsLigne) seance(); x = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: allege.oui ? 'balanced' : 'interactive' }); O = Music.outils; const file = attente; attente = null;
         N = {}; voix = []; theme = null; amb = conduite = tens = null; elan = 0; tBanque = tFoule = -9; palier = 0; acc = 0; avant.clear(); suivis.clear(); recus.clear(); for (const k in dernierSon) delete dernierSon[k];
         const e = gain(1); Music.brancher(x, e, !horsLigne, allege.oui); construire(); e.connect(N.musique); // Music fournit les outils, il faut donc le brancher avant de construire
@@ -587,9 +614,10 @@ const Son = (() => {
       try { souffle({ t, f: 500, f2: 2600, q: .7, a: .09, d: .26, v: .13, pan: -.35 * sens, dst: N.menus }); } catch { /* son facultatif */ }
     },
     pause(oui) { pause = !!oui; if (!x) return; const t = maintenant(); N.pauseF.frequency.cancelScheduledValues(t); N.pauseF.frequency.setTargetAtTime(pause ? 420 : 19000, t, pause ? .06 : .1); N.pauseG.gain.setTargetAtTime(pause ? .6 : 1, t, .08); },
-    silence(oui) { cache = !!oui; if (!x) return; appliquer('general', .03); if (horsLigne) return; if (cache) setTimeout(() => cache && x?.suspend()?.catch?.(() => {}), 90); else { armer(); deverrouiller(); } },
+    silence(oui) { cache = !!oui; if (!x) return; appliquer('general', cache ? .02 : .06); if (horsLigne) return; if (cache) setTimeout(() => cache && x?.suspend()?.catch?.(() => {}), 160); else { tReveil = performance.now(); armer(); deverrouiller(); } },
     get pret() { return !!x; }, get contexte() { return x; },
     // pour les essais
+    soigner, get soins() { return soins; }, get sortie() { return N.av; }, get noeuds() { return { ...N, voix, conduite, amb }; }, empoisonner() { const s = x.createBufferSource(), b = x.createBuffer(1, 128, x.sampleRate); b.getChannelData(0).fill(NaN); s.buffer = b; s.connect(biquad('lowpass', 900, 1, N.moteurs)); s.start(); },
     oublier() { clearInterval(minuterie); clearTimeout(ouvrier); ouvrier = 0; x = null; }, noms: Object.keys(EFFETS), matieres: () => Object.fromEntries(Object.keys(BOUCLES).map(n => [n, boucle(n)])), chantier: () => chantier.length, lits: () => LITS.filter(k => conduite?.[k].s), cout: () => { const r = {}, T = (n, f) => { const t = performance.now(); f(); r[n] = Math.round(performance.now() - t); }; for (const n in BOUCLES) T(n, () => boucle(n)); for (const n in FRAPPES) T(n, () => frapper(n)); for (const n in MOTEURS) T(n, () => banque(n)); for (const n in LIEUX) T('lieu ' + n, () => lieu(n)); return r; }, etat: () => voix.filter(v => !v.libre).map(v => ({ id: v.id, regime: Math.round(v.regime), rapport: v.rapport + 1, charge: v.charge, turbo: v.turbo })),
   };
 })();
