@@ -41,6 +41,7 @@ describe("import.mjs", () => {
     const html = readFileSync(game("public/index.html"), "utf8");
     expect(html).toContain('<html lang="fr" data-server="1">');
     expect(html).toContain('<link rel="stylesheet" href="lib/polices.css">');
+    expect(html.indexOf('href="lib/mobile.css"')).toBeGreaterThan(html.indexOf("</style>")); // après les styles de la page
     expect(html).toContain('<script src="lib/three.min.js">');
     expect(html).toContain('<link rel="icon" href="lib/icone.svg" type="image/svg+xml">');
     expect(html).not.toContain("https://");
