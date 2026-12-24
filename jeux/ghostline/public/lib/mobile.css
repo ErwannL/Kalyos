@@ -30,6 +30,9 @@ body:is([data-ecran=titre], [data-ecran=reglages]) #conf { display: flex }
 }
 /* Couché avec la barre d'adresse du navigateur */
 @media (max-height: 345px) {
+  /* accueil : Garage, Profil et Réglages passaient sous le bord ; ils prennent la case libre à côté du laboratoire */
+  .pile.grand .rang { grid-column: auto }
+  .pile.grand .rang .b { min-height: 48px; padding: 0 .5rem }
   .e-circuits .detail .puces { display: none }
   .e-circuits .carte { height: 6.4rem; padding-top: .4rem; padding-bottom: .4rem }
   .e-circuits .bande { padding-top: .8rem; padding-bottom: .2rem }
