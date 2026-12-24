@@ -131,7 +131,18 @@ const quick = drive("stade", cruise(24), 2);
 const perfect = { ...quick.lap, who: other.id, code: other.code, d: 2 };
 assert.ok(quick.time < time, "un départ parfait est plus rapide");
 assert.equal((await api("time", { ...perfect, d: undefined })).status, 422, "départ parfait non déclaré refusé");
-assert.deepEqual((await api("time", perfect)).data.rank, 1);
+const quickSent = await api("time", perfect);
+if (quickSent.status !== 200) {
+  // Le même tour, renvoyé et rejoué ici : le refus est-il passager, et de quel côté vient l'écart ?
+  globalThis.Sim = Sim;
+  const Race = require(path.resolve(dir, "public/race.js"));
+  const here = Array.from({ length: 5 }, () => Race.run(Sim.makeTrack("stade"), { t: quick.time, r: quick.keys, d: 2 }).time);
+  const redriven = Array.from({ length: 5 }, () => drive("stade", cruise(24), 2).time);
+  const again = [];
+  for (let i = 0; i < 5; i++) again.push(await api("time", perfect));
+  console.error(JSON.stringify({ node: process.version, cpu: (await import("node:os")).cpus()[0].model, quick: quick.time, touches: quick.keys.length, here, redriven, again }));
+}
+assert.deepEqual([quickSent.status, quickSent.data.rank], [200, 1], `départ parfait, ${quick.time} s : ${JSON.stringify(quickSent.data)}`);
 assert.equal((await api("board?track=stade")).data.times[0].d, 2, "qualité du départ au classement");
 assert.equal((await api("export", { ...theirs, code: "AAAA-AAAA" })).status, 403);
 assert.equal((await api("supprimer", { ...theirs, code: "AAAA-AAAA" })).status, 403);
