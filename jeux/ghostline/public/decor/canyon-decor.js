@@ -658,12 +658,13 @@
       if (!L.length) return null; const m = new THREE.InstancedMesh(g, o.mat || mat, L.length), blanc = new THREE.Color(1, 1, 1), src = new Float32Array(L.length * 16), col = new Float32Array(L.length * 3), b = g.boundingSphere || (g.computeBoundingSphere(), g.boundingSphere), R0 = b.center.length() + b.radius;
       L.forEach((q, i) => { K.matrice(q).toArray(src, i * 16); (q.c || blanc).toArray(col, i * 3); colle(g, M.fromArray(src, i * 16), q.faces); }); m.instanceMatrix.array.set(src); m.instanceColor = new THREE.InstancedBufferAttribute(col.slice(), 3); m.frustumCulled = false; m.castShadow = !!o.cast; m.receiveShadow = o.recv !== false; ctx.grp.add(m);
       if (o.libre) return m; if (!o.cast && L.length > 90) { if (o.detail) ctx.detail(m); return m; }
-      m.userData.mobile = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); lots.push({ m, src, col, L, n: L.length, cast: !!o.cast, detail: o.detail, R: L.map(q => R0 * max(q.s || 1, q.sy || 0, q.sx || 0)), portee: o.portee || 330, cle: '' }); return m;
+      m.userData.mobile = true; m.userData.source = { src, col }; /* pour Allege : le tri a pu déjà réduire ce lot avant lui */ m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); lots.push({ m, src, col, L, n: L.length, cast: !!o.cast, detail: o.detail, R: L.map(q => R0 * max(q.s || 1, q.sy || 0, q.sx || 0)), portee: o.portee || 330, cle: '' }); return m;
     };
     const trier = () => {
-      const lv = ctx.level(), cams = ctx.cameras(); for (const l of lots) {
-        const V = [], n = l.detail ? Math.ceil(l.n * [.4, .7, 1, 1][lv]) : l.n; let pres = false; for (let i = 0; i < n; i++) { const q = l.L[i], R = l.R[i]; let d = 1e9; for (const c of cams) d = min(d, hypot(c.x - q.x, -c.z - q.y)); if (l.cast && d < 75 + R) { pres = true; V.push(i); } else if (d < R * l.portee * [.4, .7, 1, 1][lv] && ctx.vu(q.x, q.y, R + 3)) V.push(i); }
-        const cle = V.join(); l.m.castShadow = l.cast && pres && lv > 0; if (cle === l.cle) continue; l.cle = cle; l.m.visible = V.length > 0; V.forEach((i, k) => { l.m.instanceMatrix.array.set(l.src.subarray(i * 16, i * 16 + 16), k * 16); l.m.instanceColor.array.set(l.col.subarray(i * 3, i * 3 + 3), k * 3); }); l.m.count = V.length; l.m.instanceMatrix.needsUpdate = l.m.instanceColor.needsUpdate = true;
+      const lv = ctx.level(), cams = ctx.cameras(), pm = lv > 1 ? 1 : lv ? .7 : .4; for (const l of lots) {
+        if (l.m.userData.fondu === true) continue; // parti dans un lot d'Allege
+        const V = l.V || (l.V = []), n = l.detail ? Math.ceil(l.n * pm) : l.n; let pres = false, nv = 0, neuf = !l.trie; for (let i = 0; i < n; i++) { const q = l.L[i], R = l.R[i]; let d = 1e18; for (const c of cams) { const e = (c.x - q.x) ** 2 + (c.z + q.y) ** 2; if (e < d) d = e; } d = Math.sqrt(d); if (l.cast && d < 75 + R) pres = true; else if (!(d < R * l.portee * pm && ctx.vu(q.x, q.y, R + 3))) continue; if (V[nv] !== i) { V[nv] = i; neuf = true; } nv++; } if (V.length !== nv) { V.length = nv; neuf = true; }
+        l.m.castShadow = l.cast && pres && lv > 0; if (!neuf) continue; l.trie = true; l.m.visible = nv > 0; V.forEach((i, k) => { l.m.instanceMatrix.array.set(l.src.subarray(i * 16, i * 16 + 16), k * 16); l.m.instanceColor.array.set(l.col.subarray(i * 3, i * 3 + 3), k * 3); }); l.m.count = V.length; l.m.instanceMatrix.needsUpdate = l.m.instanceColor.needsUpdate = true;
       }
     };
     ctx.tick(t => { if (t < suiteLots && t > suiteLots - 1) return; suiteLots = t + .12; trier(); }); K.trier = trier;

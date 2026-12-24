@@ -12,6 +12,23 @@ const Regard = (() => {
   // Ce que chaque décor pose au bord de la route : [hauteur, sortie permise à la caméra au-delà du bord, herbes et buissons plus loin]
   const BORDS = { stade: [1, 1.2, .3], tokyo: [1.15, .3, 0], touge: [.95, .5, 1.1], canyon: [.7, 1.2, .5], boue: [.7, .8, 1.2] };
 
+  /* Cadre : zone de l'image où ma voiture entière doit tenir, en parts de demi-image depuis le centre (g : gauche, d : droite, b : bas).
+     Sur ordinateur, elle s'écarte peu du centre. Au doigt, mobile.js donne la place libre entre les commandes, au-dessus du compteur. */
+  const CADRE = { g: -.44, d: .44, b: -.9 }, cadre = { ...CADRE }, cadrer = z => Object.assign(cadre, CADRE, z);
+  const doux = (x, m) => m > .01 ? m * Math.tanh(x / m) : 0; // borne sans cassure
+  // Les quatre coins de la voiture au sol et au toit, vus de P : [avant, côté droit, hauteur] pour un regard de cap A
+  function coins(P, A, f, z) {
+    const L = [], ca = Math.cos(A), sa = Math.sin(A), ch = Math.cos(f.h), sh = Math.sin(f.h);
+    for (const a of [-2.15, 2.15]) for (const b of [-.95, .95]) { const x = f.x + ch * a - sh * b - P[0], y = f.y + sh * a + ch * b - P[1], av = x * ca + y * sa, cote = x * sa - y * ca; L.push([av, cote, z - P[2]], [av, cote, z + 1.15 - P[2]]); } return L;
+  }
+  // De combien tourner le regard pour que la voiture tienne entre les bords gauche et droit du cadre
+  function recadrer(P, A, f, z, tang, th) {
+    let plus = 0; for (let n = 0; n < 2; n++) {
+      let x0 = 9, x1 = -9; for (const [av, cote, h] of coins(P, A + plus, f, z)) { const x = cote / Math.max(.5, av * Math.cos(tang) + h * Math.sin(tang)) / th; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+      const g = Math.max(0, cadre.g - x0), d = Math.max(0, x1 - cadre.d), dep = g && d ? (g - d) / 2 : g - d; if (Math.abs(dep) < .002) break; const m = (x0 + x1) / 2; plus += dep * th / (1 + m * m * th * th);
+    } return borne(plus, -.6, .6);
+  }
+
   /* ---------- commandes du regard, une par joueur ---------- */
   // u, q : lacet et hauteur demandés ; du, dq : part posée à la souris ou au doigt ; zoom : distance ; libre : secondes avant le retour
   const joueurs = [0, 1, 2, 3].map(() => ({ u: 0, q: 0, du: 0, dq: 0, zoom: 1, repos: 9, tenu: 0, derriere: false }));
@@ -35,7 +52,7 @@ const Regard = (() => {
      actif() : vrai pendant la conduite ; vue(x, y) : rang du joueur dont l'écran est touché. */
   function brancher(toile, actif, vue) {
     const doigts = new Map(); let pince = 0; const tenir = () => { for (let i = 0; i < 4; i++) joueurs[i].tenu = [...doigts.values()].filter(d => d.i === i).length; };
-    toile.addEventListener('pointerdown', e => { if (!actif()) return; const i = vue(e.clientX, e.clientY), t = performance.now(), j = joueurs[i]; if (!j) return; if (t - (j.clic || 0) < 280 && !doigts.size) centrer(i); j.clic = t; doigts.set(e.pointerId, { i, x: e.clientX, y: e.clientY, souris: e.pointerType === 'mouse' }); try { toile.setPointerCapture(e.pointerId); } catch { /* doigt déjà parti */ } pince = 0; tenir(); });
+    toile.addEventListener('pointerdown', e => { if (!actif()) return; const i = vue(e.clientX, e.clientY), t = e.timeStamp, j = joueurs[i]; if (!j) return; if (t - (j.clic || 0) < 320 && !doigts.size) centrer(i); j.clic = t; doigts.set(e.pointerId, { i, x: e.clientX, y: e.clientY, souris: e.pointerType === 'mouse' }); try { toile.setPointerCapture(e.pointerId); } catch { /* doigt déjà parti */ } pince = 0; tenir(); });
     toile.addEventListener('pointermove', e => {
       const d = doigts.get(e.pointerId); if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; if (!actif()) return; const L = [...doigts.values()].filter(q => q.i === d.i);
       if (L.length > 1) { const n = Math.hypot(L[0].x - L[1].x, L[0].y - L[1].y); if (pince) zoomer(d.i, borne(pince / Math.max(20, n), .8, 1.25)); pince = n; return; } // deux doigts : distance
@@ -82,7 +99,7 @@ const Regard = (() => {
       const vz = (env.z - e.zb) / Math.max(dt, .004); e.vz = Math.abs(vz) < 14 ? vers(e.vz || 0, vz, 8, dt) : e.vz || 0; e.z = vers(e.z + e.vz * dt, env.z, 9, dt); e.z = borne(e.z, env.z - 1.2, env.z + 1.2); }
     e.zb = env.z; const u = j.derriere ? Math.PI : tourne(j.u + j.du), q = borne(j.derriere ? 0 : j.q + j.dq, -.35, 1.15), coin = j.derriere ? 0 : 1 - Math.min(1, Math.abs(u) / .7);
     const vue = Math.abs(v0.derriere === undefined ? 0 : v0.derriere - (j.derriere ? 1 : 0)); v0.derriere = j.derriere ? 1 : 0; if (vue) e.pt = undefined; // vue arrière : coupe franche
-    const cos = Math.cos, sin = Math.sin, demi = Math.atan(Math.tan((60 + o.champ) * Math.PI / 360) * env.aspect), rate = (60 + o.champ + v * .1);
+    const cos = Math.cos, sin = Math.sin, debout = Math.max(0, Math.atan(.38 / env.aspect) * 360 / Math.PI - 60), /* écran debout : champ plus haut, pour garder les côtés de la route */ demi = Math.atan(Math.tan((60 + debout + o.champ) * Math.PI / 360) * env.aspect), rate = (60 + o.champ + v * .1);
     let P, A, tang, fov;
     if (mode === 'capot' || mode === 'avant') {
       // À bord : la tête tourne vers la sortie du virage, sans quitter le pare-brise
@@ -91,8 +108,8 @@ const Regard = (() => {
       P = [f.x + co * dehors[0] + si * dehors[2], f.y + si * dehors[0] - co * dehors[2], e.z + dehors[1] + env.pente * dehors[0]]; A = f.h + e.tete * coin + (large || mode === 'avant' ? u : borne(u, -1.9, 1.9));
       const c = cos(A - f.h); tang = Math.atan(env.pente + (f.tang || 0)) * c - (mode === 'avant' ? .085 : .07) - q * .5; fov = mode === 'avant' ? 70 : 74; if (o.champ) fov += o.champ * .7; e.haut = 0;
     } else {
-      const helico = mode === 'helico', [recul, hausse, garde, champ, vise] = POURSUITE[mode] || [13.5, 9.5, 5, 56, 0], S = env.saut, limite = Math.atan(.52 * Math.tan(demi)), d = e.d * coin, rel = borne(d * .52, -limite, limite), orbite = e.cap + d - rel + u;
-      let b = (recul * o.dist * j.zoom + v * .03 + S.k * 2.1) * cos(Math.max(0, q)), h = (hausse + borne(env.oeil[1] - 1.1, 0, .8) * 1.4) * o.haut * (.55 + .45 * j.zoom * o.dist) + v * .012 + S.k * .85 + sin(q) * recul * o.dist * j.zoom;
+      const helico = mode === 'helico', [recul, hausse, garde, champ, vise] = POURSUITE[mode] || [13.5, 9.5, 5, 56, 0], S = env.saut, d = e.d * coin, flanc = .23 * 1.03 / Math.tan(demi) * 6.7 / recul, limite = Math.atan(Math.max(.04, (d > 0 ? cadre.d : -cadre.g) - flanc) * Math.tan(demi)), rel = doux(d * .52, limite), orbite = e.cap + d - rel + u;
+      let b = (recul * (1 + debout * .008) * o.dist * j.zoom + v * .03 + S.k * 2.1) * cos(Math.max(0, q)), h = (hausse + borne(env.oeil[1] - 1.1, 0, .8) * 1.4) * o.haut * (.55 + .45 * j.zoom * o.dist) + v * .012 + S.k * .85 + sin(q) * recul * o.dist * j.zoom;
       // Reste au-dessus de la route : ni dans un mur, ni dans un talus
       let X = f.x - cos(orbite) * b, Y = f.y - sin(orbite) * b; if (!helico) {
         const r = rang(T, X, Y, i, 14, 30), a = X - T.X[r], c = Y - T.Y[r], off = c * T.TX[r] - a * T.TY[r], lim = T.hw + BORDS[T.theme][1], trop = borne(off, -lim, lim) - off; if (trop) { X -= T.TY[r] * trop; Y += T.TX[r] * trop; }
@@ -105,10 +122,13 @@ const Regard = (() => {
       e.haut = neuf ? e.monte || 0 : vers(e.haut, e.monte || 0, (e.monte || 0) > e.haut ? 2.2 : 1.1, dt); z += e.haut; P = [X, Y, z];
       // Regard : la voiture sur le côté, la sortie du virage au milieu. Le point visé garde l'assiette de la route
       A = orbite + rel; const loin = helico ? 10 + v * .35 : S.loin * vise, tx = f.x + cos(A) * loin, ty = f.y + sin(A) * loin, part = helico ? .5 : .4 + .32 * Math.min(1, (f.alt || 0) / .8) - .2 * S.k, i3 = plusLoin(T, i, loin), zv = e.z * part + (coin > .3 ? altitude(T, i3) : e.z) * (1 - part) + (helico ? 0 : 1);
-      const pres = Math.atan2(zv - z, Math.hypot(tx - X, ty - Y)), iv = plusLoin(T, i, 30 + v * .5), fond = Math.atan2(altitude(T, iv) + .5 - z, Math.hypot(T.X[iv] - X, T.Y[iv] - Y)), part2 = helico ? 0 : .42 * coin * Math.min(1, o.antici); tang = pres * (1 - part2) + borne(fond, pres - .3, pres + .2) * part2 - q * .12; fov = champ + o.champ + v * .24 + S.k * 3;
+      const pres = Math.atan2(zv - z, Math.hypot(tx - X, ty - Y)), iv = plusLoin(T, i, 30 + v * .5), fond = Math.atan2(altitude(T, iv) + .5 - z, Math.hypot(T.X[iv] - X, T.Y[iv] - Y)), part2 = helico ? 0 : .42 * coin * Math.min(1, o.antici); tang = pres * (1 - part2) + borne(fond, pres - .3, pres + .2) * part2 - q * .12; fov = champ + debout + o.champ + v * .24 + S.k * 3;
     }
-    // Ma voiture reste au-dessus du bas de l'image (compteur, pédales)
-    if (mode in POURSUITE && coin > .3) tang = Math.min(tang, Math.atan2(e.z - P[2], Math.hypot(P[0] - f.x, P[1] - f.y)) + Math.atan(.66 * Math.tan(e.fov ? e.fov * Math.PI / 360 : demi)));
+    // Ma voiture reste entière dans le cadre : d'abord en largeur, puis au-dessus du compteur
+    if (mode !== 'capot' && mode !== 'avant') {
+      const part = Math.min(1, coin * 2), tv = Math.tan((e.fov || fov) * Math.PI / 360), plus = part ? recadrer(P, A, f, e.z, e.pt ?? tang, tv * env.aspect) * part : 0; e.plus = neuf ? plus : vers(e.plus || 0, plus, 12, dt); A += e.plus;
+      if (part) { let bas = 9; for (const [av, , h] of coins(P, A, f, e.z)) bas = Math.min(bas, Math.atan2(h, Math.max(.5, av))); const max = bas + Math.atan(-cadre.b * tv); if (tang > max) tang += (max - tang) * part; }
+    }
     // Tangage doux et borné : jamais de hochement
     if (e.pt === undefined || neuf || mode === 'capot' || mode === 'avant') e.pt = tang; else e.pt += borne((tang - e.pt) * (1 - Math.exp(-6 * dt)), -.7 * dt, .7 * dt);
     e.fov = neuf ? fov : vers(e.fov, fov, 9, dt); const ct = cos(e.pt);
@@ -158,6 +178,6 @@ const Regard = (() => {
   const NOTES = [[.055, 1, 'Épingle'], [.04, 2, 'Très serré'], [.028, 3, 'Serré'], [.02, 4, 'Moyen'], [.014, 5, 'Rapide'], [0, 6, 'À fond']];
   const note = v => { const n = NOTES.find(q => v.k >= q[0]); return v.angle > 2.1 && n[1] > 1 && v.k > .035 ? NOTES[0] : n; };
 
-  return { o, DEFAUT, regler, VUES, suivre, lire, brancher, centrer, remettre, relacher, joueurs, tramer, viser, uni, note, TOUCHES, estVue: m => m !== 'circuit' && m in VUES };
+  return { o, DEFAUT, regler, cadrer, get cadre() { return cadre; }, VUES, suivre, lire, brancher, centrer, remettre, relacher, joueurs, tramer, viser, uni, note, TOUCHES, estVue: m => m !== 'circuit' && m in VUES };
 })();
 if (typeof module !== 'undefined') module.exports = Regard;

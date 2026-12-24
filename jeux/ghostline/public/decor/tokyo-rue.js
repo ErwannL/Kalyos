@@ -3749,6 +3749,8 @@
     couleurs();
     const L = [...TYPES.map((n, k) => () => boutique(n, k)), ...Object.keys(MOBILIER).map((n) => () => meuble(n)), tournante2],
       suite = () => {
+        const E = Decor.etat;
+        if (E.souple || performance.now() - (E.conduite || -1e9) < 3000) { setTimeout(suite, 700); return; } // jamais pendant un chargement ni une course
         const f = L.shift();
         if (f) {
           f();

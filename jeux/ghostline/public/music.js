@@ -2,7 +2,7 @@
    Trois étages : 1. outils de calcul du son  2. instruments (petits AudioBuffers calculés une fois)
    3. huit morceaux et un séquenceur. Son (audio.js) branche le contexte et la sortie, puis appelle jouer(). */
 const Music = (() => {
-  let x = null, sortie = null, reverb = null, vibrato = null, tension = 0, minuterie = 0;
+  let x = null, sortie = null, reverb = null, vibrato = null, tension = 0, final = false, lances = 0, minuterie = 0;
   let lecteurs = [];                 // le dernier est le morceau courant, les autres s'éteignent
   let SR = 44100, leger = false;     // SR : cadence des calculs (divisée par deux pour les longs sons en version téléphone)
   const AVANCE = .9;                 // secondes programmées d'avance : survit aux blocages de la page
@@ -104,8 +104,8 @@ const Music = (() => {
     return a;
   }
   // Ampli saturé et haut-parleur
-  function ampli(a, gain, grave = 95, aigu = 4600) {
-    const h = filtre('haut', grave, .8), m = filtre('cloche', 2300, 1.1, 6), l = filtre('bas', aigu, .8), l2 = filtre('bas', aigu * 1.25, .7), pre = filtre('haut', 120, .7);
+  function ampli(a, gain, grave = 95, aigu = 3400) {
+    const h = filtre('haut', grave, .8), m = filtre('cloche', 1500, .9, 4), l = filtre('bas', aigu, .7), l2 = filtre('bas', aigu * 1.25, .7), pre = filtre('haut', 120, .7);
     for (let i = 0; i < a.length; i++) { const u = pre(a[i]) * gain; a[i] = l2(l(m(h(Math.tanh(u + .12) + .25 * Math.tanh(u * .35))))); } return finir(a);
   }
   const quinte = (m, duree, brillant, tenue, gain) => tampon([1, 2].map(c => { const s = [0, 7, 12].map((d, k) => corde(m + d + (c - 1.5) * .06, duree, brillant, tenue, m * 7 + c * 100 + k)); for (let i = 0; i < s[0].length; i++) s[0][i] += s[1][i] + s[2][i] * .7; return ampli(s[0], gain); }), .8);
@@ -124,8 +124,8 @@ const Music = (() => {
     piano: [[45, 57, 69, 81], 0, m => tampon(partiels(m, 1.8, suite(20, k => [k * Math.sqrt(1 + .0004 * k * k), Math.exp(-k * .22) * (k % 7 ? 1 : .2), 1.4 + k * .7, k * 2]).concat([[1.003, .5, 1.1, 1], [2.004, .4, 2, 2]])))],
     etouffe: [[34, 38, 42, 46, 52], 0, m => quinte(m, .26, .5, .16, 7)],
     quinte: [[34, 38, 42, 46, 52], 0, m => quinte(m, 2.6, .75, 3.4, 9)],
-    twang: [[52, 60, 68, 76], 0, m => { const a = corde(m, 2.2, .95, 2.2, m), h = filtre('cloche', 2900, 1.4, 9), g = filtre('haut', 170), l = filtre('bas', 6500); for (let i = 0; i < a.length; i++) a[i] = l(h(g(Math.tanh(a[i] * 1.4)))); return tampon(finir(a)); }],
-    solo: [[60, 68, 76, 84], 0, m => { const a = corde(m, 2.6, .9, 9, m * 3), b = corde(m - .07, 2.6, .8, 9, m * 5); for (let i = 0; i < a.length; i++) a[i] += b[i]; return tampon(ampli(a, 12, 260, 4200)); }],
+    twang: [[52, 60, 68, 76], 0, m => { const a = corde(m, 2.2, .95, 2.2, m), h = filtre('cloche', 2000, 1.2, 6), g = filtre('haut', 150), l = filtre('bas', 4600); for (let i = 0; i < a.length; i++) a[i] = l(h(g(Math.tanh(a[i] * 1.4)))); return tampon(finir(a)); }],
+    solo: [[60, 68, 76, 84], 0, m => { const a = corde(m, 2.6, .9, 9, m * 3), b = corde(m - .07, 2.6, .8, 9, m * 5); for (let i = 0; i < a.length; i++) a[i] += b[i]; return tampon(ampli(a, 12, 260, 3300)); }],
     sifflet: [[69, 77, 85], 1, m => { // sifflement humain : sinus, souffle et vibrato, boucle de 2 s
       const r = hasard(m), f = Math.round(hz(m) * 2) / 2, h = filtre('bande', f, 14), sr = SR; const a = calcul(2, t => 0), n = a.length;
       for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const t = i / sr, vb = Math.sin(TAU * 5.5 * t); a[i] = Math.sin(TAU * f * t + vb * f * .0011) * (.9 + .1 * vb) + h(r() * 2 - 1) * .5; } return tampon(fondreBoucle(a), .7); }],
@@ -152,7 +152,7 @@ const Music = (() => {
     cSynth: () => caisseClaire(185, .8, .75, .2, .19), cRock: () => caisseClaire(205, 1, .6, .13), cElec: () => caisseClaire(220, .7, .9, .11), cDouce: () => caisseClaire(240, .5, .35, .07),
     clap: () => { const r = hasard(8), b = filtre('bande', 1500, 1.1), h = filtre('haut', 700); return finir(calcul(.4, t => { let e = Math.exp(-Math.max(0, t - .03) * 17) * (t > .03 ? 1 : 0); for (const d of [0, .011, .021]) if (t >= d) e = Math.max(e, .9 * Math.exp(-(t - d) * 260)); return h(b(r() * 2 - 1)) * e; })); },
     fermee: () => metal(.09, 7500, 60), douce: () => metal(.06, 9000, 90), ouverte: () => metal(.42, 7000, 9), ride: () => metal(1.1, 5200, 3.6),
-    crash: () => metal(2.4, 3600, 1.9), tambourin: () => metal(.16, 8200, 24),
+    crash: () => metal(2.4, 3600, 1.9), renverse: () => { const a = metal(1.6, 3200, 2.4).reverse(), k = Math.round(.01 * SR); for (let i = 0; i < k; i++) a[a.length - 1 - i] *= i / k; return a; }, tambourin: () => metal(.16, 8200, 24),
     shaker: () => { const r = hasard(9), h = filtre('bande', 6800, .9); return finir(calcul(.12, t => h(r() * 2 - 1) * Math.min(1, t / .03) * Math.exp(-Math.max(0, t - .03) * 45))); },
     bord: () => finir(calcul(.07, t => (Math.sin(TAU * 1720 * t) + .6 * Math.sin(TAU * 520 * t)) * Math.exp(-t * 90))),
     tom: () => grosseCaisse(190, 92, .06, .2, .3, 1.5),
@@ -175,13 +175,14 @@ const Music = (() => {
   function ligne(mesures) {
     return mesures.map(ms => { const t = []; let i = 0; for (const mot of ms.trim().split(/\s+/)) { const [n, d = 2] = mot.split(':'); if (n !== '-') t[i] = [midi(n), +d]; i += +d; } if (i !== 16) throw Error('mesure de ' + i + ' : ' + ms); return t; });
   }
+  const haut = (n, tr) => n && tr ? [n[0] + tr, n[1]] : n;
   const FORCE = { X: 1, x: .72, o: .4, '.': 0 };
 
   /* Un lecteur = un morceau en train de jouer, avec ses propres voies de mixage */
   class Lecteur {
     constructor(nom, t0) {
       const S = this.S = MORCEAUX[nom]; if (!S.pret) preparer(S);
-      this.nom = nom; this.pas = 0; this.t = t0; this.fin = Infinity; this.sd = 60 / S.bpm / 4;
+      this.nom = nom; this.pas = 0; this.plan = S.plan; this.enFinal = false; this.elan = 0; this.t = t0; this.fin = Infinity; this.sd = 60 / S.bpm / 4;
       this.g = x.createGain(); this.g.connect(sortie); this.gainFond(0, x.currentTime);
       this.filtre = x.createBiquadFilter(); this.filtre.type = 'lowpass'; this.filtre.frequency.value = 19000; this.filtre.Q.value = .5;
       this.pompeG = x.createGain(); this.pompeG.connect(this.filtre); this.filtre.connect(this.g);
@@ -210,7 +211,7 @@ const Music = (() => {
     // Entrée progressive des couches selon l'intensité de la course (menus : tout est ouvert)
     couches(net) {
       const T = this.S.course ? tension : 1, N = { fond: 1, batt: .55 + .45 * monter(.02, .15, T), lead: .3 + .7 * monter(.03, .2, T), extra: leger ? 0 : monter(.35, .7, T) };
-      for (const k in this.voies) { const { g, o } = this.voies[k], v = o.v * N[o.c]; if (net) g.gain.value = v; else if (Math.abs((g.vise ?? -1) - v) > .004) g.gain.setTargetAtTime(v, x.currentTime, .5); g.vise = v; this.voies[k].muet = v < .001; } // une couche muette ne coûte rien
+      for (const k in this.voies) { const { g, o } = this.voies[k], v = o.v * (this.S.vol || 1) * (this.enFinal ? 1.2 : this.S.course ? .95 : 1) * N[o.c]; if (net) g.gain.value = v; else if (Math.abs((g.vise ?? -1) - v) > .004) g.gain.setTargetAtTime(v, x.currentTime, .5); g.vise = v; this.voies[k].muet = v < .001; } // une couche muette ne coûte rien
     }
     // Une note d'instrument. o : a attaque, r relâchement, pic (enveloppe percussive), vib, pan
     note(voie, inst, m, t, d, v = 1, o = {}) {
@@ -245,10 +246,20 @@ const Music = (() => {
     programmer(jusque) {
       const S = this.S; if (this.t < x.currentTime - .02) { const n = Math.ceil((x.currentTime + .05 - this.t) / this.sd); this.pas += n; this.t += n * this.sd; } // la page a bloqué : on saute sans perdre la mesure
       while (this.t < jusque && this.t < this.fin) {
-        const mes = Math.floor(this.pas / 16) % S.total, sec = S.plan[mes >> 3], b = mes % 8, i = this.pas % 16, acs = sec.ac[b], swing = i % 2 ? (S.swing || 0) * this.sd : 0;
-        const c = { i, b, sec, nom: sec.nom, t: this.t + swing, sd: this.sd, mes, ac: acs[acs.length > 1 && i >= 8 ? 1 : 0], tr: sec.tr || 0, lead: sec.lead?.[b][i], lead2: sec.lead2?.[b][i], nouveau: i === 0 || (acs.length > 1 && i === 8), long: 16 / acs.length, fin: b === 7 };
+        if (this.elan) { this.monteeFinale(16 - this.elan); this.t += this.sd; if (!--this.elan) { this.plan = S.planFinal; this.pas = 0; } continue; }
+        // dernier tour : à la fin d'un groupe de deux mesures, une mesure d'élan, puis le refrain plus haut et plus vite
+        if (S.planFinal && this.pas % 16 === 0 && final !== this.enFinal && (final ? this.pas % 32 === 0 : true)) { this.enFinal = final; this.tempo(final ? 1.045 : 1); if (final) { this.elan = 16; continue; } this.plan = S.plan; this.pas = 0; }
+        const mes = Math.floor(this.pas / 16) % (this.plan.length * 8), sec = this.plan[mes >> 3], b = mes % 8, i = this.pas % 16, acs = sec.ac[b], swing = i % 2 ? (S.swing || 0) * this.sd : 0;
+        const c = { i, b, sec, nom: sec.nom, t: this.t + swing, sd: this.sd, mes, ac: acs[acs.length > 1 && i >= 8 ? 1 : 0], tr: sec.tr || 0, lead: haut(sec.lead?.[b][i], sec.tr), lead2: haut(sec.lead2?.[b][i], sec.tr), nouveau: i === 0 || (acs.length > 1 && i === 8), long: 16 / acs.length, fin: b === 7 };
+        if (c.fin && i === 0 && this.voies.effet && /^[BCD]/.test(this.plan[((mes >> 3) + 1) % this.plan.length].nom)) this.coup('renverse', this.t, .5, 'effet', 1.6 / (this.sd * 16)); // cymbale à l'envers avant chaque refrain
         S.jouer(this, c); this.pas++; this.t += this.sd;
       }
+    }
+    tempo(k) { this.sd = 60 / (this.S.bpm * k) / 4; }
+    monteeFinale(i) {
+      const t = this.t, sd = this.sd, S = this.S, r = fond(accord(S.planFinal[0].ac[0][0].nom), 28) + S.planFinal[0].tr + 7, cl = this.voies.claire ? 'claire' : 'batt', b = S.voies.basse;
+      if (i === 0) { this.ouvrir(t, 900, 19000, sd * 15); this.coup('montee', t, .9, 'effet', 4 / (sd * 16)); this.coup('renverse', t, .7, 'effet', 1.6 / (sd * 16)); } if (i > 13) return; // un souffle de silence, puis tout éclate
+      this.coup('cElec', t, .22 + i * .045, cl, 1 + i * .012); if (i % 4 === 0) this.coup('kElec', t, 1); if (i % 2 === 0) { const m = r > 38 ? r - 12 : r; b.sat ? this.huit(m + 12, t, sd * 1.6, .8) : this.basse(m + 12, t, sd * 1.3, .8, { f: 500 + i * 60 }); }
     }
     prochaineMesure(t) { let p = this.pas, u = this.t; while (u - this.sd * 16 > t) { u -= this.sd * 16; p -= 16; } while (p % 16) { p++; u += this.sd; } while (u < t) u += this.sd * 16; while (u - this.sd * 16 > t) u -= this.sd * 16; return u; }
     eteindre(t, d) { for (const p of [this.g.gain, this.g.rev.gain]) { p.cancelScheduledValues(t); p.setValueAtTime(this.volumeA(t), t); p.linearRampToValueAtTime(0, t + d); } this.fin = Math.min(this.fin, t + d); }
@@ -260,16 +271,17 @@ const Music = (() => {
   // Traduit les textes d'un morceau en notes, une seule fois
   function preparer(S) {
     for (const k in S.sections) { const s = S.sections[k]; s.nom = k; if (typeof s.ac === 'string') s.ac = s.ac.split('|').map(m => m.trim().split(/\s+/).map(accord)); if (s.ac.length !== 8) throw Error('section ' + k); for (const l of ['lead', 'lead2']) if (s[l]) s[l] = ligne(s[l]); }
-    S.plan = S.ordre.split(' ').map(n => { const [k, tr] = n.split('+'), s = { ...S.sections[k] }; s.tr = +tr || 0; if (tr) s.ac = s.ac.map(m => m.map(a => ({ ...a, r: (a.r + +tr) % 12 }))); return s; });
-    S.total = S.plan.length * 8; S.pret = true;
+    const plan = o => o.split(' ').map(n => { const [k, tr] = n.split('+'), s = { ...S.sections[k] }; s.tr = +tr || 0; if (tr) s.ac = s.ac.map(m => m.map(a => ({ ...a, r: (a.r + +tr) % 12 }))); return s; }); S.plan = plan(S.ordre);
+    S.planFinal = S.finale && plan(S.finale); S.total = S.plan.length * 8; S.pret = true;
   }
 
   const MORCEAUX = {
     /* Menu : synthwave posée en la mineur. Couplet qui monte, refrain en 3-3-2. */
     menu: {
-      bpm: 100, ton: 'A', ordre: 'I A A2 B P B2 A2 B', echo: 3,
+      bpm: 100, ton: 'A', ordre: 'I A A2 B C P B2 A2 C B B2', echo: 3,
       voies: { basse: { v: .25, c: 'fond' }, nappe: { v: .1, c: 'fond', rev: .5, fc: 2200 }, arpege: { v: .21, c: 'fond', rev: .25, ech: .35 }, lead: { v: .15, c: 'lead', rev: .4, ech: .35, fc: 4200 }, haut: { v: .06, c: 'lead', rev: .6, ech: .4 }, batt: { v: .3, c: 'batt', rev: .05 }, claire: { v: .36, c: 'batt', rev: .55 }, effet: { v: .18, c: 'fond', rev: .5 } },
       sections: {
+        C: { ac: 'Dm9|Am7|Bbmaj7|Fmaj7|Dm9|Am7|E7|E7', lead: ['A5:6 F5:2 D5:4 F5:4', 'E5:12 C5:4', 'D5:6 F5:2 A5:4 Bb5:4', 'C6:12 A5:4', 'A5:6 F5:2 D5:4 A5:4', 'G5:6 E5:2 C5:8', 'B4:4 D5:4 E5:4 G#5:4', 'B5:12 -:4'] },
         I: { ac: 'Fmaj7|G|Am|Am|Fmaj7|G|Em7|Am' },
         A: { ac: 'Fmaj7|G|Am|Am|Fmaj7|G|Em7|Am', lead: ['A4:4 C5:2 E5:6 D5:2 C5:2', 'D5:6 B4:2 G4:4 -:4', 'A4:4 C5:2 E5:4 G5:2 E5:4', 'E5:10 -:2 D5:2 C5:2', 'A4:4 C5:2 E5:6 F5:2 E5:2', 'D5:6 G5:6 F5:2 D5:2', 'E5:6 D5:2 B4:4 G4:4', 'A4:12 -:4'] },
         A2: { ac: 'Fmaj7|G|Am|C|Fmaj7|G|Esus4|E7', lead: ['A4:4 C5:2 E5:6 D5:2 C5:2', 'D5:6 B4:2 G4:4 B4:2 D5:2', 'C5:4 E5:2 A5:4 G5:2 E5:4', 'G5:10 -:2 E5:2 D5:2', 'C5:4 E5:2 A5:6 B5:2 C6:2', 'B5:6 G5:2 D5:4 G5:4', 'A5:6 B5:6 A5:4', 'G#5:12 -:4'] },
@@ -318,9 +330,12 @@ const Music = (() => {
 
     /* Stade : électro de grand soir en mi mineur. Couplet, montée, explosion, pont, explosion. */
     stade: {
-      bpm: 132, ton: 'E', course: true, ordre: 'I A M D D2 P M D D2', echo: 3,
+      vol: 1.1, bpm: 132, ton: 'E', course: true, ordre: 'I A M D D2 P A2 M D3 D2 P2 M D D3+2', finale: 'D3+2 D+2 D2+2', lance: 'D A2 D3 A', echo: 3,
       voies: { basse: { v: .34, c: 'fond' }, stabs: { v: .2, c: 'fond', rev: .2 }, nappe: { v: .1, c: 'fond', rev: .5, fc: 3000 }, arpege: { v: .21, c: 'fond', rev: .2, ech: .3 }, lead: { v: .3, c: 'lead', rev: .25, ech: .22 }, lead2: { v: .09, c: 'extra', rev: .3, ech: .2 }, batt: { v: .29, c: 'batt' }, claire: { v: .46, c: 'batt', rev: .22 }, cym: { v: .28, c: 'batt' }, perc: { v: .26, c: 'extra', pan: -.35, rev: .1 }, effet: { v: .22, c: 'fond', rev: .4 } },
       sections: {
+        A2: { ac: 'Em|G|C|D|Em|G|Am|B', lead: ['E5:3 D5:3 B4:2 G4:4 B4:4', 'D5:6 B4:2 G4:8', 'E5:3 D5:3 C5:2 G4:4 C5:4', 'F#5:4 E5:4 D5:4 A4:4', 'G5:3 F#5:3 E5:2 B4:4 E5:4', 'D5:4 G5:4 B5:8', 'C6:4 B5:2 A5:2 E5:4 C5:4', 'D#5:4 F#5:4 B5:8'] },
+        D3: { ac: 'Em|C|G|D|Em|C|D|B', lead: ['B5:6 G5:2 E5:4 G5:4', 'C6:6 B5:2 G5:8', 'D6:6 B5:2 G5:4 B5:4', 'A5:12 F#5:2 G5:2', 'B5:6 G5:2 E5:4 G5:4', 'E6:6 D6:2 C6:4 G5:4', 'F#6:4 E6:4 D6:4 A5:4', 'B5:4 D#6:4 F#6:8'] },
+        P2: { ac: 'C|G|Am|Em|C|G|D|B', lead: ['G5:8 E5:8', 'D5:12 B4:4', 'C5:4 E5:4 A5:8', 'G5:12 F#5:4', 'E5:4 G5:4 C6:8', 'B5:6 A5:2 G5:4 D5:4', 'F#5:4 A5:4 D6:8', 'B5:4 D#6:4 B5:8'] },
         I: { ac: 'Em|Em|C|D|Em|Em|C|D' },
         A: { ac: 'Em|Em|C|D|Em|Em|C D|B', lead: ['B4:6 A4:2 G4:4 E4:4', '-:8 G4:2 A4:2 B4:4', 'C5:6 B4:2 G4:4 E4:4', 'F#4:4 A4:4 D5:8', 'B4:6 A4:2 G4:4 B4:4', 'E5:6 D5:2 B4:8', 'C5:4 E5:4 D5:4 F#5:4', 'F#5:8 D#5:8'] },
         M: { ac: 'C|C|D|D|Em|Em|D|B', lead: ['E5:2 -:2 E5:2 -:2 E5:2 -:2 G5:2 E5:2', 'E5:2 -:2 E5:2 -:2 E5:2 -:2 D5:2 E5:2', 'F#5:2 -:2 F#5:2 -:2 F#5:2 -:2 A5:2 F#5:2', 'F#5:2 -:2 F#5:2 -:2 F#5:2 -:2 E5:2 F#5:2', 'G5:2 -:2 G5:2 -:2 G5:2 -:2 B5:2 G5:2', 'G5:2 F#5:2 G5:2 A5:2 B5:4 G5:4', 'A5:2 A5:2 A5:2 A5:2 A5:2 A5:2 B5:2 C6:2', 'B5:8 -:8'] },
@@ -329,7 +344,7 @@ const Music = (() => {
         P: { ac: 'Am|C|G|D|Am|C|D|B', lead: ['C5:6 E5:6 A5:4', 'G5:12 E5:4', 'D5:6 G5:6 B5:4', 'A5:12 F#5:4', 'C6:6 B5:2 A5:8', 'G5:6 E5:2 C6:8', 'A5:6 F#5:6 D6:4', 'D#6:8 B5:8'] },
       },
       jouer(L, c) {
-        const { i, b, t, sd, nom } = c, drop = nom[0] === 'D', mont = nom === 'M', pont = nom === 'P', intro = nom === 'I', r = fond(c.ac, 28), n = poser(c.ac, 59);
+        const { i, b, t, sd, nom } = c, drop = nom[0] === 'D', mont = nom === 'M', pont = nom[0] === 'P', intro = nom === 'I', r = fond(c.ac, 28), n = poser(c.ac, 59);
         if (i === 0 && b === 0) { L.ouvrir(t, mont ? 500 : intro ? 900 : pont ? 5000 : 19000, 19000, sd * 16 * (mont ? 7 : intro ? 6 : 1)); if (drop) { L.coup('chute', t, .9, 'effet'); L.coup('crash', t, .8, 'cym'); } else if (!intro) L.coup('crash', t, .5, 'cym'); }
         if (mont && b === 4 && i === 0) L.coup('montee', t, .8, 'effet', 4 / (sd * 60));
         const vide = mont && b === 7 && i > 7; // demi-mesure de silence avant l'explosion
@@ -338,7 +353,7 @@ const Music = (() => {
         if (pont) { L.motif('kElec', b < 4 ? 'X.........x.....' : 'X.....x...x.....', c); if (i === 0) L.pompe(t, .45, .3); L.motif('clap', '........X.......', c, 1.1, 'claire'); L.motif('fermee', 'x.o.x.o.x.o.x.oo', c, .6, 'cym'); if (b === 7 && i > 7) L.coup('cElec', t, .3 + (i - 8) * .07, 'claire'); }
         if (mont && !vide) { const m = b < 4 ? 4 : b < 6 ? 2 : 1; if (i % m === 0) L.coup('cElec', t, .22 + b * .07, 'claire', 1 + (b * 16 + i) * .003); }
         else if (!pont && !mont && !(intro && b < 4)) { L.motif('clap', '....X.......X...', c, 1, 'claire'); if (drop) L.motif('cElec', '....x.......x...', c, .8, 'claire'); L.motif('ouverte', '..X...X...X...X.', c, .9, 'cym'); L.motif('fermee', 'x.oxx.oxx.oxx.ox', c, .55, 'cym'); }
-        if (drop || nom === 'A') { L.motif('bord', '..x..x....x..x..', c, .9, 'perc'); L.motif('shaker', 'oxxXoxxXoxxXoxxX', c, .9, 'perc'); }
+        if (drop || nom[0] === 'A') { L.motif('bord', '..x..x....x..x..', c, .9, 'perc'); L.motif('shaker', 'oxxXoxxXoxxXoxxX', c, .9, 'perc'); }
         // basse
         if (!vide && !pont) { if (drop) { if (i % 4) L.basse(r + (i % 4 === 3 ? 12 : 0) + 12, t, sd * .9, i % 4 === 2 ? 1 : .8, { f: 1300, q: 7, ferme: .05 }); else L.basse(r + 12, t + sd * .3, sd * .6, .5, { f: 600 }); } else if (!mont && !(intro && b < 4)) { if (FORCE['x..x..x.x..x..x.'[i]]) L.basse(r + 12, t, sd * 1.8, .9, { f: 800 }); } else if (mont && i % 2 === 0) L.basse(r + 12, t, sd * 1.2, .7, { f: 500 + b * 160 }); }
         if (pont && i === 0) L.basse(r + 12, t, sd * 15, .8, { f: 450, q: 2 });
@@ -346,15 +361,18 @@ const Music = (() => {
         if (drop && FORCE['X..X..X...X..X..'[i]]) L.accordJoue('stabs', 'scies', n.concat(n[0] + 12), t, sd * 1.7, .9, { r: .05 });
         if (!drop && c.nouveau) L.accordJoue('nappe', 'scies', n, t, sd * c.long, pont ? 1.3 : .9, { a: .15, r: .2 });
         if (!drop && !vide) { const k = [0, 2, 1, 3, 2, 1, 3, 2][i % 8]; L.note('arpege', 'pince', n[k % n.length] + (k > 2 ? 12 : 0) + (i > 7 && i % 4 === 0 ? 12 : 0), t, sd, i % 4 ? .55 : .9, { r: .08 }); }
-        if (c.lead && !vide) { const [m, d] = c.lead, o = { a: .006, r: .06, vib: d > 5 ? 12 : 0 }; L.note('lead', pont || nom === 'A' ? 'duo' : 'scies', m, t, sd * d * (drop ? .82 : .92), 1, o); if (drop) { L.note('lead', 'duo', m - 12, t, sd * d * .82, .5, o); L.note('lead2', 'scies', m + 12, t, sd * d * .7, 1, o); } }
+        if (c.lead && !vide) { const [m, d] = c.lead, o = { a: .006, r: .06, vib: d > 5 ? 12 : 0 }; L.note('lead', pont || nom[0] === 'A' ? 'duo' : 'scies', m, t, sd * d * (drop ? .82 : .92), 1, o); if (drop) { L.note('lead', 'duo', m - 12, t, sd * d * .82, .5, o); L.note('lead2', 'scies', m + 12, t, sd * d * .7, 1, o); } }
       },
     },
 
     /* Tokyo : phonk en fa mineur. Cloche saturée, 808 qui glisse, choeur sombre. */
     tokyo: {
-      bpm: 136, ton: 'F', course: true, ordre: 'I A A2 B P A2 B B2', echo: 3,
-      voies: { basse: { v: .21, c: 'fond', sat: 1, fc: 2600 }, cloche: { v: .4, c: 'fond', rev: .12, ech: .14 }, choeur: { v: .13, c: 'fond', rev: .5, fc: 2600 }, lead: { v: .4, c: 'lead', rev: .15, ech: .22 }, scie: { v: .11, c: 'lead', rev: .25 }, extra: { v: .085, c: 'extra', rev: .3, ech: .3 }, batt: { v: .26, c: 'batt' }, claire: { v: .5, c: 'batt', rev: .16 }, cym: { v: .34, c: 'batt' }, roule: { v: .24, c: 'extra', pan: .3 }, effet: { v: .25, c: 'fond', rev: .4 } },
+      vol: 0.8, bpm: 136, ton: 'F', course: true, ordre: 'I A A2 B P A3 B3 A2 B2 P2 A3 B B3+1 B2+1', finale: 'B+1 B3+1 B2+1', lance: 'B A2 B3 A3', echo: 3,
+      voies: { basse: { v: .21, c: 'fond', sat: 1, fc: 2600 }, cloche: { v: .4, c: 'fond', rev: .12, ech: .14 }, choeur: { v: .13, c: 'fond', rev: .5, fc: 2600 }, lead: { v: .4, c: 'lead', rev: .15, ech: .22 }, scie: { v: .11, c: 'lead', rev: .25 }, extra: { v: .085, c: 'extra', rev: .3, ech: .3 }, batt: { v: .26, c: 'batt' }, claire: { v: .5, c: 'batt', rev: .16 }, cym: { v: .25, c: 'batt' }, roule: { v: .17, c: 'extra', pan: .3 }, effet: { v: .25, c: 'fond', rev: .4 } },
       sections: {
+        A3: { ac: 'Fm|Db|Eb|C|Fm|Db|Eb|C', lead: ['F4:8 C5:8', 'Db5:12 C5:4', 'Bb4:8 G4:8', 'C5:16', 'Ab4:8 C5:8', 'F5:12 Eb5:4', 'Db5:8 Bb4:8', 'C5:16'], lead2: ['F5:2 C6:2 -:2 Bb5:2 Ab5:2 F5:2 Eb5:2 F5:2', 'Db5:2 Ab5:2 -:2 Ab5:2 Bb5:2 Ab5:2 F5:4', 'Eb5:2 Bb5:2 -:2 G5:2 Bb5:2 Db6:2 Bb5:2 G5:2', 'E5:2 G5:2 C6:4 Bb5:2 G5:2 E5:4', 'F5:2 C6:2 -:2 Eb6:2 C6:2 Bb5:2 Ab5:2 C6:2', 'Db6:2 F6:2 -:2 Db6:2 Ab5:2 F5:2 Ab5:4', 'G5:2 Bb5:2 Eb6:2 Bb5:2 G5:2 Bb5:2 Db6:2 Eb6:2', 'E6:2 C6:2 G5:2 E5:2 C5:4 -:4'] },
+        B3: { ac: 'Fm|Db|Ab|Eb|Fm|Db|Bbm|C', lead: ['C6:3 C6:3 Ab5:2 F5:4 Ab5:4', 'Db6:3 C6:3 Ab5:2 F5:8', 'Eb6:3 C6:3 Ab5:2 C6:4 Eb6:4', 'Db6:3 Bb5:3 G5:2 Eb5:8', 'C6:3 C6:3 Ab5:2 F5:4 C6:4', 'F6:3 Eb6:3 Db6:2 Ab5:8', 'Db6:2 C6:2 Bb5:2 Db6:2 F6:4 Db6:4', 'E6:6 C6:2 G5:8'] },
+        P2: { ac: 'Db|Eb|Fm|Ab|Bbm|Fm|Db|C', lead: ['Ab5:8 F5:8', 'G5:8 Bb5:8', 'C6:12 Ab5:4', 'Eb6:8 C6:8', 'Db6:6 C6:2 Bb5:8', 'Ab5:6 G5:2 F5:8', 'F5:4 Ab5:4 Db6:8', 'C6:16'] },
         I: { ac: 'Fm|Fm|Db|C|Fm|Fm|Bbm|C' },
         A: { ac: 'Fm|Fm|Db|C|Fm|Fm|Bbm|C', lead2: ['F5:2 F5:2 -:2 Ab5:2 F5:2 C5:2 -:2 Eb5:2', 'F5:2 F5:2 -:2 C6:2 Bb5:2 Ab5:2 F5:2 G5:2', 'F5:2 F5:2 -:2 Ab5:2 F5:2 Db5:2 -:2 Eb5:2', 'E5:2 E5:2 -:2 G5:2 Bb5:2 G5:2 E5:4', 'F5:2 F5:2 -:2 Ab5:2 F5:2 C5:2 -:2 Eb5:2', 'F5:2 F5:2 -:2 Eb6:2 C6:2 Bb5:2 Ab5:2 F5:2', 'Db6:2 C6:2 Bb5:2 F5:2 Db6:2 C6:2 Bb5:2 F5:2', 'C6:3 Bb5:3 G5:2 E5:2 G5:2 C5:4'] },
         A2: { ac: 'Fm|Fm|Db|C|Fm|Ab|Bbm|C', lead2: ['F5:2 F5:2 -:2 Ab5:2 F5:2 C5:2 -:2 Eb5:2', 'F5:2 F5:2 -:2 C6:2 Bb5:2 Ab5:2 F5:2 G5:2', 'F5:2 F5:2 -:2 Ab5:2 F5:2 Db5:2 -:2 Eb5:2', 'E5:2 E5:2 -:2 G5:2 Bb5:2 G5:2 E5:4', 'C6:2 C6:2 -:2 F6:2 C6:2 Ab5:2 -:2 Bb5:2', 'C6:2 C6:2 -:2 Eb6:2 C6:2 Ab5:2 Eb5:2 G5:2', 'Db6:2 C6:2 Bb5:2 F5:2 Db6:2 C6:2 Bb5:2 F5:2', 'E6:3 C6:3 Bb5:2 G5:2 E5:2 C5:4'],
@@ -364,7 +382,7 @@ const Music = (() => {
         P: { ac: 'Bbm|Bbm|Fm|Fm|Db|Eb|C|C', lead: ['F5:8 Db5:8', 'Bb4:12 -:4', 'C5:8 Ab4:8', 'F4:12 -:4', 'F5:8 Ab5:8', 'G5:8 Bb5:8', 'C6:12 Bb5:4', 'G5:8 -:8'] },
       },
       jouer(L, c) {
-        const { i, b, t, sd, nom } = c, ref = nom[0] === 'B', pont = nom === 'P', intro = nom === 'I', r = fond(c.ac, 28), n = poser(c.ac, 53);
+        const { i, b, t, sd, nom } = c, ref = nom[0] === 'B', pont = nom[0] === 'P', intro = nom === 'I', r = fond(c.ac, 28), n = poser(c.ac, 53);
         if (i === 0 && b === 0) { L.ouvrir(t, intro ? 500 : pont ? 1100 : 19000, pont ? 1600 : 19000, sd * 16 * (intro ? 7.5 : pont ? 6 : .1)); if (!intro) L.coup(ref ? 'chute' : 'crash', t, ref ? .9 : .4, 'effet'); }
         if (pont && b === 6 && i === 0) { L.ouvrir(t, 1600, 19000, sd * 30); L.coup('montee', t, .9, 'effet', 4 / (sd * 28)); }
         const silence = c.fin && i > 11 && (pont || nom === 'A2');
@@ -382,9 +400,12 @@ const Music = (() => {
 
     /* Col : eurobeat en sol mineur, 156 à la noire. Riff, couplet, montée, refrain, puis un ton au-dessus. */
     touge: {
-      bpm: 156, ton: 'G', course: true, ordre: 'R A P C R2 A P C C+2', echo: 3,
-      voies: { basse: { v: .25, c: 'fond' }, stabs: { v: .16, c: 'fond', rev: .18, fh: 250 }, piano: { v: .2, c: 'fond', rev: .15, pan: -.2 }, nappe: { v: .06, c: 'fond', rev: .5 }, lead: { v: .24, c: 'lead', rev: .22, ech: .2 }, chant: { v: .17, c: 'lead', rev: .3, ech: .25 }, extra: { v: .07, c: 'extra', rev: .2, ech: .25 }, batt: { v: .29, c: 'batt' }, claire: { v: .46, c: 'batt', rev: .2 }, cym: { v: .26, c: 'batt' }, perc: { v: .26, c: 'extra', pan: .35 }, effet: { v: .2, c: 'fond', rev: .4 } },
+      vol: 1.04, bpm: 156, ton: 'G', course: true, ordre: 'R A P C R2 A2 P C C2 S R P C2+2 C+2', finale: 'C+2 C2+2', lance: 'R C A2 C2', echo: 3,
+      voies: { basse: { v: .25, c: 'fond' }, stabs: { v: .16, c: 'fond', rev: .18, fh: 250 }, piano: { v: .2, c: 'fond', rev: .15, pan: -.2 }, nappe: { v: .06, c: 'fond', rev: .5 }, lead: { v: .24, c: 'lead', rev: .22, ech: .2 }, chant: { v: .17, c: 'lead', rev: .3, ech: .25 }, extra: { v: .07, c: 'extra', rev: .2, ech: .25 }, batt: { v: .29, c: 'batt' }, claire: { v: .46, c: 'batt', rev: .2 }, cym: { v: .19, c: 'batt' }, perc: { v: .18, c: 'extra', pan: .35 }, effet: { v: .2, c: 'fond', rev: .4 } },
       sections: {
+        S: { ac: 'Cm|Dm|Eb|Bb|Cm|F|Gm|D', lead: ['G5:8 Eb5:8', 'F5:12 D5:4', 'G5:6 Bb5:6 Eb6:4', 'D6:12 Bb5:4', 'C6:6 Bb5:2 G5:8', 'A5:6 C6:2 F6:8', 'D6:8 Bb5:4 G5:4', 'F#5:8 A5:4 D6:4'] },
+        A2: { ac: 'Gm|Bb|Cm|D|Gm|Bb|Eb|D', lead: ['G5:3 F5:3 D5:2 Bb4:4 D5:4', 'F5:3 D5:3 Bb4:2 F4:8', 'G5:3 F5:3 Eb5:2 C5:4 Eb5:4', 'D5:3 F#5:3 A5:2 F#5:4 D5:4', 'Bb5:3 A5:3 G5:2 D5:4 G5:4', 'F5:3 D5:3 F5:2 Bb5:8', 'G5:3 Bb5:3 Eb6:2 D6:4 Bb5:4', 'A5:6 F#5:2 D5:8'] },
+        C2: { ac: 'Gm|Eb|F|Bb|Gm|Eb|Cm F|Gm', lead: ['D6:6 Bb5:2 G5:4 D5:4', 'Eb5:4 G5:4 Bb5:8', 'C6:6 A5:2 F5:4 A5:4', 'D6:8 F6:4 D6:4', 'D6:6 Bb5:2 G5:4 Bb5:4', 'Eb6:6 D6:2 Bb5:4 G5:4', 'C6:4 Eb6:4 F6:4 A5:4', 'G5:12 -:4'] },
         R: { ac: 'Eb|F|Dm|Gm|Eb|F|D|Gm', lead: ['Bb5:1 G5:1 Eb5:1 G5:1 Bb5:2 G5:1 Bb5:1 C6:2 Bb5:2 G5:2 F5:2', 'A5:1 F5:1 C5:1 F5:1 A5:2 F5:1 A5:1 C6:2 A5:2 F5:2 C6:2', 'D6:2 C6:1 A5:1 F5:2 A5:2 D6:2 C6:1 A5:1 F5:2 A5:2', 'Bb5:2 A5:1 Bb5:1 G5:2 D5:2 G5:2 A5:2 Bb5:2 D6:2', 'G5:1 Bb5:1 Eb6:1 Bb5:1 G5:2 Bb5:2 Eb6:2 D6:2 C6:2 Bb5:2', 'C6:2 A5:1 C6:1 F6:2 C6:2 A5:2 C6:2 Eb6:2 C6:2', 'D6:1 A5:1 F#5:1 A5:1 D6:2 A5:2 F#6:2 D6:2 A5:2 F#5:2', 'G5:2 A5:1 Bb5:1 D6:2 G6:6 -:4'] },
         R2: { ac: 'Eb|F|Dm|Gm|Cm|F|D|D', lead: ['Bb5:1 G5:1 Eb5:1 G5:1 Bb5:2 G5:1 Bb5:1 C6:2 Bb5:2 G5:2 F5:2', 'A5:1 F5:1 C5:1 F5:1 A5:2 F5:1 A5:1 C6:2 A5:2 F5:2 C6:2', 'D6:2 C6:1 A5:1 F5:2 A5:2 D6:2 C6:1 A5:1 F5:2 A5:2', 'Bb5:2 A5:1 Bb5:1 G5:2 D5:2 G5:2 A5:2 Bb5:2 D6:2', 'Eb6:2 D6:1 C6:1 G5:2 C6:2 Eb6:2 D6:1 C6:1 G5:2 Eb5:2', 'F6:2 Eb6:1 C6:1 A5:2 C6:2 F6:2 Eb6:1 C6:1 A5:2 F5:2', 'F#5:1 A5:1 C6:1 D6:1 F#6:2 D6:2 C6:1 A5:1 F#5:1 D5:1 F#5:2 A5:2', 'D6:4 A5:4 D5:4 -:4'] },
         A: { ac: 'Gm|F|Eb|F|Gm|Cm|D|D', lead: ['D5:3 D5:3 Bb4:2 G4:4 A4:2 Bb4:2', 'A4:3 G4:3 F4:2 C5:8', 'G4:3 Bb4:3 Eb5:2 D5:4 C5:4', 'C5:3 A4:3 F4:2 A4:8', 'D5:3 D5:3 Bb4:2 G4:4 Bb4:2 D5:2', 'Eb5:3 D5:3 C5:2 G5:8', 'F#5:6 D5:2 A4:4 C5:4', 'D5:12 -:4'] },
@@ -392,19 +413,22 @@ const Music = (() => {
         C: { ac: 'Eb|F|Dm|Gm|Eb|F|Gm F|Gm', lead: ['G5:6 F5:2 Eb5:4 Bb5:4', 'A5:6 G5:2 F5:4 C6:4', 'A5:4 F5:4 D5:4 A5:4', 'Bb5:6 A5:2 G5:8', 'G5:6 F5:2 Eb5:4 Bb5:4', 'C6:6 Bb5:2 A5:4 F5:4', 'G5:3 A5:3 Bb5:2 C6:4 A5:4', 'G5:12 -:4'] },
       },
       jouer(L, c) {
-        const { i, b, t, sd, nom, tr } = c, riff = nom[0] === 'R', ref = nom === 'C', pre = nom === 'P', cou = nom === 'A', r = fond(c.ac, 31), n = poser(c.ac, 58), arret = pre && b === 7 && i > 3;
+        const { i, b, t, sd, nom } = c, riff = nom[0] === 'R', ref = nom[0] === 'C', pre = nom === 'P', cou = nom[0] === 'A', calme = nom === 'S', r = fond(c.ac, 31), n = poser(c.ac, 58), arret = pre && b === 7 && i > 3;
         if (i === 0 && b === 0) { L.coup('crash', t, .8, 'cym'); if (ref) L.coup('chute', t, .5, 'effet'); if (pre) L.ouvrir(t, 1400, 19000, sd * 16 * 7); }
         if (pre && b === 6 && i === 0) L.coup('montee', t, .8, 'effet', 4 / (sd * 30));
-        if (!arret) {
+        if (calme) {
+          L.motif('kElec', b < 4 ? 'X...............' : 'X.......X.......', c, .8); if (i % 8 === 0) L.pompe(t, .6, .25); if (b > 1) L.motif('clap', '........X.......', c, .8, 'claire'); L.motif('fermee', 'x.o.x.o.x.o.x.o.', c, .6, 'cym'); if (i === 0) L.basse(r, t, sd * 15, .8, { f: 520, q: 2 }); if (i % 4 === 0) L.accordJoue('piano', 'piano', n.map(m => m + 12), t, sd * 4, i ? .4 : .7, { r: .12 });
+          if (b > 5) L.coup('cElec', t, .12 + ((b - 6) * 16 + i) * .022, 'claire'); if (b === 6 && i === 0) L.coup('montee', t, .7, 'effet', 4 / (sd * 32));
+        } else if (!arret) {
           L.motif('kElec', 'X...X...X...X...', c, .95); if (i % 4 === 0) L.pompe(t, .42, .13);
           L.motif('clap', '....X.......X...', c, .9, 'claire'); L.motif('cSynth', '....x.......x...', c, .7, 'claire'); L.motif('ouverte', '..X...X...X...X.', c, 1, 'cym'); L.motif('fermee', 'xoxoxoxoxoxoxoxo', c, .5, 'cym'); L.motif('tambourin', 'oxXxoxXxoxXxoxXx', c, 1, 'perc');
           if (i % 4) L.basse(r + (i % 4 === 2 ? 12 : 0), t, sd * .85, i % 4 === 2 ? 1 : .8, { f: 1100, q: 6, ferme: .05 }); // la basse galopante de l'eurobeat
         }
-        if (c.fin && !arret && i > 7) L.coup(i > 11 ? 'tom' : 'cElec', t, .5 + (i - 8) * .05, 'claire', i > 11 ? 1.9 - (i - 12) * .2 : 1);
-        if (!arret && FORCE[(cou ? '..x...x...x...x.' : 'x..x..x...x..x..')[i]]) { L.accordJoue('stabs', 'scies', n, t, sd * 1.2, 1, { r: .04 }); L.accordJoue('piano', 'piano', n.map(m => m + 12), t, sd * 2, .7, { r: .06 }); }
+        if (c.fin && !arret && !calme && i > 7) L.coup(i > 11 ? 'tom' : 'cElec', t, .5 + (i - 8) * .05, 'claire', i > 11 ? 1.9 - (i - 12) * .2 : 1);
+        if (!arret && !calme && FORCE[(cou ? '..x...x...x...x.' : 'x..x..x...x..x..')[i]]) { L.accordJoue('stabs', 'scies', n, t, sd * 1.2, 1, { r: .04 }); L.accordJoue('piano', 'piano', n.map(m => m + 12), t, sd * 2, .7, { r: .06 }); }
         if (c.nouveau && !riff) L.accordJoue('nappe', 'scies', n, t, sd * c.long, 1, { a: .05, r: .15 });
         if (c.lead) {
-          const [m0, d] = c.lead, m = m0 + tr, o = { a: .004, r: .05, vib: d > 5 ? 22 : 0 };
+          const [m, d] = c.lead, o = { a: .004, r: .05, vib: d > 5 ? 22 : 0 };
           if (riff) { L.note('lead', 'scies', m, t, sd * d * .85, 1, o); L.note('extra', 'duo', m + 12, t, sd * d * .7, .8, o); }
           else { L.note('chant', 'duo', m, t, sd * d * .93, 1, { ...o, a: .012, glisse: d > 3 ? -.8 : 0 }); if (ref) { L.note('lead', 'scies', m, t, sd * d * .9, .95, o); L.note('extra', 'scies', m + 12, t, sd * d * .85, .8, o); } }
         } else if (ref || cou) { const k = n[i % 3] + 12; if (i % 2) L.note('extra', 'pince', k, t, sd, .9); }
@@ -413,9 +437,12 @@ const Music = (() => {
 
     /* Canyon : rock de western en mi mineur. Guitares étouffées au galop, twang, sifflet dans le pont. */
     canyon: {
-      bpm: 142, ton: 'E', course: true, ordre: 'I A A2 C S A2 C C2', echo: 3,
+      vol: 0.98, bpm: 142, ton: 'E', course: true, ordre: 'I A A2 C S A3 C3 A2 C2 S2 A3 C C3+2 C2+2', finale: 'C+2 C3+2 C2+2', lance: 'A2 C A3 C3', echo: 3,
       voies: { basse: { v: .27, c: 'fond' }, galop: { v: .5, c: 'fond', rev: .06 }, gtr: { v: .28, c: 'fond', rev: .12 }, seche: { v: .36, c: 'fond', rev: .3, pan: .35 }, twang: { v: .55, c: 'lead', rev: .4, ech: .3 }, solo: { v: .24, c: 'lead', rev: .3, ech: .25 }, sifflet: { v: .13, c: 'fond', rev: .8, ech: .35 }, extra: { v: .08, c: 'extra', rev: .35 }, nappe: { v: .075, c: 'fond', rev: .5, fc: 1800 }, batt: { v: .38, c: 'batt', rev: .05 }, claire: { v: .48, c: 'batt', rev: .25 }, cym: { v: .25, c: 'batt', rev: .08 }, perc: { v: .22, c: 'extra', rev: .2, pan: -.3 }, effet: { v: .2, c: 'fond', rev: .5 } },
       sections: {
+        A3: { ac: 'Em|G|D|Am|Em|G|C|B', lead: ['E5:3 E5:3 G5:2 E5:4 B4:4', 'D5:6 B4:2 G4:8', 'F#5:3 F#5:3 A5:2 F#5:4 D5:4', 'E5:6 C5:2 A4:8', 'B5:3 B5:3 A5:2 G5:4 E5:4', 'D5:4 G5:4 B5:8', 'C6:3 B5:3 G5:2 E5:4 G5:4', 'F#5:6 E5:2 D#5:8'] },
+        C3: { ac: 'C|D|Em|G|C|D|B|Em', lead: ['E6:6 D6:2 C6:4 G5:4', 'D6:6 C6:2 A5:4 F#5:4', 'G5:4 B5:4 E6:8', 'D6:6 B5:2 G5:8', 'C6:4 E6:4 G6:4 E6:4', 'F#6:6 E6:2 D6:4 A5:4', 'D#6:4 F#6:4 B5:8', 'E6:16'] },
+        S2: { ac: 'C|G|D|Em|C|G|Am|B', lead: ['G5:6 E5:2 C5:8', 'D5:6 G5:2 B5:8', 'A5:6 F#5:2 D5:8', 'E5:12 F#5:4', 'G5:6 A5:2 C6:8', 'B5:6 G5:2 D5:8', 'C6:6 B5:2 A5:4 E5:4', 'F#5:8 D#5:8'] },
         I: { ac: 'Em|Em|C|D|Em|Em|C|B', lead: ['-:16', '-:8 B4:2 D5:2 E5:4', 'E5:12 -:4', '-:8 A4:2 B4:2 D5:4', 'E4:12 -:4', '-:8 E5:2 G5:2 A5:4', 'G5:12 -:4', 'F#5:8 D#5:8'] },
         A: { ac: 'Em|C|G|D|Em|C|Am|B', lead: ['E4:4 G4:2 A4:2 B4:6 A4:2', 'G4:6 E4:2 C4:4 E4:4', 'D4:4 G4:2 A4:2 B4:4 D5:4', 'A4:12 -:4', 'E4:4 G4:2 A4:2 B4:6 D5:2', 'E5:6 D5:2 C5:4 G4:4', 'A4:4 C5:4 E5:4 C5:4', 'B4:8 D#5:4 F#5:4'] },
         A2: { ac: 'Em|C|G|D|Em|C|Am|B', lead: ['B4:3 B4:3 D5:2 E5:6 D5:2', 'G5:6 E5:2 C5:4 E5:4', 'D5:3 D5:3 B4:2 G4:4 B4:4', 'A4:6 D5:2 F#5:8', 'G5:3 G5:3 F#5:2 E5:6 D5:2', 'E5:6 G5:2 C5:8', 'C5:4 E5:4 A5:4 G5:4', 'F#5:8 B4:4 D#5:4'] },
@@ -424,7 +451,7 @@ const Music = (() => {
         S: { ac: 'Am|Em|C|G|Am|Em|F|B', lead: ['E5:6 C5:2 A4:8', 'B4:6 G4:2 E5:8', 'C5:6 E5:2 G5:8', 'D5:12 B4:4', 'E5:6 C5:2 A5:8', 'G5:6 F#5:2 E5:8', 'F5:6 A5:2 C6:8', 'B5:16'] },
       },
       jouer(L, c) {
-        const { i, b, t, sd, nom } = c, ref = nom[0] === 'C', pont = nom === 'S', intro = nom === 'I', r = fond(c.ac, 40), g = r > 50 ? r - 12 : r, n = poser(c.ac, 55);
+        const { i, b, t, sd, nom } = c, ref = nom[0] === 'C', pont = nom[0] === 'S', intro = nom === 'I', r = fond(c.ac, 40), g = r > 50 ? r - 12 : r, n = poser(c.ac, 55);
         if (i === 0 && b === 0) { L.ouvrir(t, 19000, 19000, .1); if (!intro) L.coup('crash', t, .9, 'cym'); if (pont || intro) L.coup('chute', t, .5, 'effet'); } if (ref && b === 4 && i === 0) L.coup('crash', t, .7, 'cym');
         const galop = 'X.xxX.xxX.xxX.xx'; // croche, double, double : le galop
         if (!pont) {
@@ -452,10 +479,13 @@ const Music = (() => {
 
     /* Boue : rock lourd et têtu en ré mineur. Guitare saturée en ré grave, caisse claire large, solo qui grimpe. */
     boue: {
-      bpm: 126, ton: 'D', course: true, ordre: 'R A C R2 A C2 P S C2', echo: 3,
+      vol: 0.8, bpm: 126, ton: 'D', course: true, ordre: 'R A C R2 A2 C2 P S C3 R2 A2 P2 C3 C2+2', finale: 'C3+2 C+2 C2+2', lance: 'R C A2 S', echo: 3,
       voies: { basse: { v: .115, c: 'fond', sat: 1, fc: 1300 }, gtr: { v: .34, c: 'fond', rev: .1 }, haute: { v: .17, c: 'fond', rev: .14, fh: 300 }, lead: { v: .27, c: 'lead', rev: .3, ech: .25 }, double: { v: .13, c: 'extra', rev: .3, pan: -.4 }, twang: { v: .46, c: 'lead', rev: .45, ech: .35 }, nappe: { v: .06, c: 'fond', rev: .5, fc: 1500 }, batt: { v: .38, c: 'batt', rev: .05 }, claire: { v: .56, c: 'batt', rev: .3 }, cym: { v: .24, c: 'batt', rev: .08 }, perc: { v: .2, c: 'extra', rev: .15, pan: .35 }, effet: { v: .2, c: 'fond', rev: .5 } },
       // lead2 : la guitare rythmique. Durée 1 = corde étouffée, au-delà = quinte ouverte.
       sections: {
+        A2: { ac: 'Dm|Bb|F|C|Dm|Bb|Gm|A', lead: ['A4:3 D5:3 F5:2 E5:4 D5:4', 'D5:3 F5:3 Bb5:2 A5:4 F5:4', 'C5:3 F5:3 A5:2 G5:4 F5:4', 'E5:6 G5:2 C5:8', 'A5:3 A5:3 G5:2 F5:4 D5:4', 'F5:3 G5:3 F5:2 D5:8', 'G5:3 Bb5:3 D6:2 C6:4 Bb5:4', 'A5:6 E5:2 C#5:8'] },
+        C3: { ac: 'Dm|Bb|F|C|Dm|Bb|C|Dm', lead: ['D6:6 C6:2 A5:4 F5:4', 'Bb5:4 D6:4 F6:8', 'C6:6 A5:2 F5:4 A5:4', 'G5:4 C6:4 E6:8', 'F6:6 E6:2 D6:4 A5:4', 'D6:6 C6:2 Bb5:4 F5:4', 'E5:4 G5:4 C6:4 E6:4', 'D6:16'] },
+        P2: { ac: 'Bb|F|C|Dm|Bb|F|A|A', lead: ['D5:6 F5:2 Bb5:8', 'A5:6 F5:2 C5:8', 'E5:6 G5:2 C6:8', 'A5:12 F5:4', 'D5:4 F5:4 Bb5:8', 'C6:6 A5:2 F5:8', 'E5:4 A5:4 C#6:8', 'E6:8 C#6:8'] },
         R: { ac: 'Dm|Dm|Dm|Bb C|Dm|Dm|Dm|Bb C', lead2: ['D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'Bb1:4 Bb1:1 Bb1:1 C2:2 C2:4 C2:1 C2:1 C#2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'Bb1:3 Bb1:3 C2:2 C2:3 C2:3 A1:2'] },
         R2: { ac: 'Dm|Dm|Dm|Bb C|Dm|Dm|Dm|Bb C', lead2: ['D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'Bb1:4 Bb1:1 Bb1:1 C2:2 C2:4 C2:1 C2:1 C#2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'Bb1:3 Bb1:3 C2:2 C2:3 C2:3 A1:2'], lead: ['-:16', '-:8 A4:2 C5:2 D5:4', '-:16', 'D5:4 F5:2 D5:2 E5:4 G5:4', 'A5:8 -:8', '-:8 C5:1 D5:1 F5:2 G5:4', 'A5:6 G5:2 F5:4 D5:4', 'F5:6 G5:6 E5:4'] },
         A: { ac: 'Dm|Dm|Bb|C|Dm|Dm|Gm|A', lead: ['D4:3 F4:3 G4:2 A4:6 -:2', '-:4 C5:2 A4:2 G4:4 F4:4', 'D4:3 F4:3 G4:2 F4:8', 'E4:4 G4:4 C5:6 -:2', 'D5:3 C5:3 A4:2 D5:6 -:2', '-:4 F5:2 D5:2 C5:4 A4:4', 'Bb4:3 D5:3 G5:2 F5:4 D5:4', 'E5:6 C#5:6 A4:4'] },
@@ -465,7 +495,7 @@ const Music = (() => {
         S: { ac: 'Dm|Dm|Dm|Bb C|Dm|Dm|Dm|A', lead2: ['D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'Bb1:4 Bb1:1 Bb1:1 C2:2 C2:4 C2:1 C2:1 C#2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 A2:4 G2:2 F2:2', 'D2:1 D2:1 D2:2 F2:2 D2:1 D2:1 G2:2 Ab2:1 G2:1 F2:2 C2:2', 'A1:4 A1:1 A1:1 A1:2 C#2:4 E2:4'], lead: ['D6:2 C6:1 A5:1 G5:2 A5:2 D6:2 C6:1 A5:1 F5:2 G5:2', 'A5:4 -:2 D5:1 F5:1 G5:2 A5:2 C6:4', 'D6:1 C6:1 A5:1 C6:1 D6:1 C6:1 A5:1 C6:1 F6:3 D6:3 C6:2', 'D6:6 Bb5:2 C6:4 E6:4', 'F6:2 D6:1 C6:1 A5:2 D6:2 F6:2 D6:1 C6:1 A5:2 C6:2', 'D6:4 -:2 A5:1 C6:1 D6:2 C6:2 A5:4', 'G5:1 Ab5:1 A5:2 C6:1 A5:1 G5:2 F5:1 G5:1 A5:2 D5:4', 'E5:4 A5:4 C#6:8'] },
       },
       jouer(L, c) {
-        const { i, b, t, sd, nom } = c, riff = !!c.sec.lead2, ref = nom[0] === 'C', pont = nom === 'P', solo = nom === 'S', cou = nom === 'A', r = fond(c.ac, 34), n = poser(c.ac, 57);
+        const { i, b, t, sd, nom } = c, riff = !!c.sec.lead2, ref = nom[0] === 'C', pont = nom[0] === 'P', solo = nom === 'S', cou = nom[0] === 'A', r = fond(c.ac, 34), n = poser(c.ac, 57);
         if (i === 0 && b % 4 === 0 && !(pont && b)) L.coup('crash', t, b ? .6 : 1, 'cym'); if (i === 0 && b === 0 && (ref || pont)) L.coup('chute', t, pont ? .7 : .45, 'effet');
         if (pont && b === 6 && i === 0) L.coup('montee', t, .8, 'effet', 4 / (sd * 30));
         // guitares et basse, soudées
@@ -487,6 +517,30 @@ const Music = (() => {
           const [m, d] = c.lead, o = { r: .06, vib: d > 5 ? 26 : 0, glisse: d > 3 ? -1 : 0 };
           if (pont || cou) L.note('twang', 'twang', m, t, sd * d, 1, { ...o, r: .14 }); if (!pont) L.note('lead', 'solo', m, t, sd * d * .95, cou ? .45 : 1, o); if (ref || solo) L.note('double', 'solo', m - 12, t + .01, sd * d * .92, 1, o);
         }
+      },
+    },
+
+    /* Victoire : fanfare électro en sol majeur, une marche qui saute de joie */
+    victoire: {
+      bpm: 126, ton: 'G', ordre: 'A B A2 C B A+2 B+2', echo: 3,
+      voies: { basse: { v: .3, c: 'fond' }, cuivres: { v: .2, c: 'fond', rev: .3, fc: 3600 }, piano: { v: .2, c: 'fond', rev: .25 }, arpege: { v: .16, c: 'fond', rev: .3, ech: .35 }, lead: { v: .25, c: 'lead', rev: .35, ech: .2, fc: 5200 }, voix: { v: .13, c: 'lead', rev: .6 }, batt: { v: .32, c: 'batt' }, claire: { v: .46, c: 'batt', rev: .3 }, cym: { v: .22, c: 'batt' }, effet: { v: .2, c: 'fond', rev: .5 } },
+      sections: {
+        A: { ac: 'G|D|Em|C|G|D|C|D', lead: ['G5:3 G5:1 G5:4 B5:4 D6:4', 'A5:3 A5:1 A5:4 F#5:4 A5:4', 'B5:6 A5:2 G5:4 E5:4', 'C6:4 B5:4 A5:4 G5:4', 'D6:3 D6:1 D6:4 B5:4 D6:4', 'F#6:6 E6:2 D6:8', 'E6:4 D6:4 C6:4 E6:4', 'D6:12 -:4'] },
+        A2: { ac: 'G|D|Em|C|G|D|C D|G', lead: ['B5:3 B5:1 B5:4 D6:4 G5:4', 'A5:3 A5:1 A5:4 D6:4 A5:4', 'G5:6 B5:2 E6:4 B5:4', 'C6:4 E6:4 G6:4 E6:4', 'D6:3 D6:1 D6:4 G6:4 D6:4', 'F#6:6 E6:2 D6:4 A5:4', 'E6:4 G6:4 F#6:4 A6:4', 'G6:12 -:4'] },
+        B: { ac: 'C|D|Bm|Em|C|D|G|G', lead: ['E6:6 D6:2 C6:4 G5:4', 'F#6:6 E6:2 D6:4 A5:4', 'D6:4 B5:4 F#5:4 B5:4', 'G5:4 B5:4 E6:8', 'E6:6 G6:2 E6:4 C6:4', 'D6:4 F#6:4 A6:4 F#6:4', 'G6:16', '-:8 D5:2 G5:2 B5:2 D6:2'] },
+        C: { ac: 'Em7|Cmaj7|G|D|Em7|Cmaj7|Am7|D', lead: ['B5:8 G5:8', 'E5:6 G5:2 B5:8', 'D6:8 B5:8', 'A5:12 F#5:4', 'G5:6 B5:2 E6:8', 'D6:6 B5:2 G5:8', 'C6:4 A5:4 E5:4 A5:4', 'D5:4 F#5:4 A5:4 D6:4'] },
+      },
+      jouer(L, c) {
+        const { i, b, t, sd, nom } = c, calme = nom === 'C', ref = nom === 'B', r = fond(c.ac, 31), n = poser(c.ac, 57);
+        if (i === 0 && b === 0) { L.ouvrir(t, 19000, 19000, .1); if (!calme) L.coup('crash', t, .9, 'cym'); if (ref) L.coup('chute', t, .5, 'effet'); }
+        if (calme && b === 6 && i === 0) L.coup('montee', t, .7, 'effet', 4 / (sd * 32));
+        const stab = calme ? '................' : ref ? 'X..X..X.X..X..X.' : 'X..XX...X...X.X.'; if (FORCE[stab[i]]) L.accordJoue('cuivres', 'scies', n.concat(n[0] + 12), t, sd * (i % 4 ? 1.2 : 1.8), .9, { a: .012, r: .05 });
+        if (FORCE[(calme ? 'x.....x.....x...' : 'X.x...x.X.x...x.')[i]]) L.accordJoue('piano', 'piano', n.map(m => m + 12), t, sd * 3, i ? .5 : .8, { r: .1 });
+        if (i % 2 === 0) { const k = [0, 2, 1, 3, 2, 1, 3, 2][i >> 1]; L.note('arpege', 'pince', n[k % n.length] + (k > 2 ? 12 : 0) + 12, t, sd, i % 4 ? .5 : .8, { r: .12 }); }
+        if (calme) { if (i === 0) L.basse(r, t, sd * 14, .85, { f: 450, q: 2 }); } else if (i % 2 === 0) L.basse(r + (i % 4 === 2 ? 12 : 0), t, sd * 1.5, i % 4 ? .8 : 1, { f: 850, q: 4 });
+        if (calme) { L.motif('tambourin', '....x.......x...', c, .8, 'cym'); L.motif('kSynth', 'X.......x.......', c, .7); if (b > 5) L.coup('cSynth', t, .1 + ((b - 6) * 16 + i) * .022, 'claire'); }
+        else { L.motif('kElec', 'X...X...X...X...', c, .95); if (i % 4 === 0) L.pompe(t, .45, .2); L.motif('clap', '....X.......X...', c, 1, 'claire'); L.motif('cSynth', '....X..o....X.oo', c, .6, 'claire'); L.motif('ouverte', '..X...X...X...X.', c, .8, 'cym'); L.motif('tambourin', 'x.xxx.xxx.xxx.xx', c, .7, 'cym'); if (c.fin && i > 11) L.coup('tom', t, .6, 'claire', 1.8 - (i - 12) * .2); }
+        if (c.lead) { const [m, d] = c.lead; L.note('lead', calme ? 'duo' : 'scies', m, t, sd * d * .9, 1, { a: .012, r: .08, vib: d > 5 ? 14 : 0 }); L.note('lead', 'duo', m - 12, t, sd * d * .9, .5, { r: .08 }); if (ref || calme) L.note('voix', 'choeur', m - 12, t, sd * d * .95, 1, { a: .05, r: .2 }); }
       },
     },
 
@@ -543,6 +597,13 @@ const Music = (() => {
       for (const l of lecteurs) if (l.fin === Infinity) l.debut > x.currentTime ? l.eteindre(x.currentTime, .05) : l.eteindre(nom ? d : t, nom ? 1.1 : 1.6);
       if (nom) { const l = new Lecteur(nom, d); l.allumer(d); lecteurs.push(l); if (minuterie) battre(); }
     },
+    // Décompte : l'harmonie s'étouffe derrière la batterie. Au « Partez », un passage fort éclate pile sur le coup, jamais le même deux fois de suite.
+    retenir() { const l = lecteurs[lecteurs.length - 1]; if (!l?.S.course || l.fin !== Infinity) return; const f = l.filtre.frequency, t = x.currentTime; f.cancelScheduledValues(t); f.setTargetAtTime(650, t, .25); f.setTargetAtTime(19000, t + 1.3, .15); },
+    lancer(t = x?.currentTime) {
+      const v = x && lecteurs[lecteurs.length - 1]; if (!v?.S.course || v.fin !== Infinity) return; final = false; const S = v.S, L = S.lance.split(' '), k = S.plan.findIndex(q => q.nom === L[lances % L.length] && !q.tr); lances++;
+      for (const l of lecteurs) l.eteindre(t, .06); const l = new Lecteur(v.nom, t); l.pas = Math.max(0, k) * 128; l.allumer(t); lecteurs.push(l); if (minuterie) battre();
+    },
+    get final() { return final; }, set final(v) { final = !!v; },
     // Prochaine double croche du morceau après t : les sons de drift tombent en mesure
     grille(t) { const l = lecteurs[lecteurs.length - 1]; if (!l || l.fin !== Infinity) return t; return l.t - Math.floor((l.t - t) / l.sd + 1e-6) * l.sd; },
     programmer: battre,
@@ -550,7 +611,7 @@ const Music = (() => {
     get tension() { return tension; }, set tension(v) { tension = borne(+v || 0); },
     get nom() { const l = lecteurs[lecteurs.length - 1]; return l && l.fin === Infinity ? l.nom : null; },
     // Tonique du morceau en cours (0 = do) : les jingles de Son s'accordent dessus
-    get tonique() { const l = M.nom && MORCEAUX[M.nom]; return l ? DEGRE[l.ton] : 9; }, get majeur() { return ['resultats', 'garage'].includes(M.nom); },
+    get tonique() { const l = M.nom && MORCEAUX[M.nom]; return l ? DEGRE[l.ton] : 9; }, get majeur() { return ['resultats', 'garage', 'victoire'].includes(M.nom); },
     noms: Object.keys(MORCEAUX), infos: n => { const S = MORCEAUX[n]; if (!S.pret) preparer(S); return { mesures: S.total, duree: S.total * 240 / S.bpm, bpm: S.bpm, ordre: S.ordre }; },
     voies: n => MORCEAUX[n].voies, partition: n => { M.infos(n); return MORCEAUX[n].plan; },
     outils: { get sr() { return SR; }, alleger, reverbDe, hz, borne, monter, hasard, filtre, scie, carre, tampon, calcul, finir, partiels, impulsion, fondreBoucle, instrument, frappe, cher, saturer },

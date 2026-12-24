@@ -27,8 +27,8 @@ const Race = (() => {
   const qualite = d => d === -1 || d === 1 || d === 2 ? d : 0;
   // Pilote d'un adversaire : cerveau, replay de touches (avec la qualité de son départ), ou ancien tracé de la v2
   function driver(track, e) {
-    const d = e.r ? qualite(e.d) : 0; if (!d) return conduire(track, e); let f = null;
-    return c => { if (!f) { f = conduire(track, e); Sim.lancer(c, d); } f(c); };
+    const d = e.r ? qualite(e.d) : 0, m = e.r && e.m === 1; if (!d && !m) return conduire(track, e); let f = null;
+    return c => { if (!f) { f = conduire(track, e); if (m) Sim.fixer(track, c); if (d) Sim.lancer(c, d); } f(c); };
   }
   function conduire(track, e) {
     if (e.brain || e.w) { const w = e.brain || f32(e.w); return c => Sim.drive(track, c, w, true); }
@@ -64,12 +64,18 @@ const Race = (() => {
   function fantome(track, but, sauf) { // sauf : tours déjà pris par d'autres
     const T = track, P = T.points, val = e => P ? Sim.ptsDe(e.t) : e.t, V = P ? Sim.ptsDe(but) : but, mieux = e => P ? val(e) >= V : val(e) <= V, ecart = e => sauf?.has(e.r) ? 9 : Math.abs(val(e) / V - 1) + (mieux(e) ? 0 : ECART / 4);
     let L = essais.get(T); const ajoute = r => { const e = essai(T, r); if (e) L.push({ ...e, k: r.k }); return e; };
-    if (!L) { essais.set(T, L = []); if (P) for (const [vise, angle, adh, frein, loin] of [[14, .42, 40], [16, .5, 34], [12, .34, 48], [14, .29, 42, 41, .55], [15, .35, 36, 11, .57], [23, .26, 38, 18, .33], [14, .24, 34], [14, .2, 30], [14, .17, 24]]) ajoute({ k: angle, vise, angle, adh, frein, loin }); else for (const k of [.45, .8, 1.15, 1.7]) ajoute(audace(T, k)); }
-    if (P) for (let n = 0, a = 16, b = 34; n < 5 && !L.some(e => ecart(e) < .12) && L.every(e => mieux(e)); n++) { const m = (a + b) / 2, e = ajoute({ k: 0, vise: 16, angle: .2, adh: m }); if (e && mieux(e)) b = m; else { a = m; if (e) L.pop(); } } // score modeste : le même pilote, plus lent
+    if (!L) { essais.set(T, L = []); if (P) for (const [vise, angle, adh, frein, loin] of [[14, .42, 40], [16, .5, 34], [12, .34, 48], [14, .29, 42, 41, .55], [15, .35, 36, 11, .57], [23, .26, 38, 18, .33], [14, .2, 30], [9.7, .37, 38.7, 15.3, .66], [13.2, .29, 39, 15.9, .68], [24.3, .32, 45.5, 18, .3], [14, .17, 24]]) ajoute({ k: angle, vise, angle, adh, frein, loin }); else for (const k of [.45, .8, 1.15, 1.7]) ajoute(audace(T, k)); }
+    if (P) { L.reste ||= [[15, .35, 28, 11, .57], [14, .29, 32, 41, .55], [23, .26, 30, 18, .33], [14, .42, 32], [16, .2, 30], [15, .35, 24, 11, .57], [14, .29, 26, 41, .55], [16, .2, 26], [23, .26, 24, 18, .33]]; while (L.reste.length && !L.some(e => ecart(e) < .15)) { const [vise, angle, adh, frein, loin] = L.reste.shift(); ajoute({ k: 0, vise, angle, adh, frein, loin }); } } // score modeste : les mêmes pilotes, plus prudents
     if (!P) for (let n = 0; n < 4; n++) { // on resserre entre le plus lent des plus rapides et le plus rapide des plus lents
       if (L.some(e => ecart(e) < .006)) break; const S = L.filter(e => !mieux(e)).sort((a, b) => a.t - b.t)[0], R = L.filter(e => mieux(e)).sort((a, b) => b.t - a.t)[0], k = S && R ? S.k + (R.k - S.k) * Math.max(.1, Math.min(.9, (S.t - V * .997) / (S.t - R.t))) : R ? R.k * .8 : S ? S.k * 1.3 : 0; if (!k || k > 4 || k < .2 || L.some(e => Math.abs(e.k - k) < .002)) break; if (!ajoute(audace(T, k))) break;
     }
     const e = [...L].sort((a, b) => ecart(a) - ecart(b))[0]; return e && ecart(e) < 9 && Math.abs(val(e) / V - 1) < (P ? .15 : ECART) ? { t: e.t, b: e.b, r: e.r } : null;
+  }
+  // Tours du pilote d'essai déjà connus sur ce circuit, du meilleur au moins bon. `pousser` : on lui demande d'abord de prendre tous les risques.
+  function essaisDe(track, pousser) {
+    if (!essais.has(track)) fantome(track, track.points ? Sim.cleDe(Sim.ptsDe(Sim.repere(track))) : Sim.repere(track)); const L = essais.get(track);
+    if (pousser && !track.points && !L.pousse) { L.pousse = true; for (const k of [1.3, 2.2, 2.6]) { const e = essai(track, audace(track, k)); if (e) L.push({ ...e, k }); } }
+    return [...L].sort((a, b) => a.t - b.t);
   }
   // Un temps de joueur est valable si ses touches redonnent bien ce temps
   const verify = (track, e) => { const r = run(track, e); return !!r.time && Math.abs(r.time - e.t) < 1e-6; };
@@ -79,7 +85,8 @@ const Race = (() => {
     // humans : [{ id, name, color, read() -> [volant, gaz, frein à main] }] ; rivals : [{ name, color, entry, tag }]
     constructor(track, humans, rivals, ref) {
       this.track = track; this.wait = 1.8; this.parti = false; this.ref = ref || null; this.over = false; this.events = [];
-      const mk = o => ({ ...o, c: Sim.newCar(track), res: 0, jal: [], d: 0, dep: new Allumage() }); this.humans = humans.map(h => ({ ...mk(h), human: true, rec: new Recorder() })); this.rivals = rivals.map(r => ({ ...mk(r), go: r.go || driver(track, r.entry) })); this.all = [...this.humans, ...this.rivals];
+      const mk = o => ({ ...o, c: Sim.newCar(track), res: 0, jal: [], d: 0, dep: new Allumage() }); this.humans = humans.map(h => ({ ...mk(h), human: true, rec: new Recorder() })); for (const h of this.humans) Sim.fixer(track, h.c); // l'entrée enregistrée porte alors m: 1
+      this.rivals = rivals.map(r => ({ ...mk(r), go: r.go || driver(track, r.entry) })); this.all = [...this.humans, ...this.rivals];
     }
     // Compte à rebours : les joueurs font patiner leurs pneus sur place. `prep` lit leurs commandes pendant l'attente, si elles diffèrent de `read`.
     chauffer() { this.wait -= Sim.DT; for (const h of this.humans) if (!h.auto) h.dep.pas(...(h.prep || h.read)()); if (this.wait <= 0) this.partir(); }
@@ -108,6 +115,6 @@ const Race = (() => {
       return [...this.all].sort((a, b) => a.res && b.res ? a.res - b.res : a.res ? -1 : b.res ? 1 : (b.c.s + (b.c.av || 0) + b.c.bonus * 28) - (a.c.s + (a.c.av || 0) + a.c.bonus * 28));
     }
   }
-  return { Session, Allumage, qualite, driver, run, verify, essai, fantome, b64, f32 };
+  return { Session, Allumage, qualite, driver, run, verify, essai, essaisDe, fantome, b64, f32 };
 })();
 if (typeof module !== 'undefined') module.exports = Race;

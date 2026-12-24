@@ -31,8 +31,9 @@ const Circuits = (() => {
   const TOUS = MONDES.flatMap(m => m.ids), fiches = {};
   const valable = id => TOUS.includes(id) || /^[rncb][1-9]\d{0,3}$/.test(id);
   /* Médailles et rivaux des circuits à obstacles, à sauts, de boue et de drift au score : la référence de sim.js y est trop lente ou trop forte.
+     Vitesse, ligne, port et prix : les meilleurs tours connus étaient à moins de 3 % du platine, on desserre un peu.
      Réglé pour que le platine soit entre 7 et 21 % du meilleur tour propre connu (IA entraînées, ou pilote d'essai bien réglé), comme sur les premiers circuits ; au score, à environ 75 % de leur score. */
-  const JUSTE = { chicanes: .87, barrages: .88, cascade: .94, fondrieres: 1.04, foret: 1.045, carriere: 1.07, derive: .88, derivecol: 1.28, derivemesa: .8 };
+  const JUSTE = { chicanes: .87, barrages: .88, cascade: .94, fondrieres: 1.04, foret: 1.045, carriere: 1.07, vitesse: 1.04, ligne: 1.04, port: 1.03, prix: 1.02, derive: .88, derivecol: 1.28, derivemesa: .8 };
   // Ce qu'il faut réussir sur chaque nouveau circuit, en une phrase
   const OBJECTIFS = {
     chicanes: 'Slalome entre les obstacles sans lever le pied. Les flèches montrent le bon côté.', barrages: 'La rue est barrée : choisis ta file de loin et garde ta vitesse.', tremplins: 'Prends chaque tremplin bien droit : une réception propre garde l\'élan.',
@@ -66,7 +67,8 @@ const Profil = (() => {
   const store = Scores.backend, cache = {}, MAXI = 50;
   const neuf = () => ({ v: 1, xp: 0, courses: 0, km: 0, temps: 0, drift: 0, combo: 0, victoires: 0, boss: 0, propres: 0, vmax: 0, med: {}, succes: {}, secteurs: {}, mondes: {}, bossMondes: {}, coupes: {}, coupe: null, defi: { serie: 0, max: 0, total: 0, dernier: '' }, style: {}, vus: {},
     froles: 0, vol: 0, sauts: 0, boue: 0, chaine: 0, points: 0 }); // plus long saut (s), nombre de sauts, boue parcourue (m), plus grosse chaîne et total de points de drift
-  function lire(id) { return cache[id] ||= Object.assign(neuf(), store.get('profil:' + id) || {}); }
+  // niv : niveau des adversaires. Un nouveau pilote commence en Détente ; un pilote d'avant ce réglage, en Normal. serieN : défaites larges (négatif) ou victoires faciles (positif) de suite
+  function lire(id) { if (cache[id]) return cache[id]; const s = store.get('profil:' + id); return cache[id] = Object.assign(neuf(), { niv: s?.courses ? 'normal' : 'detente', serieN: 0 }, s || {}); }
   const garder = id => store.set('profil:' + id, lire(id));
 
   /* ---------- niveaux ---------- */
@@ -176,7 +178,8 @@ const Profil = (() => {
   const NOMCAT = { palette: 'Peinture', finition: 'Finition', motif: 'Motif', jantes: 'Jantes', neon: 'Néon', aileron: 'Aileron' };
   const nouveaux = (id, avant) => CATS.flatMap(c => OPTIONS[c].filter(o => !avant.has(c + ':' + o.id) && acces(id, c, o.id).ok).map(o => ({ cat: c, id: o.id, nom: o.nom, hex: o.hex, texte: NOMCAT[c] + ' : ' + o.nom })));
   // Prochain déblocage de niveau, pour donner envie
-  function prochain(id) { const b = bilan(id); let m = null; for (const c of CATS) for (const o of OPTIONS[c]) { const a = acces(id, c, o.id, b); if (!a.ok && a.type === 'n' && (!m || a.reste < m.reste)) m = { ...a, nom: NOMCAT[c] + ' ' + o.nom, hex: o.hex }; } return m; }
+  function prochain(id) { const b = bilan(id); let m = null; for (const c of CATS) for (const o of OPTIONS[c]) { const a = acces(id, c, o.id, b); if (!a.ok && a.type === 'n' && (!m || a.reste < m.reste)) m = { ...a, nom: NOMCAT[c] + ' ' + o.nom, hex: o.hex }; } if (!m) for (const c of CATS) for (const o of OPTIONS[c]) { const a = acces(id, c, o.id, b); if (!a.ok && (!m || a.part > m.part)) m = { ...a, nom: NOMCAT[c] + ' ' + o.nom, hex: o.hex }; }
+    if (m?.type === 'n') { m.xp = -lire(id).xp; for (let n = 1; n < b.niveau + m.reste; n++) m.xp += besoin(n); } return m; }
   function style(id, theme) { const s = lire(id).style[theme], base = G ? { ...G.defaut(theme) } : { peinture: { stade: '#f0401a', tokyo: '#ff5a1f', touge: '#f3f5f7', canyon: '#1573f0', boue: '#e8b02a' }[theme] || '#f0401a', accent: '#111318' }; return s ? { ...base, ...s } : base; }
   function changerStyle(id, theme, champ, v) { const d = lire(id), T = theme ? [theme] : THEMES; for (const t of T) d.style[t] = { ...style(id, t), [champ]: v }; garder(id); }
 
@@ -203,8 +206,8 @@ const Profil = (() => {
 
   /* ---------- coupes ---------- */
   const COUPES = [
-    { id: 'stade', monde: 'stade', nom: 'Coupe du Stade', force: 1.07, circuits: ['stade', 'epingles', 'vitesse', 'prix'], mot: 'Pour débuter. Quatre courses rapides au soleil.' },
-    { id: 'tokyo', monde: 'tokyo', nom: 'Coupe des Néons', force: 1.04, circuits: ['tokyo', 'n7', 'port', 'neons'], mot: 'De nuit sous la pluie. Le drift fait la différence.' },
+    { id: 'stade', monde: 'stade', nom: 'Coupe du Stade', force: 1.14, circuits: ['stade', 'epingles', 'vitesse', 'prix'], mot: 'Pour débuter. Quatre courses rapides au soleil.' },
+    { id: 'tokyo', monde: 'tokyo', nom: 'Coupe des Néons', force: 1.07, circuits: ['tokyo', 'n7', 'port', 'neons'], mot: 'De nuit sous la pluie. Le drift fait la différence.' },
     { id: 'touge', monde: 'touge', nom: 'Coupe du Col', force: 1.02, circuits: ['touge', 'montee', 'touge', 'descente'], mot: 'Des épingles et du vide. Le col se court deux fois : à toi de progresser.' },
     { id: 'canyon', monde: 'canyon', nom: 'Coupe du Désert', force: 1.01, circuits: ['canyon', 'c5', 'mesa', 'desert'], mot: 'Longues lignes droites et grands virages rouges.' },
     { id: 'drift', monde: 'tokyo', nom: 'Championnat de Drift', force: 1.02, circuits: ['derive', 'derivemesa', 'derivecol'], mot: 'Pas de chrono : le plus gros score gagne. Reste en travers.' },
@@ -213,6 +216,37 @@ const Profil = (() => {
     { id: 'monde', monde: 'canyon', nom: 'Grand Tour Ghostline', force: .98, circuits: ['ligne', 'port', 'descente', 'foret', 'desert', 'mesa'], mot: 'Six longues courses dans les cinq mondes. La plus dure.' },
   ];
   const POINTS = [15, 12, 10, 8, 6, 4];
+  /* ---------- niveau des adversaires ----------
+     Trois vrais pilotes en piste, choisis pour leur rythme : jamais d'aide ni de frein caché. `x` : leur temps par rapport au repère du circuit ; `p` : leur score par rapport au score repère.
+     Sans pitié : les trois meilleurs tours connus, IA entraînées comprises. */
+  const NIVEAUX = {
+    detente: { nom: 'Détente', mot: 'Ils prennent leur temps. Pour apprendre.', x: [1.27, 1.36, 1.46], p: [.45, .32, .2] },
+    normal: { nom: 'Normal', mot: 'Ils roulent propre et font peu d\'erreurs.', x: [1.06, 1.13, 1.2], p: [1.15, .8, .55] },
+    rapide: { nom: 'Rapide', mot: 'Il faut viser l\'or pour les suivre.', x: [.97, 1.01, 1.05], p: [2.6, 1.8, 1.3] },
+    sans: { nom: 'Sans pitié', mot: 'Les meilleurs tours connus. Bon courage.' },
+  };
+  const ORDREN = Object.keys(NIVEAUX);
+  // Le rival numéro k d'un niveau. `ia` : cerveaux de l'entraînement en cours [{ time, w, gen }] ; `pris` : tours déjà utilisés ; `sauf` : pilotes à cet écran
+  function adversaire(niv, k, f, piste, ia, sauf, pris) {
+    const N = NIVEAUX[niv], P = f.points, val = t => P ? Sim.ptsDe(t) : t, rep = val(f.repere), libre = e => !pris.has(e.r || e.id);
+    const vivier = [...Scores.all(f.id).filter(e => !sauf.includes(e.who)), ...ia.map(r => ({ id: 'ia' + r.gen, who: 'ia', gen: r.gen, t: r.time, brain: r.w }))].filter(e => e.t && libre(e)); let e;
+    if (niv === 'sans') { const T = [...vivier, ...Race.essaisDe(piste, true).filter(libre)].sort((a, b) => a.t - b.t), dernier = pris.dernier || 0; e = T.find(x => !dernier || (P ? val(x.t) < dernier * .97 : x.t > dernier * 1.012)) || T[0]; }
+    else { const but = rep * (P ? N.p : N.x)[k], ecart = x => Math.abs(val(x.t) / but - 1); e = vivier.filter(x => ecart(x) < (P ? .15 : .025)).sort((a, b) => ecart(a) - ecart(b))[0] || Race.fantome(piste, P ? Sim.cleDe(but) : but, pris) || [...vivier, ...Race.essaisDe(piste).filter(libre)].sort((a, b) => ecart(a) - ecart(b))[0]; }
+    if (!e) return null; pris.add(e.r || e.id); pris.dernier = val(e.t); const v = RIVAUX[k]; return { nom: v.nom, c: v.c, entree: e.id ? e : { ...e, id: 'niv:' + k } };
+  }
+  const niveauAdv = id => NIVEAUX[lire(id).niv] ? lire(id).niv : 'normal';
+  function changerNiveau(id, n) { const d = lire(id); d.niv = n; d.serieN = 0; garder(id); }
+  /* Après une course contre eux : deux défaites larges de suite, ou trois victoires faciles, et on propose le niveau d'à côté.
+     `t` : le résultat ; `rivaux` : les leurs. Renvoie le niveau proposé, ou null. Une proposition ignorée ne revient qu'après une nouvelle série. */
+  function ajuster(id, f, t, rivaux) {
+    const d = lire(id), i = ORDREN.indexOf(niveauAdv(id)), R = rivaux.filter(Boolean).sort((a, b) => a - b); if (!R.length) return null; const r = x => f.points ? Sim.ptsDe(x) / Math.max(1, Sim.ptsDe(t)) : t / x; // plus de 1 : il est devant
+    const large = r(R[R.length - 1]) > (f.points ? 1.15 : 1.02) || r(R[0]) > (f.points ? 1.8 : 1.12), facile = r(R[0]) < (f.points ? .8 : .97); d.serieN = large ? Math.min(0, d.serieN || 0) - 1 : facile ? Math.max(0, d.serieN || 0) + 1 : 0;
+    const n = d.serieN <= -2 ? ORDREN[i - 1] : d.serieN >= 3 ? ORDREN[i + 1] : null; if (n || Math.abs(d.serieN) > 3) d.serieN = 0; garder(id); return n || null;
+  }
+  // Ordre conseillé pour découvrir le jeu : on change de monde souvent, la difficulté monte doucement
+  const PARCOURS = ['stade', 'tokyo', 'fondrieres', 'tremplins', 'desert', 'vitesse', 'derive', 'touge', 'chicanes', 'canyon', 'ligne', 'epingles', 'barrages', 'port', 'derivemesa', 'montee', 'carriere', 'traversee', 'cascade', 'mesa', 'prix', 'derivecol', 'descente', 'neons', 'foret'];
+  // Circuit suivant : le premier du parcours encore sans médaille ni temps, puis le premier où il manque la médaille la plus basse
+  function suivant(id, ici) { const L = PARCOURS.filter(c => c !== ici), vierge = L.find(c => !Scores.list(c, id)[0] && medaille(id, c) < 0); if (vierge) return vierge; const i = PARCOURS.indexOf(ici), T = [...PARCOURS.slice(i + 1), ...PARCOURS.slice(0, Math.max(0, i))], bas = Math.min(...T.map(c => medaille(id, c))); return T.find(c => medaille(id, c) === bas); }
   const RIVAUX = [{ nom: 'Nova', f: 1, c: '#ff5fa8' }, { nom: 'Kaze', f: 1.045, c: '#19d3ff' }, { nom: 'Volt', f: 1.09, c: '#c8f03a' }, { nom: 'Brume', f: 1.15, c: '#b9c4ff' }, { nom: 'Sable', f: 1.22, c: '#ffb45c' }];
   const graine = s => { let h = 7; for (const x of String(s)) h = (h * 31 + x.charCodeAt(0)) >>> 0; return h; };
   // Les cinq rivaux d'une manche : un vrai temps du classement s'il y en a un proche de leur niveau, sinon un temps de référence
@@ -252,5 +286,5 @@ const Profil = (() => {
   function serie(id) { const d = lire(id).defi, j = jour(); return { n: d.dernier === j || d.dernier === veille(j) ? d.serie : 0, fait: d.dernier === j, max: d.max, total: d.total }; }
   function validerDefi(id) { const d = lire(id).defi, j = jour(); if (d.dernier === j) return 0; d.serie = d.dernier === veille(j) ? d.serie + 1 : 1; d.dernier = j; d.total++; d.max = Math.max(d.max, d.serie); garder(id); return 200 + Math.min(7, d.serie) * 50; }
 
-  return { lire, garder, niveau, besoin, NOMS, rattraper, medaille, bilan, SUCCES, verifier, OPTIONS, CATS, NOMCAT, acces, prochain, style, changerStyle, course, COUPES, POINTS, RIVAUX, rivauxManche, ouvrirCoupe, classement, mancheCoupe, finirCoupe, defi, reussi, serie, validerDefi, jour, MAXI };
+  return { lire, garder, niveau, besoin, NOMS, rattraper, medaille, bilan, SUCCES, verifier, OPTIONS, CATS, NOMCAT, acces, prochain, style, changerStyle, course, COUPES, POINTS, RIVAUX, NIVEAUX, ORDREN, PARCOURS, suivant, adversaire, niveauAdv, changerNiveau, ajuster, rivauxManche, ouvrirCoupe, classement, mancheCoupe, finirCoupe, defi, reussi, serie, validerDefi, jour, MAXI };
 })();

@@ -28,7 +28,7 @@
   function appliquer() {
     document.body.classList.toggle('calme', calme()); if (REG.cam !== camReg) { camMode = camReg = REG.cam; if (race) snap = true; } Regard.regler(REG.camera); Object.assign(Input.Tactile.o, { mode: REG.volant, sens: REG.sens, gaz: REG.gazAuto, vib: REG.vib });
     Equipe.activer(REG.equipe); commandes(); layout(); store.set('reglages', REG);
-    for (const k in REG.vol) son('volume', k, REG.vol[k] / 100);
+    for (const k in REG.vol) son('volume', k, REG.vol[k] / 100); son('silencieux', !!REG.silencieux);
   }
 
   // Affiche les commandes tactiles qui servent : seulement pendant la conduite, et pour un pilote qui n'a pas choisi autre chose
@@ -142,7 +142,18 @@
   const label = e => e.who === 'ia' ? `${e.by ? 'IA ' + de(Scores.name(e.by)) : 'IA'}, génération ${e.gen}` : Scores.name(e.who);
   // Chaque record de l'IA en cours d'entraînement entre dans le top 10 des IA
   function keep() { const r = T.record; if (!r || r === kept) return; kept = r; Scores.add(track.id, 'ia', { t: r.time, b: Sim.lap(track, r.w).bonus, gen: r.gen, w: b64(r.w) }); if (Menu.ecran === 'salon') Menu.maj(); }
-  const deBase = () => new Set(['but', 'boss', 'moi', 'live']);
+  const deBase = () => new Set(['but', 'niveau']);
+  // Un repère montre un temps (médaille visée, ancien record) : il roule en piste mais ne compte pas dans le classement
+  const repere = o => o.tag === 'but' || o.tag === 'moi', courent = L => L.filter(o => !repere(o));
+  /* Les trois adversaires du niveau choisi (voir Profil.NIVEAUX). Les chercher prend un moment : on en prépare un à la fois tant que la grille est affichée.
+     Ils restent les mêmes d'une revanche à l'autre, et sont choisis à nouveau en revenant sur la grille : les IA ont pu progresser. */
+  let bande = { cle: '', L: [], pris: null };
+  const niveauAdv = () => Scores.seats[0] ? Profil.niveauAdv(Scores.seats[0].id) : 'detente';
+  function adversaires(combien = 3) {
+    const niv = niveauAdv(), cle = track.id + niv; if (bande.cle !== cle) bande = { cle, L: [], pris: new Set() };
+    for (let k = 0; k < combien && bande.L.length < 3; k++) bande.L.push(Profil.adversaire(niv, bande.L.length, Circuits.fiche(track.id, true), track, T.records, Scores.seats.map(p => p.id), bande.pris));
+    return bande.L.filter(Boolean);
+  }
   // Fantôme de la prochaine médaille du premier pilote : il finit juste à temps pour la gagner. Au score, on prend le palier le plus proche que le pilote d'essai sait tenir.
   const NOMF = ['de bronze', 'd\'argent', 'd\'or', 'de platine'], TEINTE = ['#e39a5f', '#dfe6ee', '#ffd84a', '#a8f5e6']; let fantome = { cle: '', e: null };
   function fantomeBut() {
@@ -150,9 +161,10 @@
     const f = Circuits.fiche(track.id, true); for (let k = m + 1; k < 4; k++) { const e = Race.fantome(track, f.medailles[Profil.NOMS[k]]); if (e) { fantome.e = { ...e, id: 'but' + k, rang: k }; break; } if (!track.points) break; } return fantome.e;
   }
   // Adversaires choisis : « boss », « moi », « live » ou l'identifiant d'un temps du classement
-  function rivals() {
+  function rivals(compte) { // compte : pour l'affichage du nombre seulement, sans rien chercher
     picked ||= deBase(); const out = [], seen = new Set(), put = (e, name, color, tag) => { if (seen.has(e.id)) return; seen.add(e.id); out.push({ name, color, entry: e, tag }); }, best = Scores.best(track.id);
     const but = picked.has('but') && fantomeBut(); if (but) put(but, 'Fantôme ' + NOMF[but.rang], TEINTE[but.rang], 'but');
+    if (picked.has('niveau')) { if (compte) out.push({}, {}, {}); else for (const a of adversaires()) put(a.entree, a.entree.who && a.entree.who !== 'ia' ? Scores.name(a.entree.who) : a.nom, a.c, 'niveau'); }
     if (picked.has('boss') && best) put(best, 'Boss : ' + label(best), BOSS, 'boss');
     if (picked.has('moi')) for (const p of Scores.seats) { const e = Scores.list(track.id, p.id)[0]; if (e) put(e, 'Record ' + de(p.name), '#8fb3c9', 'moi'); }
     if (picked.has('live')) { const same = T.record && Scores.list(track.id, 'ia').find(e => Math.abs(e.t - T.record.time) < .005); if (!same || !seen.has(same.id)) put({ id: same ? same.id : 'live', brain: T.champ || T.pop[0], gen: T.gen }, `IA du moment (gén. ${T.record ? T.record.gen : T.gen})`, AI, 'live'); }
@@ -203,7 +215,7 @@
     const riv = coupe ? mission.rivaux.filter(r => r.entree).map(r => ({ name: r.nom, color: r.c, entry: r.entree, tag: 'rival' })) : o.salon ? o.salon.rivaux : rivals();
     if (Scores.online && !o.salon) { loading = true; Menu.occupe('Chargement des adversaires'); await Scores.need(tr.id, [best, ...riv.map(x => x.entry)]); loading = false; Menu.occupe(''); if (track !== tr) return; }
     const ok = e => e.r || e.w || e.p || e.brain;
-    race = new Race.Session(track, act.map((p, i) => ({ id: p.id, name: p.name, color: o.salon ? o.salon.couleur : peinture(i), dot: o.salon ? o.salon.dot : PLACES[i], dev: dev[i], read() { return race?.salon && phase === 'pause' ? [0, 0, 0] : lire(dev[i], this.c); } })), riv.filter(x => x.reseau || ok(x.entry)), best && ok(best) ? Race.run(track, best) : null);
+    race = new Race.Session(track, act.map((p, i) => ({ id: p.id, name: p.name, color: o.salon ? o.salon.couleur : peinture(i), dot: o.salon ? o.salon.dot : PLACES[i], dev: dev[i], read() { return race?.salon ? document.hidden || acc > 1.5 ? [0, this.c.vf > 1 ? -.6 : 0, 0] /* page cachée, ou retard à rattraper : personne ne conduit, la voiture freine */ : phase === 'pause' ? [0, 0, 0] : lire(dev[i], this.c) : lire(dev[i], this.c); } })), riv.filter(x => x.reseau || ok(x.entry)), best && ok(best) ? Race.run(track, best) : null);
     race.salon = o.salon || null; if (race.salon) race.salon.lu = race.salon.t0; race.boss = best; race.pas = o.vite ? .5 : .9; race.wait = race.pas * 3 - DT; DEP?.debut(race, track, !!o.vite); res = replay = null; tPodium = 0; surPodium = false;
     for (const h of race.humans) { const e = Scores.list(track.id, h.id)[0], m = Profil.medaille(h.id, track.id); h.rec0 = e && ok(e) ? e.id === best?.id ? race.ref : Race.run(track, e) : null; h.st = { proches: new Map(), froles: 0, volRec: Profil.lire(h.id).vol || 0, vol: 0, sauts: 0, boue: 0, envol: 0, air: false, chaine: 0, avantCh: 0, mot: 0, cumul: 0, drift: 0, combo: 0, vmax: 0, k: 0, debut: 0, secs: [], etats: [], tour: 0, tourA: 0, pos: 0, sp: [], but: m < 3 ? m + 1 : 3 }; }
     for (const r of race.rivals) r.st = { sp: [] }; for (const h of race.humans) h.vise = repereDe(h);
@@ -227,8 +239,8 @@
   function monterVues() {
     $('vhs').innerHTML = ''; views = race.humans.map(h => {
       const el = $('vh').content.firstElementChild.cloneNode(true); $('vhs').append(el); const q = {}; for (const n of el.querySelectorAll('[data-e]')) q[n.dataset.e] = n;
-      q.who.textContent = race.humans.length > 1 ? h.name : ''; el.style.setProperty('--c', h.dot); el.classList.toggle('sansdrift', !track.drift || track.points); el.classList.toggle('aupoint', !!track.points); el.style.setProperty('--lim', track.limite || 0); el.classList.toggle('seul', race.all.length < 2); el.classList.toggle('sansref', !h.vise);
-      const but = Circuits.fiche(track.id, true).medailles[Profil.NOMS[h.st.but]]; q.but.innerHTML = Menu.medaille(h.st.but) + `<b>${val(but)}</b>`; q.obj.innerHTML = `<span>${Menu.medaille(h.st.but)}<b>${Profil.medaille(h.id, track.id) >= 3 ? 'Bats ton record' : 'Vise ' + ['le bronze', 'l\'argent', 'l\'or', 'le platine'][h.st.but]} : ${val(Profil.medaille(h.id, track.id) >= 3 && h.rec0?.time || but)}</b></span><small>${race.humans.length > 1 ? '' : esc(Circuits.fiche(track.id, true).objectif || '')}</small>`; q.keys.textContent = `${h.dev === 'tout' ? 'Flèches ou ZQSD' : Input.NAMES[h.dev]}${track.drift && h.dev === 'tout' ? ', Espace pour le drift' : ''}, R recommencer, C caméra, Échap pause`;
+      q.who.textContent = race.humans.length > 1 ? h.name : ''; el.style.setProperty('--c', h.dot); el.classList.toggle('sansdrift', !track.drift || track.points); el.classList.toggle('aupoint', !!track.points); el.style.setProperty('--lim', track.limite || 0); el.classList.toggle('seul', courent(race.all).length < 2); el.classList.toggle('sansref', !h.vise);
+      const but = Circuits.fiche(track.id, true).medailles[Profil.NOMS[h.st.but]]; q.but.innerHTML = Menu.medaille(h.st.but) + `<b>${val(but)}</b>`; q.obj.innerHTML = `<span>${Menu.medaille(h.st.but)}<b>${Profil.medaille(h.id, track.id) >= 3 ? 'Bats ton record' : 'Vise ' + ['le bronze', 'l\'argent', 'l\'or', 'le platine'][h.st.but]} : ${val(Profil.medaille(h.id, track.id) >= 3 && h.rec0?.time || but)}</b></span><small>${race.humans.length > 1 ? '' : esc(Circuits.fiche(track.id, true).objectif || '')}</small>`; q.keys.textContent = h.dev.startsWith('pad') || h.dev === 'tout' && Input.pads().length ? `${h.dev === 'tout' ? 'Manette' : Input.NAMES[h.dev]} : RT accélère, LT freine${track.drift ? ', B pour le drift' : ''}, Select recommence, Y change la vue, Start pause` : `${h.dev === 'tout' ? 'Flèches ou ZQSD' : Input.NAMES[h.dev]}${track.drift && h.dev === 'tout' ? ', Espace pour le drift' : ''}, R recommence, C change la vue, Échap pause`;
       return { h, el, q, last: 0, pop: 0, f: null, ann: [], annT: 0, rangs: new Map(), dernierDrift: 0 };
     });
   }
@@ -245,6 +257,10 @@
     while (race.events.length) arrived(race.events.shift());
     if (race.over && !was) finish();
   }
+  // En direct, l'heure est la même pour tous : après une image lente ou une page cachée, on rattrape
+  function rattraper(max) { const t = performance.now(), S = race.salon; acc = Math.min(acc + (t - S.lu) / 1000, 150); S.lu = t; for (let n = 0; acc >= DT && race && n < max; n++) { raceTick(); acc -= DT; } }
+  // Page cachée : plus d'images, mais la course entre amis continue (salon.js appelle ceci avec une minuterie)
+  function enFond() { if (document.hidden && race?.salon && ['course', 'pause'].includes(phase)) rattraper(1800); }
   // Ce qu'on retient pendant la course d'un joueur : secteurs, tours, drift, dépassements
   function suivre(h, v) {
     const c = h.c, st = h.st; st.vmax = Math.max(st.vmax, Math.abs(c.vf) * 3.6); if (Math.abs(c.slip) > .12) st.drift += DT; if (!track.points) st.combo = Math.max(st.combo, c.combo);
@@ -294,7 +310,7 @@
 
   // Un joueur vient de passer la ligne : son temps entre au classement s'il est dans son top 10
   function arrived(h) {
-    if (!h.human) return; const old = Scores.list(track.id, h.id)[0], boss = Scores.best(track.id), e = { t: h.res, b: h.bonus, r: h.rec.a, ...(h.d ? { d: h.d } : {}) };
+    if (!h.human) return; const old = Scores.list(track.id, h.id)[0], boss = Scores.best(track.id), e = { t: h.res, b: h.bonus, r: h.rec.a, m: 1, ...(h.d ? { d: h.d } : {}) }; // m : calculs identiques partout (Sim.fixer)
     h.propre = h.c.hits === 0; if (h.st.k < 3) while (h.st.k < 3) secteur(h, null);
     h.valid = !!h.auto || (!track.points || h.c.pts > 0) && Race.verify(track, e); h.old = old && old.t; h.beat = !boss || h.res < boss.t; h.trone = !!boss && h.beat && boss.who !== h.id;
     world.fete(h.c.x, h.c.y); h.add = h.valid ? Scores.add(track.id, h.id, e) : { rank: 0, saved: true }; h.recordPerso = h.valid && (!old || h.res < old.t);
@@ -305,16 +321,18 @@
     const f = Circuits.fiche(track.id, true), coupe = mission?.type === 'coupe', hs = race.humans;
     let rows = race.all.map(o => ({ name: o.name, color: o.dot || o.color, human: o.human, tag: o.tag, o, ...(o.res ? { t: o.res, b: o.bonus } : o.entry.t ? { t: o.entry.t, b: o.entry.b } : (l => ({ t: l.time || (track.points ? Sim.cleDe(l.pts) : 0), b: l.bonus }))(Race.run(track, o.entry))) }));
     if (coupe) for (const r of mission.rivaux) if (!rows.some(x => x.name === r.nom)) rows.push({ name: r.nom, color: r.c, t: r.t, ref: true });
-    rows.sort((a, b) => (a.t || 1e9) - (b.t || 1e9)); const tete = rows[0].t;
+    rows.sort((a, b) => (a.t || 1e9) - (b.t || 1e9)); const tete = courent(rows)[0].t; // les écarts se comptent sur le premier vrai pilote
     res = { circuit: f, rows, tete, coupe, mission, joueurs: [] };
+    const reels = courent(rows); let propose = null;
     for (const h of hs) {
-      const place = rows.findIndex(x => x.o === h) + 1, suivant = rows[place], devant = rows[place - 2]; let plus = null, manche = null, defi = null;
+      const place = reels.findIndex(x => x.o === h) + 1, suivant = reels[place], devant = reels[place - 2]; let plus = null, manche = null, defi = null;
       if (coupe) { manche = Profil.mancheCoupe(h.id, mission.coupe, mission.manche, [h.res, ...mission.rivaux.map(r => r.t)]); if (manche.gain) plus = [`${mission.coupe.nom} : ${manche.rang}${manche.rang > 1 ? 'e' : 're'} place`, manche.gain]; }
       if (mission?.type === 'defi') { const ok = Profil.reussi(mission.defi, { t: h.res, bonus: h.bonus, propre: h.propre }), x = ok ? Profil.validerDefi(h.id) : 0; defi = { ok, xp: x }; if (x) plus = ['Défi du jour', x]; }
       if (h.d === 2) plus = plus ? [plus[0] + ' et départ parfait', plus[1] + 40] : ['Départ parfait', 40];
-      const p = Profil.course(h.id, { circuit: f, t: h.res, propre: h.propre, drift: h.st.drift, combo: h.st.combo, vmax: h.st.vmax, rivaux: rows.length - 1, place, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, boue: h.st.boue, chaine: Math.round(h.st.chaine), avance: !track.points && place === 1 && suivant?.t ? suivant.t - h.res : 0, bossBattu: h.trone, record: h.recordPerso, secteurs: h.st.secs, pilotes: hs.length, temps: h.c.t, plus });
-      res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, chaine: h.st.chaine, place, sur: rows.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi });
+      const p = Profil.course(h.id, { circuit: f, t: h.res, propre: h.propre, drift: h.st.drift, combo: h.st.combo, vmax: h.st.vmax, rivaux: reels.length - 1, place, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, boue: h.st.boue, chaine: Math.round(h.st.chaine), avance: !track.points && place === 1 && suivant?.t ? suivant.t - h.res : 0, bossBattu: h.trone, record: h.recordPerso, secteurs: h.st.secs, pilotes: hs.length, temps: h.c.t, plus });
+      res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, chaine: h.st.chaine, place, sur: reels.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi });
     }
+    if (!mission && hs.length === 1 && hs[0].valid) propose = Profil.ajuster(hs[0].id, f, hs[0].res, rows.filter(x => x.tag === 'niveau').map(x => x.t)); res.propose = propose;
     if (!coupe && race.boss == null) res.premier = true;
     const R = race; phase = 'fin'; setTimeout(() => { if (race !== R || phase !== 'fin') return; commandes(false); Input.clear(); surPodium = true; layout(); Menu.aller('resultats'); }, 1300);
   }
@@ -323,12 +341,12 @@
   function quitter() { DEP?.fin(); race = replay = null; views = []; $('vhs').innerHTML = ''; $('hud').hidden = true; phase = 'menu'; commandes(false); tourner(); son('pause', false); son('musique', 'menu'); world.clearFx(); layout(); snap = true; prevF = null; }
   // Fin d'une manche entre amis : la caméra tourne autour du vainqueur, le salon affiche les résultats
   function finSalon() { if (!race?.salon) return; phase = 'fin'; commandes(false); Input.clear(); son('pause', false); surPodium = true; tPodium = 0; layout(); }
-  function openGrid() { quitter(); mission = null; keep(); Scores.sync(track.id); picked ||= deBase(); Menu.aller('salon'); }
+  function openGrid() { quitter(); mission = null; bande = { cle: '', L: [], pris: null }; keep(); Scores.sync(track.id); picked ||= deBase(); Menu.aller('salon'); }
 
   /* ---------- revoir la course, avec les caméras de bord de piste ---------- */
   function revoir() {
     if (!race) return; const all = race.all.filter(o => o.entry || o.rec?.a.length); if (!all.length) return;
-    const S = new Race.Session(track, [], all.map(o => ({ name: o.name, color: o.color, dot: o.dot || o.color, moi: o.human, entry: o.human ? { r: o.rec.a, d: o.d } : o.entry, st: { sp: [] } })), null); S.wait = 0; DEP?.revoir(S.rivals, track);
+    const S = new Race.Session(track, [], all.map(o => ({ name: o.name, color: o.color, dot: o.dot || o.color, moi: o.human, entry: o.human ? { r: o.rec.a, d: o.d, m: 1 } : o.entry, st: { sp: [] } })), null); S.wait = 0; DEP?.revoir(S.rivals, track);
     replay = { S, cible: Math.max(0, S.rivals.findIndex(r => r.moi)), vite: 1, t: 0 }; phase = 'revoir'; $('hud').hidden = true; acc = 0; world.clearFx(); snap = true; Menu.aller('revoir'); layout();
   }
   function finRevoir() { replay = null; phase = 'fin'; $('hud').hidden = false; snap = true; layout(); Menu.aller('resultats'); }
@@ -346,7 +364,7 @@
   // Écart en secondes entre deux voitures, au dernier point passé par les deux
   function ecart(a, b) { if (track.points) return -race.avance(a, b) / 1000; if (a.res && b.res) return a.res - b.res; let k = Math.min(a.st.sp.length, b.st.sp.length) - 1; while (k >= 0 && (a.st.sp[k] === undefined || b.st.sp[k] === undefined)) k--; return k < 0 ? 0 : a.st.sp[k] - b.st.sp[k]; }
   function viewHud(v, dt, ord) {
-    const h = v.h, m = h.c, q = v.q, c = m.combo, pos = ord.indexOf(h) + 1, lent = frame % 6 === 0, kmh = Math.abs(m.vf) * 3.6;
+    const h = v.h, m = h.c, q = v.q, c = m.combo, classes = courent(ord), pos = classes.indexOf(h) + 1, lent = frame % 6 === 0, kmh = Math.abs(m.vf) * 3.6;
     if (track.points) hudPoints(v, dt); else put(q.tm, sec(m.done ? m.time + m.bonus : m.t)); put(q.bon, track.drift && m.bonus > .004 ? 'drift −' + sec(m.bonus) : '');
     // vitesse, rapport et compte-tours
     let r = 1; while (r < 6 && kmh > RAPPORTS[r]) r++; const tours = m.vf < -.5 ? .4 : borne(.3 + .7 * (kmh - RAPPORTS[r - 1] * .82) / (RAPPORTS[r] - RAPPORTS[r - 1] * .82), .12, 1); v.rpm = (v.rpm ?? 0) + (tours - (v.rpm ?? 0)) * Math.min(1, dt * 14);
@@ -360,9 +378,9 @@
     if (lent) {
       // écart en direct avec le boss, sinon avec le record du pilote
       const ref = h.vise?.run; if (ref && m.s > 5) { const la = ref.split[Math.min(Math.floor(m.s), ref.split.length - 1)], d = m.done ? m.time - ref.time : track.points ? (la - m.pts) / 1000 : m.t - m.bonus - la; cl(q.gap, 'up', d <= 0); cl(q.gap, 'dn', d > 0); put(q.gap, signe(d)); put(q.gapN, h.vise.nom); } else { put(q.gap, ''); put(q.gapN, ''); }
-      put(q.pos, String(pos)); put(q.sur, '/' + race.all.length); const part = borne(m.s / track.LR, 0, 1); put(q.tour, track.laps > 1 ? `${Math.min(track.laps, Math.floor(Math.max(0, m.s) / track.L) + 1)}/${track.laps}` : Math.floor(part * 100) + '%'); put(q.tourN, track.laps > 1 ? 'Tour' : 'Course'); q.prog.style.setProperty('--r', part.toFixed(3));
+      put(q.pos, String(pos)); put(q.sur, '/' + classes.length); const part = borne(m.s / track.LR, 0, 1); put(q.tour, track.laps > 1 ? `${Math.min(track.laps, Math.floor(Math.max(0, m.s) / track.L) + 1)}/${track.laps}` : Math.floor(part * 100) + '%'); put(q.tourN, track.laps > 1 ? 'Tour' : 'Course'); q.prog.style.setProperty('--r', part.toFixed(3));
       for (let k = 0; k < 3; k++) { const e = q.secs.children[k], s = h.st.etats[k] || (k === h.st.k && m.s > 0 ? 'cours' : ''); if (e.dataset.s !== s) e.dataset.s = s; }
-      if (race.humans.length === 1 && race.all.length > 1) liste(v, ord, pos);
+      if (race.humans.length === 1 && race.all.length > 1) liste(v, ord, ord.indexOf(h) + 1, classes);
       // prochain virage
       const s = m.s0, w = m.done || !REG.camera.copilote ? null : tournants.find(t => t.s1 > s + 4) || (track.open ? null : tournants[0]); let d = w ? w.s0 - s : 1e9; if (d < -400) d += track.L; const vu = w && d < 60 + m.vf * 3.2 && d < track.LR - m.s; cl(q.vir, 'on', vu && m.t > 0 && !race.over); if (vu) { if (v.vir !== w) { v.vir = w; const [, n, mot] = Regard.note(w), i = tournants.indexOf(w), x = tournants[i + 1]; q.virF.innerHTML = fleche(w); q.vir.dataset.f = n < 3 ? 3 : n < 5 ? 2 : 1; put(q.virN, mot); q.virP.innerHTML = x && x.s0 - w.s1 < 45 ? 'puis' + fleche(x) : ''; } put(q.virD, d < 8 ? '' : Math.round(d / 10) * 10 + ' m'); q.vir.style.setProperty('--p', borne(1 - d / 150, 0, 1).toFixed(2)); }
       prochain(v, m); if (v.vol) { v.vol.reste -= dt * 6; if (v.vol.reste <= 0) v.vol = null; } cl(q.vol, 'on', v.vol); v.el.classList.toggle('envol', !!m.air && m.vol > .1); if (v.vol) { put(q.volN, v.vol.nom); put(q.volT, v.vol.a); put(q.volD, v.vol.b); cl(q.vol, 'frole', v.vol.frole); cl(q.vol, 'fini', v.vol.fini); }
@@ -393,9 +411,9 @@
     const w = v.mot; if (w) { if (w.neuf) { w.neuf = false; put(q.motD, w.t); q.motD.className = 'motd'; void q.motD.offsetWidth; q.motD.className = 'motd on ' + (w.n < 0 ? 'rate' : 'n' + w.n); } if ((w.reste -= dt) <= 0) { v.mot = null; q.motD.className = 'motd'; } }
   }
   // Liste des positions : chaque ligne glisse à sa nouvelle place
-  function liste(v, ord, pos) {
+  function liste(v, ord, pos, classes) {
     const q = v.q.liste, moi = v.h, n = innerHeight < 560 ? 3 : 6; let a = Math.max(0, Math.min(ord.length - n, pos - Math.ceil(n / 2))); q.style.height = Math.min(n, ord.length) * 2.1 + 'em';
-    ord.forEach((o, i) => { let e = v.rangs.get(o); if (!e) { e = document.createElement('div'); e.innerHTML = `<em></em><i style="background:${o.dot || o.color}"></i><span>${esc(o.human ? o.name : { but: o.name, boss: 'Boss', moi: 'Mon record', live: 'IA du moment' }[o.tag] || o.name.split(',')[0])}</span><b></b>`; cl(e, 'moi', o.human); q.append(e); v.rangs.set(o, e); } e.style.transform = `translateY(${(i - a) * 2.1}em)`; e.style.opacity = i >= a && i < a + n ? 1 : 0; put(e.firstChild, String(i + 1)); const d = o === moi ? 0 : ecart(o, moi); put(e.lastChild, o === moi ? (track.points ? nombre(o.c.pts) : o.res ? sec(o.res) : '') : moi.c.s > 12 && o.c.s > 12 ? signe(d, 1) : ''); cl(e.lastChild, 'dn', d < 0 && o !== moi); });
+    ord.forEach((o, i) => { let e = v.rangs.get(o); if (!e) { e = document.createElement('div'); e.innerHTML = `<em></em><i style="background:${o.dot || o.color}"></i><span>${esc(o.human ? o.name : { but: o.name, boss: 'Boss', moi: 'Mon record', live: 'IA du moment' }[o.tag] || o.name.split(',')[0])}</span><b></b>`; cl(e, 'moi', o.human); q.append(e); v.rangs.set(o, e); } e.style.transform = `translateY(${(i - a) * 2.1}em)`; e.style.opacity = i >= a && i < a + n ? 1 : 0; put(e.firstChild, repere(o) ? '–' : String(classes.indexOf(o) + 1)); const d = o === moi ? 0 : ecart(o, moi); put(e.lastChild, o === moi ? (track.points ? nombre(o.c.pts) : o.res ? sec(o.res) : '') : moi.c.s > 12 && o.c.s > 12 ? signe(d, 1) : ''); cl(e.lastChild, 'dn', d < 0 && o !== moi); });
   }
 
   /* ---------- son : tout passe par audio.js ---------- */
@@ -404,7 +422,7 @@
   function image(dt, liste, f, cockpit) {
     if (!SON) return; const course = phase === 'course' && race; let tension = 0;
     if (course && race.humans[0]) { const h = race.humans[0], p = borne(h.c.s / track.LR, 0, 1); tension = borne(p * .6 + (track.laps > 1 && h.st.tour === track.laps - 1 ? .25 : 0) + (h.c.combo > (track.points ? 1500 : .5) ? .15 : 0), 0, 1); }
-    son('image', { dt, objets: track.objets, theme: track.theme, course: !!course, tension, oreille: { x: f?.x || 0, y: f?.y || 0, h: f?.h || 0, cockpit: !!cockpit }, voitures: liste.map(([id, moi, c, p]) => ({ id, moi, x: p.x, y: p.y, h: p.h, vf: c.vf, vl: c.vl, gaz: c.gas || 0, hb: !!c.hb, pad: !!c.pad, bump: Math.max(c.bump || 0, c.sonBump || 0), choc: c.sonChoc || 0, sol: c.sol?.type || null, air: !!c.air, vol: c.vol || 0, alt: c.alt || 0, pts: c.pts || 0, mult: c.mult || 1, chaine: c.chaine || 0, hold: c.hold || 0, ...DEP?.son(c), fini: !!c.done, mort: !!c.dead, drift: borne((Math.abs(c.slip || 0) - .1) / .45, 0, 1), combo: (c.combo || 0) / (track.points ? 4000 : 1) })) }); for (const [, , c] of liste) c.sonChoc = c.sonBump = 0;
+    son('image', { dt, objets: track.objets, theme: track.theme, course: !!course, tension, final: !!course && !!race.humans[0] && (track.laps > 1 ? race.humans[0].st.tour === track.laps - 1 : race.humans[0].c.s > track.LR * .72), oreille: { x: f?.x || 0, y: f?.y || 0, h: f?.h || 0, cockpit: !!cockpit }, voitures: liste.map(([id, moi, c, p]) => ({ id, moi, x: p.x, y: p.y, h: p.h, vf: c.vf, vl: c.vl, gaz: c.gas || 0, hb: !!c.hb, pad: !!c.pad, bump: Math.max(c.bump || 0, c.sonBump || 0), choc: c.sonChoc || 0, sol: c.sol?.type || null, air: !!c.air, vol: c.vol || 0, alt: c.alt || 0, pts: c.pts || 0, mult: c.mult || 1, chaine: c.chaine || 0, hold: c.hold || 0, ...DEP?.son(c), fini: !!c.done, mort: !!c.dead, drift: borne((Math.abs(c.slip || 0) - .1) / .45, 0, 1), combo: (c.combo || 0) / (track.points ? 4000 : 1) })) }); for (const [, , c] of liste) c.sonChoc = c.sonBump = 0;
   }
 
   /* ---------- dessins 2D ---------- */
@@ -433,7 +451,7 @@
     Sim.RAYS.forEach((a, i) => { const d = Math.max(0, c.inp[i]), q = -Math.PI / 2 - a, f = Math.abs(a) > 1.2 ? cx - 4 : R, len = d * f; g.strokeStyle = COL.line; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(q) * f, cy + Math.sin(q) * f); g.stroke(); g.strokeStyle = d < .28 ? '#ff5a4a' : AI; g.lineWidth = 5; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(q) * len, cy + Math.sin(q) * len); g.stroke(); });
     g.fillStyle = COL.ink; g.beginPath(); g.arc(cx, cy, 7, 0, 7); g.fill();
     g.font = '600 13px Saira,sans-serif'; const x = w * .74, bw = w - x; const bar = (y, t, v, col) => { g.fillStyle = COL.ink; g.fillText(t, x, y); g.fillStyle = COL.line; g.fillRect(x, y + 6, bw, 8); g.fillStyle = col; g.fillRect(x + bw / 2, y + 6, v * bw / 2, 8); };
-    if (track.drift) { g.fillStyle = COL.ink; g.fillText(c.hb ? 'Frein main' : Math.abs(c.slip) > .12 ? 'Drift' : 'Grip', x, 138); } bar(22, 'Volant', -(c.tst || 0), AI); bar(64, (c.tgas || 0) < 0 ? 'Frein' : 'Gaz', c.tgas || 0, (c.tgas || 0) < 0 ? '#ff5a4a' : AI); g.fillStyle = COL.ink; g.fillText(Math.round(Math.abs(c.vf) * 3.6) + ' km/h', x, 118);
+    if (track.drift) { g.fillStyle = COL.ink; g.fillText(c.hb ? 'Frein à main' : Math.abs(c.slip) > .12 ? 'Drift' : 'Adhérence', x, 138); } bar(22, 'Volant', -(c.tst || 0), AI); bar(64, (c.tgas || 0) < 0 ? 'Frein' : 'Gaz', c.tgas || 0, (c.tgas || 0) < 0 ? '#ff5a4a' : AI); g.fillStyle = COL.ink; g.fillText(Math.round(Math.abs(c.vf) * 3.6) + ' km/h', x, 118);
   }
 
   /* Schéma du cerveau de l'IA suivie : entrées à gauche, neurones cachés au milieu, commandes à droite. Il dessine les deux générations de cerveaux. */
@@ -458,7 +476,7 @@
     if (!r) return (T.away ? 'Départ depuis un endroit au hasard, pour apprendre tous les virages. ' : `Meilleure distance : ${Math.round(Math.max(0, ...H.map(h => h[1])) * 100)} % du circuit. Les meilleures font des enfants. `) + acquis;
     const f = T.records[0]; return f === r ? `Première arrivée à la génération ${r.gen}. Maintenant elles cherchent ${track.points ? 'les points' : 'la vitesse'}.` : `${pluriel(last[3], 'arrivée')} à la dernière génération. ${track.points ? Format.pts((f.time - r.time) * 1000) + ' gagnés' : (f.time - r.time).toFixed(1).replace('.', ',') + ' s gagnées'} depuis la première arrivée (gén. ${f.gen}).`;
   }
-  function ui() { set('nGen', String(T.gen)); set('nAlive', speed ? String(T.alive) : '–'); set('nRec', !T.record ? '–' : track.points ? nombre(Sim.ptsDe(T.record.time)) : sec(T.record.time, T.record.time < 60 ? 2 : 1)); set('lEq', Equipe.nombre ? `${Equipe.nombre > 1 ? Equipe.nombre + ' autres équipes' : '1 autre équipe'} sur les autres cœurs, ${nombre(Equipe.gens)} générations` : ''); set('say', say()); set('lNom', track.name); if (chartGen !== T.gen) { chartGen = T.gen; drawChart(); } }
+  function ui() { set('nGen', String(T.gen)); set('nAlive', speed ? String(T.alive) : '–'); set('nRec', !T.record ? '–' : track.points ? nombre(Sim.ptsDe(T.record.time)) : sec(T.record.time, T.record.time < 60 ? 2 : 1)); set('lEq', Equipe.nombre ? `${Equipe.nombre > 1 ? Equipe.nombre + ' autres équipes apprennent' : 'Une autre équipe apprend'} en même temps, ${nombre(Equipe.gens)} générations` : ''); set('say', say()); set('lNom', track.name); if (chartGen !== T.gen) { chartGen = T.gen; drawChart(); } }
   const SP = [[1, '×1'], [3, '×3'], [10, '×10'], [0, 'Turbo']]; $('speeds').innerHTML = SP.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('');
   function setSpeed(v) { speed = v; demo = null; follow = null; snap = true; for (const b of $('speeds').children) b.setAttribute('aria-pressed', +b.dataset.v === v); }
   $('speeds').onclick = e => { const b = e.target.closest('button'); if (b) { setSpeed(+b.dataset.v); jouer('valider'); } };
@@ -526,13 +544,13 @@
     world.showRays(phase === 'labo' && showRays && seen && !seen.dead ? { x: f.x, y: f.y, h: f.h + (T.nw === Sim.NW2 && seen.vf > 5 ? Math.atan2(seen.vl, seen.vf) : 0) } : null); if (phase !== 'pause' || race?.salon) world.fx(dt);
     if (cam) { [inset, low] = Menu.cadre(); world.camera('libre', { x: f.x, y: f.y, h: f.h, vf: 0, vl: 0, ...cam }, dt, true, inset, low, 0); }
     else if (race && surPodium && phase === 'fin') {
-      const g = race.salon ? race.order()[0] : race.humans.reduce((m, h) => h.res && h.res < m.res ? h : m, race.humans[0]); f = pose(g.c, acc / DT); [inset, low] = Menu.cadre(); const c = CINE?.podium?.(track, { ...f, idx: g.c.idx }, tPodium += dt);
+      const g = race.salon ? AMIS.vainqueur(race) : race.humans.reduce((m, h) => h.res && h.res < m.res ? h : m, race.humans[0]); f = pose(g.c, acc / DT); [inset, low] = Menu.cadre(); const c = CINE?.podium?.(track, { ...f, idx: g.c.idx }, tPodium += dt);
       if (c) world.camera('libre', { x: f.x, y: f.y, h: f.h, vf: 0, vl: 0, ...c, fov: c.fov * (innerWidth < 760 ? 1.45 : 1) }, dt, true, inset, low, 0); else world.camera('vitrine', f, dt, false, inset, low, 0);
     }
     else if (race && parVue()) { const regle = Menu.plateau === 'camera', c = regle && views.length < 2 ? Menu.cadre() : [0, 0]; views.forEach((v, i) => world.camera(camMode, v.f, phase === 'pause' && !race.salon && !regle ? 0 : dt, snap, c[0], c[1], i)); }
     else world.camera(camMode, f, dt, snap, inset, low, 0);
     snap = false; const noir = cam?.voile || 0; if (noir !== fondu) { fondu = noir; $('fondu').style.opacity = noir; } world.flush(); world.render(); AMIS?.image(world); if (frame % 2 && (phase === 'course' || phase === 'labo' || phase === 'pause')) drawMap(dots);
-    image(dt, sons, f, camMode === 'capot' && race); if (now - saved > 8000 && !(race && !race.over)) { saved = now; pack(); } if (phase === 'menu' && frame % 15 === 0 && !AMIS?.actif()) apprendreFiches(); // en salon, aucun calcul qui fige : le départ est commun
+    image(dt, sons, f, camMode === 'capot' && race); if (now - saved > 8000 && !(race && !race.over)) { saved = now; pack(); } if (phase === 'menu' && frame % 15 === 0 && !AMIS?.actif()) { if (Menu.ecran === 'salon' && picked?.has('niveau') && bande.L.length < 3) adversaires(1); else apprendreFiches(); } // en salon, aucun calcul qui fige : le départ est commun
   }
   // Les fiches des circuits se calculent une par une quand rien ne presse
   function apprendreFiches() { const id = Circuits.TOUS.find(i => !Circuits.connue(i)); if (!id) return; const f = Circuits.fiche(id, track.id === id); let xp = 0; for (const p of Scores.seats) xp += Profil.rattraper(p.id, f); if (xp && !Circuits.TOUS.some(i => !Circuits.connue(i))) for (const p of Scores.seats) Profil.verifier(p.id); Menu.fiche(id, xp); }
@@ -542,16 +560,16 @@
   function devantCamera(p) { if (REG.camera.transp || views.length > 1 || camMode !== 'suivre' || phase !== 'course') return false; const f = views[0].f, x = p.x - f.x, y = p.y - f.y, co = Math.cos(f.h), si = Math.sin(f.h), d = -(x * co + y * si); return d > 1.5 && d < 10 && Math.abs(-x * si + y * co) < 1.6; }
   function imageCourse(dt, dots, sons) {
     const direct = race.salon, fige = phase === 'pause' && !direct; if (phase === 'intro') { intro.t += dt; const v = intro.passe ? null : CINE.intro(track, intro.t); if (!v) finIntro(); else intro.v = v; }
-    if (!fige) Mobile.image(dt, attendTour); if (!fige && !attendTour && (direct || !Mobile.fige()) && phase !== 'intro') { /* en direct, l'heure est la même pour tous : après une image lente ou une page cachée, on rattrape */ if (direct) { const t = performance.now(); acc = Math.min(acc + (t - direct.lu) / 1000, 150); direct.lu = t; } else acc = Math.min(acc + dt, .1); let pas = 0; while (acc >= DT && race && pas++ < 240) { raceTick(); acc -= DT; } } crunch(fige ? 6 : Equipe.nombre ? .5 : race.over || race.wait > 0 ? 5 : tactile ? 1.5 : 3); // les autres coeurs travaillent : on laisse l'image tranquille
+    if (!fige) Mobile.image(dt, attendTour); if (!fige && !attendTour && (direct || !Mobile.fige()) && phase !== 'intro') { if (direct) rattraper(240); else { acc = Math.min(acc + dt, .1); let pas = 0; while (acc >= DT && race && pas++ < 240) { raceTick(); acc -= DT; } } } crunch(fige ? 6 : Equipe.nombre ? .5 : race.over || race.wait > 0 ? 5 : tactile ? 1.5 : 3); // les autres coeurs travaillent : on laisse l'image tranquille
     const a = Math.min(1, acc / DT), libre = phase === 'intro';
     views.forEach((v, i) => {
       const m = v.h.c, p = pose(m, a), elan = DEP ? DEP.coup(m) : 0; if (direct) AMIS.grille(v.h, p, m, race); v.vrai = { x: p.x, y: p.y }; if (views.length > 1) coteACote(m, p, i); if (v.f && !snap) { p.dx = p.x - v.f.x; p.dy = p.y - v.f.y; } v.f = p; dots.unshift([p.x, p.y, v.h.dot, 6]); sons.push([v.h.id, true, m, p]);
-      if (camMode !== 'capot' || views.every((o, j) => j >= i || Math.hypot(p.x - o.f.x, p.y - o.f.y) > 1.6)) show(m, p, v.h.color, fige ? 0 : dt); /* deux cockpits confondus : un seul est dessiné */ p.vf += elan; if (!libre) viewHud(v, fige ? 0 : dt, race.order(v.h));
+      if (direct?.spectateur) return; if (camMode !== 'capot' || views.every((o, j) => j >= i || Math.hypot(p.x - o.f.x, p.y - o.f.y) > 1.6)) show(m, p, v.h.color, fige ? 0 : dt); /* deux cockpits confondus : un seul est dessiné */ p.vf += elan; if (!libre) viewHud(v, fige ? 0 : dt, race.order(v.h));
     });
     DEP?.image(race); for (const o of race.rivals) { const p = pose(o.c, a); if (direct) { AMIS.grille(o, p, o.c, race); o.aff = p; if (o.cache) continue; } DEP?.placer(o.c, p); if (camMode === 'circuit' || libre || views.every(v => Math.hypot(p.x - v.vrai.x, p.y - v.vrai.y) > 1.2) && !devantCamera(p)) show(o.c, p, o.color, fige ? 0 : dt); dots.unshift([p.x, p.y, o.dot || o.color, direct ? 5 : 4]); sons.push([o.name, false, o.c, p]); }
     // arrivé avant les autres : on suit ceux qui courent encore
     const vu = direct && AMIS.spectacle(race); if (vu !== (direct?.regarde || null)) { if (direct) direct.regarde = vu; snap = true; }
-    if (vu) { const q = { ...vu.aff }, z = direct.avant; if (z && !snap) { q.dx = q.x - z.x; q.dy = q.y - z.y; } direct.avant = q; views[0].f = q; }
+    if (vu) { for (const s of sons) s[1] = s[2] === vu.c; if (direct.spectateur) { dots.pop(); sons.shift(); } const q = { ...vu.aff }, z = direct.avant; if (z && !snap) { q.dx = q.x - z.x; q.dy = q.y - z.y; } direct.avant = q; views[0].f = q; }
     return views[0].f;
   }
   function imageReplay(dt, dots, sons) {
@@ -588,10 +606,10 @@
   DEP?.init({ world, jouer, store, calme, vibrer(f, ms, i, doux) { vibrer(f, ms, i); if (REG.vib && tactile && !doux) navigator.vibrate?.(ms); } });
   Menu.init({
     get track() { return track; }, get T() { return T; }, get race() { return race; }, get res() { return res; }, get phase() { return phase; }, get picked() { return picked ||= deBase(); }, set picked(v) { picked = v; }, get filter() { return filter; }, set filter(v) { filter = v; }, get qualite() { return String(auto); }, get replay() { return replay; }, get niveauQ() { return world.level; },
-    fantomeBut, REG, PLACES, AI, BOSS, sec, tactile: () => tactile, plein: Mobile.plein, esc, de, pluriel, label, colorOf, deBase, rivals, rowsOf, son, jouer, askName, fermerNom, charger, startRace, openGrid, pause, reprendre, quitter, finSalon, annoncer: (t, s, c) => annoncer(views[0], t, esc(s), c), saison, labo, revoir, finRevoir, passer: () => { if (intro) { intro.passe = true; finIntro(); } }, setQ, appliquer, bouton, reveiller, orbite, garage: GAR,
+    fantomeBut, REG, PLACES, AI, BOSS, sec, tactile: () => tactile, plein: Mobile.plein, esc, de, pluriel, label, colorOf, deBase, rivals, rowsOf, son, jouer, askName, fermerNom, charger, startRace, openGrid, pause, reprendre, quitter, finSalon, commandes, enFond, annoncer: (t, s, c) => annoncer(views[0], t, esc(s), c), saison, labo, revoir, finRevoir, passer: () => { if (intro) { intro.passe = true; finIntro(); } }, setQ, appliquer, bouton, reveiller, orbite, garage: GAR,
   });
   Mobile.init({ REG, tactile: () => tactile, get phase() { return phase; }, get race() { return race; }, get track() { return track; }, appliquer, pause, jouer, redessiner: () => { if (Menu.ecran) Menu.maj(); }, replacer: () => { layout(); if (Menu.ecran) Menu.maj(); } });
-  let id0 = store.get('v') === 2 && store.get('last') || 'tokyo'; if (!Circuits.valable(id0)) id0 = 'tokyo'; store.set('v', 2); setQ(auto); Menu.chargement(id0, true);
+  let id0 = store.get('v') === 2 && store.get('last') || 'stade'; if (!Circuits.valable(id0)) id0 = 'stade'; /* première visite : le circuit le plus simple */ store.set('v', 2); setQ(auto); Menu.chargement(id0, true);
   const debut = enCharge = { id: id0 }; debut.p = new Promise(ok => setTimeout(async () => { await decor(() => load(id0, false, !!world.charger)); if (enCharge === debut) enCharge = null; appliquer(); setSpeed(3); $('bCam').textContent = 'Vue : ' + CAMS[camMode].toLowerCase(); last = performance.now(); if (!enCharge) Menu.chargement(null); Menu.aller('titre'); (document.fonts?.ready || Promise.resolve()).then(() => { chartGen = -1; }); requestAnimationFrame(tick); Scores.flush(); window.__dbg.pret = true; ok(); }, 60));
   window.__dbg = { quitter, get T() { return T; }, get race() { return race; }, get views() { return views; }, get reperes() { return reperes; }, commandes, get phase() { return phase; }, get res() { return res; }, get replay() { return replay; }, crunch, world, startRace, openGrid, pause, revoir, charger };
 }

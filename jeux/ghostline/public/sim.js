@@ -1,6 +1,28 @@
 /* Simulation partagée : circuit, physique, capteurs, réseau de neurones, évolution.
    Aucun rendu ici : le même fichier tourne dans la page et dans Node (tests, entraînement). */
 const Sim = (() => {
+  /* ---------- calculs identiques partout ----------
+     Les navigateurs et Node n'arrondissent pas tous sin, cos, atan2, pow et hypot pareil : un dernier chiffre différent peut changer un choc, donc un temps, et le serveur refusait alors un tour honnête.
+     HYP refait exactement le calcul de Chrome et de Node : rien ne change pour eux, et Safari ou Firefox donnent la même chose.
+     SIN, COS, ATAN2 et P125 (puissance 1,25) n'utilisent que des opérations exactes par norme. Seules les voitures « fixées » (Sim.fixer) s'en servent : celles des joueurs.
+     Le temps enregistré garde alors `m: 1` ; sans `m`, un ancien temps se rejoue avec les fonctions du navigateur, comme avant. */
+  function HYP(a, b) {
+    a = Math.abs(a); b = Math.abs(b); const m = a > b ? a : b; if (m === 0) return 0; if (m === Infinity) return Infinity; if (!(m > 0)) return NaN;
+    let n = a / m, t = n * n, s = t, c = s - t; n = b / m; t = n * n - c; s = s + t; return Math.sqrt(s) * m;
+  }
+  function trigo(x, dec) { // réduction à [-pi/4, pi/4], puis polynômes de fdlibm
+    const k = Math.round(x * .6366197723675814), r = x - k * 1.5707963267341256 - k * 6.077100506506192e-11, z = r * r;
+    if ((k + dec) & 1) { const c = z * (4.16666666666666019037e-02 + z * (-1.38888888888741095749e-03 + z * (2.48015872894767294178e-05 + z * (-2.75573143513906633035e-07 + z * (2.08757232129817482790e-09 + z * -1.13596475577881948265e-11))))), v = 1 - (.5 * z - z * c); return (k + dec) & 2 ? -v : v; }
+    const v = r + r * z * (-1.66666666666666324348e-01 + z * (8.33333333332248946124e-03 + z * (-1.98412698298579493134e-04 + z * (2.75573137070700676789e-06 + z * (-2.50507602534068634195e-08 + z * 1.58969099521155010221e-10))))); return (k + dec) & 2 ? -v : v;
+  }
+  const SIN = x => trigo(x, 0), COS = x => trigo(x, 1);
+  function ATAN2(y, x) {
+    const a = Math.abs(x), b = Math.abs(y); if (a === 0 && b === 0) return 0; const inv = b > a; let u = inv ? a / b : b / a, base = 0; if (u > .4142135623730951) { u = (u - 1) / (u + 1); base = .7853981633974483; } // u entre -0,414 et 0,414
+    const z = u * u, w = z * z, s1 = z * (3.33333333333329318027e-01 + w * (1.42857142725034663711e-01 + w * (9.09088713343650656196e-02 + w * (6.66107313738753120669e-02 + w * (4.97687799461593236017e-02 + w * 1.62858201153657823623e-02))))), s2 = w * (-1.99999999998764832476e-01 + w * (-1.11111104054623557880e-01 + w * (-7.69187620504482999495e-02 + w * (-5.83357013379057348645e-02 + w * -3.65315727442169155270e-02))));
+    let r = base + (u - u * (s1 + s2)); if (inv) r = 1.5707963267948966 - r; if (x < 0) r = 3.141592653589793 - r; return y < 0 ? -r : r;
+  }
+  const P125 = x => x * Math.sqrt(Math.sqrt(x));
+  const at2 = (c, y, x) => c.fixe ? ATAN2(y, x) : Math.atan2(y, x), cosi = (c, x) => c.fixe ? COS(x) : Math.cos(x), sinu = (c, x) => c.fixe ? SIN(x) : Math.sin(x);
   const HW = 7.5, Sim_HW = HW; // demi-largeur de piste par défaut (m)
   const CAR = 1.15;          // marge carrosserie / mur (m)
   const DT = 1 / 60;
@@ -58,7 +80,7 @@ const Sim = (() => {
     const n = pts.length, raw = [];
     for (let i = 0; i < n; i++) {
       const p = [pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]];
-      const T = [0]; for (let k = 1; k < 4; k++) T[k] = T[k - 1] + Math.sqrt(Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]));
+      const T = [0]; for (let k = 1; k < 4; k++) T[k] = T[k - 1] + Math.sqrt(HYP(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]));
       for (let j = 0; j < 60; j++) {
         const t = T[1] + (T[2] - T[1]) * j / 60, q = [0, 1].map(d => {
           const L = (a, b, ta, tb) => a + (b - a) * (t - ta) / (tb - ta);
@@ -68,7 +90,7 @@ const Sim = (() => {
         raw.push(q);
       }
     }
-    const cum = [0]; for (let i = 1; i <= raw.length; i++) { const a = raw[i - 1], b = raw[i % raw.length]; cum[i] = cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]); }
+    const cum = [0]; for (let i = 1; i <= raw.length; i++) { const a = raw[i - 1], b = raw[i % raw.length]; cum[i] = cum[i - 1] + HYP(b[0] - a[0], b[1] - a[1]); }
     const total = cum[raw.length], N = Math.round(total); let k = 0; const out = [];
     for (let i = 0; i < N; i++) {
       const s = total * i / N; while (cum[k + 1] < s) k++;
@@ -86,7 +108,7 @@ const Sim = (() => {
   const GARNI = { stade: ['pneus', 'beton', 'caisse', 'beton'], tokyo: ['voiture', 'beton', 'conteneur', 'caisse', 'voiture'], touge: ['rocher', 'baril', 'beton'], canyon: ['rocher', 'baril', 'voiture', 'rocher'], boue: ['tronc', 'rocher', 'arbre', 'tronc'] };
   function poser(t, type, i, off, tour = 0, saut = false) { // ajoute un objet, orienté comme la route plus `tour`
     const [L, l, h] = OBJETS[type], x = t.X[i] - t.TY[i] * off, y = t.Y[i] + t.TX[i] * off, a = Math.atan2(t.TY[i], t.TX[i]) + tour, r = l / 2, n = Math.max(1, Math.ceil((L - l) / (l * .8)) + 1);
-    t.objets.push({ type, x, y, h: a, s: t.S[i], i, off, saut, L, l, haut: h }); for (let k = 0; k < n; k++) { const d = n > 1 ? (k / (n - 1) - .5) * (L - l) : 0; t.obs.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, r, h, i, saut, o: t.objets.length - 1 }); }
+    const af = ATAN2(t.TY[i], t.TX[i]) + tour; t.objets.push({ type, x, y, h: a, s: t.S[i], i, off, saut, L, l, haut: h }); for (let k = 0; k < n; k++) { const d = n > 1 ? (k / (n - 1) - .5) * (L - l) : 0; t.obs.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, fx: x + COS(af) * d, fy: y + SIN(af) * d, r, h, i, saut, o: t.objets.length - 1 }); }
     return L * Math.abs(Math.sin(tour)) + l * Math.abs(Math.cos(tour));
   }
   function garnir(t, o) { // répartit tremplins, bosses, boue et obstacles, toujours de la même façon pour un circuit donné
@@ -118,11 +140,11 @@ const Sim = (() => {
     const P = resample(pts), NB = P.length, F64 = n => new Float64Array(n); let fin = 0;
     let X = F64(NB), Y = F64(NB), TX = F64(NB), TY = F64(NB), K = F64(NB), Z = o.z && F64(NB), G = o.z && F64(NB);
     P.forEach((p, i) => { X[i] = p[0]; Y[i] = p[1]; });
-    for (let i = 0; i < NB; i++) { const a = (i + NB - 1) % NB, b = (i + 1) % NB, l = Math.hypot(X[b] - X[a], Y[b] - Y[a]); TX[i] = (X[b] - X[a]) / l; TY[i] = (Y[b] - Y[a]) / l; }
+    for (let i = 0; i < NB; i++) { const a = (i + NB - 1) % NB, b = (i + 1) % NB, l = HYP(X[b] - X[a], Y[b] - Y[a]); TX[i] = (X[b] - X[a]) / l; TY[i] = (Y[b] - Y[a]) / l; }
     for (let i = 0; i < NB; i++) { const a = (i + NB - 4) % NB, b = (i + 4) % NB; let d = Math.atan2(TY[b], TX[b]) - Math.atan2(TY[a], TX[a]); d -= Math.round(d / 2 / Math.PI) * 2 * Math.PI; K[i] = d / 8; }
     // Altitude le long de l'axe (cosinus entre les repères) et pente
     if (o.z) {
-      const S = F64(NB + 1); for (let i = 0; i < NB; i++) S[i + 1] = S[i] + Math.hypot(X[(i + 1) % NB] - X[i], Y[(i + 1) % NB] - Y[i]);
+      const S = F64(NB + 1); for (let i = 0; i < NB; i++) S[i + 1] = S[i] + HYP(X[(i + 1) % NB] - X[i], Y[(i + 1) % NB] - Y[i]);
       for (let i = 0; i < NB; i++) { const u = S[i] / S[NB]; let k = 0; while (o.z[k + 1][0] < u) k++; const [a, b] = [o.z[k], o.z[k + 1]], f = (u - a[0]) / (b[0] - a[0]); Z[i] = a[1] + (b[1] - a[1]) * f; }
       for (let it = 0; it < 500; it++) { let p = Z[NB - 1]; const z0 = Z[0]; for (let i = 0; i < NB; i++) { const c = Z[i]; Z[i] = (p + 2 * c + (i + 1 < NB ? Z[i + 1] : z0)) / 4; p = c; } }
       for (let i = 0; i < NB; i++) G[i] = (Z[(i + 1) % NB] - Z[(i + NB - 1) % NB]) / 2;
@@ -131,12 +153,12 @@ const Sim = (() => {
     // Entre les échantillons `coupe` et `coupe + 1`, la route s'arrête : les deux bouts sont loin l'un de l'autre.
     let coupe = -1;
     if (o.fin) {
-      let bd = 1e9; const [fx, fy] = pts[o.fin]; for (let i = 0; i < NB; i++) { const d = Math.hypot(X[i] - fx, Y[i] - fy); if (d < bd) { bd = d; fin = i; } }
+      let bd = 1e9; const [fx, fy] = pts[o.fin]; for (let i = 0; i < NB; i++) { const d = HYP(X[i] - fx, Y[i] - fy); if (d < bd) { bd = d; fin = i; } }
       const cut = a => { if (!a) return a; const r = F64(fin + APRES + AVANT); r.set(a.subarray(0, fin + APRES)); r.set(a.subarray(NB - AVANT), fin + APRES); return r; };
       [X, Y, TX, TY, K, Z, G] = [X, Y, TX, TY, K, Z, G].map(cut); coupe = fin + APRES - 1;
     }
     const N = X.length, S = F64(N + 1), SEG = F64(N);
-    for (let i = 0; i < N; i++) { const b = (i + 1) % N; SEG[i] = i === coupe ? 1 : Math.hypot(X[b] - X[i], Y[b] - Y[i]); S[i + 1] = S[i] + SEG[i]; }
+    for (let i = 0; i < N; i++) { const b = (i + 1) % N; SEG[i] = i === coupe ? 1 : HYP(X[b] - X[i], Y[b] - Y[i]); S[i + 1] = S[i] + SEG[i]; }
     const M = HW + 4, x0 = Math.min(...X) - M - 2, y0 = Math.min(...Y) - M - 2, x1 = Math.max(...X) + M + 2, y1 = Math.max(...Y) + M + 2;
     const W = Math.ceil(x1 - x0) + 1, H = Math.ceil(y1 - y0) + 1;
     const D = new Float32Array(W * H).fill(HW + 6), I = new Int32Array(W * H).fill(-1);
@@ -144,7 +166,7 @@ const Sim = (() => {
       if (i === coupe) continue; const b = (i + 1) % N, ex = X[b] - X[i], ey = Y[b] - Y[i], L2 = ex * ex + ey * ey;
       const cx = Math.round(X[i] - x0), cy = Math.round(Y[i] - y0), R = Math.ceil(M);
       for (let gy = Math.max(0, cy - R); gy <= Math.min(H - 1, cy + R); gy++) for (let gx = Math.max(0, cx - R); gx <= Math.min(W - 1, cx + R); gx++) {
-        const px = gx + x0 - X[i], py = gy + y0 - Y[i], t = Math.max(0, Math.min(1, (px * ex + py * ey) / L2)), d = Math.hypot(px - t * ex, py - t * ey), g = gy * W + gx;
+        const px = gx + x0 - X[i], py = gy + y0 - Y[i], t = Math.max(0, Math.min(1, (px * ex + py * ey) / L2)), d = HYP(px - t * ex, py - t * ey), g = gy * W + gx;
         if (d < D[g]) { D[g] = d; I[g] = i; }
       }
     }
@@ -168,7 +190,7 @@ const Sim = (() => {
   // Le circuit se croise-t-il / virages trop serrés ?
   function valid(t) {
     let kmax = 0; for (const k of t.K) kmax = Math.max(kmax, Math.abs(k)); if (kmax > 1 / (t.hw + (t.drift ? 2.8 : 5.5))) return false;
-    for (let i = 0; i < t.N; i += 4) for (let j = i + 45; j < t.N; j += 4) { if (t.N - j + i < 45) break; if (Math.hypot(t.X[i] - t.X[j], t.Y[i] - t.Y[j]) < t.hw * 2 + 6) return false; }
+    for (let i = 0; i < t.N; i += 4) for (let j = i + 45; j < t.N; j += 4) { if (t.N - j + i < 45) break; if (HYP(t.X[i] - t.X[j], t.Y[i] - t.Y[j]) < t.hw * 2 + 6) return false; }
     return true;
   }
   function randomTrack(seed, genre) {
@@ -225,12 +247,14 @@ const Sim = (() => {
   /* ---------- voiture ---------- */
   function newCar(t, at) {
     const i = at ?? t.N - 6, h = Math.atan2(t.TY[i], t.TX[i]);
-    return { x: t.X[i], y: t.Y[i], h, vx: 0, vy: 0, vf: 0, vl: 0, r: 0, st: 0, gas: 0, tst: 0, idx: i, i0: i, off: 0, s: at == null ? t.S[i] - t.L : 0, t: 0, tick: 0, dead: false, done: false, time: 0, best: -9, s0: t.S[i], hb: 0, slip: 0, bonus: 0, combo: 0, bestT: 0, hits: 0, pad: false, inp: new Float32Array(NI2), hid: new Float32Array(Math.max(NH, NH2)), alt: 0, vz: 0, air: false, vol: 0, sol: null, pts: 0, mult: 1, chaine: 0, perdu: 0, dep: 0 };
+    return { x: t.X[i], y: t.Y[i], h, vx: 0, vy: 0, vf: 0, vl: 0, r: 0, st: 0, gas: 0, tst: 0, idx: i, i0: i, off: 0, s: at == null ? t.S[i] - t.L : 0, t: 0, tick: 0, dead: false, done: false, time: 0, best: -9, s0: t.S[i], hb: 0, slip: 0, bonus: 0, combo: 0, bestT: 0, hits: 0, pad: false, inp: new Float32Array(NI2), hid: new Float32Array(Math.max(NH, NH2)), alt: 0, vz: 0, air: false, vol: 0, sol: null, pts: 0, mult: 1, chaine: 0, perdu: 0, dep: 0, fixe: 0 };
   }
   /* Qualité du départ, décidée pendant le compte à rebours : 2 parfait, 1 bon, 0 normal, -1 moteur noyé.
      `lancer` la pose une fois, sur une voiture arrêtée. L'effet dure moins d'une seconde, et seulement pied au plancher.
      Sans `lancer` (ou avec 0), pas un seul calcul ne change : les anciens temps se rejouent à l'identique. */
   const ELAN = { '-1': [-.52, 54], 1: [.28, 54], 2: [.58, 54] }; // part de la poussée du moteur ajoutée ou perdue, durée en pas
+  // Voiture d'un joueur : mêmes calculs au dernier chiffre près sur tous les appareils et sur le serveur. À appeler sur la grille, avant le premier pas
+  function fixer(t, c) { c.fixe = 1; c.h = ATAN2(t.TY[c.i0], t.TX[c.i0]); return c; }
   function lancer(c, d) { c.dep = d === -1 || d === 1 || d === 2 ? d : 0; return c; }
   function elan(c, vf, gas, eng) {
     const [k, n] = ELAN[c.dep], u = c.tick / n; if (u >= 1) { c.dep = 0; return vf; } if (gas <= 0 || c.hb || c.air || vf < 0) return vf;
@@ -242,10 +266,10 @@ const Sim = (() => {
     c.st += Math.max(-7 * DT, Math.min(7 * DT, steer - c.st)); c.gas = gas;
     const v = c.vf, k = c.st / (8.5 + v * v / (t.drift ? 25 * t.ks : GRIP * 1.22));
     // Drift : le frein à main décroche l'arrière ; en glisse, la voiture pivote plus et accroche moins
-    const sl = t.drift && v > 5 ? Math.atan2(c.vl, v) : 0, sliding = Math.abs(sl) > .13; hb = t.drift && hb ? 1 : 0; c.hb = hb;
+    const sl = t.drift && v > 5 ? at2(c, c.vl, v) : 0, sliding = Math.abs(sl) > .13; hb = t.drift && hb ? 1 : 0; c.hb = hb;
     let rt = v * k; if (t.drift) { rt *= hb ? 1.6 : sliding ? 1.15 : 1; if (rt * sl < 0 && Math.abs(sl) > .75) rt *= Math.max(0, 1 - (Math.abs(sl) - .75) * 4); }
     c.r += (rt - c.r) * Math.min(1, DT * 11); c.h += c.r * DT;
-    const co = Math.cos(c.h), si = Math.sin(c.h); let vf = c.vx * co + c.vy * si, vl = -c.vx * si + c.vy * co;
+    const co = cosi(c, c.h), si = sinu(c, c.h); let vf = c.vx * co + c.vy * si, vl = -c.vx * si + c.vy * co;
     let a = gas > 0 ? gas * ENGINE * (1 - vf / VMAX) : vf > .5 ? gas * BRAKE : vf > -9 ? gas * 9 : 0;
     c.pad = false; for (const p of t.pads) if (c.s0 >= p.s && c.s0 < p.s + p.len && Math.abs(c.off - p.off) < p.w) { c.pad = true; a += PAD; }
     if (hb) a = vf > 1 ? -7 : 0; if (t.G) a -= 9.81 * t.G[c.idx] * (co * t.TX[c.idx] + si * t.TY[c.idx]);
@@ -255,14 +279,14 @@ const Sim = (() => {
     c.vf = vf; c.vl = vl; c.vx = vf * co - vl * si; c.vy = vf * si + vl * co;
     c.x += c.vx * DT; c.y += c.vy * DT; c.t += DT; c.tick++;
     if (t.drift) { // chaque seconde de drift rend du temps
-      c.slip = vf > 9 ? Math.atan2(vl, vf) : 0; const q = Math.abs(c.slip);
+      c.slip = vf > 9 ? at2(c, vl, vf) : 0; const q = Math.abs(c.slip);
       if (q > .12 && !c.done) { const b = BONUS * Math.min(1, (q - .08) / .4) * DT; c.bonus += b; c.combo += b; c.hold = .45; } else if ((c.hold -= DT) <= 0) c.combo = 0;
     }
     const d = dist(t, c.x, c.y);
     if (d > HW - CAR - (solid ? 0 : .3)) { // marge en plus à l'entraînement : évite les lignes trop fragiles
       c.hits++;
       if (!solid) { c.dead = true; return; }
-      const nx = (dist(t, c.x + .5, c.y) - dist(t, c.x - .5, c.y)), ny = (dist(t, c.x, c.y + .5) - dist(t, c.x, c.y - .5)), l = Math.hypot(nx, ny) || 1, vn = (c.vx * nx + c.vy * ny) / l;
+      const nx = (dist(t, c.x + .5, c.y) - dist(t, c.x - .5, c.y)), ny = (dist(t, c.x, c.y + .5) - dist(t, c.x, c.y - .5)), l = HYP(nx, ny) || 1, vn = (c.vx * nx + c.vy * ny) / l;
       c.x -= nx / l * (d - HW + CAR + .02); c.y -= ny / l * (d - HW + CAR + .02);
       if (vn > 0) { c.vx = (c.vx - nx / l * vn * 1.25) * (1 - Math.min(.35, vn * .02)) * .994; c.vy = (c.vy - ny / l * vn * 1.25) * (1 - Math.min(.35, vn * .02)) * .994; c.vf = c.vx * co + c.vy * si; c.vl = -c.vx * si + c.vy * co; }
       c.bump = Math.max(0, vn); if (vn > 1.5) c.combo = 0;
@@ -281,9 +305,9 @@ const Sim = (() => {
      Même modèle que `step`, avec des réglages par circuit (t.phy), des sols (t.zones), des tremplins (t.sauts) et des obstacles (t.obs). */
   const zoneAt = (t, s, off) => { for (const z of t.zones) if (s >= z.s && s < z.s + z.len && Math.abs(off - z.off) < z.w) return z; return null; };
   // Hauteur d'un tremplin ou d'une bosse au point (s, off), au-dessus de la route
-  function rampe(t, s, off) {
+  function rampe(t, s, off, fixe) {
     let h = 0; for (const j of t.sauts) { const u = s - j.s; if (u < 0 || u >= j.len + (j.dos || 0) || Math.abs(off - j.off) > j.w) continue;
-      h = Math.max(h, j.bosse ? j.h * Math.sin(Math.PI * u / j.len) ** 2 : u < j.len ? j.h * (u / j.len) ** 1.25 : j.h * (1 - (u - j.len) / j.dos)); }
+      h = Math.max(h, j.bosse ? j.h * (fixe ? SIN(Math.PI * u / j.len) * SIN(Math.PI * u / j.len) : Math.sin(Math.PI * u / j.len) ** 2) : u < j.len ? j.h * (fixe ? P125(u / j.len) : (u / j.len) ** 1.25) : j.h * (1 - (u - j.len) / j.dos)); }
     return h;
   }
   // Assiette de la voiture pour l'affichage : elle suit le tremplin, puis pique du nez en vol
@@ -299,9 +323,9 @@ const Sim = (() => {
   function pas2(t, c, steer, gas, solid, hb) {
     const HW = t.hw, F = t.phy, z = c.air ? null : t.zones.length ? zoneAt(t, c.s0, c.off) : null, adh = z ? z.g : 1; c.sol = z; c.bump = 0; c.choc = 0;
     c.st += Math.max(-7 * DT, Math.min(7 * DT, steer - c.st)); c.gas = gas; hb = t.drift && hb ? 1 : 0; c.hb = hb;
-    const v = c.vf, sl = t.drift && v > 5 ? Math.atan2(c.vl, v) : 0, sliding = Math.abs(sl) > .13;
+    const v = c.vf, sl = t.drift && v > 5 ? at2(c, c.vl, v) : 0, sliding = Math.abs(sl) > .13;
     if (!c.air) { let rt = v * c.st / (8.5 + v * v / F.ks); if (t.drift) { rt *= hb ? 1.6 : sliding ? 1.15 : 1; if (rt * sl < 0 && Math.abs(sl) > .75) rt *= Math.max(0, 1 - (Math.abs(sl) - .75) * 4); } c.r += (rt - c.r) * Math.min(1, DT * 11); } else c.r *= 1 - DT * .5;
-    c.h += c.r * DT; const co = Math.cos(c.h), si = Math.sin(c.h); let vf = c.vx * co + c.vy * si, vl = -c.vx * si + c.vy * co, a = 0; c.pad = false;
+    c.h += c.r * DT; const co = cosi(c, c.h), si = sinu(c, c.h); let vf = c.vx * co + c.vy * si, vl = -c.vx * si + c.vy * co, a = 0; c.pad = false;
     if (!c.air) {
       a = gas > 0 ? gas * F.eng * (1 - vf / F.vmax) : vf > .5 ? gas * F.frein * (.5 + .5 * adh) : vf > -9 ? gas * 9 : 0;
       for (const p of t.pads) if (c.s0 >= p.s && c.s0 < p.s + p.len && Math.abs(c.off - p.off) < p.w) { c.pad = true; a += PAD; }
@@ -310,18 +334,18 @@ const Sim = (() => {
     vf += (a - vf * (c.air ? .01 : .03)) * DT; if (gas === 0 && Math.abs(vf) < .05) vf = 0; if (c.dep) vf = elan(c, vf, gas, F.eng);
     if (!c.air) { const e = Math.min(.9, Math.abs(c.pad ? 0 : a) / 36), g = (t.drift ? (hb ? F.grip * .44 : sliding ? F.glisse : F.grip * Math.sqrt(1 - e * e)) : F.grip * Math.sqrt(1 - e * e)) * adh * DT; vl -= Math.max(-g, Math.min(g, vl)); }
     c.vf = vf; c.vl = vl; c.vx = vf * co - vl * si; c.vy = vf * si + vl * co; const px = c.x, py = c.y;
-    c.x += c.vx * DT; c.y += c.vy * DT; c.t += DT; c.tick++; c.slip = t.drift && vf > 7 ? Math.atan2(vl, vf) : 0;
+    c.x += c.vx * DT; c.y += c.vy * DT; c.t += DT; c.tick++; c.slip = t.drift && vf > 7 ? at2(c, vl, vf) : 0;
     // murs
     const d = dist(t, c.x, c.y), mou = solid ? 0 : .3;
-    if (d > HW - CAR - mou) { c.hits++; if (!solid) { c.dead = true; return; } const nx = dist(t, c.x + .5, c.y) - dist(t, c.x - .5, c.y), ny = dist(t, c.x, c.y + .5) - dist(t, c.x, c.y - .5), l = Math.hypot(nx, ny) || 1; choc(c, nx / l, ny / l, d - HW + CAR + .02, co, si); }
+    if (d > HW - CAR - mou) { c.hits++; if (!solid) { c.dead = true; return; } const nx = dist(t, c.x + .5, c.y) - dist(t, c.x - .5, c.y), ny = dist(t, c.x, c.y + .5) - dist(t, c.x, c.y - .5), l = HYP(nx, ny) || 1; choc(c, nx / l, ny / l, d - HW + CAR + .02, co, si); }
     // obstacles : cercles, franchissables par-dessus
-    if (t.obs.length) for (let k = t.obsA[c.idx]; k < t.obsB[c.idx]; k++) { const o = t.obs[k], dx = o.x - c.x, dy = o.y - c.y, l = Math.hypot(dx, dy), m = o.r + CAR - (solid ? 0 : -.2); if (l < m && c.alt < o.h) { c.hits++; if (!solid) { c.dead = true; return; } choc(c, dx / (l || 1), dy / (l || 1), o.r + CAR - l + .02, co, si); } }
+    if (t.obs.length) for (let k = t.obsA[c.idx]; k < t.obsB[c.idx]; k++) { const o = t.obs[k], dx = (c.fixe ? o.fx : o.x) - c.x, dy = (c.fixe ? o.fy : o.y) - c.y, l = HYP(dx, dy), m = o.r + CAR - (solid ? 0 : -.2); if (l < m && c.alt < o.h) { c.hits++; if (!solid) { c.dead = true; return; } choc(c, dx / (l || 1), dy / (l || 1), o.r + CAR - l + .02, co, si); } }
     // place sur le circuit
     let bd = 1e9, bi = c.idx; for (let j = -3; j <= 4; j++) { const q = (c.idx + j + t.N) % t.N, dx = c.x - t.X[q], dy = c.y - t.Y[q], m = dx * dx + dy * dy; if (m < bd) { bd = m; bi = q; } }
     c.idx = bi; let dx = c.x - t.X[bi], dy = c.y - t.Y[bi], off = -dx * t.TY[bi] + dy * t.TX[bi], s = t.S[bi] + dx * t.TX[bi] + dy * t.TY[bi], s0 = s < 0 ? s + t.L : s >= t.L ? s - t.L : s;
     // hauteur : la voiture suit le tremplin, puis vole jusqu'à retomber
     if (t.sauts.length) {
-      let h = rampe(t, s0, off);
+      let h = rampe(t, s0, off, c.fixe);
       if (h - c.alt > .5 && !c.air || c.air && h - c.alt > .9) { if (!solid) { c.dead = true; return; } c.x = px; c.y = py; c.vx *= -.25; c.vy *= -.25; c.vf *= -.25; c.vl *= -.25; c.bump = Math.max(c.bump, Math.abs(v)); c.hits++; h = c.alt; s = c.sr ?? s; s0 = c.s0; off = c.off; } // flanc ou dos d'un tremplin
       const vz = c.vz - 9.81 * DT, alt = c.alt + vz * DT;
       if (alt > h + .03) { if (!c.air) { c.air = true; c.vol = 0; } c.vol += DT; c.alt = alt; c.vz = vz; }
@@ -587,6 +611,6 @@ const Sim = (() => {
     while (!c.done && !c.dead && c.t < max) { drive(t, c, w, true); if (c.t - c.bestT > 4) break; while (m <= c.s) split[m++] = c.t - c.bonus; if (c.tick % 4 === 0) path.push(t.sauts ? [c.x, c.y, c.vf, c.gas, c.slip, c.alt] : [c.x, c.y, c.vf, c.gas, c.slip]); }
     return { path, split, time: c.done ? c.time : 0, s: c.s, hits: c.hits, bonus: c.bonus, raw: c.done ? c.time + c.bonus : 0 };
   }
-  return { gen3, REPERE3, PP, tangage, rampe, zoneAt, OBJETS, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, lancer, step, sense, drive, ray, dist, lap, Trainer, rng };
+  return { gen3, REPERE3, PP, tangage, rampe, zoneAt, OBJETS, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, fixer, lancer, step, sense, drive, ray, dist, lap, Trainer, rng };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

@@ -74,7 +74,7 @@ const slide = () => {
 };
 function drive(id, pilotAt, start = 0) {
   const track = Sim.makeTrack(id);
-  const car = Sim.lancer(Sim.newCar(track), start); // qualité du départ : -1 moteur noyé, 0 normal, 1 bon, 2 parfait
+  const car = Sim.lancer(Sim.fixer(track, Sim.newCar(track)), start); // comme le jeu : calculs identiques partout (m: 1) ; qualité du départ : -1 moteur noyé, 0 normal, 1 bon, 2 parfait
   const keys = [];
   const record = (steer, gas, brake) => {
     const n = keys.length;
@@ -89,7 +89,7 @@ function drive(id, pilotAt, start = 0) {
     Sim.step(track, car, steer / 16, gas / 16, true, brake);
   }
   assert.ok(car.done, `le pilote automatique finit ${id}`);
-  return { lap: { track: id, who: pilot.id, code: pilot.code, rules: RULES, t: car.time, r: keys }, time: car.time, keys };
+  return { lap: { track: id, who: pilot.id, code: pilot.code, rules: RULES, t: car.time, r: keys, m: 1 }, time: car.time, keys };
 }
 const { lap, time, keys } = drive("stade", cruise(24));
 assert.equal((await api("time", { ...lap, t: time - 5 })).status, 422, "temps truqué refusé");

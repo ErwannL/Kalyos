@@ -30,6 +30,8 @@ const Flotte = (() => {
      29 accent nuancé ; 40 + code : pièce vernie. */
   const SIMPLES = { dark: ['#15171b', .55, 0, 0], tyre: ['#141518', .9, 0, 6], carbon: ['#101114', .38, .3, 23], front: ['#fff2cf', .3, 0, 24], rear: ['#ffffff', .3, 0, 25], glass: ['#05070a', .06, .1, 26], glassy: ['#05070a', .05, .1, 26], mirror: ['#e8ecf0', .04, 1, 27], accent: ['#ffffff', .33, .1, 21], paint: ['#ffffff', .32, .25, 20] };
   const BRUTES = { chrome: [.81, .83, .85, .22, 1, 0], rim: [.85, .87, .89, .25, .9, 2], disc: [.43, .44, .46, .4, .8, 4] };
+  const souple = () => !!(Decor.etat && Decor.etat.souple);
+  const souffle = () => typeof Decor !== 'undefined' && !!Decor.souffle && Decor.souffle(); // chargement souple : rendre la main à la page (world.charger)
   function lire([g, mat, o = {}], th, os, aile = 0) {
     const n = g.attributes.position.count, A = g.attributes, r = new THREE.BufferGeometry(), C = new Float32Array(n * 3), X = new Float32Array(n * 4), O = new Float32Array(n * 4), L = new Float32Array(n * 4), U = new Float32Array(n * 2);
     const prop = typeof mat === 'string' ? mat === 'prop' || mat === 'verni' : th === 'stade' && !!A.aux, s = SIMPLES[mat], b = BRUTES[mat], c = s ? lin(s[0]) : null, livree = typeof mat !== 'string';
@@ -56,16 +58,25 @@ const Flotte = (() => {
   /* ---------- ce qui se voit ----------
      Vues : [caméra, ...] d'une même taille. Rend { pixels par triangle, pixels attendus sans rien devant }. masque(t) : triangles à ignorer (vitres) */
   const TUILE = 512, COTE = 4;
-  function photographier(R, g, cams, ignorer) {
-    const P = g.attributes.position.array, I = g.index.array, nt = I.length / 3, q = new Float32Array(nt * 9), c = new Uint8Array(nt * 12);
+  function* photographier(R, g, cams, ignorer) {
+    if (souffle()) yield; const P = g.attributes.position.array, I = g.index.array, nt = I.length / 3, q = new Float32Array(nt * 9), c = new Uint8Array(nt * 12);
     for (let t = 0; t < nt; t++) { const n = t + 1; for (let k = 0; k < 3; k++) { const v = I[t * 3 + k] * 3, o = t * 9 + k * 3, u = t * 12 + k * 4; q[o] = P[v]; q[o + 1] = P[v + 1]; q[o + 2] = P[v + 2]; if (ignorer && ignorer(t)) q[o] = q[o + 1] = q[o + 2] = 0; c[u] = n & 255; c[u + 1] = n >> 8 & 255; c[u + 2] = n >> 16; c[u + 3] = 255; } }
-    const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(q, 3)); m.setAttribute('num', new THREE.BufferAttribute(c, 4, true)); // les deux faces : un panneau vu de dos cache aussi
-    const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'attribute vec4 num;flat varying vec4 v;void main(){v=num;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'.replace('flat varying', 'varying'), fragmentShader: 'varying vec4 v;void main(){gl_FragColor=v;}', blending: THREE.NoBlending, toneMapped: false, fog: false });
+    if (souffle()) yield; const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(q, 3)); m.setAttribute('num', new THREE.BufferAttribute(c, 4, true)); // les deux faces : un panneau vu de dos cache aussi
+    const mat = photographier.matiere || (photographier.matiere = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'attribute vec4 num;flat varying vec4 v;void main(){v=num;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'.replace('flat varying', 'varying'), fragmentShader: 'varying vec4 v;void main(){gl_FragColor=v;}', blending: THREE.NoBlending, toneMapped: false, fog: false })); // une seule compilation pour toutes les photos
     const cote = TUILE * COTE, rt = new THREE.WebGLRenderTarget(cote, cote, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }), sc = new THREE.Scene(), me = new THREE.Mesh(m, mat); me.frustumCulled = false; sc.add(me);
     const avant = { rt: R.getRenderTarget(), auto: R.autoClear, ombre: R.shadowMap.enabled, alpha: R.getClearAlpha(), coul: R.getClearColor(new THREE.Color()).clone() }; R.shadowMap.enabled = false; R.setClearColor(0, 0); R.setRenderTarget(rt); rt.scissorTest = false; R.clear(); R.autoClear = false;
     cams.forEach((cam, i) => { rt.viewport.set((i % COTE) * TUILE, (i / COTE | 0) * TUILE, TUILE, TUILE); rt.scissor.copy(rt.viewport); rt.scissorTest = true; R.setRenderTarget(rt); cam.updateMatrixWorld(true); R.render(sc, cam); });
-    const buf = new Uint8Array(cote * cote * 4); R.readRenderTargetPixels(rt, 0, 0, cote, cote, buf); R.setRenderTarget(avant.rt); R.autoClear = avant.auto; R.shadowMap.enabled = avant.ombre; R.setClearColor(avant.coul, avant.alpha); rt.dispose(); m.dispose(); mat.dispose();
-    const vus = new Uint32Array(nt); for (let i = 0; i < buf.length; i += 4) { const n = buf[i] | buf[i + 1] << 8 | buf[i + 2] << 16; if (n && n <= nt) vus[n - 1]++; } return vus;
+    const remettre = () => { R.setRenderTarget(avant.rt); R.autoClear = avant.auto; R.shadowMap.enabled = avant.ombre; R.setClearColor(avant.coul, avant.alpha); }, buf = new Uint8Array(cote * cote * 4);
+    if (Decor.etat && Decor.etat.souple) { remettre(); yield* relire(R, rt, cote, buf); } else { R.readRenderTargetPixels(rt, 0, 0, cote, cote, buf); remettre(); } rt.dispose(); m.dispose();
+    const vus = new Uint32Array(nt); for (let i = 0; i < buf.length; i += 4) { if (!(i & 0xfffff) && souffle()) yield; const n = buf[i] | buf[i + 1] << 8 | buf[i + 2] << 16; if (n && n <= nt) vus[n - 1]++; } return vus;
+  }
+  // Relit une photo sans attendre la carte graphique : copie demandée, puis cherchée une fois prête, par bandes. Contexte perdu : photo vide, tout sera refait
+  function* relire(R, rt, cote, buf) {
+    const gl = R.getContext(), tampon = gl.createBuffer(), pause = () => new Promise(ok => setTimeout(ok, 4)); R.setRenderTarget(rt); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, tampon); gl.bufferData(gl.PIXEL_PACK_BUFFER, buf.length, gl.STREAM_READ);
+    gl.readPixels(0, 0, cote, cote, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); R.setRenderTarget(null); const pret = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    for (let k = 0; k < 2500 && pret && !gl.isContextLost() && gl.getSyncParameter(pret, gl.SYNC_STATUS) !== gl.SIGNALED; k++) yield pause();
+    const pas = buf.length / 4; for (let o = 0; o < buf.length && !gl.isContextLost(); o += pas) { if (souffle()) yield; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, tampon); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, o, buf, o, pas); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); }
+    if (pret) gl.deleteSync(pret); gl.deleteBuffer(tampon);
   }
   // Regards autour d'un objet de rayon r : [azimut, hauteur], en degrés
   const AUTOUR = [[0, 6], [45, 10], [90, 5], [135, 10], [180, 8], [225, 10], [270, 5], [315, 10], [180, 24], [150, 30], [210, 30], [20, 32], [340, 32], [90, 42], [270, 42], [0, 89]];
@@ -75,74 +86,77 @@ const Flotte = (() => {
 
   /* Trie les triangles d'une géométrie : ne garde que ceux qui se voient (et leurs voisins), et range l'occlusion dans un attribut `ao`.
      vus : pixels par triangle ; cams + px : pour le nombre de pixels attendus (sans quoi, pas d'occlusion) */
-  function trier(g, vus, cams, px) {
+  function* trier(g, vus, cams, px) {
     const P = g.attributes.position.array, N = g.attributes.normal.array, I = g.index.array, n = P.length / 3, nt = I.length / 3, cases = new Map(), de = new Int32Array(n); let nc = 0;
-    for (let i = 0; i < n; i++) { const k = ((Math.round(P[i * 3] / 8e-4) + 65536) * 131072 + Math.round(P[i * 3 + 1] / 8e-4) + 65536) * 65536 + Math.round(P[i * 3 + 2] / 8e-4) + 32768; let c = cases.get(k); if (c === undefined) cases.set(k, c = nc++); de[i] = c; }
+    for (let i = 0; i < n; i++) { if (!(i & 4095) && souffle()) yield; const k = ((Math.round(P[i * 3] / 8e-4) + 65536) * 131072 + Math.round(P[i * 3 + 1] / 8e-4) + 65536) * 65536 + Math.round(P[i * 3 + 2] / 8e-4) + 32768; let c = cases.get(k); if (c === undefined) cases.set(k, c = nc++); de[i] = c; }
     const vif = new Uint8Array(nc), num = new Float32Array(n), den = new Float32Array(n);
-    for (let t = 0; t < nt; t++) {
+    for (let t = 0; t < nt; t++) { if (!(t & 4095) && souffle()) yield; 
       const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2], v = vus[t]; if (v) vif[de[a]] = vif[de[b]] = vif[de[c]] = 1; if (!cams) continue;
       const A = a * 3, B = b * 3, D = c * 3, x1 = P[B] - P[A], y1 = P[B + 1] - P[A + 1], z1 = P[B + 2] - P[A + 2], x2 = P[D] - P[A], y2 = P[D + 1] - P[A + 1], z2 = P[D + 2] - P[A + 2], x = (y1 * z2 - z1 * y2) / 2, y = (z1 * x2 - x1 * z2) / 2, z = (x1 * y2 - y1 * x2) / 2; let e = 0; for (const { d } of cams) e += Math.max(0, x * d[0] + y * d[1] + z * d[2]); e *= px; for (const i of [a, b, c]) { num[i] += v; den[i] += e; }
     }
     const garde = new Uint8Array(nt), K = []; for (let t = 0; t < nt; t++) if (vus[t] || (vif[de[I[t * 3]]] + vif[de[I[t * 3 + 1]]] + vif[de[I[t * 3 + 2]]] > 1)) { garde[t] = 1; K.push(I[t * 3], I[t * 3 + 1], I[t * 3 + 2]); }
     const r = new THREE.BufferGeometry(); for (const k in g.attributes) r.setAttribute(k, g.attributes[k]); r.setIndex(K);
     if (cams) { // adoucie entre sommets confondus de même orientation
-      const tete = new Int32Array(nc).fill(-1), suite = new Int32Array(n); for (let i = 0; i < n; i++) { suite[i] = tete[de[i]]; tete[de[i]] = i; }
-      const ao = new Float32Array(n); for (let i = 0; i < n; i++) { let u = 0, d = 0; for (let j = tete[de[i]]; j >= 0; j = suite[j]) if (N[i * 3] * N[j * 3] + N[i * 3 + 1] * N[j * 3 + 1] + N[i * 3 + 2] * N[j * 3 + 2] > .6) { u += num[j]; d += den[j]; } ao[i] = d > .3 ? Math.min(1, u / d) : .6; } r.setAttribute('ao', new THREE.BufferAttribute(ao, 1));
+      const tete = new Int32Array(nc).fill(-1), suite = new Int32Array(n); for (let i = 0; i < n; i++) { if (!(i & 4095) && souffle()) yield; suite[i] = tete[de[i]]; tete[de[i]] = i; }
+      const ao = new Float32Array(n); for (let i = 0; i < n; i++) { if (!(i & 4095) && souffle()) yield; let u = 0, d = 0; for (let j = tete[de[i]]; j >= 0; j = suite[j]) if (N[i * 3] * N[j * 3] + N[i * 3 + 1] * N[j * 3 + 1] + N[i * 3 + 2] * N[j * 3 + 2] > .6) { u += num[j]; d += den[j]; } ao[i] = d > .3 ? Math.min(1, u / d) : .6; } r.setAttribute('ao', new THREE.BufferAttribute(ao, 1));
     } else r.setAttribute('ao', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1)); return r;
   }
   // Sépare les triangles selon f(triangle)
   function partager(g, f) { const A = [], B = [], I = g.index.array; for (let t = 0; t < I.length; t += 3) (f(t / 3) ? A : B).push(I[t], I[t + 1], I[t + 2]); return [A, B].map(L => { const r = new THREE.BufferGeometry(); for (const k in g.attributes) r.setAttribute(k, g.attributes[k]); r.setIndex(L); return r; }); }
 
   /* Écriture finale, compacte : normales et couleurs sur 8 bits */
-  function ecrire(L, th) {
-    const g = joindre(L); if (!g) return null; const A = g.attributes, n = A.position.count, vus = new Int32Array(n).fill(-1), src = [], I = g.index.array, J = new Uint32Array(I.length); for (let i = 0; i < I.length; i++) { let v = vus[I[i]]; if (v < 0) { v = vus[I[i]] = src.length; src.push(I[i]); } J[i] = v; } // sommets utiles seulement
+  function* ecrire(L, th) {
+    if (souffle()) yield; const g = joindre(L); if (!g) return null; if (souffle()) yield; const A = g.attributes, n = A.position.count, vus = new Int32Array(n).fill(-1), src = [], I = g.index.array, J = new Uint32Array(I.length); for (let i = 0; i < I.length; i++) { let v = vus[I[i]]; if (v < 0) { v = vus[I[i]] = src.length; src.push(I[i]); } J[i] = v; } // sommets utiles seulement
     const m = src.length, r = new THREE.InstancedBufferGeometry(), pos = new Float32Array(m * 3), nor = new Int8Array(m * 4), tei = new Uint8Array(m * 4), aux = new Uint8Array(m * 4), os = new Uint8Array(m * 4), lim = new Float32Array(m * 4), uv = new Float32Array(m * 2), b = v => Math.max(0, Math.min(255, Math.round(v))); let bouge = false;
-    src.forEach((i, k) => {
+    for (let k = 0; k < m; k++) { if (!(k & 4095) && souffle()) yield; const i = src[k];
       for (let j = 0; j < 3; j++) { pos[k * 3 + j] = A.position.array[i * 3 + j]; nor[k * 4 + j] = Math.round(A.normal.array[i * 3 + j] * 127); tei[k * 4 + j] = b(Math.sqrt(A.color.array[i * 3 + j]) * 255); }
       tei[k * 4 + 3] = b((A.ao ? A.ao.array[i] : 1) * 255); const X = A.aux.array, O = A.os.array, i4 = i * 4, k4 = k * 4; aux[k4] = b(X[i4] * 16); aux[k4 + 1] = b(X[i4 + 1]); aux[k4 + 2] = b(X[i4 + 2] * 255); aux[k4 + 3] = b(X[i4 + 3] * 255); os[k4] = O[i4]; os[k4 + 1] = O[i4 + 1]; os[k4 + 2] = b(O[i4 + 2] * 255); os[k4 + 3] = O[i4 + 3];
-      for (let j = 0; j < 4; j++) if (lim[k4 + j] = A.lim.array[i4 + j]) bouge = true; uv[k * 2] = A.uv.array[i * 2]; uv[k * 2 + 1] = A.uv.array[i * 2 + 1]; });
+      for (let j = 0; j < 4; j++) if (lim[k4 + j] = A.lim.array[i4 + j]) bouge = true; uv[k * 2] = A.uv.array[i * 2]; uv[k * 2 + 1] = A.uv.array[i * 2 + 1]; }
     const pose = (k, a) => r.setAttribute(k, a); pose('position', new THREE.BufferAttribute(pos, 3)); pose('normal', new THREE.BufferAttribute(nor, 4, true)); pose('teint', new THREE.BufferAttribute(tei, 4, true)); pose('aux', new THREE.BufferAttribute(aux, 4)); pose('os', new THREE.BufferAttribute(os, 4)); pose('lim', new THREE.BufferAttribute(lim, 4)); if (th === 'tokyo') pose('uv', new THREE.BufferAttribute(uv, 2));
     r.setIndex(new THREE.BufferAttribute(m > 65535 ? J : new Uint16Array(J), 1)); return r;
   }
   const tris = g => g ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0;
 
   /* ---------- niveaux de détail d'un modèle ---------- */
-  function preparer(R, th) { // une seule fois par modèle : pièces triées, encore détaillées
-    const d = Cars.hd[th](), verre = [], corps = [], tete = [];
+  function* preparer(R, th) { // une seule fois par modèle : pièces triées, encore détaillées
+    const f = Cars.hd[th], d = f.etapes ? yield* f.etapes() : f(), verre = [], corps = [], tete = [];
     for (const [, m] of d.body) if (typeof m !== 'string' && !creer.livrees[th]) creer.livrees[th] = m.userData.livree ? { uDeco: m.userData.livree.uDeco } : { uPeau: { value: m.map }, uFini: { value: m.roughnessMap } };
-    for (const q of d.body) { const [, m, o = {}] = q; if (m === 'lens') continue; if (/^glass/.test(m)) verre.push(lire(q, th, 0)); else (o.head ? tete : corps).push(lire(q, th, 0)); }
-    const G = joindre([...corps, ...tete]), V = verre.length ? dehorsVers(joindre(verre)) : null, nG = tris(G), nTete = tete.reduce((s, g) => s + tris(g), 0), tout = V ? joindre([G, V]) : G, r = 2.55, C = [0, .62, 0], px = (TUILE / (2 * r)) ** 2;
-    const cams = regards(AUTOUR, C, r), nu = photographier(R, tout, cams, V && (t => t >= nG)), vitre = V ? photographier(R, tout, cams) : nu; // sans les vitres, puis avec
-    const dehors = Uint8Array.from({ length: nG }, (_, t) => vitre[t] > 0 ? 1 : 0), garde = trier(G, nu, cams, px); // les triangles gardés, dans le même ordre
+    for (const q of d.body) { const [, m, o = {}] = q; if (m === 'lens') continue; if (souffle()) yield; if (/^glass/.test(m)) verre.push(lire(q, th, 0)); else (o.head ? tete : corps).push(lire(q, th, 0)); }
+    if (souffle()) yield; const G = joindre([...corps, ...tete]); if (souffle()) yield; const V = verre.length ? yield* dehorsVers(joindre(verre)) : null, nG = tris(G), nTete = tete.reduce((s, g) => s + tris(g), 0), tout = V ? joindre([G, V]) : G, r = 2.55, C = [0, .62, 0], px = (TUILE / (2 * r)) ** 2;
+    const cams = regards(AUTOUR, C, r), nu = yield* photographier(R, tout, cams, V && (t => t >= nG)), vitre = V ? yield* photographier(R, tout, cams) : nu; // sans les vitres, puis avec
+    if (souffle()) yield; const dehors = Uint8Array.from({ length: nG }, (_, t) => vitre[t] > 0 ? 1 : 0), garde = yield* trier(G, nu, cams, px); // les triangles gardés, dans le même ordre
     // à travers la vitre = dedans. Un voisin d'un triangle extérieur reste dehors.
     const rang = new Int32Array(nG).fill(-1); { const I = G.index.array, K = garde.index.array; let k = 0; for (let t = 0; t < nG && k * 3 < K.length; t++) if (I[t * 3] === K[k * 3] && I[t * 3 + 1] === K[k * 3 + 1] && I[t * 3 + 2] === K[k * 3 + 2]) rang[k++] = t; }
-    const PG = G.attributes.position.array, IG = garde.index.array, [ext, int] = partager(garde, t => dehors[rang[t]] || !V || Math.abs(PG[IG[t * 3] * 3]) > 1.55 || PG[IG[t * 3] * 3 + 1] < .32);
-    const roue = L => { const g = joindre(L.map(q => lire(q, th, 0))), w = d.r * 1.12, c = regards(DEHORS, [0, 0, 0], w); return { g, c, w }; }, W = roue(d.wheel), H = d.hub && d.hub.length ? joindre(d.hub.map(q => lire(q, th, 0))) : null, RW = joindre(H ? [W.g, H] : [W.g]), nW = tris(W.g), vw = photographier(R, RW, W.c), tw = trier(RW, vw, W.c, (TUILE / (2 * W.w)) ** 2);
+    if (souffle()) yield; const PG = G.attributes.position.array, IG = garde.index.array, [ext, int] = partager(garde, t => dehors[rang[t]] || !V || Math.abs(PG[IG[t * 3] * 3]) > 1.55 || PG[IG[t * 3] * 3 + 1] < .32);
+    if (souffle()) yield; const roue = L => { const g = joindre(L.map(q => lire(q, th, 0))), w = d.r * 1.12, c = regards(DEHORS, [0, 0, 0], w); return { g, c, w }; }, W = roue(d.wheel), H = d.hub && d.hub.length ? joindre(d.hub.map(q => lire(q, th, 0))) : null, RW = joindre(H ? [W.g, H] : [W.g]), nW = tris(W.g), vw = yield* photographier(R, RW, W.c), tw = yield* trier(RW, vw, W.c, (TUILE / (2 * W.w)) ** 2);
     // séparer la roue (qui tourne) de l'étrier (fixe), et le pneu du reste
     const fin = W.g.attributes.position.count, idx = tw.index.array, [roues, moyeu] = partager(tw, t => idx[t * 3] < fin), ir = roues.index.array, X = roues.attributes.aux.array, [pneu, jante] = partager(roues, t => Math.round(X[ir[t * 3] * 4 + 1]) === 6);
-    const seul = L => joindre(L.map(q => lire(q, th, 0)));
-    const ailes = Garage.ailerons(d, false); const XF = G.attributes.aux.array, IE = ext.index.array, [feux, tole] = partager(ext, t => { const k = XF[IE[t * 3] * 4 + 1]; return k > 23.5 && k < 25.5; }); // les feux à part : ils ne doivent jamais fondre avec la tôle
-    const S = { d, th, feux: tris(feux) ? feux : null, etoile: etoile(jante, pneu), ext: epurer(tole, .06), int: V ? epurer(int, .09) : null, verre: V, moyeu: H ? epurer(moyeu, .04) : null, pneu, jante: epurer(jante, .03), volant: d.steer ? epurer(un(seul(d.steer.parts)), .04) : null, ailes: AILES.map(k => ailes[k] ? epurer(un(lire([ailes[k], 'verni'], th, 0)), .05) : null), pont: d.ponts ? seul(d.ponts) : null, liens: (d.liens || []).map(q => seul(q.parts)), corps: G, nTete };
+    if (souffle()) yield; const seul = L => joindre(L.map(q => lire(q, th, 0)));
+    if (souple()) yield; const ailes = Garage.ailerons(d, false); if (souple()) yield; const XF = G.attributes.aux.array, IE = ext.index.array, [feux, tole] = partager(ext, t => { const k = XF[IE[t * 3] * 4 + 1]; return k > 23.5 && k < 25.5; }); // les feux à part : ils ne doivent jamais fondre avec la tôle
+    if (souffle()) yield; const net = function* (g, t) { const e = yield* epurer(g, t); if (souffle()) yield; return e; }, S = { d, th, feux: tris(feux) ? feux : null, etoile: etoile(jante, pneu) };
+    S.ext = yield* net(tole, .06); S.int = V ? yield* net(int, .09) : null; S.verre = V; S.moyeu = H ? yield* net(moyeu, .04) : null; S.pneu = pneu; S.jante = yield* net(jante, .03); S.volant = d.steer ? yield* net(un(seul(d.steer.parts)), .04) : null;
+    S.ailes = []; for (const k of AILES) S.ailes.push(ailes[k] ? yield* net(un(lire([ailes[k], 'verni'], th, 0)), .05) : null);
+    S.pont = d.ponts ? seul(d.ponts) : null; S.liens = (d.liens || []).map(q => seul(q.parts)); S.corps = G; S.nTete = nTete;
     return S;
   }
   const un = g => { if (!g.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i), 1)); if (!g.attributes.ao) g.setAttribute('ao', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); return g; };
   // Les vitres regardent vers l'extérieur, quel que soit le sens où le modèle les a tournées
-  function dehorsVers(g) {
+  function* dehorsVers(g) {
     const P = g.attributes.position.array, N = g.attributes.normal.array, I = g.index ? g.index.array : Uint32Array.from({ length: P.length / 3 }, (_, i) => i), hors = (i, x, y, z) => x * P[i * 3] + y * (P[i * 3 + 1] - .3) + z * P[i * 3 + 2];
-    for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], d = (i, j, k) => P[i * 3 + k] - P[j * 3 + k], ux = d(b, a, 0), uy = d(b, a, 1), uz = d(b, a, 2), vx = d(c, a, 0), vy = d(c, a, 1), vz = d(c, a, 2); if (hors(a, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 0) { I[i + 1] = c; I[i + 2] = b; } }
+    for (let i = 0; i < I.length; i += 3) { if (!(i % 12288) && souffle()) yield; const a = I[i], b = I[i + 1], c = I[i + 2], d = (i, j, k) => P[i * 3 + k] - P[j * 3 + k], ux = d(b, a, 0), uy = d(b, a, 1), uz = d(b, a, 2), vx = d(c, a, 0), vy = d(c, a, 1), vz = d(c, a, 2); if (hors(a, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 0) { I[i + 1] = c; I[i + 2] = b; } }
     for (let i = 0; i < P.length / 3; i++) if (hors(i, N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) < 0) for (let k = 0; k < 3; k++) N[i * 3 + k] *= -1; g.setIndex(new THREE.BufferAttribute(Uint32Array.from(I), 1)); return g;
   }
   // Ne garde que les sommets utilisés
-  function tasser(g) {
+  function* tasser(g) {
     const n = g.attributes.position.count, vus = new Int32Array(n).fill(-1), src = [], I = g.index.array, J = new Uint32Array(I.length); for (let i = 0; i < I.length; i++) { let v = vus[I[i]]; if (v < 0) { v = vus[I[i]] = src.length; src.push(I[i]); } J[i] = v; }
     const r = new THREE.BufferGeometry(); for (const k in g.attributes) { const A = g.attributes[k], t = A.itemSize, a = new Float32Array(src.length * t); for (let i = 0; i < src.length; i++) for (let j = 0; j < t; j++) a[i * t + j] = A.array[src[i] * t + j]; r.setAttribute(k, new THREE.BufferAttribute(a, t)); } r.setIndex(new THREE.BufferAttribute(J, 1)); return r;
   }
   // Retire les morceaux isolés plus petits que `taille` mètres (vis, lettres en relief) : simplifiés, ils ne seraient plus que des miettes
-  function epurer(g, taille) {
-    const P = g.attributes.position.array, X = g.attributes.aux.array, I = g.index.array, n = P.length / 3, cases = new Map(), de = new Int32Array(n), pere = []; for (let i = 0; i < n; i++) { const k = ((Math.round(P[i * 3] / 8e-4) + 65536) * 131072 + Math.round(P[i * 3 + 1] / 8e-4) + 65536) * 65536 + Math.round(P[i * 3 + 2] / 8e-4) + 32768; let c = cases.get(k); if (c === undefined) { cases.set(k, c = pere.length); pere.push(c); } de[i] = c; }
-    const rac = i => { while (pere[i] !== i) i = pere[i] = pere[pere[i]]; return i; }; for (let i = 0; i < I.length; i += 3) { const a = rac(de[I[i]]), b = rac(de[I[i + 1]]); if (a !== b) pere[b] = a; const c = rac(de[I[i + 2]]); if (c !== a) pere[c] = a; }
+  function* epurer(g, taille) {
+    const P = g.attributes.position.array, X = g.attributes.aux.array, I = g.index.array, n = P.length / 3, cases = new Map(), de = new Int32Array(n), pere = []; for (let i = 0; i < n; i++) { if (!(i & 4095) && souffle()) yield; const k = ((Math.round(P[i * 3] / 8e-4) + 65536) * 131072 + Math.round(P[i * 3 + 1] / 8e-4) + 65536) * 65536 + Math.round(P[i * 3 + 2] / 8e-4) + 32768; let c = cases.get(k); if (c === undefined) { cases.set(k, c = pere.length); pere.push(c); } de[i] = c; }
+    const rac = i => { while (pere[i] !== i) i = pere[i] = pere[pere[i]]; return i; }; for (let i = 0; i < I.length; i += 3) { if (!(i % 12288) && souffle()) yield; const a = rac(de[I[i]]), b = rac(de[I[i + 1]]); if (a !== b) pere[b] = a; const c = rac(de[I[i + 2]]); if (c !== a) pere[c] = a; }
     const B = new Float32Array(pere.length * 6).fill(1e9), lampe = new Uint8Array(pere.length); for (const i of I) { const r = rac(de[i]), o = r * 6; for (let j = 0; j < 3; j++) { const v = P[i * 3 + j]; B[o + j] = Math.min(B[o + j], v); B[o + 3 + j] = Math.min(B[o + 3 + j], -v); } const k = X[i * 4 + 1]; if (k > 23.5 && k < 25.5 || k > 7.5 && k < 9.5) lampe[r] = 1; }
-    const K = []; for (let i = 0; i < I.length; i += 3) { const r = rac(de[I[i]]), o = r * 6; if (lampe[r] || Math.hypot(B[o] + B[o + 3], B[o + 1] + B[o + 4], B[o + 2] + B[o + 5]) > taille) K.push(I[i], I[i + 1], I[i + 2]); } g.setIndex(K); return g;
+    const K = []; for (let i = 0; i < I.length; i += 3) { if (!(i % 12288) && souffle()) yield; const r = rac(de[I[i]]), o = r * 6; if (lampe[r] || Math.hypot(B[o] + B[o + 3], B[o + 1] + B[o + 4], B[o + 2] + B[o + 5]) > taille) K.push(I[i], I[i + 1], I[i + 2]); } g.setIndex(K); return g;
   }
   /* Simplification en chaîne : chaque niveau part du précédent. Pure : tourne dans l'atelier (decor/kit.js) pendant que le décor se construit.
      travaux : [[géométrie, [budgets, du plus fin au plus grossier], tolérance]] ; 0 = pas de version */
@@ -171,11 +185,11 @@ const Flotte = (() => {
   }
   const PRES = 0, MOYEN = 1, LOIN = 2, NOMS = ['pres', 'moyen', 'loin'];
   // Tout ce qu'il y a à simplifier pour une voiture ; noms : niveaux voulus
-  function travaux(S, noms, q) {
-    const b = k => noms.map(n => BUDGET[n][k][q]), J = {}, met = (nom, g, B, tol = .06) => { if (g && Math.max(...B)) J[nom] = [tasser(un(g)), B, tol]; }, tp = noms.map(n => tris(pneuDe(S, n, q)));
-    met('ext', S.ext, b('corps').map((v, i) => noms[i] === 'loin' && S.th === 'stade' ? v * 1.35 | 0 : noms[i] === 'pres' && S.th === 'boue' ? v * .84 | 0 : v)); met('feux', S.feux, b('feux'), .02); met('int', S.int, b('dedans')); if (S.verre) { const P = S.verre.attributes.position.array, I = S.verre.index.array, [vitres, optiques] = partager(S.verre, t => { const x = P[I[t * 3] * 3]; return x < 1.35 && (x > -1.6 || P[I[t * 3] * 3 + 1] > .82); }); met('verre', vitres, b('verre')); if (tris(optiques) && b('dedans')[0]) met('optiques', optiques, [90, 0, 0]); } // devant les phares, le verre ne reste que s'il est transparent
-    met('jante', S.jante, b('roue').map((v, i) => Math.max(S.th === 'boue' ? [300, 100, 24][i] || 60 : 24, v - tp[i])), .02); met('moyeu', S.moyeu, b('moyeu'), .03); met('volant', S.volant, b('volant'));
-    S.ailes.forEach((g, i) => met('aile' + i, g, b('aile').map(v => S.th === 'boue' ? v * 1.6 | 0 : v))); met('pont', S.pont, b('pont')); S.liens.forEach((g, i) => met('lien' + i, g, b('lien'))); return J;
+  function* travaux(S, noms, q) {
+    const b = k => noms.map(n => BUDGET[n][k][q]), J = {}, met = function* (nom, g, B, tol = .06) { if (souffle()) yield; if (g && Math.max(...B)) J[nom] = [yield* tasser(un(g)), B, tol]; }, tp = noms.map(n => tris(pneuDe(S, n, q)));
+    yield* met('ext', S.ext, b('corps').map((v, i) => noms[i] === 'loin' && S.th === 'stade' ? v * 1.35 | 0 : noms[i] === 'pres' && S.th === 'boue' ? v * .84 | 0 : v)); yield* met('feux', S.feux, b('feux'), .02); yield* met('int', S.int, b('dedans')); if (S.verre) { const P = S.verre.attributes.position.array, I = S.verre.index.array, [vitres, optiques] = partager(S.verre, t => { const x = P[I[t * 3] * 3]; return x < 1.35 && (x > -1.6 || P[I[t * 3] * 3 + 1] > .82); }); yield* met('verre', vitres, b('verre')); if (tris(optiques) && b('dedans')[0]) yield* met('optiques', optiques, [90, 0, 0]); } // devant les phares, le verre ne reste que s'il est transparent
+    yield* met('jante', S.jante, b('roue').map((v, i) => Math.max(S.th === 'boue' ? [300, 100, 24][i] || 60 : 24, v - tp[i])), .02); yield* met('moyeu', S.moyeu, b('moyeu'), .03); yield* met('volant', S.volant, b('volant'));
+    for (let i = 0; i < S.ailes.length; i++) yield* met('aile' + i, S.ailes[i], b('aile').map(v => S.th === 'boue' ? v * 1.6 | 0 : v)); yield* met('pont', S.pont, b('pont')); for (let i = 0; i < S.liens.length; i++) yield* met('lien' + i, S.liens[i], b('lien')); return J;
   }
   // Crampons du tout-terrain : deux rangées de blocs en quinconce, un dessus et deux flancs chacun
   function crampons(g, n) {
@@ -188,18 +202,18 @@ const Flotte = (() => {
   }
   const pneuDe = (S, nom, q) => { const k = nom + q, P = S.pneus || (S.pneus = {}); return P[k] || (P[k] = (S.th === 'boue' && nom === 'pres' ? g => crampons(g, [14, 18][q]) : g => g)(pneuRond(S.pneu, nom === 'pres' ? [18, 26][q] : nom === 'moyen' ? [14, 16][q] : 10, nom === 'pres' ? 2 : 1))); };
   // Assemble un niveau : g(nom) rend la pièce simplifiée
-  function niveau(S, nom, q, g) {
+  function* niveau(S, nom, q, g) {
     const L = [], { d, th } = S, cabine = nom === 'cabine', opaque = cabine || !BUDGET[nom].dedans[q]; // vitres pleines quand on ne dessine pas l'intérieur
     L.push(g('ext'), g('feux'), g('int')); const verre = cabine ? null : g('verre'); const optiques = cabine ? null : g('optiques'); if (opaque && verre) L.push(verre); const pneu = pneuDe(S, nom, q), jante = nom === 'loin' || nom === 'moyen' && th === 'stade' ? S.etoile : g('jante'), my = g('moyeu');
     for (let k = 0; k < 4; k++) { L.push(osDe(pneu, OS.roue + k), osDe(jante, OS.roue + k)); if (my) L.push(osDe(my, OS.moyeu + k)); }
     L.push(osDe(g('volant'), OS.volant)); S.ailes.forEach((_, i) => L.push(osDe(g('aile' + i), 0, i + 1)));
     for (let k = 0; k < 2; k++) L.push(osDe(g('pont'), OS.pont + k)); let o = OS.lien; (d.liens || []).forEach((q2, i) => { for (let k = 0; k < q2.pts.length; k++, o++) L.push(osDe(g('lien' + i), o)); });
-    return { opaque: ecrire(L, th), verre: !opaque && verre ? ecrire([verre, optiques], th) : null };
+    return { opaque: yield* ecrire(L, th), verre: !opaque && verre ? yield* ecrire([verre, optiques], th) : null };
   }
   // Vue intérieure : ce que voit l'œil du pilote
-  function cabine(R, S, q) { // rend [travaux de simplification, assemblage]
-    const g = S.corps, sans = tris(g) - S.nTete, vus = photographier(R, g, yeux(S.d.eye), t => t >= sans), tout = trier(g, vus), X = tout.attributes.aux.array, J0 = tout.index.array, t = partager(tout, k => Math.round(X[J0[k * 3] * 4 + 1]) !== 27)[0], P = t.attributes.position.array, I = t.index.array, o = S.d.eye;
-    const [int, ext] = partager(t, k => { const v = I[k * 3] * 3; return Math.hypot(P[v] - o[0] - .4, (P[v + 1] - o[1]) * 1.2, P[v + 2] * .8) < 1.05; }), C = { ...S, ext, int, verre: null, feux: null, moyeu: null, pont: null, liens: [], corps: null }, J = travaux(C, ['cabine'], q), noms = Object.keys(J);
+  function* cabine(R, S, q) { // rend [travaux de simplification, assemblage]
+    const g = S.corps, sans = tris(g) - S.nTete, vus = yield* photographier(R, g, yeux(S.d.eye), t => t >= sans), tout = yield* trier(g, vus), X = tout.attributes.aux.array, J0 = tout.index.array, t = partager(tout, k => Math.round(X[J0[k * 3] * 4 + 1]) !== 27)[0], P = t.attributes.position.array, I = t.index.array, o = S.d.eye;
+    if (souffle()) yield; const [int, ext] = partager(t, k => { const v = I[k * 3] * 3; return Math.hypot(P[v] - o[0] - .4, (P[v + 1] - o[1]) * 1.2, P[v + 2] * .8) < 1.05; }), C = { ...S, ext, int, verre: null, feux: null, moyeu: null, pont: null, liens: [], corps: null }, J = yield* travaux(C, ['cabine'], q), noms = Object.keys(J);
     return [noms.map(n => J[n]), F => niveau(C, 'cabine', q, n => { const i = noms.indexOf(n); return i < 0 ? null : F[i][0]; })];
   }
 
@@ -281,20 +295,23 @@ const Flotte = (() => {
     const maille = (g, m, ordre = 0) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.castShadow = false; q.receiveShadow = true; q.renderOrder = ordre; q.visible = false; groupe.add(q); return q; };
     function monter(nom, G, n, mo, mv) { return { nom, n: 0, cap: n, b: lot([G.opaque, G.verre], n), o: maille(G.opaque, mo), v: G.verre ? maille(G.verre, mv, 3) : null, G }; }
     // Prépare (ou retrouve) la voiture d'un monde pour une qualité
-    function modele(th, q) {
-      const cle = th + q; for (const k in prets) if (k !== cle) { const p = prets[k]; for (const n in p.N) { const l = p.N[n]; groupe.remove(l.o); l.o.geometry.dispose(); if (l.v) { groupe.remove(l.v); l.v.geometry.dispose(); } } for (const m of p.M) m.dispose(); for (const o of [p.glaces, p.essai]) if (o) { groupe.remove(o); o.geometry.dispose(); } delete prets[k]; }
+    function* modele(th, q) {
+      const cle = th + q; for (const k in prets) if (k !== cle || prets[k].rate) { // raté : contexte perdu pendant la préparation
+        const p = prets[k]; for (const n in p.N) { const l = p.N[n]; groupe.remove(l.o); l.o.geometry.dispose(); if (l.v) { groupe.remove(l.v); l.v.geometry.dispose(); } } for (const m of p.M) m.dispose(); for (const o of [p.glaces, p.essai]) if (o) { groupe.remove(o); o.geometry.dispose(); } delete prets[k]; }
       if (prets[cle]) { ici = prets[cle]; return ici.d; }
-      const t0 = performance.now(), S = preparer(R, th), J = travaux(S, NOMS, q), noms = Object.keys(J), L = noms.map(n => J[n]), opaque = matiere(th, 'opaque', tOs, q), verre = matiere(th, 'verre', tOs, q), moi = ici = prets[cle] = { d: S.d, N: {}, M: [opaque, verre], th, q, S, bilan: {} };
-      const poser = F => { if (prets[cle] !== moi) return; NOMS.forEach((nom, i) => { const G = niveau(S, nom, q, n => { const k = noms.indexOf(n); return k < 0 ? null : F[k][i]; }); moi.N[nom] = monter(nom, G, [4, 8, max][i], opaque, verre); moi.bilan[nom] = [tris(G.opaque), tris(G.verre)]; }); S.ext = S.feux = S.int = S.jante = S.moyeu = null; if (typeof World !== 'undefined' && World.log) console.warn('décor flotte', t1 - t0 | 0, '+', performance.now() - t1 | 0, 'ms', JSON.stringify(moi.bilan)); }, t1 = performance.now();
-      const ici2 = () => fonte(Garage.fondre)(L); const souple = Decor.etat && Decor.etat.souple; moi.M.push(moi.mCab = matiere(th, 'cabine', tOs, q)); glaces(moi);
+      const t0 = performance.now(), S = yield* preparer(R, th); if (souple()) yield; const J = yield* travaux(S, NOMS, q), noms = Object.keys(J), L = noms.map(n => J[n]), opaque = matiere(th, 'opaque', tOs, q); if (souple()) yield; const verre = matiere(th, 'verre', tOs, q), moi = ici = prets[cle] = { d: S.d, N: {}, M: [opaque, verre], th, q, S, bilan: {}, rate: gl.isContextLost() };
+      const poser = function* (F) { if (prets[cle] !== moi) return; const N = {}; for (let i = 0; i < NOMS.length; i++) { const nom = NOMS[i], G = yield* niveau(S, nom, q, n => { const k = noms.indexOf(n); return k < 0 ? null : F[k][i]; }); if (prets[cle] !== moi) return; N[nom] = monter(nom, G, [4, 8, max][i], opaque, verre); moi.bilan[nom] = [tris(G.opaque), tris(G.verre)]; } Object.assign(moi.N, N); S.ext = S.feux = S.int = S.jante = S.moyeu = null; if (typeof World !== 'undefined' && World.log) console.warn('décor flotte', t1 - t0 | 0, '+', performance.now() - t1 | 0, 'ms', JSON.stringify(moi.bilan)); }, t1 = performance.now();
+      const ici2 = () => fonte(Garage.fondre)(L); const mou = souple(); moi.M.push(moi.mCab = matiere(th, 'cabine', tOs, q)); glaces(moi);
       for (const k of ['body', 'wheel', 'hub', 'ponts']) if (S.d[k]) S.d[k] = S.d[k].length ? [] : S.d[k]; if (S.d.steer) S.d.steer.parts = null; for (const l of S.d.liens || []) l.parts = null; // le modèle détaillé ne sert plus : 20 à 40 Mo rendus
       { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); moi.essai = maille(g, moi.mCab); } // jamais dessinée : elle fait compiler la matière de la cabine au chargement
-      if (Decor.tache) Decor.tache('fonte', [L], ici2, poser); else poser(ici2()); if (souple) creuser(moi); return S.d;
+      if (souple()) yield; if (Decor.tache) Decor.tache('fonte', [L], ici2, F => mou ? Decor.mener(poser(F)) : Decor.fini(poser(F))); else Decor.fini(poser(ici2())); if (mou) creuser(moi); return S.d;
     }
     /* Cabine : préparée dans l'atelier pendant la fin du chargement, sans l'attendre (en cas d'urgence, tout de suite). La matière existe dès le départ, pour être compilée avec les autres. */
     function creuser(moi, attendre) {
       if (moi.creuse && !attendre) return; const m = moi.mCab, monte = G => { if (prets[moi.th + moi.q] !== moi || moi.N.cabine) return; moi.N.cabine = monter('cabine', G, 4, m); moi.bilan.cabine = [tris(G.opaque), 0]; moi.S = null; };
-      moi.creuse = 1; const [L, finir] = cabine(R, moi.S, moi.q), sur = () => fonte(Garage.fondre)(L); if (attendre || !Decor.confier) monte(finir(sur())); else Decor.confier('fonte', [L]).catch(sur).then(F => monte(finir(F)));
+      moi.creuse = 1; const S = { ...moi.S }, vite = attendre || !Decor.confier, etapes = function* () { // copie : modele() vide S dès que les autres niveaux sont prêts
+        const [L, finir] = yield* cabine(R, S, moi.q), sur = () => fonte(Garage.fondre)(L); if (gl.isContextLost()) moi.rate = true; if (!vite) yield; const F = vite ? sur() : yield Decor.confier('fonte', [L]).catch(sur); if (prets[moi.th + moi.q] === moi) monte(yield* finir(F)); };
+      if (vite) Decor.fini(etapes()); else Decor.mener(etapes()).catch(e => console.warn('cabine', e.message));
     }
     function glaces(moi) { // rétroviseurs : la route derrière, matière de garage.js
       const L = moi.d.body.filter(q => q[1] === 'mirror').map(q => q[0]); if (!L.length || !mats.mirror) return; const P = [], N = []; for (const g of L) { const p = g.attributes.position, n = g.attributes.normal, I = g.index; for (let i = 0, k = I ? I.count : p.count; i < k; i++) { const v = I ? I.getX(i) : i; P.push(p.getX(v), p.getY(v), p.getZ(v)); N.push(n.getX(v), n.getY(v), n.getZ(v)); } }

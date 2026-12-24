@@ -471,7 +471,7 @@ float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,r
   });
 
   function* chemin(ctx, orn, plan) {
-    const { T, HW, add, grp } = ctx, N = T.N, COLS = [], BLOC = 96;
+    const { T, HW, add, grp } = ctx, N = T.N, COLS = [], BLOC = ctx.level() < 2 ? 224 : 96; // téléphones : moins de tronçons, donc moins d'appels
     for (const e of [5.1, 4.7, 4, 3.3, 2.6, 1.9, 1.1, .45]) COLS.push(-HW - e); const n = Math.round(HW * 2 / (ctx.level() < 2 ? .6 : .36)); for (let k = 0; k <= n; k++) COLS.push(-HW + HW * 2 * k / n); for (const e of [.45, 1.1, 1.9, 2.6, 3.3, 4, 4.7, 5.1]) COLS.push(HW + e);
     const nc = COLS.length, H = new Float32Array(N * nc), O = new Float32Array(N * nc * 3), mat = matiereChemin(ctx.saison === 'hiver'), blocs = [];
     for (let i = 0; i < N; i++) { if (!(i & 15) && Decor.souffle()) yield; for (let k = 0; k < nc; k++) { const q = orn.relief(i, COLS[k]), j = i * nc + k; H[j] = q.h; O[j * 3] = q.orn; O[j * 3 + 1] = q.herbe; O[j * 3 + 2] = q.zone; } }
@@ -490,7 +490,7 @@ float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,r
       const g = geometrie({ position: [P, 3], normal: [Q, 3], va: [A, 4], vb: [B, 4] }), fin = index(m, toutes, 1, i0), gros = index(m, larges, 4, i0); g.setIndex(fin); g.computeBoundingSphere(); const q = add(g, mat); q.frustumCulled = true; if (Traces.brancher) Traces.brancher(q); q.name = 'chemin'; blocs.push({ q, g, fin, gros, x: g.boundingSphere.center.x, z: g.boundingSphere.center.z, etat: 1 });
     }
     // relief fin près des caméras, simple plus loin
-    let suiv = 0; const maj = () => { const D = [34, 48, 80, 110][ctx.level()], cams = ctx.cameras(); for (const b of blocs) { let d = 1e9; for (const c of cams) d = Math.min(d, hyp(c.x - b.x, c.z - b.z)); const e = d < D + 48 ? 1 : 0; if (e !== b.etat) { b.etat = e; b.g.setIndex(e ? b.fin : b.gros); } b.q.visible = d < 1000; } };
+    let suiv = 0; const maj = () => { const D = [34, 48, 80, 110][ctx.level()], cams = ctx.cameras(); for (const b of blocs) { let d = 1e9; for (const c of cams) d = Math.min(d, hyp(c.x - b.x, c.z - b.z)); const e = d < D + BLOC / 2 ? 1 : 0; if (e !== b.etat) { b.etat = e; b.g.setIndex(e ? b.fin : b.gros); } b.q.visible = d < 1000; } };
     ctx.tick(t => { if (t > suiv || t < suiv - 1) { suiv = t + .2; maj(); } }); ctx.S.boue.chemin = blocs;
   }
 
