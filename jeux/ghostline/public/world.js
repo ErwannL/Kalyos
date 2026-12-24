@@ -132,7 +132,7 @@ const World = (canvas) => {
   const zT = (x, y) => { const z = T.Z ? Sim.zAt(T, x, y) : 0; return z === null ? ground(x, y) : z; };
   /* c : { x, y, h, roll, steer, spin, brake } et, facultatifs : v (m/s), regime (0 à 1), rapport (-1 à 8), dive, frein (chaleur 0 à 1), aero (0 à 1), recul.
      style : '#hex', 'panda' ou { peinture, accent, finition, motif, jantes, neon, aileron, numero } ; off : voiture garée, phares éteints */
-  function put(c, style, off) { if (queue.length < MAX) queue.push({ c, s: Garage.style(style, th), off, d: views.reduce((d, v) => Math.min(d, Math.hypot(v.cam.position.x - c.x, v.cam.position.z + c.y)), 1e9) }); }
+  function put(c, style, off) { if (c.dive && model?.d && !model.d.suspension) c.dive = -c.dive; /* dive > 0 : le nez plonge ; ces modèles comptent dans l'autre sens */ if (queue.length < MAX) queue.push({ c, s: Garage.style(style, th), off, d: views.reduce((d, v) => Math.min(d, Math.hypot(v.cam.position.x - c.x, v.cam.position.z + c.y)), 1e9) }); }
   /* Mémoire par voiture (même rang dans la file d'une image à l'autre) : vitesse, freins chauds, aileron mobile... quand le jeu ne les donne pas */
   const etats = [], VITESSES = [0, 15, 25, 35, 45, 56, 68, 82, 98]; let tFlush = 0, dtF = .016;
   function etat(i, c) {
@@ -328,7 +328,7 @@ const World = (canvas) => {
     const pris = grille(16), base = { T, th, TH, HW, grp, at, clear, ground: (x, y) => ground(x, y), zT, band, quads, many, detail, add, curve, tex, relief, noise, std, glow, lin, TX, JP, cards, M, M2, Q, E, V, C, ONE, V3, small, addM, radial, merge, box, ext, poly, pools, portal, banT, scene, R, flatV: std({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: .35, roughness: .6 }),
       S: { people: [], trees: [], B: [] }, level: () => level, finesse: () => level < 2 ? rythme.finesse * budget : 1, cameras: () => sonde || yeux(), vu: (x, y, r) => sonde ? true : vu(x, y, r), loinOk: (x, y, r) => { const d = Math.min(TH.fog[2] * 1.05 + r, r * [130, 240, 340, 340][level] * base.finesse()); return sonde ? true : views.some(v => (v.cam.position.x - x) ** 2 + (v.cam.position.z + y) ** 2 < d * d); }, cap, tick: f => ticks.push(f), saison: Saison.actuelle, voitures: () => vivantes, setGround: f => { ground = f; }, occupy: (x, y, r) => pris.poser(x, y, r, [x, y, r]), libre: (x, y, r) => !pris.chercher(x, y, r, q => !((q[0] - x) ** 2 + (q[1] - y) ** 2 > (q[2] + r) ** 2)) }; base.cles = new Set([...Object.keys(base), 'cles']); ctx = base;
     const only = World.only; let rang = 0; for (const p of Decor.parts[th] || []) { const i = /^(saison|traces|feuilles)$/.test(p.name) ? 90 : rang++; if (only && !only.includes(p.name)) continue; yield; const t0 = performance.now(); base.r = Sim.rng(9 + i * 31 + p.order); const n0 = grp.children.length; try { const g = p.f(base); if (g && g.next) yield* g; /* morceau long : il rend lui-même la main */ } catch (e) { console.error('décor ' + p.name, e); } for (const m of grp.children.slice(n0)) m.userData.part = p.name; if (World.log) console.warn('décor', p.name, (performance.now() - t0 | 0) + ' ms'); } yield; if (T.coupe >= 0) couper(); grp.traverse(blanchir); applyDetail(); for (const m of [].concat(base.S.sansReflet || [])) m.userData.reflet = false;
-    if (level < 2 && !World.sansAllege) { yield; const t0 = performance.now(); allege = yield* Allege(grp, { T, HW, souple, niveau: level, brume: TH.fog[2] * 1.05, bouger: () => { for (const d of [.5, 1.7]) for (const f of ticks) f(clock + d, .016); sonde = []; for (let i = 0; i < T.N; i += 70) sonde.push(V3(T.X[i], (T.Z ? T.Z[i] : 0) + 2, -T.Y[i])); try { for (const f of ticks) f(clock + 4.3, .016); } finally { sonde = null; } } }); // sonde : des yeux tout le long du circuit, pour voir s'allumer tout ce qui peut l'être
+    if (level < 2 && !World.sansAllege) { yield; const t0 = performance.now(); allege = yield* Allege(grp, { T, HW, souple, niveau: level, brume: TH.fog[2] * 1.05, bouger: function* () { const S = []; for (let i = 0; i < T.N; i += 70) S.push(V3(T.X[i], (T.Z ? T.Z[i] : 0) + 2, -T.Y[i])); for (const d of [.5, 1.7, 4.3]) for (const f of ticks) { if (Decor.souffle()) yield; sonde = d > 4 ? S : null; try { f(clock + d, .016); } catch (e) { console.error('allègement', e); } finally { sonde = null; } } } }); // sonde : des yeux tout le long du circuit, pour voir s'allumer tout ce qui peut l'être
       grp.traverse(blanchir); if (World.log) console.warn('allègement', performance.now() - t0 | 0, 'ms', JSON.stringify(allege.bilan)); }
     if (level < 2 && !World.sansAllege && Allege.moderer) Allege.moderer(grp, level);
     if (models[th] && models[th].attend) yield models[th].attend; if (souple && Decor.enCours.length) yield Promise.all(Decor.enCours); // travaux confiés à l'atelier
@@ -372,7 +372,8 @@ const World = (canvas) => {
 
   /* ---------- qualité : 3 maximum, 2 haute, 1 moyenne, 0 basse (rendu direct) ---------- */
   let modeCam = 'suivre', level = profil.conseil, comp = null, W = 0, H = 0, clock = 0, rythme = null;
-  function quality(l) {
+  // differe : si le décor doit être refait, l'appelant s'en charge (quality rend alors vrai) ; sinon il est refait ici, d'un bloc
+  function quality(l, differe) {
     level = Math.max(0, Math.min(3, l)); const leger = level < 2, points = innerWidth * innerHeight, pr = Math.min(devicePixelRatio || 1, [1.15, profil.mobile ? 1.5 : 1.25, 2, 2][level], Math.max(1, Math.sqrt(4.6e6 / points))); // au-delà de 4,6 millions de points, le gain ne se voit plus
     R.setPixelRatio(pr); R.shadowMap.enabled = level > 0; R.shadowMap.autoUpdate = !leger; sun.castShadow = level > 0; W = 0; if (ctx && ctx.mirror) ctx.mirror.visible = level > 1; applyDetail(); ombreA = null;
     R.gammaFactor = leger ? 3 : 2; // sert d'interrupteur aux matières légères : voir Appareil.legerete
@@ -381,7 +382,7 @@ const World = (canvas) => {
     if (!comp) comp = Rendu({ R, scene, small, views: () => views, mode: () => modeCam, theme: () => th }); comp.quality(level); rythme = Appareil.rythme(profil, level, e => comp.echelle(e));
     if (leger) scene.add(probe); else scene.remove(probe); if (T && level > 1) detaille(true);
     R.outputEncoding = THREE.LinearEncoding; scene.traverse(o => { const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => x.needsUpdate = true); });
-    if (T && level > construit && construit < 2) setTrack(T); // le décor allégé ne contient plus tout : on le refait
+    if (T && level > construit && construit < 2) { if (differe) return true; setTrack(T); } // le décor allégé ne contient plus tout : on le refait
   }
 
   /* ---------- caméras : une par joueur ---------- */
@@ -398,8 +399,25 @@ const World = (canvas) => {
     const t = air ? (e.vz + Math.sqrt(Math.max(0, e.vz * e.vz + 19.6 * h))) / 9.81 : 0, but = air ? Math.max(7, Math.min(20, Math.max(0, f.vf) * t * .6)) : 7; e.loin += (but - e.loin) * (1 - Math.exp(-dt * 3));
     for (let i = 0; i < 2; i++) { e.v += (-110 * e.y - 15 * e.v) * pas / 2; e.y += e.v * pas / 2; } return e;
   }
+  /* Glissade : la caméra part de sa pose actuelle et rejoint en douceur celle que le jeu lui donne ensuite, quelle qu'elle soit. La pose de départ suit la
+     voiture, donc le mouvement reste juste même en roulant. Rend faux si le but (point `vers`, facultatif) est trop loin : il faut alors un volet. */
+  const Q0 = new THREE.Quaternion();
+  function glisser(ms, vers) {
+    const v = views[0]; if (calm || views.length > 1 || !T || vers && Math.hypot(v.cam.position.x - vers.x, v.cam.position.z + vers.y) > 40) return false;
+    v.gl = { u: 0, d: ms / 1000, p: v.cam.position.clone(), q: v.cam.quaternion.clone(), fov: v.vu ?? v.cam.fov, f: null, dx: 0, dy: 0 }; return true;
+  }
+  function glissade(v, f, dt) {
+    const g = v.gl, c = v.cam; if (g.f && f && Math.hypot(f.x - g.f.x, f.y - g.f.y) < 12) { g.dx += f.x - g.f.x; g.dy += f.y - g.f.y; } g.f = f && { x: f.x, y: f.y };
+    g.p1 ||= g.p.distanceTo(c.position); if (g.p1 > 60) { v.gl = null; return; } // trop loin : on ne traverse pas le décor
+    g.u = Math.min(1, g.u + Math.max(0, dt) / g.d); const u = g.u, e = u * u * u * (u * (6 * u - 15) + 10), fin = c.position, dx = g.p.x + g.dx, dz = g.p.z - g.dy, k = 4 * e * (1 - e) * Math.min(1.2, g.p1 * .05);
+    // en tournant autour de la voiture, on garde la distance : pas de passage à travers la carrosserie
+    let x = dx + (fin.x - dx) * e, z = dz + (fin.z - dz) * e; if (f) { const a = Math.hypot(dx - f.x, dz + f.y), b = Math.hypot(fin.x - f.x, fin.z + f.y), r = a + (b - a) * e, ici = Math.hypot(x - f.x, z + f.y); if (a < 14 && b < 14 && ici < r) { if (ici > .3) { x = f.x + (x - f.x) * r / ici; z = -f.y + (z + f.y) * r / ici; } } }
+    const y = g.p.y + (fin.y - g.p.y) * e + k; c.position.set(x, Math.max(y, zT(x, -z) + .35), z); Q0.copy(c.quaternion); c.quaternion.copy(g.q).slerp(Q0, e); c.fov = g.fov + (c.fov - g.fov) * e; if (u >= 1) v.gl = null;
+  }
+  // Relire innerWidth à chaque image obligeait le navigateur à refaire toute la mise en page au milieu du calcul
+  const ecran = { w: innerWidth, h: innerHeight }, mesurerEcran = () => { ecran.w = innerWidth; ecran.h = innerHeight; }; for (const n of ['resize', 'orientationchange', 'fullscreenchange', 'pageshow']) addEventListener(n, mesurerEcran);
   function camera(mode, f, dt, snap, inset = 0, low = 0, vi = 0) {
-    const v0 = views[vi]; if (!v0) return; const { cam, cp, ct } = v0, fw = innerWidth, fh = innerHeight; if (fw !== W || fh !== H) { W = fw; H = fh; R.setSize(fw, fh, false); if (comp) comp.setSize(fw, fh, R.getPixelRatio()); }
+    const v0 = views[vi]; if (!v0) return; const { cam, cp, ct } = v0, fw = ecran.w, fh = ecran.h; if (fw !== W || fh !== H) { W = fw; H = fh; R.setSize(fw, fh, false); if (comp) comp.setSize(fw, fh, R.getPixelRatio()); }
     const enVue = !!f && Regard.estVue(mode); if (enVue) Decor.etat.conduite = performance.now(); const bord = mode === 'capot' || mode === 'avant'; if (!vi) { cockpits = []; modeCam = enVue && mode !== 'capot' ? 'suivre' : mode; } cam.near = bord ? .12 : .4; if (!enVue) v0.axe = null; const w = fw * v0.r[2], h = fh * v0.r[3], p = V; cam.aspect = w / h; const fz = f ? zT(f.x, f.y) + (f.alt || 0) * (bord ? 1 : .8) : 0, co = f ? Math.cos(f.h) : 1, si = f ? Math.sin(f.h) : 0; let k = 6, fov = 60, tasse = 0;
     if (mode === 'circuit' || !f) { const [x0, y0, x1, y1] = T.box, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, asp = Math.max(.3, (w - inset) / (h - low)), d = Math.max((x1 - x0) / asp * 1.12, (y1 - y0) * 1.5) * h / (h - low), z = T.Z ? 22 : 0; p.set(cx, d * .92 + z, -cy + d * .5); t.set(cx, z, -cy + d * .02); k = 3; fov = 55; }
     else if (mode === 'vitrine') { const a = clock * .32 + 2.4, b = 5.6 + Math.sin(clock * .21) * .9, X = f.x + Math.cos(a) * b, Y = f.y + Math.sin(a) * b; p.set(X, Math.max(fz + 1.3 + Math.sin(clock * .27) * .5, zT(X, Y) + .7), -Y); t.set(f.x, fz + .62, -f.y); k = 4; fov = 42; }
@@ -408,9 +426,11 @@ const World = (canvas) => {
       const j = bord ? { k: 0, y: 0, loin: 7 } : sauter(v0, f, dt, snap), sz = T.Z ? zT(f.x, f.y) : 0, pente = T.Z ? (zT(f.x + co * 3, f.y + si * 3) - sz) / 3 : 0;
       const q = Regard.suivre(v0, vi, mode, f, dt, snap, { T, sol: (x, y) => T.Z ? ground(x, y) : 0, z: fz, aspect: w / h, saut: j, oeil: fiche.eye, pente }); p.set(q.p[0], q.p[2], -q.p[1]); t.set(q.t[0], q.t[2], -q.t[1]); fov = q.fov; tasse = j.y * Regard.o.secousses; if (mode === 'capot') cockpits.push(f);
     }
-    const e = snap || enVue ? 1 : 1 - Math.exp(-dt * k); if (mode === 'vitrine' && f && !snap) { cp.x += f.dx || 0; cp.z -= f.dy || 0; ct.x += f.dx || 0; ct.z -= f.dy || 0; }
-    cp.lerp(p, e); ct.lerp(t, e); cam.position.copy(cp); cam.position.y += tasse; v0.shake *= Math.exp(-dt * 7); if (v0.shake > .01) cam.position.y += Math.sin(performance.now() * .07) * v0.shake * .25; if (tasse) { ct.y += tasse * .6; cam.lookAt(ct); ct.y -= tasse * .6; } else cam.lookAt(ct); cam.fov += (fov - cam.fov) * e;
-    if (inset || low) cam.setViewOffset(w, h, inset / 2, low / 2, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix();
+    const e = snap || enVue || mode === 'libre' ? 1 : 1 - Math.exp(-dt * k); if (mode === 'vitrine' && f && !snap) { cp.x += f.dx || 0; cp.z -= f.dy || 0; ct.x += f.dx || 0; ct.z -= f.dy || 0; }
+    cp.lerp(p, e); ct.lerp(t, e); cam.position.copy(cp); cam.position.y += tasse; v0.shake *= Math.exp(-dt * 7); if (v0.shake > .01) cam.position.y += Math.sin(performance.now() * .07) * v0.shake * .25; if (tasse) { ct.y += tasse * .6; cam.lookAt(ct); ct.y -= tasse * .6; } else cam.lookAt(ct); cam.fov += (fov - cam.fov) * e; const but = cam.fov; if (v0.gl) glissade(v0, f, dt);
+    // le cadrage à côté des panneaux glisse aussi, sauf en conduite ou sur une coupe
+    if (!vi) { const net = snap || enVue && !v0.gl || v0.ins === undefined, j = net ? 1 : 1 - Math.exp(-dt * 9); v0.ins = net ? inset : v0.ins + (inset - v0.ins) * j; v0.bas = net ? low : v0.bas + (low - v0.bas) * j; if (Math.abs(v0.ins - inset) < .5) v0.ins = inset; if (Math.abs(v0.bas - low) < .5) v0.bas = low; inset = v0.ins; low = v0.bas; }
+    if (inset || low) cam.setViewOffset(w, h, inset / 2, low / 2, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); v0.vu = cam.fov; cam.fov = but;
     // réglages propres à cette vue, appliqués juste avant son rendu
     v0.setup = () => {
       sky.position.copy(cam.position); FX.view(cam, h * R.getPixelRatio(), Regard.viser(v0, cam, enVue)); const rain = ctx && ctx.rain; if (rain) { rain.material.uniforms.o.value.copy(cam.position); rain.material.uniforms.t.value = clock % 720; }
@@ -418,7 +438,7 @@ const World = (canvas) => {
       else { // décor seul dans la carte d'ombre : elle n'est refaite que tous les 14 m
         const x = s.x + co * 26, z = -s.y - si * 26; if (!ombreA || views.length > 1 || Math.hypot(x - ombreA.x, z - ombreA.z) > 14) { ombreA = { x, z }; sun.target.position.set(x, sz, z); sun.position.set(x + TH.dir[0], sz + TH.dir[1], z + TH.dir[2]); R.shadowMap.needsUpdate = true; if (allege) allege.majOmbre(x, z, 60); }
       }
-      beam.intensity = TH.night && mode !== 'libre' && mode !== 'vitrine' ? 5 : 0; if (f && TH.night) { beam.position.set(f.x + co * 2.3, fz + .8, -f.y - si * 2.3); beam.target.position.set(f.x + co * 24, zT(f.x + co * 8, f.y + si * 8) * 2 - fz + .1, -f.y - si * 24); }
+      beam.intensity = TH.night && mode !== 'libre' && mode !== 'vitrine' ? 5 * (v0.gl ? v0.gl.u : 1) : 0; if (f && TH.night) { beam.position.set(f.x + co * 2.3, fz + .8, -f.y - si * 2.3); beam.target.position.set(f.x + co * 24, zT(f.x + co * 8, f.y + si * 8) * 2 - fz + .1, -f.y - si * 24); }
     };
     if (vi === 0) { clock += dt; Decor.time.value = clock; for (const q of ticks) q(clock, dt); if (comp) comp.frame(TH, enVue && mode !== 'helico' && !calm && views.length === 1 ? Math.max(0, Math.min(1, (f.vf - 28) / 30)) : 0, views.length > 1, cam); }
   }
@@ -429,8 +449,8 @@ const World = (canvas) => {
     let n = 0; for (const [m, t] of libres) if (m.visible && m.layers.mask) n += m.isInstancedMesh ? t * m.count : t * .3; return n;
   }; const doser = () => { const max = [220000, 440000][level], n = tri.total + (allege ? allege.total : 0) + autres(), vise = Math.max([.17, .24][level], Math.min(1, budget * (max / Math.max(1, n)) ** .8)); budget += (vise - budget) * (vise < budget ? .5 : .12); };
   function render() {
-    if (perdu || chauffe) return; if (tri) { for (const v of views) v.cam.updateMatrixWorld(); const vues = tri.maj(views.map(v => v.cam), th === 'tokyo' && level > 1, level < 2 ? rythme.finesse * budget : 1); if (vues && allege) { const saut = !lots || lots.vues.length !== vues.length || vues.some((v, i) => v.p.distanceToSquared(lots.vues[i].p) > 60 || Math.abs(v.q.dot(lots.vues[i].q)) < .99); lots = { vues, faire: true, saut: saut || lots.faire }; } if (allege && lots && lots.faire && (lots.saut || !vues)) { allege.maj(lots.vues, rythme.finesse * budget); lots.faire = false; doser(); } if (allege && lots) allege.suivre(lots.vues, rythme.finesse * budget); }
-    if (temoin.parent && --temoin.userData.reste < 0) scene.remove(temoin); comp.render();
+    if (perdu || chauffe) return false; if (tri) { for (const v of views) v.cam.updateMatrixWorld(); const vues = tri.maj(views.map(v => v.cam), th === 'tokyo' && level > 1, level < 2 ? rythme.finesse * budget : 1); if (vues && allege) { const saut = !lots || lots.vues.length !== vues.length || vues.some((v, i) => v.p.distanceToSquared(lots.vues[i].p) > 60 || Math.abs(v.q.dot(lots.vues[i].q)) < .99); lots = { vues, faire: true, saut: saut || lots.faire }; } if (allege && lots && lots.faire && (lots.saut || !vues)) { allege.maj(lots.vues, rythme.finesse * budget); lots.faire = false; doser(); } if (allege && lots) allege.suivre(lots.vues, rythme.finesse * budget); }
+    if (temoin.parent && --temoin.userData.reste < 0) scene.remove(temoin); comp.render(); return true;
   }
 
   /* ---------- téléphones : rythme, chargement, perte du contexte ---------- */
@@ -452,5 +472,5 @@ const World = (canvas) => {
     perdu = false; pm = new THREE.PMREMGenerator(R); envs = {}; if (sun.shadow.map) { sun.shadow.map = null; } comp.oublier(); quality(level); if (T) setTrack(T);
   }));
   quality(level);
-  return { profil, adapter, saute, charger, prechauffer, get echelle() { return comp.echelle(); }, get perdu() { return perdu; }, setTrack, get allege() { return allege; }, setLine, showRays, put, slide: FX.slide, boost: FX.boost, fx: FX.fx, clearFx: FX.clear, choc: (x, y, z, k) => FX.choc(x, y, z, k), fete: (x, y) => FX.fete(x, y, zT(x, y)), flush, camera, quality, get level() { return level; }, get budget() { return budget; }, bump: (v, i = 0) => { if (!calm) pool4[i].shake = Math.max(pool4[i].shake, Math.min(1.2, v) * Regard.o.secousses); }, views: setViews, at: (s, o) => at(s, o), render, info: R.info, scene, get tri() { return tri; } };
+  return { profil, adapter, saute, charger, prechauffer, get echelle() { return comp.echelle(); }, get perdu() { return perdu; }, setTrack, get allege() { return allege; }, setLine, showRays, put, slide: FX.slide, boost: FX.boost, fx: FX.fx, clearFx: FX.clear, choc: (x, y, z, k) => FX.choc(x, y, z, k), fete: (x, y) => FX.fete(x, y, zT(x, y)), flush, camera, glisser, quality, get level() { return level; }, get budget() { return budget; }, bump: (v, i = 0) => { if (!calm) pool4[i].shake = Math.max(pool4[i].shake, Math.min(1.2, v) * Regard.o.secousses); }, views: setViews, at: (s, o) => at(s, o), render, info: R.info, scene, get tri() { return tri; } };
 };

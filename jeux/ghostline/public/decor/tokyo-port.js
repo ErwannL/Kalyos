@@ -239,6 +239,7 @@ const Tokyo = (() => {
   /* ---------- tunnel de la baie ---------- */
   function tunnel(ctx, plan, Q) {
     const { T, HW, at, tick, cameras, grp } = ctx, c = couleurs(), z = plan.z.tunnel, n = Math.floor((z.b - z.a) / 8), W = 9.7, HP = 3.5, HT = 8.5;
+    (T.toits ||= {}).tunnel = [z.a - 2, z.b + 2, 7.9]; // plafond, pour les caméras
     // paroi intérieure : droite jusqu'à 3,5 m puis voûte surbaissée
     const V = k => { const t = k / 9 * PI / 2; return [W * Math.cos(t) ** .72, HP + (HT - HP) * Math.sin(t) ** .8]; }, tout = [], arcs = [], fans = [], niches = [], fleches = [], teintes = ['#19d3ff', '#3f6bff', '#8a4bff', '#ff2d95', '#ff5a3c', '#ffb52e', '#2dffb3'].map(h => ctx.lin(h));
     for (let k = 0; k < n; k++) { const s = z.a + 4 + k * 8, f = k / n * teintes.length, a = teintes[Math.floor(f) % 7], b = teintes[(Math.floor(f) + 1) % 7]; tout.push(Q.ici(s)); arcs.push({ m: Q.ici(s), c: a.clone().lerp(b, f % 1) }); if (k % 5 === 2) fans.push(Q.ici(s)); if (k % 6 === 3) niches.push(Q.ici(s, 0, 0, k % 12 === 3 ? 0 : PI)); if (k % 9 === 6) fleches.push(Q.ici(s)); }

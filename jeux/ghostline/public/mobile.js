@@ -1,5 +1,5 @@
 /* Téléphone et tablette : plein écran couché, place des commandes, inclinaison, aide au pilotage, écran allumé, mini-guide, reprise.
-   La lecture des doigts est dans input.js (Input.Tactile). Rien ici ne touche à la simulation : l'aide ne fait que corriger les commandes, avant leur enregistrement. */
+   La lecture des doigts est dans input.js (Input.Tactile), le filtre commun à tous les joueurs dans pilotage.js. Rien ici ne touche à la simulation : l'aide ne fait que corriger les commandes, avant leur enregistrement. */
 const Mobile = (() => {
   const $ = id => document.getElementById(id), T = Input.Tactile, borne = (v, a, b) => Math.max(a, Math.min(b, v));
   let J = null; const REG = () => J.REG;
@@ -37,8 +37,8 @@ const Mobile = (() => {
      est l'angle du volant, que le téléphone soit tenu droit ou presque à plat. */
   function orienter(e) {
     if (e.beta == null || e.gamma == null) return; vuEvt++; const r = Math.PI / 180, b = e.beta * r, g = e.gamma * r, a = sens() * r;
-    const x = -Math.cos(b) * Math.sin(g), y = Math.sin(b); incline.brut = Math.asin(borne(x * Math.cos(a) - y * Math.sin(a), -1, 1)) / r;
-    const max = 24 / (J?.REG.sens || 1), d = borne((incline.brut - incline.centre) / max, -1, 1), u = Math.abs(d); T.incliner(u < .06 ? 0 : Math.sign(d) * ((u - .06) / .94) ** 1.15);
+    const x = -Math.cos(b) * Math.sin(g), y = Math.sin(b); incline.brut = T.lisser(incline.f ||= T.lisseur(0), Math.asin(borne(x * Math.cos(a) - y * Math.sin(a), -1, 1)) / r, e.timeStamp || performance.now(), .5);
+    const max = 24 / (J?.REG.sens || 1), d = borne((incline.brut - incline.centre) / max, -1, 1), u = Math.abs(d); T.incliner(u < .05 ? 0 : Math.sign(d) * (u - .05) / .95);
   }
   function recentrer() { incline.somme = incline.n = 0; }
   // Pendant le décompte et à la reprise, la position tenue devient le centre (15 degrés au plus)
@@ -60,21 +60,71 @@ const Mobile = (() => {
     else if (ok) dire('Tiens ton téléphone comme un volant. Ta position au départ devient le centre.');
   }
 
-  /* ---------- aide au pilotage ----------
-     Elle rend de nouvelles commandes, comme si le joueur avait mieux dosé : le tour enregistré contient ces commandes et se rejoue donc à l'identique.
-     1 (légère) : redresse quand le pouce est au repos, écarte du mur, contre-braque si la voiture part trop en travers. 2 (forte) : le double, et lève le pied avant les virages. */
-  function aider([s, g, h], c, tr, niveau) {
-    if (!niveau || !c || c.done || c.vf < 6 || c.air) return [s, g, h]; const fort = niveau > 1, v = c.vf, N = tr.N, repos = 1 - Math.min(1, Math.abs(s) / .6);
-    // suivre la route sans changer de file
-    const j = (c.idx + Math.round(6 + v * .32)) % N, o = borne(c.off, -tr.hw + 2, tr.hw - 2); let e = Math.atan2(tr.Y[j] + tr.TX[j] * o - c.y, tr.X[j] - tr.TY[j] * o - c.x) - Math.atan2(c.vy, c.vx); e -= Math.round(e / 6.283185) * 6.283185;
-    let plus = h ? 0 : borne(e * 3, -1, 1) * repos * (fort ? .6 : .3);
-    // mur : où sera la voiture dans une demi-seconde ?
-    const i = c.idx, lat = -c.vx * tr.TY[i] + c.vy * tr.TX[i], futur = c.off + lat * .5, bord = tr.hw - 1.6; if (Math.abs(futur) > bord && lat * futur > 0) plus -= Math.sign(futur) * Math.min(fort ? .5 : .28, (Math.abs(futur) - bord) * .25);
-    // trop en travers : contre-braquage
-    if (tr.drift) { const sl = Math.atan2(c.vl, v), max = tr.points ? .62 : fort ? .34 : .44, trop = Math.abs(sl) - max; if (trop > 0) plus += Math.sign(sl) * trop * (fort ? 2.4 : 1.4); }
-    if (fort && g > 0 && !h) { const a = tr.phy ? tr.phy.grip * .7 : tr.drift ? 19 : 21; for (let d = 0; d < 110; d += 3) { const m = a / Math.max(.002, Math.abs(tr.K[(i + d) % N])) + 36 * d; if (v * v > m) { g = v * v > m * 1.25 ? -.7 : 0; break; } } }
-    return [borne(s + plus, -1, 1), g, h];
+  /* ---------- coup de main, avant pilotage.js ----------
+     Le doigt donne une intention ; ici elle devient un volant raisonnable, puis pilotage.js le transforme en commandes. Rien ne touche à la physique :
+     le tour enregistré contient les commandes finales et se rejoue donc à l'identique.
+     guide (0 à 1) : la voiture suit la route, et le doigt choisit où passer sur sa largeur. À 0, le doigt fait tout.
+     aide : le niveau demandé à pilotage.js, qui ajoute ses propres rattrapages.
+     frein (0, 1, 2) : non ; seulement les grosses erreurs ; lève le pied et freine avant chaque virage trop rapide. */
+  const PREREGLAGES = {
+    facile: { nom: 'Facile', mot: 'La voiture suit la route et freine pour toi. Ton pouce choisit où passer.', doigt: { niveau: 'facile', guidage: .75, frein: 2, aide: 'arcade' } },
+    normal: { nom: 'Normal', mot: 'Tu diriges. Le jeu redresse un peu et freine si tu arrives beaucoup trop vite.', doigt: { niveau: 'normal', guidage: .4, frein: 1, aide: 'arcade' } },
+    pro: { nom: 'Pro', mot: 'Toi seul diriges et freines. Le gaz reste automatique, sauf si tu changes le réglage.', doigt: { niveau: 'pro', guidage: 0, frein: 0, aide: 'normale' } },
+  };
+  const tourAngle = a => a - Math.round(a / 6.283185307179586) * 6.283185307179586;
+  const secours = { frein: 0, cote: 0, bloque: 0, recul: 0, repos: 0 };                 // ce que le jeu fait à la place du joueur, pour le petit signe à l'écran
+  function guider([x, g, h], c, T, R) {
+    secours.frein = secours.cote = 0; if (!c || c.done || c.air) return [x, g, h];
+    // Coincé contre un mur : en Facile, la voiture recule toute seule en se remettant face à la route
+    if (R.guidage > .5) {
+      secours.bloque = c.t < 2 || Math.abs(c.vf) > 2 || secours.recul ? 0 : secours.bloque + 1; if (secours.bloque > 35) { secours.recul = 75; secours.bloque = 0; } if (c.t < .1) secours.recul = 0;
+      if (secours.recul > 0) { secours.recul--; return [borne(tourAngle(c.h - Math.atan2(T.TY[c.idx], T.TX[c.idx])) * 2, -1, 1), -1, 0]; }
+    }
+    // En Facile, la voiture ne gagne pas la course toute seule : sans aucun geste pendant cinq secondes, elle ralentit et attend le joueur
+    if (R.guidage > .5) { secours.repos = Math.abs(x) > .05 || h || g < 0 || c.t < .1 ? 0 : secours.repos + 1; if (g > 0 && secours.repos > 300) g = Math.max(.4, 1 - (secours.repos - 300) / 120); }
+    if (c.vf < 5) return [x, g, h]; const v = c.vf, N = T.N, F = T.phy || { grip: T.drift ? 25 : 27, ks: T.drift ? 25 * T.ks : 33 }, adh = F.grip * (c.sol ? c.sol.g : 1), V = T.points ? null : T.voie;
+    if (R.guidage) {
+      const large = Math.max(.5, T.hw - 2.6), d = 6 + v * .42, j = (c.idx + Math.round(d)) % N, voie = V ? V[j] : 0;
+      // un doigt en retard pousse souvent vers l'extérieur du virage qui arrive : plus la voiture va vite, moins on l'écoute de ce côté-là
+      let q = 0; for (let n = 4; n < d * 1.5; n += 4) { const w = T.K[(c.idx + n) % N]; if (Math.abs(w) > Math.abs(q)) q = w; } if (x * q < 0) x *= 1 - R.guidage * borne(v * v * Math.abs(q) / adh * 2.5, 0, 1);
+      const cible = borne(voie + x * (V ? 2.2 : large), -large, large), e = tourAngle(Math.atan2(T.Y[j] + T.TX[j] * cible - c.y, T.X[j] - T.TY[j] * cible - c.x) - Math.atan2(c.vy, c.vx));
+      // rotation nécessaire, en part de ce que les pneus acceptent, ramenée au volant attendu par pilotage.js
+      const max = Math.min(v / (8.5 + v * v / F.ks), adh * .93 / v), a = borne(2 * v * Math.sin(borne(e, -1.4, 1.4)) / d / max, -1, 1), p = 1.1 + .4 * borne((v - 10) / 45, 0, 1), route = Math.sign(a) * Math.abs(a) ** (1 / p);
+      x = borne(route * R.guidage + x * (1 - R.guidage), -1, 1);
+    }
+    /* Adhérence qu'il faudra pour ne pas toucher le bord vers lequel la voiture glisse : 1 = tout ce que les pneus peuvent donner. */
+    const i = c.idx, lat = -c.vx * T.TY[i] + c.vy * T.TX[i], cote = Math.sign(lat), besoin = (lat * lat / 2 / Math.max(.4, T.hw - 1.5 - c.off * cote) - v * v * T.K[i] * cote) / adh;
+    // Drift tenu : le jeu choisit le bon moment et le bon côté pour lancer, et rend la main si la glisse mène au mur
+    if (h && T.drift && R.guidage) {
+      let k = 0; for (let d = 2; d < 8 + v * .3; d += 3) { const q = T.K[(i + d) % N]; if (Math.abs(q) > Math.abs(k)) k = q; }
+      const gl = -Math.atan2(c.vl, v) * Math.sign(k), lancee = gl > .13; secours.cote = Math.sign(k); if (v < 13 && !lancee || Math.abs(k) < .012 || besoin > (lancee ? .8 : .45) || gl < -.13) h = 0;
+      else { // une glisse lente tourne plus serré que la route : on la termine avant le bord intérieur ; le doigt opposé l'ouvre sans la retourner
+        // (un tiers de seconde pour raccrocher, puis la distance pour redresser)
+        const sg = Math.sign(k), suit = v * v * T.K[i] * sg, tire = (F.glisse || 22) - suit, vite = lat * sg + tire * .35, dedans = c.off * sg + lat * sg * .35 + tire * .06 + (vite > 0 ? vite * vite / 2 / Math.max(6, 13 + suit) : 0); if (dedans > T.hw - (T.points ? 1.8 : 1) || T.points && !lancee && (v < 24 || v * v * Math.abs(k) < 8)) h = 0; else x = sg * Math.max(lancee ? -.5 : .45, x * sg);
+      }
+    }
+    if (R.frein && g > 0) {
+      const fort = R.frein > 1, marge = fort ? .65 : 1.15, dec = (F.frein || 32) * (fort ? .55 : .8); let trop = 0;
+      for (let d = 0; d < 120; d += 3) { const i = (c.idx + d) % N, k = Math.abs(T.K[i]) + (V ? Math.abs(V[(i + 6) % N] - 2 * V[i] + V[(i + N - 6) % N]) / 36 : 0); if (k < .004) continue; const m = adh * marge * (T.points ? 1.05 : 1) / k + 2 * dec * d; if (v * v > m) trop = Math.max(trop, v * v / m); }
+      if (trop && h) { if (trop > 1.3) { h = 0; g = -.7; } else g = .06; secours.frein = .5; } // en glisse : un filet de gaz, car gaz coupé serre le frein à main
+      else if (trop || besoin > .85 && lat * lat > 4) { g = trop < 1 && besoin < 1.3 ? 0 : trop < 1 ? -.5 : trop > 1.12 ? -.8 : 0; secours.frein = g < 0 ? 1 : .5; }
+    }
+    return [x, g, h];
   }
+
+  // Du doigt aux commandes de la voiture : coup de main, puis filtre commun. Un état du filtre par voiture.
+  const etats = new WeakMap(); let vuFrein = 0;
+  function piloter(brut, c, T) {
+    const R = REG().doigt, v = guider(brut, c, T, R); if (typeof Pilotage === 'undefined' || !c) return v;
+    let e = etats.get(c); if (!e) etats.set(c, e = Pilotage.etat());
+    if (v[2] && secours.cote && e.sens && e.sens !== secours.cote) v[2] = 0; // glisse du mauvais côté : on la termine avant de repartir dans le virage
+    const s = Pilotage.filtrer(v, c, T, Sim.DT, { aide: R.aide, sens: 1, source: 'tactile' }, e);
+    if (R.guidage > .5 && T.points && s[2] && c.vf < 18 && Math.abs(Math.atan2(c.vl, c.vf)) > .3) s[2] = 0; // déjà bien en travers et lente : serrer encore le frein à main l'arrêterait
+    return s;
+  }
+  function choisirNiveau(k) { Object.assign(REG().doigt, PREREGLAGES[k].doigt); REG().gazAuto = true; J.appliquer(); }
+  // Le nom du préréglage tant que rien n'a été changé à la main
+  function niveau() { const d = REG().doigt, p = PREREGLAGES[d.niveau]; return p && REG().gazAuto && Object.keys(p.doigt).every(k => p.doigt[k] === d[k]) ? d.niveau : ''; }
 
   /* ---------- place des commandes ----------
      Tout est calculé ici pour un droitier, puis retourné pour un gaucher. Une place choisie par le joueur est gardée en part de la petite dimension
@@ -83,15 +133,16 @@ const Mobile = (() => {
   function marges() { const s = getComputedStyle($('sonde')), n = k => parseFloat(s[k]) || 0; return { g: n('paddingLeft'), d: n('paddingRight'), h: n('paddingTop'), b: n('paddingBottom') }; }
   const cle = () => REG().volant + (innerHeight > innerWidth ? ' debout' : '');
   function defauts() {
-    const W = innerWidth, H = innerHeight, S = marges(), R = REG(), debout = H > W, b = borne(debout ? W * .19 : H * .19, 62, 96), m = 14, e = 10, drift = edite || !!J.track?.drift, manuel = !R.gazAuto, P = {};
+    const W = innerWidth, H = innerHeight, S = marges(), R = REG(), debout = H > W, mm = T.o.mm, b = borne(debout ? W * .19 : H * .19, 10 * mm, 15 * mm), m = 14, e = 2.4 * mm, // tailles pensées en millimètres : un pouce tombe à 5 ou 10 mm de ce qu'il vise
+      drift = edite || !!J.track?.drift, manuel = !R.gazAuto, P = {};
     const g = Math.max(S.g, m), d = W - Math.max(S.d, m), bas = H - Math.max(S.b, 12), coin = (k, x, w, h, y = bas) => { P[k] = { x: x - w / 2, y: y - h / 2, w, h }; return x - w - e; }; // x : bord droit
     if (manuel) { const w = b * (debout ? 1.2 : 1.35), h = b * 1.6, x = coin('U', d, w, h); coin('D', x, b * (debout ? 1 : 1.15), drift && !debout ? b * .95 : b * 1.25); if (drift) debout ? coin('H', d, w, b * 1.05, bas - h - e) : coin('H', x, b * 1.15, b * .95, bas - b * .95 - e); }
     else if (R.volant === 'incline') { coin(drift ? 'H' : 'D', d, b * 1.6, b * 1.35); if (drift) coin('D', g + b * 1.6, b * 1.6, b * 1.35); }
     else if (drift) { const x = coin('H', d, b * (debout ? 1.35 : 1.6), b * 1.35); debout ? coin('D', d, b * 1.35, b, bas - b * 1.35 - e) : coin('D', x, b * 1.2, b * 1.1); }
     else coin('D', d, b * 1.6, b * 1.35);
     if (R.volant === 'incline' && manuel && drift) { delete P.D; coin('D', g + b * 1.6, b * 1.6, b * 1.35); }
-    if (R.volant === 'boutons') { const w = b * (debout ? 1.05 : 1.3), h = b * 1.35; coin('L', g + w, w, h); coin('R', g + w * 2 + e, w, h); }
-    if (R.volant === 'glisse') P.V = { x: g + b * (debout ? 1.15 : 1.5), y: bas - b * .75, w: borne(b * 1.75, 124, 170), h: 64 };
+    if (R.volant === 'boutons') { const w = b * (debout ? 1.05 : 1.45), h = b * 1.45; coin('L', g + w, w, h); coin('R', g + w * 2 + e, w, h); }
+    if (R.volant === 'glisse') { const w = borne(2 * T.courseMax(1) + 40, 124, debout ? W * .46 : W * .27); P.V = { x: g + Math.max(w / 2, b * (debout ? 1.15 : 1.5)), y: bas - b * .75, w, h: 64 }; } // le rond dessiné suit le pouce, un pour un
     return P;
   }
   function places() {
@@ -105,7 +156,7 @@ const Mobile = (() => {
     for (const b of $('pads').children) { const p = P[b.dataset.k]; b.hidden = !p; if (p) Object.assign(b.style, { left: p.x - p.w / 2 + 'px', top: p.y - p.h / 2 + 'px', width: p.w + 'px', height: p.h + 'px', fontSize: borne(p.h * .27, 17, 30) + 'px' }); b.classList.toggle('gau', p?.x < W / 2); }
     const v = P.V, z = $('volant'); if (v) { // la zone du pouce déborde largement autour du volant dessiné
       const x0 = v.x < W / 2 ? 0 : Math.min(W * .56, v.x - 110), x1 = v.x < W / 2 ? Math.max(W * .44, v.x + 110) : W, y0 = Math.min(H * (H > W ? .55 : .36), v.y - 90); Object.assign(z.style, { left: x0 + 'px', width: x1 - x0 + 'px', top: y0 + 'px', height: H - y0 + 'px' });
-      z.style.setProperty('--rx', v.x - x0 + 'px'); z.style.setProperty('--ry', v.y - y0 + 'px'); z.style.setProperty('--lv', v.w * v.k + 'px'); T.o.course = v.k; z.querySelector('.pouce').classList.toggle('gau', v.x < W / 2);
+      z.style.setProperty('--rx', v.x - x0 + 'px'); z.style.setProperty('--ry', v.y - y0 + 'px'); z.style.setProperty('--lv', v.w * v.k + 'px'); T.o.course = v.k; T.o.large = v.w * v.k / 2; z.querySelector('.pouce').classList.toggle('gau', v.x < W / 2);
     }
     // le compteur se range entre les commandes
     const L = Object.values(P), gau = Math.max(0, ...L.filter(p => p.x < W / 2).map(p => p.x + p.w / 2)), dro = Math.min(W, ...L.filter(p => p.x >= W / 2).map(p => p.x - p.w / 2)); racine.style.setProperty('--milieu', (H > W ? W / 2 : borne((gau + dro) / 2, W * .3, W * .7)) + 'px'); cadrer(L, gau, dro);
@@ -137,11 +188,13 @@ const Mobile = (() => {
   function ouvrirGuide() {
     const m = REG().volant, tr = J.track, g = REG().gaucher ? 'droit' : 'gauche', L = [
       { k: m === 'boutons' ? 'L' : 'V', t: m === 'incline' ? 'Tourne le téléphone comme un volant' : m === 'boutons' ? 'Flèches : tourner' : `Glisse le pouce ${g} : tourner`, fait: () => Math.abs(T.volant) > .4 },
-      { k: 'D', t: REG().gazAuto ? 'Frein. Le gaz est automatique' : 'Frein, et Gaz juste à côté', fait: () => T.appuye('D') },
-      tr.drift ? { k: 'H', t: 'Drift : tiens-le en entrant dans le virage', fait: () => T.appuye('H') } : { k: '', t: 'Glisse en haut de l\'écran : regarder autour', fait: () => vueLibre }];
-    vueLibre = false; document.body.classList.add('guidage'); guide = { L, i: 0, fini: 0 }; $('guide').hidden = false; $('guL').innerHTML = L.map((x, i) => `<li><i>${i + 1}</i><span>${x.t}</span></li>`).join(''); montrer();
+      { k: 'D', t: REG().gazAuto ? 'Frein. Il s\'allume quand le jeu freine pour toi' : 'Frein, et Gaz juste à côté', fait: () => T.appuye('D') },
+      tr.drift ? { k: 'H', t: 'Drift : tiens-le dans le virage, lâche à la sortie', fait: () => T.appuye('H') } : { k: '', t: 'Glisse en haut de l\'écran : regarder autour', fait: () => vueLibre }];
+    vueLibre = false; document.body.classList.add('guidage'); guide = { L, i: 0, fini: 0, choix: true }; $('guide').hidden = false; $('guChoix').innerHTML = Object.entries(PREREGLAGES).map(([k, p]) => `<button data-n="${k}" class="b ${k === 'facile' ? 'fort' : ''}"><span><b>${p.nom}</b></span><small>${p.mot}</small></button>`).join(''); $('guChoix').hidden = false; $('guL').hidden = $('guNon').hidden = true;
+    $('guL').innerHTML = L.map((x, i) => `<li><i>${i + 1}</i><span>${x.t}</span></li>`).join(''); montrer();
   }
-  function montrer() { const x = guide?.L[guide.i]; [...$('guL').children].forEach((e, i) => { e.className = i < guide.i ? 'fait' : i === guide.i ? 'la' : ''; }); for (const b of [...$('pads').children, $('volant')]) b.classList.toggle('vise', !!x && (b.dataset.k || 'V') === x.k || x?.k === 'L' && b.dataset.k === 'R'); }
+  function niveauChoisi(k) { if (!guide?.choix) return; choisirNiveau(k); REG().doigt.dit = true; guide.choix = false; $('guChoix').hidden = true; $('guL').hidden = $('guNon').hidden = false; J.jouer('valider'); montrer(); }
+  function montrer() { const x = guide?.choix ? null : guide?.L[guide.i]; [...$('guL').children].forEach((e, i) => { e.className = i < guide.i ? 'fait' : i === guide.i ? 'la' : ''; }); for (const b of [...$('pads').children, $('volant')]) b.classList.toggle('vise', !!x && (b.dataset.k || 'V') === x.k || x?.k === 'L' && b.dataset.k === 'R'); }
   function cacherGuide() { guide = null; $('guide').hidden = true; document.body.classList.remove('guidage'); for (const b of [...$('pads').children, $('volant')]) b.classList.remove('vise'); }
   function fermerGuide() { if (!guide) return; cacherGuide(); REG().guide = true; J.appliquer(); }
 
@@ -153,8 +206,11 @@ const Mobile = (() => {
     const race = J.race, actif = T.o.actif && J.phase === 'course' && !attendTour, avant = actif && race.wait > 0 && (REG().guide || race.salon) && typeof Depart !== 'undefined'; if (avant !== T.o.avant) { T.o.avant = avant; placer(); }
     if (!actif) { if (guide && J.phase !== 'course') cacherGuide(); return; }
     if (!REG().guide && !guide && race.wait > 0 && !race.salon) ouvrirGuide(); // entre amis, la course n'attend personne
-    if (guide) { if (guide.i < guide.L.length) { if (guide.L[guide.i].fait()) { guide.i++; montrer(); J.jouer('valider'); vibre(.3, 20); } } else if ((guide.fini += dt) > .5) fermerGuide(); }
+    if (REG().guide && !REG().doigt.dit && race.wait > 0) { REG().doigt.dit = true; J.appliquer(); dire(`Conduite : ${PREREGLAGES[niveau()]?.nom || 'sur mesure'}. Tu peux la changer en pause.`); }
+    if (guide?.choix) { /* on attend le choix */ } else if (guide) { if (guide.i < guide.L.length) { if (guide.L[guide.i].fait()) { guide.i++; montrer(); J.jouer('valider'); vibre(.3, 20); } } else if ((guide.fini += dt) > .5) fermerGuide(); }
     if (gele > 0) { gele -= dt; const n = Math.max(0, Math.ceil(gele / .6)); if (n !== dernier) { dernier = n; $('mCompte').textContent = n || ''; if (n) J.jouer('compte', { n }); } calibrer(); }
+    // le bouton Frein s'allume quand le jeu lève le pied ou freine à la place du joueur
+    vuFrein = secours.frein && race.wait <= 0 && !attendTour ? .22 : Math.max(0, vuFrein - dt); const fr = $('pads').querySelector('[data-k=D]'); if (fr) { fr.classList.toggle('auto', vuFrein > 0); }
     if (race.wait > 0) calibrer(); if (REG().volant === 'incline') $('niveau').style.setProperty('--x', (-T.volant).toFixed(3));
   }
 
@@ -163,7 +219,8 @@ const Mobile = (() => {
 
   /* ---------- branchement ---------- */
   function init(j) {
-    J = j; T.appuye ??= () => false; for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, change);
+    J = j; REG().doigt = { ...PREREGLAGES.facile.doigt, ...REG().doigt }; T.o.mm = /iPad|Macintosh/.test(navigator.userAgent) ? 5.2 : 6.3; // un pixel CSS : 0,19 mm sur iPad, 0,16 mm sur un téléphone
+    for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, change);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) veille(); });
     // Premiers vrais appuis : les navigateurs n'accordent le plein écran et l'inclinaison qu'à ce moment-là
     document.addEventListener('click', e => {
@@ -174,8 +231,8 @@ const Mobile = (() => {
     for (const c of [$('pads'), $('volant')]) { c.addEventListener('pointerdown', editPoser); c.addEventListener('pointermove', editGlisser); for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, () => { prise = null; }); }
     $('poOk').onclick = () => { J.jouer('valider'); editer(false); }; $('poZero').onclick = () => { if (REG().pads) delete REG().pads[cle()]; J.jouer('valider'); placer(); }; $('poGau').onclick = () => { REG().gaucher = !REG().gaucher; J.jouer('valider'); editer(true); };
     addEventListener('keydown', e => { if (edite && e.code === 'Escape') { e.stopImmediatePropagation(); editer(false); } }, true);
-    $('guNon').onclick = () => fermerGuide(); $('bVue').onclick = () => { $('bCam').click(); }; $('tPlein').hidden = !(plein.possible && screen.orientation?.lock); $('tPlein').onclick = () => { refuse = false; plein.entrer(); };
+    $('guChoix').onclick = e => { const k = e.target.closest?.('[data-n]')?.dataset.n; if (k) niveauChoisi(k); }; $('guNon').onclick = () => fermerGuide(); $('bVue').onclick = () => { $('bCam').click(); }; $('tPlein').hidden = !(plein.possible && screen.orientation?.lock); $('tPlein').onclick = () => { refuse = false; plein.entrer(); };
     if (window.claude?.use) permissions = claude.use('permissions'); placer();
   }
-  return { init, get pret() { return !!J; }, plein, placer, commandes, image, fige, reprise, aider, vibre, editer, choisirDirection, dire, incline, ORDRE, get guide() { return !!guide; }, get verrou() { return !!verrou; } };
+  return { init, get pret() { return !!J; }, plein, placer, commandes, image, fige, reprise, guider, piloter, choisirNiveau, get niveau() { return niveau(); }, PREREGLAGES, secours, vibre, editer, choisirDirection, dire, incline, ORDRE, get guide() { return !!guide; }, get verrou() { return !!verrou; } };
 })();

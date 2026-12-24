@@ -15,7 +15,7 @@ const Tri = (() => {
       if (!g.boundingSphere) g.computeBoundingSphere(); const n = m.userData.full || m.count, b = g.boundingSphere, sph = new Float32Array(n * 4);
       const listes = [m.instanceMatrix, m.instanceColor, ...extra].filter(Boolean).map(a => ({ a, src: a.array.slice(), k: a.itemSize }));
       for (let i = 0; i < n; i++) { M.fromArray(listes[0].src, i * 16); M.decompose(V, Q, S); V.copy(b.center).applyMatrix4(M); sph.set([V.x, V.y, V.z, b.radius * Math.max(Math.abs(S.x), Math.abs(S.y), Math.abs(S.z)) + (m.userData.debord || 1.5) + PLUS], i * 4); }
-      const part = (() => { let q = m; while (q.parent && q.parent !== grp) q = q.parent; return q.userData.part || m.userData.part; })(), lot = { m, n, tri: sommets / 3, clair: fin && n > 60 && /^(flore|horizon|decor|terrain|moments|ciel|boue)$/.test(part) ? Float32Array.from({ length: n }, (_, i) => DENSE / (.12 + .88 * (i * .6180339887 % 1))) : null, max: m.material.fog === false ? 1e9 : brume, bord: (m.userData.debord || 1.5) + PLUS, lim: m.count, sph, listes, vus: new Int32Array(n).fill(-1), nb: -1 }; lots.push(lot); m.userData.tri = lot; if (fin) jumeau(lot, sommets / 3);
+      const part = (() => { let q = m; while (q.parent && q.parent !== grp) q = q.parent; return q.userData.part || m.userData.part; })(), lot = { m, n, tri: sommets / 3, clair: fin && n > 60 && /^(flore|horizon|decor|terrain|moments|ciel|boue)$/.test(part) ? Float32Array.from({ length: n }, (_, i) => DENSE / (.12 + .88 * (i * .6180339887 % 1))) : null, max: m.material.fog === false ? 1e9 : brume, bord: (m.userData.debord || 1.5) + PLUS, lim: m.count, mur: m.userData.mur ? Float32Array.from({ length: n * 2 }, (_, i) => { const o = (i >> 1) * 16, A = listes[0].src, l = Math.hypot(A[o + 8], A[o + 10]); return m.userData.mur.includes(A[o + 3]) || !l ? 0 : A[o + 8 + (i & 1) * 2] / l; }) : null, sph, listes, vus: new Int32Array(n).fill(-1), nb: -1 }; lots.push(lot); m.userData.tri = lot; if (fin) jumeau(lot, sommets / 3);
       m.setMatrixAt = function (i, mat) { sortir(lot); this.setMatrixAt(i, mat); };
     });
     // Qualités 0 et 1 : au-delà de `loin` mètres, un modèle bien plus simple prend le relais (un appel de plus, beaucoup de triangles en moins)
@@ -35,6 +35,8 @@ const Tri = (() => {
       for (const s of [1, -1]) { const v = new THREE.Vector3(s * Math.cos(a), 0, -Math.sin(a)).applyQuaternion(cam.quaternion); L.push([v.x, v.y, v.z, -(v.x * p.x + v.y * p.y + v.z * p.z)]); }
       return { p: p.clone(), q: cam.quaternion.clone(), f: cam.fov * cam.aspect, L };
     }
+    // Copie les exemplaires retenus dans les tableaux envoyés à la carte
+    function envoyer(l, L, V, k) { for (let p = 0; p < L.length; p++) { const a = L[p].a || L[p], { src, k: t } = l.listes[p], d = a.array; for (let i = 0; i < k; i++) { const u = V[i] * t, w = i * t; for (let j = 0; j < t; j++) d[w + j] = src[u + j]; } a.updateRange.count = Math.max(1, k * t); a.needsUpdate = true; } }
     const bouge = (v, c) => v.p.distanceToSquared(c.position) > PAS || Math.abs(v.q.dot(c.quaternion)) < .9996 || Math.abs(v.f - c.fov * c.aspect) > 3;
     return {
       lots, limite(m, n) { const l = m.userData.tri; if (!l || typeof l !== 'object') return false; l.lim = n; vues = []; return true; },
@@ -46,11 +48,10 @@ const Tri = (() => {
           const { sph, vus } = l; let k = 0, change = false; const F = l.loins; if (F) for (const q of F) { q.k = 0; q.change = false; }
           for (let i = 0; i < l.lim; i++) {
             const o = i * 4, x = sph[o], y = sph[o + 1], z = sph[o + 2], r = -sph[o + 3]; let ok = false, dm = 1e12; const vrai = -r - l.bord, portee = Math.min(l.max + vrai, vrai * PORTEE * f, l.clair ? vrai * l.clair[i] * f : 1e9), p2 = portee * portee; // plus loin, il ferait moins de deux points à l'écran
-            for (const { p, L: [a, b] } of vues) { const q2 = (p.x - x) ** 2 + (p.z - z) ** 2; if (q2 > p2) continue; if (q2 < dm) dm = q2; if ((a[0] * x + a[1] * y + a[2] * z + a[3] > r && b[0] * x + b[1] * y + b[2] * z + b[3] > r) || (miroir && a[0] * x - a[1] * y + a[2] * z + a[3] > r && b[0] * x - b[1] * y + b[2] * z + b[3] > r)) { ok = true; break; } }
+            for (let v = 0; v < vues.length; v++) { const p = vues[v].p, a = vues[v].L[0], b = vues[v].L[1], q2 = (p.x - x) ** 2 + (p.z - z) ** 2; if (q2 > p2) continue; if (l.mur && q2 > 100) { const e = l.mur[i * 2] * (p.x - x) + l.mur[i * 2 + 1] * (p.z - z); if (e < 0 && e * e > q2 * .12) continue; } /* mur vu de dos */ if (q2 < dm) dm = q2; if ((a[0] * x + a[1] * y + a[2] * z + a[3] > r && b[0] * x + b[1] * y + b[2] * z + b[3] > r) || (miroir && a[0] * x - a[1] * y + a[2] * z + a[3] > r && b[0] * x - b[1] * y + b[2] * z + b[3] > r)) { ok = true; break; } }
             if (ok && F && dm > F[0].d2 * f * f) { const q = F[1] && dm > F[1].d2 * f * f ? F[1] : F[0]; if (q.vus[q.k] !== i) { q.vus[q.k] = i; q.change = true; } q.k++; } else if (ok) { if (vus[k] !== i) { vus[k] = i; change = true; } k++; }
           }
-          const envoyer = (L, V, k) => { for (let p = 0; p < L.length; p++) { const a = L[p].a || L[p], { src, k: t } = l.listes[p], d = a.array; for (let i = 0; i < k; i++) { const u = V[i] * t, w = i * t; for (let j = 0; j < t; j++) d[w + j] = src[u + j]; } a.updateRange.count = Math.max(1, k * t); a.needsUpdate = true; } };
-          if (change) envoyer(l.listes, vus, k); l.m.count = k; l.m.userData.vide = !k; if (F) for (const q of F) { if (q.change) envoyer(q.L, q.vus, q.k); q.f.count = q.k; q.f.visible = q.k > 0; total += q.k * q.tri; } total += k * l.tri;
+          if (change) envoyer(l, l.listes, vus, k); l.m.count = k; l.m.userData.vide = !k; if (F) for (const q of F) { if (q.change) envoyer(l, q.L, q.vus, q.k); q.f.count = q.k; q.f.visible = q.k > 0; total += q.k * q.tri; } total += k * l.tri;
         }
         return vues;
       },
@@ -297,7 +298,7 @@ const AtelierAllege = () => { // fonction autonome : son texte part aussi dans l
     const poses = (A, n) => { const L = []; for (let i = 0; i < n; i++) L.push([0, 2, 5, 12, 13, 14].map(k => A[i * 16 + k].toFixed(3)).join()); return L; };
     const forme = m => { let s = ''; for (const k in m.geometry.attributes) { const a = m.geometry.attributes[k]; s += ';' + (a.version ?? a.data.version); } return s; }, formes = metres.map(forme), deforme = new Set();
     const avant = metres.map(etat), touche = new Set(metres.filter(m => m.isInstancedMesh && m.instanceMatrix.usage === THREE.DynamicDrawUsage)), montres = new Set(metres.filter(m => m.visible)); // certains décors éteignent eux-mêmes ce qui est loin : les lots s'en chargent mieux
-    try { o.bouger(); } catch (e) { console.error('allègement', e); } grp.updateMatrixWorld(true); metres.forEach((m, i) => { if (m.visible) montres.add(m); if (etat(m) !== avant[i]) touche.add(m); if (forme(m) !== formes[i]) deforme.add(m); });
+    yield* o.bouger(); grp.updateMatrixWorld(true); metres.forEach((m, i) => { if (m.visible) montres.add(m); if (etat(m) !== avant[i]) touche.add(m); if (forme(m) !== formes[i]) deforme.add(m); });
     for (const { m, src, col, n, ombre } of maison) {
       const S0 = new Set(poses(src, n)); if (S0.size < 1 || src[0] === 0 && src[2] === 0 || !poses(m.instanceMatrix.array, m.count).every(q => S0.has(q))) continue;
       m.instanceMatrix.array.set(src); m.instanceColor.array.set(col); m.count = n; m.visible = true; m.castShadow = ombre; m.instanceMatrix.usage = THREE.StaticDrawUsage; m.userData.mobile = false; m.userData.aFondre = 2; touche.delete(m); montres.add(m);
@@ -334,10 +335,10 @@ const AtelierAllege = () => { // fonction autonome : son texte part aussi dans l
       for (const { m, D, pas, r } of suivis) {
         let n0 = 0, n1 = 0; if (m.visible) { const A = m.instanceMatrix.array, C = m.instanceColor && m.instanceColor.array, L = pas * finesse;
           for (let i = 0; i < m.count; i++) {
-            const o = i * 16, R = r * Math.max(Math.abs(A[o]) + Math.abs(A[o + 2]), Math.abs(A[o + 5]), Math.abs(A[o + 1])), x = A[o + 12], y = A[o + 13], z = A[o + 14]; if (!R) continue; let d = 1e9; for (const { p, L: [a, b] } of vues) { const e = Math.sqrt((p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2) - R; if (e < d && e * seuil * .5 < R && a[0] * x + a[1] * y + a[2] * z + a[3] > -R && b[0] * x + b[1] * y + b[2] * z + b[3] > -R) d = e; } if (d > 1e8) continue;
-            const q = D[1] && d > L ? D[1] : D[0], k = q === D[1] ? n1++ : n0++; const B = q.instanceMatrix.array, w = k * 16; for (let j = 0; j < 16; j++) B[w + j] = A[o + j]; if (C) { const E = q.instanceColor.array; for (let j = 0; j < 3; j++) E[k * 3 + j] = C[i * 3 + j]; }
+            const o = i * 16, R = r * Math.max(Math.abs(A[o]) + Math.abs(A[o + 2]), Math.abs(A[o + 5]), Math.abs(A[o + 1])), x = A[o + 12], y = A[o + 13], z = A[o + 14]; if (!R) continue; let d = 1e9; for (let v = 0; v < vues.length; v++) { const p = vues[v].p, a = vues[v].L[0], b = vues[v].L[1], e = Math.sqrt((p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2) - R; if (e < d && e * seuil * .5 < R && a[0] * x + a[1] * y + a[2] * z + a[3] > -R && b[0] * x + b[1] * y + b[2] * z + b[3] > -R) d = e; } if (d > 1e8) continue;
+            const q = D[1] && d > L ? D[1] : D[0], k = q === D[1] ? n1++ : n0++; const B = q.instanceMatrix.array, w = k * 16; for (let j = 0; j < 16; j++) if (B[w + j] !== A[o + j]) { B[w + j] = A[o + j]; q.change = true; } if (C) { const E = q.instanceColor.array; for (let j = 0; j < 3; j++) if (E[k * 3 + j] !== C[i * 3 + j]) { E[k * 3 + j] = C[i * 3 + j]; q.change = true; } }
           } }
-        D.forEach((q, k) => { const n = k ? n1 : n0; q.count = n; q.visible = n > 0; if (n) { q.instanceMatrix.updateRange.count = n * 16; q.instanceMatrix.needsUpdate = true; if (m.instanceColor) { q.instanceColor.updateRange.count = n * 3; q.instanceColor.needsUpdate = true; } } });
+        for (let k = 0; k < D.length; k++) { const q = D[k], n = k ? n1 : n0; if (n > q.count) q.change = true; q.count = n; q.visible = n > 0; if (n && q.change) { q.change = false; q.instanceMatrix.updateRange.count = n * 16; q.instanceMatrix.needsUpdate = true; if (m.instanceColor) { q.instanceColor.updateRange.count = n * 3; q.instanceColor.needsUpdate = true; } } } // rien n'a bougé : rien à renvoyer
       }
     }
 
@@ -347,7 +348,7 @@ const AtelierAllege = () => { // fonction autonome : son texte part aussi dans l
     function voir(vues) {
       for (const o of mouvants) {
         const { m } = o, D = m.instanceMatrix.array; let ok = false;
-        if (m.visible) for (let i = 0; i < m.count && !ok; i++) { const k = i * 16, x = D[k + 12], y = D[k + 13], z = D[k + 14], r = o.c * Math.max(Math.hypot(D[k], D[k + 1], D[k + 2]), Math.abs(D[k + 5])) + 5; for (const { p, L: [a, b] } of vues) if (a[0] * x + a[1] * y + a[2] * z + a[3] > -r && b[0] * x + b[1] * y + b[2] * z + b[3] > -r && Math.hypot(p.x - x, p.z - z) * seuil * .5 < r) { ok = true; break; } }
+        if (m.visible) for (let i = 0; i < m.count && !ok; i++) { const k = i * 16, x = D[k + 12], y = D[k + 13], z = D[k + 14], r = o.c * Math.max(Math.sqrt(D[k] * D[k] + D[k + 1] * D[k + 1] + D[k + 2] * D[k + 2]), Math.abs(D[k + 5])) + 5; for (let v = 0; v < vues.length; v++) { const p = vues[v].p, a = vues[v].L[0], b = vues[v].L[1]; if (a[0] * x + a[1] * y + a[2] * z + a[3] > -r && b[0] * x + b[1] * y + b[2] * z + b[3] > -r && Math.sqrt((p.x - x) ** 2 + (p.z - z) ** 2) * seuil * .5 < r) { ok = true; break; } } }
         m.layers.mask = ok ? o.couche : 0;
       }
     }
@@ -358,7 +359,7 @@ const AtelierAllege = () => { // fonction autonome : son texte part aussi dans l
       // vues : [{ p, L: [plan gauche, plan droit] }] calculées par Tri
       maj(vues, finesse = 1) {
         voir(vues); this.total = 0; const L = LOIN.map(l => l * finesse), T2 = TAILLES.map(t => t / (seuil / finesse));
-        for (const l of lots) { const { sph } = l; remplir(l, c => { const x = sph[c * 4], y = sph[c * 4 + 1], z = sph[c * 4 + 2], r = sph[c * 4 + 3] + MARGE; let k = 0, d0 = 1e9; for (const { p, L: [a, b] } of vues) { const e = Math.hypot(p.x - x, p.z - z) - r; if (e > l.max || a[0] * x + a[1] * y + a[2] * z + a[3] < -r || b[0] * x + b[1] * y + b[2] * z + b[3] < -r) continue; k = Math.max(k, e < T2[0] ? 4 : e < T2[1] ? 3 : e < T2[2] ? 2 : 1); if (e < d0) d0 = e; } if (!k) return 0;
+        for (const l of lots) { const { sph } = l; remplir(l, c => { const x = sph[c * 4], y = sph[c * 4 + 1], z = sph[c * 4 + 2], r = sph[c * 4 + 3] + MARGE; let k = 0, d0 = 1e9; for (let v = 0; v < vues.length; v++) { const p = vues[v].p, a = vues[v].L[0], b = vues[v].L[1], e = Math.sqrt((p.x - x) ** 2 + (p.z - z) ** 2) - r; if (e > l.max || a[0] * x + a[1] * y + a[2] * z + a[3] < -r || b[0] * x + b[1] * y + b[2] * z + b[3] < -r) continue; const u = e < T2[0] ? 4 : e < T2[1] ? 3 : e < T2[2] ? 2 : 1; if (u > k) k = u; if (e < d0) d0 = e; } if (!k) return 0;
           let n = 0; while (n < 3 && d0 > L[n] * (l.niv[c] > n ? .9 : 1)) n++; l.niv[c] = n; return k + n * 8; }); // 10 % d'écart entre l'aller et le retour : un morceau à la limite ne change pas de finesse à chaque image
           this.total += l.g.drawRange.count / 3; }
       },
@@ -485,7 +486,7 @@ const Appareil = (() => {
       saute(ecoule) { const v = ecoule - passe; if (v > 5 && v < 40) ecran += (v - ecran) * (v < ecran ? .06 : .02); const oui = !fixe && (cible > 20 ? ecoule < 28 : tel && ecran < 9.5 && ecoule < 12); passe = oui ? ecoule : 0; return oui; },
       image(ms, q) {
         if (!(ms > 1) || ms > 250) return q; t += ms; joue += ms; moy = moy ? moy + (ms - moy) * .06 : ms; if (fixe) return q;
-        n++; somme += ms; if (ms > cible * 1.4) tard++; return somme >= 1000 && n > 7 ? juger(q) : q;
+        n++; somme += ms; if (ms > cible * 1.4) tard++; return somme >= 1000 && n > 7 || !chaud && n > 7 && somme > 330 && tard > n * .75 && somme / n > cible * 1.55 ? juger(q) : q; // chute nette : on n'attend pas la fin de la seconde
       },
     };
   }

@@ -55,3 +55,17 @@ body:is([data-ecran=titre], [data-ecran=reglages]) #conf { display: flex }
   #ecran.e-premiere .col.g { top: .8rem; max-height: none; gap: .5rem }
   .e-premiere .cmds { grid-template-columns: repeat(3, 1fr) }
 }
+
+/* École de conduite, téléphone debout : le titre passait sous le bandeau du haut, et le bandeau des leçons sur « Pause » et « Recommencer » */
+@media (max-width: 760px) and (min-height: 481px) {
+  #ecran.e-ecole > .g { margin-top: 28vh }
+  .tactile #ecole { left: .5rem; right: calc(4.6rem + env(safe-area-inset-right)); width: auto; transform: none }
+  .tactile #ecole .c { font-size: 1.2rem; padding: .4rem .7rem }
+  .tactile #ecole .c kbd { flex: none; white-space: nowrap; font-size: 1.05rem; padding: .3rem .5rem }
+  /* petit écran : « Quitter la course » sortait par le bas du menu Pause */
+  #ecran > .pause { margin-top: 8vh }
+}
+.tactile #ecole .t button { min-height: 44px }
+
+/* Tablette debout : le bouton « Prêt » de la grille de départ ne faisait que 42 px de large */
+@media (min-width: 761px) and (max-width: 1060px) and (min-height: 481px) { #ecran.e-salon > .pret { width: 22rem } }
