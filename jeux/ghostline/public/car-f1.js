@@ -177,6 +177,7 @@
     if (vernisM) return vernisM;
     const m = vernisM = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: 1.05 }), deco = { value: planche() };
     // lim.w = -7 : pièce du volet arrière mobile, pivot (lim.x, lim.y), angle lim.z quand l'aileron est ouvert
+    m.userData.livree = { uDeco: deco, PXM }; // pour la version téléphone (car-leger.js)
     const couleur = `// le halo se dissout tout près de la caméra au lieu d'être tranché net
           if(vPos.y>1.02&&fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>(vViewPosition.z/vPres-1.)*4.)discard;
           bool peint=vAux.y>.5&&vAux.y<1.5;diffuseColor.rgb*=vColor;if(vAux.y>2.5&&vAux.y<3.5){diffuseColor.rgb=gAcc.rgb*vColor;gM=1.;gA=1.;}

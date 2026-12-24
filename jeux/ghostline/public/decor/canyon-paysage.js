@@ -39,19 +39,20 @@
 
   /* ---------- textures (créées une fois) ---------- */
   let textures = null;
-  function outils() {
+  const outils = () => textures || Decor.fini(forger());
+  function* forger() {
     if (textures) return textures;
     const N = 256, A = new Uint8Array(N * N * 4), G = new Uint8Array(N * N * 4), S = new Uint8Array(N * N * 4), roche = new Float32Array(N * N), sable = new Float32Array(N * N);
     const maille = (u, v, p, d) => { const x = u * p, y = v * p, i = x | 0, j = y | 0; let f = x - i, g = y - j; f *= f * (3 - 2 * f); g *= g * (3 - 2 * g); const t = (a, b) => TAB[((b % p + d) & 255) << 8 | (a % p + d * 3 & 255)]; return mix(mix(t(i, j), t(i + 1, j), f), mix(t(i, j + 1), t(i + 1, j + 1), f), g); };
     const somme = (u, v, p, d, n, arete) => { let r = 0, a = .5, s = 0; for (let k = 0; k < n; k++) { let b = maille(u, v, p << k, d + k * 17); if (arete) { b = 1 - Math.abs(b * 2 - 1); b *= b; } r += b * a; s += a; a *= .52; } return r / s; };
     const etire = v => borne((v - .5) * 1.75 + .5, 0, 1) * 255;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) { if (Decor.souffle()) yield; for (let i = 0; i < N; i++) {
       const u = i / N, v = j / N, k = j * N + i, c = somme(u, v, 5, 40, 5, true);
       A[k * 4] = etire(somme(u, v, 4, 3, 5)); A[k * 4 + 1] = borne(c * 1.25, 0, 1) * 255; A[k * 4 + 2] = maille(u, v, 64, 9) * 150 + TAB[k] * 105; A[k * 4 + 3] = etire(somme(u, v, 6, 91, 4));
       roche[k] = c * .7 + somme(u, v, 24, 130, 2) * .3;
       // rides du vent, un peu tordues, et gravillons
       const on = Math.sin((v * 14 + somme(u, v, 4, 60, 3) * 2.2) * 6.2832), gr = TAB[(k * 7 + 31) & 65535] > .965 ? .8 : 0; sable[k] = on * .22 + .3 + maille(u, v, 128, 5) * .22 + gr * .5;
-    }
+    } }
     const pente = (src, D, force) => { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, x = src[j * N + (i + 1 & 255)] - src[j * N + (i - 1 & 255)], y = src[(j + 1 & 255) * N + i] - src[(j - 1 & 255) * N + i]; D[k * 4] = borne(128 - x * force, 0, 255); D[k * 4 + 1] = borne(128 - y * force, 0, 255); D[k * 4 + 2] = borne(src[k], 0, 1) * 220; D[k * 4 + 3] = 255; } };
     pente(roche, G, 420); pente(sable, S, 230);
     const carte = (d, w, h) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 16; t.needsUpdate = true; return t; };
@@ -168,21 +169,21 @@
 
   /* ================================ CHAMPS ================================ */
   /* Tout ce qui décrit le relief en un point. Étages : 1 plateau, 2 second gradin, 3 bord de la gorge, 4 fond de la gorge. */
-  function champs(ctx, plan) {
+  function* champs(ctx, plan) {
     const { T, HW } = ctx, N = T.N, [bx0, by0, bx1, by1] = T.box, M = 640, TUILE = 80;
     const x0 = Math.floor((bx0 - M) / TUILE) * TUILE, y0 = Math.floor((by0 - M) / TUILE) * TUILE, nx = Math.ceil((bx1 + M - x0) / TUILE), ny = Math.ceil((by1 + M - y0) / TUILE), LX = nx * TUILE, LY = ny * TUILE;
     let zm = 0, zmin = 1e9; for (let i = 0; i < N; i++) { zm += T.Z[i]; zmin = Math.min(zmin, T.Z[i]); } zm /= N;
     const fond = zmin - 58, ox = (plan.graine % 97) * 3.1, oy = (plan.graine % 61) * 2.7;
     // 1. grille large : altitude moyenne de la route, distance, potentiel du plan
     const g = Math.max(12, Math.sqrt(LX * LY / 36000)), gw = Math.ceil(LX / g) + 2, gh = Math.ceil(LY / g) + 2, base = new Float32Array(gw * gh), dist = new Float32Array(gw * gh), pot = new Float32Array(gw * gh), saut = N > 3000 ? 12 : 8;
-    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+    for (let j = 0; j < gh; j++) { if (Decor.souffle()) yield; for (let i = 0; i < gw; i++) {
       const x = x0 + i * g, y = y0 + j * g; let a = 0, b = 0, c = 0, m = 1e12;
       for (let k = 0; k < N; k += saut) { const dx = x - T.X[k], dy = y - T.Y[k], d = dx * dx + dy * dy, w = 1 / ((d + 150) * (d + 150)), e = borne((T.TX[k] * dy - T.TY[k] * dx) / 9, -1, 1); a += T.Z[k] * w; c += (plan.G[k] * (1 + e) + plan.D[k] * (1 - e)) * .5 * w; b += w; if (d < m) m = d; }
       const d = Math.sqrt(m), q = j * gw + i, bord = Math.min(x - x0, y - y0, x0 + LX - x, y0 + LY - y), l = doux(60, 230, bord);
       base[q] = mix(zm - 4, a / b, doux(M, 120, d)); dist[q] = d;
       const libre = (fbm(x / 430 + ox, y / 430 + oy, 3) - .5) * 5.2;
       pot[q] = mix(c / b * (c < 0 ? 1.4 : 1), libre, doux(c < 0 ? 120 : 70, c < 0 ? 330 : 250, d)) * l;
-    }
+    } }
     const lire = (F, x, y) => { const u = borne((x - x0) / g, 0, gw - 1.001), v = borne((y - y0) / g, 0, gh - 1.001), i = u | 0, j = v | 0, f = u - i, h = v - j, k = j * gw + i; return (F[k] * (1 - f) + F[k + 1] * f) * (1 - h) + (F[k + gw] * (1 - f) + F[k + gw + 1] * f) * h; };
     // 2. indice de la route la plus proche, à moins de 46 m
     const c5 = 5, w5 = Math.ceil(LX / c5) + 1, h5 = Math.ceil(LY / c5) + 1, prox = new Int32Array(w5 * h5).fill(-1), pd = new Float32Array(w5 * h5).fill(1e9), RAY = 46;
@@ -234,7 +235,7 @@
     };
   }
 
-  function terrain(ctx, F) {
+  function* terrain(ctx, F) {
     const { HW } = ctx, { x0, y0, nx, ny, TUILE: L, haut, lire, dist } = F, maille = new Uint8Array(nx * ny), H = new Array(nx * ny), C = Carreaux(F.LX > 2600 ? 640 : 400, x0, y0);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let d = 1e9; for (const a of [0, .5, 1]) for (const b of [0, .5, 1]) d = Math.min(d, lire(dist, x0 + (i + a) * L, y0 + (j + b) * L)); maille[j * nx + i] = d < 170 ? 4 : d < 330 ? 8 : 16; }
     // maille fine partout où la route passe à moins de 30 m
@@ -244,7 +245,7 @@
     // au bord d'un saut, la pente du côté plat : le replat ne prend pas la couleur de la falaise
     const pente = (a, b) => Math.abs(a - b) < 2.2 ? (a + b) / 2 : Math.abs(a) < Math.abs(b) ? a : b;
     for (let tj = 0; tj < ny; tj++) for (let ti = 0; ti < nx; ti++) {
-      const c = m(ti, tj), n = L / c, W = n + 1, w = n + 3, X = x0 + ti * L, Y = y0 + tj * L, Z = new Float32Array(W * W);
+      if (Decor.souffle()) yield; const c = m(ti, tj), n = L / c, W = n + 1, w = n + 3, X = x0 + ti * L, Y = y0 + tj * L, Z = new Float32Array(W * W);
       for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) E[j * w + i] = haut(X + (i - 1) * c, Y + (j - 1) * c, c);
       for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) Z[j * W + i] = E[(j + 1) * w + i + 1];
       // bords communs avec les tuiles voisines : la maille la plus large commande
@@ -285,10 +286,11 @@
   }
 
   /* ---------- parois ---------- */
-  function parois(ctx, F, R) {
+  function* parois(ctx, F, R) {
     const { HW } = ctx, large = F.LX > 2600 ? 1.35 : 1, C = Carreaux(F.LX > 2600 ? 480 : 400, F.x0, F.y0), { w5, h5, c5, x0, y0, A } = F, V = [1, 2, 3, 4].map(() => new Float32Array(w5 * h5).fill(-1)), pieds = [], pres = new Float32Array(w5 * h5).fill(26), rideau = { P: [], I: [] };
-    for (let j = 0; j < h5; j++) for (let i = 0; i < w5; i++) { const x = x0 + i * c5, y = y0 + j * c5; if (F.lire(F.dist, x, y) > 470) continue; F.etages(x, y); const k = j * w5 + i; V[0][k] = A.f1; V[1][k] = A.f2; V[2][k] = A.f3; V[3][k] = A.f4; }
+    for (let j = 0; j < h5; j++) { if (Decor.souffle()) yield; for (let i = 0; i < w5; i++) { const x = x0 + i * c5, y = y0 + j * c5; if (F.lire(F.dist, x, y) > 470) continue; F.etages(x, y); const k = j * w5 + i; V[0][k] = A.f1; V[1][k] = A.f2; V[2][k] = A.f3; V[3][k] = A.f4; } }
     for (let e = 0; e < 4; e++) for (const { L, ferme } of contours(F, V[e])) {
+      if (Decor.souffle()) yield; 
       // lissage puis colonnes : serrées près de la route, larges au loin
       let Q = L; for (let k = 0; k < 2; k++) Q = Q.map((p, i) => { const a = Q[i ? i - 1 : ferme ? Q.length - 1 : 0], b = Q[i < Q.length - 1 ? i + 1 : ferme ? 0 : i]; return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4]; });
       if (e >= 2) Q.reverse(); // dans la gorge, le côté haut est à l'extérieur du contour
@@ -296,15 +298,15 @@
       let reste = 0; for (let i = 0; i < Q.length - 1; i++) { const [ax, ay] = Q[i], dx = Q[i + 1][0] - ax, dy = Q[i + 1][1] - ay, l = Math.hypot(dx, dy) || 1e-6, d = F.lire(F.dist, ax, ay), pas = (d < 45 ? 1.45 : d < 90 ? 2.6 : d < 170 ? 6 : 13) * large; let s = reste; while (s < l) { col.push({ x: ax + dx * s / l, y: ay + dy * s / l, d }); s += pas; } reste = Math.min(s - l, pas); }
       if (col.length < 4) continue; if (ferme) col.push(col[0]); else col.push({ x: Q[Q.length - 1][0], y: Q[Q.length - 1][1], d: col[col.length - 1].d });
       for (let k = 0; k < col.length; k++) { const q = col[k]; if (q.d > 230 || (q.d < 90 && k & 1)) continue; const i0 = Math.max(0, Math.ceil((q.x - 25 - x0) / c5)), i1 = Math.min(w5 - 1, Math.floor((q.x + 25 - x0) / c5)), j0 = Math.max(0, Math.ceil((q.y - 25 - y0) / c5)), j1 = Math.min(h5 - 1, Math.floor((q.y + 25 - y0) / c5)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(x0 + i * c5 - q.x, y0 + j * c5 - q.y); if (d < pres[j * w5 + i]) pres[j * w5 + i] = d; } }
-      const nc = col.length; for (let i = 0; i < nc; i++) { const a = col[i > 1 ? i - 2 : ferme ? nc - 3 + i : 0], b = col[i < nc - 2 ? i + 2 : ferme ? i + 3 - nc : nc - 1], tx = b.x - a.x, ty = b.y - a.y, l = Math.hypot(tx, ty) || 1; if (i === nc - 1 && ferme) break; const q = col[i]; q.nx = ty / l; q.ny = -tx / l; } // vers le bas de la falaise
-      for (const q of col) {
-        const c = R.pas(q.x, q.y), lip = c > 2 ? c * 2.2 : e < 2 ? 5.8 : 6.2; q.lip = lip; const hx = q.x - q.nx * lip, hy = q.y - q.ny * lip; q.r = 0;
+      if (Decor.souffle()) yield; const nc = col.length; for (let i = 0; i < nc; i++) { const a = col[i > 1 ? i - 2 : ferme ? nc - 3 + i : 0], b = col[i < nc - 2 ? i + 2 : ferme ? i + 3 - nc : nc - 1], tx = b.x - a.x, ty = b.y - a.y, l = Math.hypot(tx, ty) || 1; if (i === nc - 1 && ferme) break; const q = col[i]; q.nx = ty / l; q.ny = -tx / l; } // vers le bas de la falaise
+      let nq = 0; for (const q of col) {
+        if (!(++nq & 63) && Decor.souffle()) yield; const c = R.pas(q.x, q.y), lip = c > 2 ? c * 2.2 : e < 2 ? 5.8 : 6.2; q.lip = lip; const hx = q.x - q.nx * lip, hy = q.y - q.ny * lip; q.r = 0;
         if (e >= 2) { F.proche(hx, hy); if (A.d < HW + 3.6) q.lip = Math.max(2, lip - (HW + 3.6 - A.d)); }
         q.zh = F.haut(q.x - q.nx * 1.5, q.y - q.ny * 1.5, c, e + 1, e < 2 ? 1 : 0); q.zl = R.sol(q.x - q.nx * q.lip, q.y - q.ny * q.lip) + .03; if (q.zl < q.zh - 2.5) q.zl = q.zh - 2.5; else if (q.zl > q.zh + 1.2) q.zl = q.zh + 1.2;
         const pied = 4.2; q.zb = F.haut(q.x + q.nx * pied, q.y + q.ny * pied, c, e + 1, e < 2 ? 0 : 1); q.zb = Math.min(q.zb, R.sol(q.x + q.nx * pied, q.y + q.ny * pied)) - 1.2;
         F.proche(q.x, q.y); q.max = e < 2 && A.i >= 0 ? A.d - HW - 3.9 : 9; if (q.zh < q.zb + 1) q.zh = q.zb + 1;
       }
-      for (let i = 0; i < nc - 1; i += 60) morceau(C, col.slice(i, Math.min(nc, i + 61)));
+      for (let i = 0; i < nc - 1; i += 60) { morceau(C, col.slice(i, Math.min(nc, i + 61))); if (Decor.souffle()) yield; }
       if (e !== 1) for (const q of col) if (q.d < 170) pieds.push(q);
       // rideau : une version très simple de la paroi, invisible, qui porte l'ombre sur les voitures et les objets
       if (e < 2) for (let i = 0, prec = -9; i < nc; i += 4) { const q = col[i]; if (q.d > 110) continue; const n = rideau.P.length / 3; for (const [z, o] of [[q.zb, .2], [q.zh - .6, .2], [q.zh - .6, -3]]) rideau.P.push(q.x + q.nx * o, z, -(q.y + q.ny * o)); if (prec === i - 4) rideau.I.push(n - 3, n, n - 2, n, n + 1, n - 2, n - 2, n + 1, n - 1, n + 1, n + 2, n - 1); prec = i; }
@@ -472,14 +474,14 @@
     poser(ctx, tint([[new THREE.CylinderGeometry(.055, .07, .95, 10).translate(0, .42, 0), '#e6dccb', { rough: .8 }], [new THREE.CylinderGeometry(.0585, .0605, .16, 10).translate(0, .72, 0), '#b3321e', { rough: .6 }], [new THREE.SphereGeometry(.055, 10, 5, 0, 6.3, 0, 1.57).translate(0, .895, 0), '#e6dccb', { rough: .8 }], [[box(.02, .09, .06, -.058, .58, 0), box(.02, .09, .06, .058, .58, 0)], '#ffffff', { em: 1.6, tint: 1, rough: .2 }]]), mat, bornes);
   }
 
-  Decor.part('canyon', 'terrain', 0, ctx => {
-    const { T, HW, S, setGround } = ctx, tx = outils(), plan = faire_plan(T, HW), F = champs(ctx, plan), R = terrain(ctx, F), W = parois(ctx, F, R), mat = matiere('sol', () => matiereSol(tx));
-    const bord = HW + 3.75, sol = (x, y) => { const z = R.sol(x, y); F.proche(x, y); return F.A.i >= 0 && F.A.d < bord ? Math.max(z, F.A.zr + (F.A.d < HW ? 0 : hauteurBord(F.A.d - HW))) : z; };
-    setGround(sol); const ombre = ombres(ctx, tx, F, R); tx.eau.value = F.eau;
-    accotements(ctx, R.C); bouts(ctx, F, R.C); aiguilles(ctx, F, R, W); arches(ctx, F, W, plan); R.C.livre(ctx, mat, {}); W.C.livre(ctx, mat, {}); W.D.livre(ctx, mat, { cast: true });
+  Decor.part('canyon', 'terrain', 0, function* (ctx) {
+    const { T, HW, S, setGround } = ctx, tx = yield* forger(), plan = faire_plan(T, HW), F = yield* champs(ctx, plan), R = yield* terrain(ctx, F), W = yield* parois(ctx, F, R), mat = matiere('sol', () => matiereSol(tx));
+    if (Decor.souffle()) yield; const bord = HW + 3.75, sol = (x, y) => { const z = R.sol(x, y); F.proche(x, y); return F.A.i >= 0 && F.A.d < bord ? Math.max(z, F.A.zr + (F.A.d < HW ? 0 : hauteurBord(F.A.d - HW))) : z; };
+    setGround(sol); const ombre = ombres(ctx, tx, F, R); if (Decor.souffle()) yield; tx.eau.value = F.eau;
+    accotements(ctx, R.C); if (Decor.souffle()) yield; bouts(ctx, F, R.C); aiguilles(ctx, F, R, W); arches(ctx, F, W, plan); if (Decor.souffle()) yield; R.C.livre(ctx, mat, {}); if (Decor.souffle()) yield; W.C.livre(ctx, mat, {}); if (Decor.souffle()) yield; W.D.livre(ctx, mat, { cast: true });
     const om = ctx.add(geometrie({ position: [new Float32Array(W.rideau.P), 3] }, Uint32Array.from(W.rideau.I)), matiere('rideau', () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })), { cast: true, noRecv: 1 }); om.frustumCulled = false; om.renderOrder = -8; om.userData.reflet = false;
     S.canyon = { zones: plan.zones, zone: (s, c) => { const i = ((Math.round(s) % T.N) + T.N) % T.N, v = (c > 0 ? plan.G : plan.D)[i]; return v > .5 ? 1 : v < -.5 ? -1 : 0; }, falaise: (x, y) => lirePres(F, W.pres, x, y), gorge: (x, y) => { F.etages(x, y); return F.A.f3 > -4; }, eau: F.eau, ombre, F, R, pieds: W.pieds, plan, arches: W.arches };
-    rochers(ctx, F, W, sol, mat); bordures(ctx, plan);
+    rochers(ctx, F, W, sol, mat); if (Decor.souffle()) yield; bordures(ctx, plan);
   });
 
   /* ================================ ROUTE ================================ */
@@ -538,10 +540,10 @@
     };
     m.customProgramCacheKey = () => 'route-canyon' + (neige ? 'N' : ''); return m;
   }
-  Decor.part('canyon', 'route', 10, ctx => {
+  Decor.part('canyon', 'route', 10, function* (ctx) {
     const tx = outils(), { mesh } = RouteKit.chaussee(ctx, 'touge'), vieux = mesh.material, uni = vieux.userData.uni, faux = { uniforms: {}, vertexShader: '', fragmentShader: '' };
-    const hiver = RouteKit.temps('canyon') === 'N';
-    vieux.onBeforeCompile(faux); mesh.material = matiere('route' + (hiver ? 'N' : ''), () => matiereRoute(tx, { tFiss: uni.tFiss, tGrain: faux.uniforms.tGrain, uHW: uni.uHW }, hiver));
+    if (Decor.souffle()) yield; const hiver = RouteKit.temps('canyon') === 'N';
+    vieux.onBeforeCompile(faux); if (Decor.souffle()) yield; mesh.material = matiere('route' + (hiver ? 'N' : ''), () => matiereRoute(tx, { tFiss: uni.tFiss, tGrain: faux.uniforms.tGrain, uHW: uni.uHW }, hiver));
   });
 
   /* ================================ EAU ET PLAINE LOINTAINE ================================ */
@@ -586,7 +588,7 @@
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const c = new THREE.SphereGeometry(.13, 8, 6).scale(2.3, .8, .9).toNonIndexed(), b = new THREE.SphereGeometry(.06, 6, 5).scale(1.6, 1, 1).translate(.36, -.02, 0).toNonIndexed(), A = [g, c, b], q = new THREE.BufferGeometry();
     q.setAttribute('position', new THREE.Float32BufferAttribute(A.flatMap(h => Array.from(h.attributes.position.array)), 3)); return q;
   }
-  Decor.part('canyon', 'ciel', 30, ctx => {
+  Decor.part('canyon', 'ciel', 30, function* (ctx) {
     const { T, S, add, grp, r, tick } = ctx, tx = outils(), F = S.canyon.F, suivre = 'gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+q,1.);gl_Position.z=gl_Position.w*.999999;';
     const voute = add(new THREE.SphereGeometry(2800, 48, 28), matiere('voute', () => shader(tx, {
       side: THREE.BackSide, depthWrite: false, vertexShader: `varying vec3 vD;void main(){vD=position;vec3 q=position;${suivre}}`,
@@ -626,7 +628,7 @@
         vec4 st=texture2D(uStrate,vec2(.5,fract(vY*.0024+b.r*.02+.1)));vec3 c=mix(st.rgb*st.rgb,vec3(.42,.19,.10),.35+.4*smoothstep(.6,.95,n.y))*(.7+.6*g.g);n=normalize(n+vec3(g.r-.5,0.,g.a-.5)*.9);c=mix(c,vec3(.72,.75,.82),uNeige_*smoothstep(.45,.75,n.y+(b.r-.5)*.4));
         float l=max(0.,dot(n,normalize(uSol+vec3(0.,.12,0.))));c=c*(vec3(3.0,1.75,.95)*l+vec3(.32,.30,.52)*(.6+.4*n.y));
         vec3 air=teinteAir(e);float a=1.-exp(-(d-900.)/1500.);a=mix(a,1.,.9*exp(-max(0.,vY-2.)/38.));c=mix(c,air,clamp(a,0.,.97));gl_FragColor=vec4(c,1.);${FIN}}`,
-    })), { noRecv: 1 }); m.renderOrder = -6; m.frustumCulled = false; tx.base.value = F.zm - 4;
+    })), { noRecv: 1 }); if (Decor.souffle()) yield; m.renderOrder = -6; m.frustumCulled = false; tx.base.value = F.zm - 4;
     // vautours portés par les ascendances
     const V = 14, oiseaux = new THREE.InstancedMesh(vautour(), matiere('oiseau', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(.035, .022, .02), side: THREE.DoubleSide, fog: true })), V), L = []; oiseaux.instanceMatrix.setUsage(THREE.DynamicDrawUsage); oiseaux.frustumCulled = false; grp.add(oiseaux);
     for (let k = 0; k < V; k++) { const g = Math.floor(k / 3), i = Math.floor((g + .4) / 5 * T.N) % T.N, sg = g % 2 ? 1 : -1; L.push({ x: T.X[i] - T.TY[i] * sg * 60, y: T.Y[i] + T.TX[i] * sg * 60, z: T.Z[i] + 42 + r() * 34, R: 18 + r() * 34, a: r() * 6.28, v: (.16 + r() * .08) * sg, s: 1.5 + r() * .6 }); }

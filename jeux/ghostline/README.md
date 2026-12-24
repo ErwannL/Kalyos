@@ -1,6 +1,6 @@
 # Ghostline : serveur
 
-Le serveur envoie le jeu aux navigateurs et garde les données : pseudos, 10 meilleurs temps par pilote et par circuit, replays. Les courses et l'entraînement des IA tournent chez les joueurs. Chaque temps reçu est rejoué sur le serveur avant d'entrer au classement. Sur les circuits de drift au score, le « temps » gardé est une clé, 1000 − points / 1000 (`Sim.cleDe`) : le plus petit gagne partout.
+Le serveur envoie le jeu aux navigateurs et garde les données : pseudos, 10 meilleurs temps par pilote et par circuit, replays. Les courses et l'entraînement des IA tournent chez les joueurs. Chaque temps reçu est rejoué sur le serveur avant d'entrer au classement, avec la qualité de son départ (`d`, de -1 à 2). Sur les circuits de drift au score, le « temps » gardé est une clé, 1000 − points / 1000 (`Sim.cleDe`) : le plus petit gagne partout.
 
 ## Installer
 
@@ -20,7 +20,7 @@ Les navigateurs n'autorisent les manettes qu'en HTTPS. Fais pointer ton domaine 
 
     DOMAINE=jeu.exemple.fr docker compose --profile https up -d
 
-Caddy obtient et renouvelle le certificat tout seul. Avec un autre proxy (nginx par exemple), redirige vers le port 8080 et règle `TRUST_PROXY=1`. Dans ce cas, bloque le port 8080 depuis l'extérieur.
+Caddy obtient et renouvelle le certificat tout seul. Avec un autre proxy (nginx par exemple), redirige vers le port 8080, laisse passer les WebSocket de `/ws` et règle `TRUST_PROXY=1`. Dans ce cas, bloque le port 8080 depuis l'extérieur.
 
 ## Réglages (variables d'environnement)
 
@@ -30,6 +30,10 @@ Caddy obtient et renouvelle le certificat tout seul. Avec un autre proxy (nginx 
 | `HOST` | 0.0.0.0 | adresse d'écoute |
 | `DATA` | ./data | dossier des données |
 | `TRUST_PROXY` | vide | `1` si le serveur est derrière un proxy |
+
+## Jouer en direct entre amis
+
+Un joueur crée un salon et donne son code à 5 lettres, ou le lien `?salon=CODE`. De 2 à 8 pilotes courent alors ensemble, chacun sur son écran. Les pages se parlent par le WebSocket `/ws` (`public/reseau.js` côté jeu, « salons » dans `server.js`) : le serveur ne fait que passer l'état de chacun aux autres et n'écrit rien sur le disque. Une place reste gardée 45 secondes après une coupure ; si le serveur redémarre, les pages recréent le salon toutes seules. Au plus 100 salons et 300 liens à la fois, dont 24 par adresse.
 
 ## Pseudos
 

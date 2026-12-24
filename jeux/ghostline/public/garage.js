@@ -240,6 +240,7 @@ const Garage = (() => {
       diffuseColor.rgb=mix(diffuseColor.rgb,c,gM);roughnessFactor=mix(roughnessFactor,ru,gM);metalnessFactor=mix(metalnessFactor,me,gM);
       totalEmissiveRadiance+=gAcc.rgb*gLum*gM*(gGen.y>.5?.35:.1);
     }`+SALIR;
+  const FINITION_NUE = FINITION.slice(0, FINITION.length - SALIR.length); // sans la salissure : voir car-leger.js
   // Après l'éclairage : reflet du décor dans le vernis, sol sombre sous la caisse, lueur du néon
   const REFLET = `
     {vec3 gW=(inverse4g(viewMatrix,-vViewPosition));float bas=mix(.42,1.,smoothstep(.06,.5,gPos.y));
@@ -549,5 +550,5 @@ const Garage = (() => {
   function ambiance(th, T, HW) { T.sky.forEach((h, i) => uni.gCiel.value[i].copy(lin(h))); uni.gSolC.value.copy(lin(SOLS[th] || SOLS.stade)); uni.gGen.value.set(Math.max(0, THEMES.indexOf(th)), T.night, HW, 0);
     const [c, g] = th !== 'boue' && typeof Saison !== 'undefined' && Saison.actuelle === 'hiver' ? SALISSURES.hiver : SALISSURES[th] || SALISSURES.defaut, k = lin(c); uni.gBoue.value.set(k.r, k.g, k.b, g); }
 
-  return { options, choix, defaut, style, arc, paquet, uni, habiller, matieres, peau, orienterMiroirs, ailerons, alleger, fondre, moyen, ambiance, tris, GLSL: { FINITION, REFLET, VS_TETE, VS_CORPS, FS_TETE } };
+  return { options, choix, defaut, style, arc, paquet, uni, habiller, matieres, peau, orienterMiroirs, ailerons, alleger, fondre, moyen, ambiance, tris, GLSL: { FINITION, REFLET, VS_TETE, VS_CORPS, FS_TETE, FINITION_NUE, SALIR, SALIR_PIECE, PIECES, CADRANS, AILE_MOBILE, SALETE, FOND } };
 })();

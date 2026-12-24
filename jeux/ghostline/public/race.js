@@ -7,8 +7,30 @@ const Race = (() => {
   const f32 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Float32Array(u.buffer); };
   // Enregistre les touches par paquets [durée, volant, gaz, frein à main, ...]
   class Recorder { constructor() { this.a = []; } push(s, g, h) { const a = this.a, n = a.length; s = Math.round(s * Q); g = Math.round(g * Q); if (n && a[n - 3] === s && a[n - 2] === g && a[n - 1] === h) a[n - 4]++; else a.push(1, s, g, h); } }
-  // Pilote d'un adversaire : cerveau, replay de touches, ou ancien tracé de la v2
+  /* Mise en route pendant le compte à rebours : le régime monte avec l'accélérateur, redescend sans lui.
+     Au « Partez », il doit être dans la zone verte. Trop haut trop longtemps, le moteur se noie : il faut attendre un peu qu'il reprenne.
+     La même classe sert aux joueurs (Session) et aux fantômes, dont le burn-out n'est qu'une image. */
+  class Allumage {
+    constructor() { Object.assign(this, { regime: Allumage.RALENTI, gaz: 0, volant: 0, frein: 0, trop: 0, noye: 0, noyades: 0, rupteur: false, chaleur: 0, brule: 0, t: 0 }); }
+    pas(volant, gaz, frein = 0) {
+      const D = Sim.DT, A = Allumage; this.t += D; this.volant = volant; this.gaz = gaz = Math.max(0, gaz); this.frein = frein; this.rupteur = false;
+      if (this.noye > 0) { this.noye -= D; this.regime = Math.max(0, this.regime - D * 1.6); } // il tousse et ne répond plus
+      else {
+        this.regime = Math.max(A.RALENTI, this.regime + (gaz * A.MONTE - (1 - gaz) * A.TOMBE) * D); if (this.regime > 1) { this.regime = .955; this.rupteur = true; }
+        this.trop = this.regime > A.ROUGE ? this.trop + D : Math.max(0, this.trop - D * .6); if (this.trop > A.PATIENCE) { this.noye = A.NOYE; this.noyades++; this.trop = 0; }
+      }
+      const b = gaz > .05 && !this.noye ? Math.max(0, Math.min(1, (this.regime - .24) / .5)) : 0; this.brule += (b - this.brule) * Math.min(1, D * 9); this.chaleur = Math.max(0, Math.min(1, this.chaleur + (this.brule * .75 - .16) * D));
+    }
+    niveau() { const r = this.regime, A = Allumage; return this.noye > 0 ? -1 : r >= A.PARFAIT[0] && r <= A.PARFAIT[1] ? 2 : r >= A.VERT[0] && r <= A.VERT[1] ? 1 : 0; }
+  }
+  Object.assign(Allumage, { RALENTI: .12, MONTE: .9, TOMBE: .75, VERT: [.6, .86], PARFAIT: [.67, .79], ROUGE: .88, PATIENCE: .8, NOYE: 1.2 });
+  const qualite = d => d === -1 || d === 1 || d === 2 ? d : 0;
+  // Pilote d'un adversaire : cerveau, replay de touches (avec la qualité de son départ), ou ancien tracé de la v2
   function driver(track, e) {
+    const d = e.r ? qualite(e.d) : 0; if (!d) return conduire(track, e); let f = null;
+    return c => { if (!f) { f = conduire(track, e); Sim.lancer(c, d); } f(c); };
+  }
+  function conduire(track, e) {
     if (e.brain || e.w) { const w = e.brain || f32(e.w); return c => Sim.drive(track, c, w, true); }
     if (e.r) { let i = 0, k = 0; const a = e.r; return c => { if (i >= a.length) return Sim.step(track, c, 0, c.vf > 1 ? -.5 : 0, true); Sim.step(track, c, a[i + 1] / Q, a[i + 2] / Q, true, a[i + 3]); if (++k >= a[i]) { i += 4; k = 0; } }; }
     const p = e.p; return c => { c.tick++; c.t += Sim.DT; const f = c.tick / 3, i = Math.floor(f) * 3; if (i + 5 >= p.length) { if (!c.done) { c.done = true; c.time = e.t; c.s = track.LR; } c.vf *= .96; return; } const u = f % 1, x = p[i] + (p[i + 3] - p[i]) * u, y = p[i + 1] + (p[i + 4] - p[i + 1]) * u; c.vf = Math.hypot(x - c.x, y - c.y) / Sim.DT; c.x = x; c.y = y; c.h = p[i + 2] + (p[i + 5] - p[i + 2]) * u; const g = Math.round(y - track.y0) * track.W + Math.round(x - track.x0), n = track.I[g]; if (n >= 0) { let s = track.S[n]; if (c.t < 5 && s > track.L / 2) s -= track.L; c.s = s; } };
@@ -56,17 +78,21 @@ const Race = (() => {
   class Session {
     // humans : [{ id, name, color, read() -> [volant, gaz, frein à main] }] ; rivals : [{ name, color, entry, tag }]
     constructor(track, humans, rivals, ref) {
-      this.track = track; this.wait = 1.8; this.ref = ref || null; this.over = false; this.events = [];
-      const mk = o => ({ ...o, c: Sim.newCar(track), res: 0, jal: [] }); this.humans = humans.map(h => ({ ...mk(h), human: true, rec: new Recorder() })); this.rivals = rivals.map(r => ({ ...mk(r), go: driver(track, r.entry) })); this.all = [...this.humans, ...this.rivals];
+      this.track = track; this.wait = 1.8; this.parti = false; this.ref = ref || null; this.over = false; this.events = [];
+      const mk = o => ({ ...o, c: Sim.newCar(track), res: 0, jal: [], d: 0, dep: new Allumage() }); this.humans = humans.map(h => ({ ...mk(h), human: true, rec: new Recorder() })); this.rivals = rivals.map(r => ({ ...mk(r), go: r.go || driver(track, r.entry) })); this.all = [...this.humans, ...this.rivals];
     }
+    // Compte à rebours : les joueurs font patiner leurs pneus sur place. `prep` lit leurs commandes pendant l'attente, si elles diffèrent de `read`.
+    chauffer() { this.wait -= Sim.DT; for (const h of this.humans) if (!h.auto) h.dep.pas(...(h.prep || h.read)()); if (this.wait <= 0) this.partir(); }
+    partir() { this.parti = true; for (const h of this.humans) { h.d = h.auto ? 0 : h.dep.niveau(); Sim.lancer(h.c, h.d); } for (const r of this.rivals) r.d = qualite(r.entry.d); }
     tick() {
-      if (this.wait > 0) { this.wait -= Sim.DT; return; } const T = this.track;
+      if (this.wait > 0) return this.chauffer(); if (!this.parti) this.partir(); const T = this.track;
       for (const r of this.all) {
         const c = r.c; c.px = c.x; c.py = c.y; c.ph = c.h; c.pz = c.alt;
-        if (r.human && !c.done) { if (r.auto) r.auto(c); else { const [a, b, h] = r.read(), s = q(a), g = q(b), k = h ? 1 : 0; r.rec.push(s, g, k); Sim.step(T, c, s, g, true, k); } }
+        if (r.reseau) r.go(c, this, r); /* ami en direct : salon.js place sa voiture */
+        else if (r.human && !c.done) { if (r.auto) r.auto(c); else { const [a, b, h] = r.read(), s = q(a), g = q(b), k = h ? 1 : 0; r.rec.push(s, g, k); Sim.step(T, c, s, g, true, k); } }
         else if (r.human || c.done && T.open || c.done && r.entry.r === undefined && c.vf < 30 && !r.entry.p) Sim.step(T, c, Math.max(-1, Math.min(1, -c.off * .08)), c.vf > 1 ? -.6 : 0, true); else r.go(c);
         if (T.points && !c.done) { const k = Math.floor(c.s / PAS); if (k >= 0 && r.jal[k] === undefined) r.jal[k] = c.pts; }
-        if (c.done && !r.res) { r.res = c.time; r.bonus = c.bonus; this.events.push(r); }
+        if (c.done && !r.res && !r.hors) { r.res = c.time; r.bonus = c.bonus; this.events.push(r); }
       }
       if (!this.over && this.humans.every(h => h.c.done)) this.over = true;
     }
@@ -78,10 +104,10 @@ const Race = (() => {
     }
     // Classement en direct, vu par `moi`. Au score : les points au même endroit. Sinon : temps d'arrivée, puis distance (en comptant le bonus de drift)
     order(moi = this.humans[0] || this.all[0]) {
-      if (this.track.points) { const E = new Map(this.all.map(o => [o, this.avance(o, moi)])); return [...this.all].sort((a, b) => E.get(b) - E.get(a)); }
-      return [...this.all].sort((a, b) => a.res && b.res ? a.res - b.res : a.res ? -1 : b.res ? 1 : (b.c.s + b.c.bonus * 28) - (a.c.s + a.c.bonus * 28));
+      if (this.track.points) { const E = new Map(this.all.map(o => [o, this.avance(o, moi)])); return [...this.all].sort((a, b) => E.get(b) - E.get(a) || b.c.s - a.c.s); }
+      return [...this.all].sort((a, b) => a.res && b.res ? a.res - b.res : a.res ? -1 : b.res ? 1 : (b.c.s + (b.c.av || 0) + b.c.bonus * 28) - (a.c.s + (a.c.av || 0) + a.c.bonus * 28));
     }
   }
-  return { Session, driver, run, verify, essai, fantome, b64, f32 };
+  return { Session, Allumage, qualite, driver, run, verify, essai, fantome, b64, f32 };
 })();
 if (typeof module !== 'undefined') module.exports = Race;

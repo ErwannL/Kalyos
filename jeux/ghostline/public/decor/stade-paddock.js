@@ -203,7 +203,7 @@
     // feux de départ : cinq blocs suspendus face aux voitures
     A.dans(-.95, 6.55, 0, -Math.PI / 2, () => {
       A.boite(5.9, .1, .2, 0, .3, .25, SOMBRE, { b: .02, ...METAL });
-      for (let i = 0; i < 5; i++) { const x = -2.3 + i * 1.15; A.boite(.94, .52, .34, x, 0, .2, NOIR, { b: .06, rough: .5 }); for (const u of [-.22, .22]) { A.cyl(.17, .05, x + u, 0, .38, u < 0 ? '#3a0703' : '#2bff7a', { axe: 'z', seg: 18, em: u < 0 ? .4 : 2.2, rough: .25 }); A.put(new THREE.CylinderGeometry(.2, .2, .22, 16, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI).translate(x + u, 0, .47), '#1c2126'); A.put(new THREE.TorusGeometry(.185, .02, 5, 18).translate(x + u, 0, .38), ACIER, METAL); } }
+      for (let i = 0; i < 5; i++) { const x = -2.3 + i * 1.15; A.boite(.94, .52, .34, x, 0, .2, NOIR, { b: .06, rough: .5 }); for (const u of [-.22, .22]) { A.cyl(.17, .05, x + u, 0, .38, u < 0 ? '#ff2a1a' : '#063a1c', { axe: 'z', seg: 18, em: u < 0 ? 1.6 : .3, rough: .25 }); A.put(new THREE.CylinderGeometry(.2, .2, .22, 16, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI).translate(x + u, 0, .47), '#1c2126'); A.put(new THREE.TorusGeometry(.185, .02, 5, 18).translate(x + u, 0, .38), ACIER, METAL); } }
     });
     for (const z of [-5.6, 0, 5.6]) A.dans(z ? -.2 : .5, 8.45, z, z ? Math.PI : 0, () => camera(A));
     // horloge sur chaque pilier
@@ -501,7 +501,7 @@ vec3 objectNormal=normalize(vec3(-fd,-fy,1.));`)
 
   Decor.stade = { Atelier, podium, camion, texte }; // modèles repris par les grands moments (stade-ciel.js)
 
-  Decor.part('stade', 'paddock', 20, ctx => {
+  Decor.part('stade', 'paddock', 20, function* (ctx) {
     const { T, HW, r, S, grp, at, clear, detail, add, curve, std, lin, TX, cameras, tick, occupy, libre } = ctx, matiere = Decor.matter(), verre = Decor.matter({ transparent: true, opacity: .36, depthWrite: false, envMapIntensity: 1.8 });
     // la matière partagée exige une couleur sur chaque instance (sinon three r128 échoue)
     const uni = new THREE.Color(1, 1, 1), many = (g, m, L, o) => !L.length ? new THREE.Object3D() : ctx.many(g, m, L.map(q => ({ ...q, c: q.c || uni })), o);
@@ -515,7 +515,7 @@ vec3 objectNormal=normalize(vec3(-fd,-fy,1.));`)
     // Le bord de piste au mètre i, côté s, est-il laissé libre par les grands moments (tunnel, portiques...) ?
     const bord = (i, s) => !S.bord || !S.bord[s > 0 ? 0 : 1][((Math.round(i) % T.N) + T.N) % T.N];
     const bornes = []; // panneaux de distance : les publicités les évitent
-    ligneDepart(); paddock(); mats(); pneus(); distances(); publicites(); drapeaux(); postes();
+    ligneDepart(); if (Decor.souffle()) yield; paddock(); if (Decor.souffle()) yield; mats(); if (Decor.souffle()) yield; pneus(); if (Decor.souffle()) yield; distances(); publicites(); if (Decor.souffle()) yield; drapeaux(); postes();
 
     function ligneDepart() {
       const a = at(0), A = new Atelier(), n = Math.round(HW * 2 / .5), dalle = (l, w, x, y, z, c) => A.put(new THREE.PlaneGeometry(l, w).rotateX(-Math.PI / 2).translate(x, y, z), c, { rough: .8 });

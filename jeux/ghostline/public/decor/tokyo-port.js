@@ -142,8 +142,11 @@ const Tokyo = (() => {
 
   // Case -> mètre de route le plus proche, pour trier vite de gros maillages
   function reperage(T) {
-    const G = new Map(), P = 12; for (let i = 0; i < T.N; i += 2) { const k = Math.floor(T.X[i] / P) + ',' + Math.floor(T.Y[i] / P); (G.get(k) || G.set(k, []).get(k)).push(i); }
-    return (x, y) => { const a = Math.floor(x / P), b = Math.floor(y / P); let m = 1e9, j = 0; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const i of G.get((a + u) + ',' + (b + v)) || []) { const d = (T.X[i] - x) ** 2 + (T.Y[i] - y) ** 2; if (d < m) { m = d; j = i; } } return j; };
+    const G = new Map(), P = 12, cle = (a, b) => a * 65536 + b; for (let i = 0; i < T.N; i += 2) { const k = cle(Math.floor(T.X[i] / P), Math.floor(T.Y[i] / P)); (G.get(k) || G.set(k, []).get(k)).push(i); }
+    let a0 = NaN, b0 = NaN, L = []; // candidats de la dernière case : les triangles se suivent
+    return (x, y) => {
+      const a = Math.floor(x / P), b = Math.floor(y / P); if (a !== a0 || b !== b0) { a0 = a; b0 = b; L = []; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const q = G.get(cle(a + u, b + v)); if (q) for (const i of q) L.push(i); } }
+      let m = 1e9, j = 0; for (let k = 0; k < L.length; k++) { const i = L[k], dx = T.X[i] - x, dy = T.Y[i] - y, d = dx * dx + dy * dy; if (d < m) { m = d; j = i; } } return j; };
   }
   /* Allège la route d'un circuit long : dalles de trottoir retirées hors de la ville ; bordures rangées par mètre, dessinées seulement près des caméras,
      avec au loin un simple ruban lumineux. */
@@ -503,16 +506,16 @@ const Tokyo = (() => {
     Q.semer(mod(m => { m.tour(c.acierS, [[.18, 0], [.14, .6], [.42, 1], [.44, 1.16], [.36, 1.1], [0, 1.02]], 0, 0, 0, 12); m.bloc(st('#ff9a2e', { em: 3 }), .3, .06, .3, 0, 1.08, 0); }), ref); flammes(ctx, fl); ctx.pools(fl.map(p => ({ x: p[0], y: -p[2] })), 11, '#ff7a30', .3);
     if (Decor.faisceaux) { const M = []; for (let k = 0; k < 10; k++) { const p = at(F - 60 + (k >> 1) * 26, (k % 2 ? 1 : -1) * (HW + 19)), f = k * 1.7, co = ctx.lin(['#ff5ab0', '#59d9ff', '#ffd48a', '#a98aff'][k % 4]), v = .5 + (k % 3) * .14; M.push({ p: [p.x, 8, -p.y], d: [0, 1, 0], l: 130, r: 6, c: [co.r * .3, co.g * .3, co.b * .3], bouge: (t, o) => { o.d = [.55 * Math.sin(t * v + f), 1, .55 * Math.cos(t * v * .8 + f * 2)]; } }); } Decor.faisceaux(ctx, [], M); }
   }
-  Decor.part('tokyo', 'port', 15, ctx => {
+  Decor.part('tokyo', 'port', 15, function* (ctx) {
     const plan = Tokyo.plan(ctx); if (ctx.S.vraieCourbe) ctx.curve = ctx.S.vraieCourbe; const Q = ctx.S.chantier = chantier(ctx); couleurs(); A().police(ctx.JP);
-    if (ctx.T.N > 1300) allegerRoute(ctx, plan, Q); if (plan.id !== 'port') return Q.fondre();
+    if (ctx.T.N > 1300) allegerRoute(ctx, plan, Q); if (Decor.souffle()) yield; if (plan.id !== 'port') return Q.fondre();
     const sol = ctx.grp.children.find(m => m.userData.part === 'route' && m.geometry.type === 'PlaneGeometry' && m.geometry.parameters.width === 5000), lum = []; sol.visible = false;
-    terrePleins(ctx, plan, Q, sol); const debut = ctx.grp.children.length; eau(ctx, [-900, -1300, 3000, 2500]); voieRapide(ctx, plan, Q); tunnel(ctx, plan, Q); lum.push(...pont(ctx, plan, Q));
-    raffinerie(ctx, plan, Q, lum); parc(ctx, plan, Q, lum); horizon(ctx, plan, Q); terminaux(ctx, plan, Q, lum);
-    arrivee(ctx, plan, Q, lum);
-    points(ctx, lum); Q.fondre();
+    terrePleins(ctx, plan, Q, sol); if (Decor.souffle()) yield; const debut = ctx.grp.children.length; eau(ctx, [-900, -1300, 3000, 2500]); voieRapide(ctx, plan, Q); if (Decor.souffle()) yield; tunnel(ctx, plan, Q); if (Decor.souffle()) yield; lum.push(...pont(ctx, plan, Q));
+    if (Decor.souffle()) yield; raffinerie(ctx, plan, Q, lum); if (Decor.souffle()) yield; parc(ctx, plan, Q, lum); if (Decor.souffle()) yield; horizon(ctx, plan, Q); terminaux(ctx, plan, Q, lum);
+    if (Decor.souffle()) yield; arrivee(ctx, plan, Q, lum);
+    if (Decor.souffle()) yield; points(ctx, lum); Q.fondre();
     // au cœur de la ville, les façades cachent tout le port : on ne le dessine qu'à l'approche du front de mer
-    const tout = ctx.grp.children.slice(debut), avant = ctx.at(plan.z.rapide.a - 175).x; let cache = false;
+    if (Decor.souffle()) yield; const tout = ctx.grp.children.slice(debut), avant = ctx.at(plan.z.rapide.a - 175).x; let cache = false;
     ctx.tick(() => { const dedans = ctx.cameras().every(c => c.x < avant && c.y < 40 && -c.z < 300); if (dedans) for (const m of tout) m.visible = false; else if (cache) for (const m of tout) m.visible = true; cache = dedans; });
   });
 
@@ -669,17 +672,17 @@ const Tokyo = (() => {
     for (let k = -4; k <= 4; k++) { m.bloc(k % 2 ? st('#d8dce2', { rough: .6, em: .1 }) : st('#d02a20', { rough: .5, em: .2 }), .7, .95, 1.8, 0, .47, k * 1.86, .1); m.boule(st('#ff9a2e', { em: 5, anim: 1 + ((k + 4) % 4) / 4.1 }), .13, .13, .13, 0, 1.08, k * 1.86, 8, 6); }
     m.bloc(c.noir, .3, 2.2, 13, 1.2, 2.6, 0, .05); for (const s of [-5, 5]) m.bloc(c.acierS, .3, 1.7, .3, 1.3, .8, s); for (let k = 0; k < 6; k++) { const z = -5.2 + k * 2.08, S = st('#ffb52e', { em: 4, anim: 3 + k / 6.1 }); for (const s of [1, -1]) poutre(m, S, [1.02, 2.6, z + .5], [1.02, 2.6 + s * .75, z - .35], .12, .22); }
   }
-  Decor.part('tokyo', 'reperes', 16, ctx => {
+  Decor.part('tokyo', 'reperes', 16, function* (ctx) {
     const { T, HW, at, S } = ctx, plan = Tokyo.plan(ctx), Q = ctx.S.chantier || chantier(ctx), c = couleurs(); A().police(ctx.JP);
     const damier = (m, s, n) => { const q = at(s); m.avec(Q.mat(q.x, q.y, 0, q.h), () => { for (let i = 0; i < n; i++) for (let j = 0; j < 30; j++) m.dalle((i + j) % 2 ? c.noir : st('#e8e6e0', { rough: .5 }), .5, HW / 15, (i - (n - 1) / 2) * .5, .03, -HW + (j + .5) * HW / 15); }); };
     Q.poser(mod(m => {
       if (T.open) { damier(m, plan.fin, 8); for (let k = 0; k < 6; k++) for (const s of [1, -1]) m.avec(Q.ici(-3.2 - k * 8, s * 2.6), () => { m.dalle(c.blanc, .14, 2.6, 0, .03, 0); for (const z of [-1.3, 1.3]) m.dalle(c.blanc, 1.2, .1, -.6, .03, z); }); m.avec(Q.ici(0), () => m.dalle(c.blanc, .4, HW * 2 - 1.2, 0, .03, 0)); } else damier(m, 0, 6);
     }), { recv: 1, reflet: false });
     const porte = (s, t, col) => { const q = at(s), g = mod(m => grandPortique(m, c, HW, t, col)); g.applyMatrix4(Q.mat(q.x, q.y, 0, q.h)); Q.poser(g, { cast: 1 }); for (const k of [1, -1]) { const p = at(s, k * (HW + 2.5)); ctx.occupy(p.x, p.y, 1.8); } ctx.pools([at(s - 2, 4), at(s - 2, -4)], 17, col, .22); };
-    porte(0, T.open ? 'DÉPART' : 'GHOSTLINE', T.open ? '#2dffa0' : '#ff2d95'); if (T.open) porte(plan.fin, 'ARRIVÉE', '#ff2d95');
+    porte(0, T.open ? 'DÉPART' : 'GHOSTLINE', T.open ? '#2dffa0' : '#ff2d95'); if (Decor.souffle()) yield; if (T.open) porte(plan.fin, 'ARRIVÉE', '#ff2d95');
     // secteurs : au tiers et aux deux tiers de la course (du tour sur un circuit fermé), sur la portion droite la plus proche
     Q.poser(mod(m => { [1, 2].forEach(n => { let s = Math.round(plan.fin * n / 3), b = s, k0 = 1e9; for (let d = -16; d <= 16; d += 2) { const k = Math.abs(T.K[(s + d + T.N) % T.N]) + Math.abs(d) * 1e-4; if (k < k0) { k0 = k; b = s + d; } } S.secteurs = (S.secteurs || []).concat(b); m.avec(Q.ici(b), () => porteSecteur(m, c, HW, n)); }); }));
-    if (!T.open) return Q.fondre();
+    if (Decor.souffle()) yield; if (!T.open) return Q.fondre();
     // bouts de route fermés : barrage, camions en travers, mur de conteneurs
     const bouts = [[T.coupe, 1, -1.5], [T.coupe + 1, -1, 1.5]], cam = [], L = []; Q.poser(mod(m => { for (const [i, d, e] of bouts) { const a = at(i), M = Q.mat(a.x + T.TX[a.i] * e, a.y + T.TY[a.i] * e, 0, a.h + (d > 0 ? 0 : PI)); m.avec(M, () => barrage(m, c, HW)); } }), { reflet: false });
     for (const [i, d] of bouts) { const a = at(i), u = d * 4.5, P = (x, y) => ({ x: a.x + T.TX[a.i] * x - T.TY[a.i] * y, y: a.y + T.TY[a.i] * x + T.TX[a.i] * y }); [[4.5, 5.6, .06], [4.8, -8.6, PI + .1]].forEach(([x, y, t], k) => { const p = P(d * x, y); cam.push({ m: Q.mat(p.x, p.y, 0, a.h + PI / 2 + t), c: ctx.lin(k ? '#1f5fa8' : '#c8321f') }); }); void u; for (let k = -2; k <= 2; k++) for (let j = 0; j < 4 - Math.abs(k); j++) { const p = P(d * 9.5, k * 12.3); L.push({ x: p.x, y: p.y, z: j * 2.6, h: a.h + PI / 2 }); } }

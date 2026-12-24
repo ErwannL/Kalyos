@@ -3765,7 +3765,7 @@
     P.then(prechauffe);
   }, 1500);
 
-  Decor.part('tokyo', 'rue', 20, (ctx) => {
+  Decor.part('tokyo', 'rue', 20, function* (ctx) {
     const { T, HW, r, S, grp, at, clear, glow, lin, JP, addM, radial, quads, pools, banT, level, cameras, tick, occupy } = ctx;
     police = JP;
     couleurs();
@@ -3946,7 +3946,7 @@
       return sac.shift();
     };
     for (const b of S.B) {
-      if (!b.s) continue;
+      if (Decor.souffle()) yield; if (!b.s) continue;
       const c = Math.cos(b.h),
         s = Math.sin(b.h),
         F = (-b.s * b.d) / 2,
@@ -4122,7 +4122,7 @@
           });
         }
       }
-    for (let i = 6; i < T.N; i += 9)
+    if (Decor.souffle()) yield; for (let i = 6; i < T.N; i += 9)
       for (const c of [1, -1]) {
         const a = bord(i, 4.9, c);
         if (r() < 0.4 && S.trees.length < 110 && place(a, 0.5)) {
@@ -4216,7 +4216,7 @@
           { ordre: 3, col: blanc },
         ),
       );
-    pres.forEach((m) => sansMiroir(m));
+    if (Decor.souffle()) yield; pres.forEach((m) => sansMiroir(m));
     const nLoin = [0, 0, 0];
     loin.forEach((m, k) => {
       m.onBeforeRender = (R, s, cam) => {
@@ -4238,7 +4238,7 @@
       );
       return { m, L: M[n] };
     });
-    let suite = 0,
+    if (Decor.souffle()) yield; let suite = 0,
       signe = '';
     const dist = (q) => {
       let d = 1e9;
@@ -4336,7 +4336,7 @@
     for (const c of secteurs.values()) {
       if (c.pres.tri) {
         c.p = new THREE.Mesh(c.pres.sortie(), mat);
-        c.p.userData.reflet = false;
+        if (Decor.souffle()) yield; c.p.userData.reflet = false;
         grp.add(c.p);
       }
     }

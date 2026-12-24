@@ -225,7 +225,16 @@ const Sim = (() => {
   /* ---------- voiture ---------- */
   function newCar(t, at) {
     const i = at ?? t.N - 6, h = Math.atan2(t.TY[i], t.TX[i]);
-    return { x: t.X[i], y: t.Y[i], h, vx: 0, vy: 0, vf: 0, vl: 0, r: 0, st: 0, gas: 0, tst: 0, idx: i, i0: i, off: 0, s: at == null ? t.S[i] - t.L : 0, t: 0, tick: 0, dead: false, done: false, time: 0, best: -9, s0: t.S[i], hb: 0, slip: 0, bonus: 0, combo: 0, bestT: 0, hits: 0, pad: false, inp: new Float32Array(NI2), hid: new Float32Array(Math.max(NH, NH2)), alt: 0, vz: 0, air: false, vol: 0, sol: null, pts: 0, mult: 1, chaine: 0, perdu: 0 };
+    return { x: t.X[i], y: t.Y[i], h, vx: 0, vy: 0, vf: 0, vl: 0, r: 0, st: 0, gas: 0, tst: 0, idx: i, i0: i, off: 0, s: at == null ? t.S[i] - t.L : 0, t: 0, tick: 0, dead: false, done: false, time: 0, best: -9, s0: t.S[i], hb: 0, slip: 0, bonus: 0, combo: 0, bestT: 0, hits: 0, pad: false, inp: new Float32Array(NI2), hid: new Float32Array(Math.max(NH, NH2)), alt: 0, vz: 0, air: false, vol: 0, sol: null, pts: 0, mult: 1, chaine: 0, perdu: 0, dep: 0 };
+  }
+  /* Qualité du départ, décidée pendant le compte à rebours : 2 parfait, 1 bon, 0 normal, -1 moteur noyé.
+     `lancer` la pose une fois, sur une voiture arrêtée. L'effet dure moins d'une seconde, et seulement pied au plancher.
+     Sans `lancer` (ou avec 0), pas un seul calcul ne change : les anciens temps se rejouent à l'identique. */
+  const ELAN = { '-1': [-.52, 54], 1: [.28, 54], 2: [.58, 54] }; // part de la poussée du moteur ajoutée ou perdue, durée en pas
+  function lancer(c, d) { c.dep = d === -1 || d === 1 || d === 2 ? d : 0; return c; }
+  function elan(c, vf, gas, eng) {
+    const [k, n] = ELAN[c.dep], u = c.tick / n; if (u >= 1) { c.dep = 0; return vf; } if (gas <= 0 || c.hb || c.air || vf < 0) return vf;
+    return vf + k * gas * eng * Math.min(1, 1.6 * (1 - u)) * DT;
   }
   // solid : true = le mur freine et repousse (course) ; false = le mur élimine (entraînement)
   function step(t, c, steer, gas, solid, hb = 0) {
@@ -240,7 +249,7 @@ const Sim = (() => {
     let a = gas > 0 ? gas * ENGINE * (1 - vf / VMAX) : vf > .5 ? gas * BRAKE : vf > -9 ? gas * 9 : 0;
     c.pad = false; for (const p of t.pads) if (c.s0 >= p.s && c.s0 < p.s + p.len && Math.abs(c.off - p.off) < p.w) { c.pad = true; a += PAD; }
     if (hb) a = vf > 1 ? -7 : 0; if (t.G) a -= 9.81 * t.G[c.idx] * (co * t.TX[c.idx] + si * t.TY[c.idx]);
-    vf += (a - vf * .03) * DT; if (gas === 0 && Math.abs(vf) < .05) vf = 0;
+    vf += (a - vf * .03) * DT; if (gas === 0 && Math.abs(vf) < .05) vf = 0; if (c.dep) vf = elan(c, vf, gas, ENGINE);
     const e = Math.min(.9, Math.abs(c.pad ? 0 : a) / 36), g = (t.drift ? (hb ? 11 : sliding ? SLIDE : DGRIP * Math.sqrt(1 - e * e)) : GRIP * Math.sqrt(1 - e * e)) * DT;
     vl -= Math.max(-g, Math.min(g, vl));
     c.vf = vf; c.vl = vl; c.vx = vf * co - vl * si; c.vy = vf * si + vl * co;
@@ -298,7 +307,7 @@ const Sim = (() => {
       for (const p of t.pads) if (c.s0 >= p.s && c.s0 < p.s + p.len && Math.abs(c.off - p.off) < p.w) { c.pad = true; a += PAD; }
       if (hb) a = vf > 1 ? -7 : 0; if (t.G) a -= 9.81 * t.G[c.idx] * (co * t.TX[c.idx] + si * t.TY[c.idx]); if (z) a -= z.d * vf;
     }
-    vf += (a - vf * (c.air ? .01 : .03)) * DT; if (gas === 0 && Math.abs(vf) < .05) vf = 0;
+    vf += (a - vf * (c.air ? .01 : .03)) * DT; if (gas === 0 && Math.abs(vf) < .05) vf = 0; if (c.dep) vf = elan(c, vf, gas, F.eng);
     if (!c.air) { const e = Math.min(.9, Math.abs(c.pad ? 0 : a) / 36), g = (t.drift ? (hb ? F.grip * .44 : sliding ? F.glisse : F.grip * Math.sqrt(1 - e * e)) : F.grip * Math.sqrt(1 - e * e)) * adh * DT; vl -= Math.max(-g, Math.min(g, vl)); }
     c.vf = vf; c.vl = vl; c.vx = vf * co - vl * si; c.vy = vf * si + vl * co; const px = c.x, py = c.y;
     c.x += c.vx * DT; c.y += c.vy * DT; c.t += DT; c.tick++; c.slip = t.drift && vf > 7 ? Math.atan2(vl, vf) : 0;
@@ -578,6 +587,6 @@ const Sim = (() => {
     while (!c.done && !c.dead && c.t < max) { drive(t, c, w, true); if (c.t - c.bestT > 4) break; while (m <= c.s) split[m++] = c.t - c.bonus; if (c.tick % 4 === 0) path.push(t.sauts ? [c.x, c.y, c.vf, c.gas, c.slip, c.alt] : [c.x, c.y, c.vf, c.gas, c.slip]); }
     return { path, split, time: c.done ? c.time : 0, s: c.s, hits: c.hits, bonus: c.bonus, raw: c.done ? c.time + c.bonus : 0 };
   }
-  return { gen3, REPERE3, PP, tangage, rampe, zoneAt, OBJETS, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, step, sense, drive, ray, dist, lap, Trainer, rng };
+  return { gen3, REPERE3, PP, tangage, rampe, zoneAt, OBJETS, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, lancer, step, sense, drive, ray, dist, lap, Trainer, rng };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

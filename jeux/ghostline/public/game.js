@@ -9,14 +9,15 @@
   const { sec, nombre } = Format, val = (t, d) => Format.valeur(track, t, d), signe = (d, n) => Format.signe(track, d, n);
   const de = n => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(n) ? 'd\'' : 'de ') + n;
   // Modules facultatifs : le jeu tourne aussi sans eux
-  const SON = typeof Son !== 'undefined' ? Son : null, CINE = typeof Cinema !== 'undefined' ? Cinema : null, GAR = typeof Garage !== 'undefined' ? Garage : null;
+  const SON = typeof Son !== 'undefined' ? Son : null, CINE = typeof Cinema !== 'undefined' ? Cinema : null, GAR = typeof Garage !== 'undefined' ? Garage : null, AMIS = typeof Salon !== 'undefined' ? Salon : null, DEP = typeof Depart !== 'undefined' ? Depart : null;
   const son = (f, ...a) => { try { SON?.[f]?.(...a); } catch (e) { console.warn('son', e.message); } }, jouer = (nom, o) => son('jouer', nom, o);
 
   let world;
   try { world = World($('view')); } catch (e) { console.error(e); $('err').hidden = false; $('load').hidden = true; throw e; }
 
   /* ---------- réglages ---------- */
-  const REG = Object.assign({ cam: 'suivre', vib: true, hud: 1, calme: false, touches: true, intro: true, equipe: true, volant: 'glisse', sens: 1, gazAuto: true, tourne: true, vol: {} }, store.get('reglages') || {});
+  const REG = Object.assign({ cam: 'suivre', vib: true, hud: 1, calme: false, touches: true, intro: true, equipe: true, volant: 'glisse', sens: 1, gazAuto: true, tourne: true, aide: 1, gaucher: false, pads: {}, guide: false, vol: {} }, store.get('reglages') || {});
+  REG.camera = { ...Regard.DEFAUT, ...REG.camera }; if (!Regard.VUES[REG.cam]) REG.cam = 'suivre';
   REG.vol = { general: 80, musique: 70, moteurs: 80, effets: 85, menus: 70, ...REG.vol };
   // Téléphone ou tablette : vrai dès le départ si l'écran est tactile, puis suit ce que le joueur utilise vraiment
   let tactile = matchMedia('(pointer:coarse)').matches; const etroit = matchMedia('(max-width:760px) and (min-height:481px)');
@@ -25,20 +26,19 @@
   let auto = store.get('q') ?? 'auto', slow = 0, simMs = 0, wasSet = false;
   function setQ(q) { auto = q; slow = 0; store.set('q', q); if (q !== 'auto') world.quality(+q); else if (wasSet) world.quality(world.profil?.conseil ?? (tactile || innerWidth < 800 ? 1 : 3)); wasSet = true; }
   function appliquer() {
-    document.body.classList.toggle('calme', calme()); camMode = REG.cam; Object.assign(Input.Tactile.o, { mode: REG.volant, sens: REG.sens, gaz: REG.gazAuto, vib: REG.vib });
+    document.body.classList.toggle('calme', calme()); if (REG.cam !== camReg) { camMode = camReg = REG.cam; if (race) snap = true; } Regard.regler(REG.camera); Object.assign(Input.Tactile.o, { mode: REG.volant, sens: REG.sens, gaz: REG.gazAuto, vib: REG.vib });
     Equipe.activer(REG.equipe); commandes(); layout(); store.set('reglages', REG);
     for (const k in REG.vol) son('volume', k, REG.vol[k] / 100);
   }
 
   // Affiche les commandes tactiles qui servent : seulement pendant la conduite, et pour un pilote qui n'a pas choisi autre chose
   function commandes(on = phase === 'course' && race && !race.over) {
-    const v = !!(on && tactile && race.humans.some(h => h.dev === 'tout')), g = REG.volant === 'glisse'; Input.Tactile.o.actif = v; if (!v) Input.Tactile.lacher();
-    $('volant').hidden = !v || !g; $('pl').hidden = !v || g; $('pr').hidden = !v; document.body.classList.toggle('gazauto', REG.gazAuto);
+    const v = !!(on && tactile && race.humans.some(h => h.dev === 'tout')); Input.Tactile.o.actif = v; if (!v) Input.Tactile.lacher(); if (Mobile.pret) Mobile.commandes(v);
   }
 
   /* ---------- circuit + entraîneur ---------- */
   let track, T, lineFor = null, follow = null, demo = null, bases = 0, tournants = [], reperes = [];
-  let parked = [], kept = null, picked = null, filter = 'tous', mapBase = null, chartGen = -1, camMode = REG.cam, snap = true;
+  let parked = [], kept = null, picked = null, filter = 'tous', mapBase = null, chartGen = -1, camMode = REG.cam, camReg = REG.cam, snap = true;
   let phase = 'menu', race = null, views = [], mission = null, replay = null, res = null;   // phase : menu, labo, intro, course, pause, fin, revoir
   let speed = 3, showLine = true, showRays = true, lineAt = 0;
 
@@ -114,9 +114,10 @@
   }
   // Voiture affichée : roues braquées, contre-braquage, roulis, fumée et traces
   function show(c, p, color, dt, many) {
+    const dep = DEP?.habiller(c, p, dt); if (dep) p = dep.p; // burn-out, puis sortie en travers
     const sl = c.vf > 6 ? Math.atan2(c.vl, c.vf) : 0; c.ws = ((c.ws || 0) + c.vf * dt / .33) % 6.2832;
-    world.put({ x: p.x, y: p.y, h: p.h, roll: borne(c.r * c.vf * .0024, -.1, .1), steer: borne(c.st * .3 + sl * .85, -.62, .62), spin: c.ws, brake: c.gas < 0 || c.hb, alt: p.alt ?? c.alt, air: c.air, tang: c.tg = (c.tg || 0) + (Sim.tangage(track, c) - (c.tg || 0)) * (c.air ? .06 : .35), ecrase: c.ec = Math.max((c.ec || 0) * .86, borne((c.choc || 0) * .012, 0, .14)), sol: c.sol?.type, ref: c, v: Math.abs(c.vf), vf: c.vf, vl: c.vl, hb: c.hb, gaz: c.gas, recul: c.vf < -.5, dive: borne(c.gas < 0 && c.vf > 3 ? .022 : c.gas > 0 ? -.01 : 0, -.03, .03) }, color);
-    const n = c.dead ? 0 : borne(track.drift ? Math.max((Math.abs(c.vl) - 1.6) / 6, c.hb && c.vf > 7 ? .5 : 0) : (Math.abs(c.vl) - 3) / 8, 0, 1); world.slide(c, p, n, dt, many);
+    world.put({ x: p.x, y: p.y, h: p.h, roll: borne(c.r * c.vf * .0024, -.1, .1), steer: borne(c.st * .3 + sl * .85, -.62, .62), spin: c.ws, brake: c.gas < 0 || c.hb, alt: p.alt ?? c.alt, air: c.air, tang: c.tg = (c.tg || 0) + (Sim.tangage(track, c) - (c.tg || 0)) * (c.air ? .06 : .35), ecrase: c.ec = Math.max((c.ec || 0) * .86, borne((c.choc || 0) * .012, 0, .14)), sol: c.sol?.type, ref: c, v: Math.abs(c.vf), vf: c.vf, vl: c.vl, hb: c.hb, gaz: c.gas, recul: c.vf < -.5, dive: borne(c.gas < 0 && c.vf > 3 ? .022 : c.gas > 0 ? -.01 : 0, -.03, .03), ...dep, ...(dep && { p: undefined, spin: c.ws + dep.spinAr, spinAv: c.ws }) }, color);
+    const n = c.dead ? 0 : borne(track.drift ? Math.max((Math.abs(c.vl) - 1.6) / 6, c.hb && c.vf > 7 ? .5 : 0) : (Math.abs(c.vl) - 3) / 8, 0, 1); world.slide(c, p, dep ? Math.max(n, dep.n) : n, dt, many); if (dep) DEP.fumer(c, dep, dt);
   }
   const HUES = Array.from({ length: 60 }, (_, i) => ['#1da3e8', '#ffffff', '#27b8a6', '#f58fb0', '#8d6be0', '#9bd13c'][i % 6]);
   const adv = (c, f) => { c.px = c.x; c.py = c.y; c.ph = c.h; c.pz = c.alt; f(); };
@@ -180,30 +181,30 @@
 
   /* ---------- vues ---------- */
   const RECTS = n => n === 1 ? [[0, 0, 1, 1]] : n === 2 ? (innerWidth > innerHeight ? [[0, 0, .5, 1], [.5, 0, .5, 1]] : [[0, 0, 1, .5], [0, .5, 1, .5]]) : [[0, 0, .5, .5], [.5, 0, .5, .5], [0, .5, .5, .5], [.5, .5, .5, .5]].slice(0, n);
-  const parVue = () => (camMode === 'suivre' || camMode === 'capot') && (phase === 'course' || phase === 'pause' || phase === 'fin' && !surPodium); // vues qui se partagent l'écran entre joueurs
+  const parVue = () => Regard.estVue(camMode) && (phase === 'course' || phase === 'pause' || phase === 'fin' && !surPodium); // vues qui se partagent l'écran entre joueurs
   function layout() {
     const n = race ? race.humans.length : 1, fini = phase === 'fin' && n === 1; world.views(race && parVue() ? RECTS(n) : [[0, 0, 1, 1]]);
     views.forEach((v, i) => {
       const r = RECTS(n)[i], w = r[2] * innerWidth, h = r[3] * innerHeight, doigt = tactile && n === 1, u = (doigt ? borne(Math.min(w / 1000, h / 520), .74, 1.6) : borne(Math.min(w / 1280, h / 700), n > 1 ? .5 : .62, 2) * (w < 500 ? 1.12 : 1)) * REG.hud; Object.assign(v.el.style, { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%', fontSize: 16 * u + 'px' });
       v.el.classList.toggle('etroit', w < 640); v.el.classList.toggle('bas', r[1] > 0); v.el.classList.toggle('droite', r[0] > 0); v.el.classList.toggle('plat', h < 420); v.el.classList.toggle('doigt', doigt);
     });
-    document.body.dataset.split = n; $('hud').classList.toggle('fini', fini); document.documentElement.style.setProperty('--hud', REG.hud);
+    if (Mobile.pret) Mobile.placer(); document.body.dataset.split = n; $('hud').classList.toggle('fini', fini); document.documentElement.style.setProperty('--hud', REG.hud);
   }
 
   /* ---------- course ---------- */
   let loading = false, surPodium = false;   // surPodium : l'arrivée est finie, on tourne autour du vainqueur
-  const lire = d => { const v = Input.read(d); return track.drift ? v : [v[0], v[2] ? -1 : v[1], 0]; };
+  const lire = (d, c) => { let v = Input.read(d); if (d === 'tout' && REG.aide && Input.Tactile.o.actif) v = Mobile.aider(v, c, track, REG.aide); return track.drift ? v : [v[0], v[2] ? -1 : v[1], 0]; };
   // o : { mission, intro, vite }. mission : null (course libre), { type: 'coupe', coupe, manche } ou { type: 'defi', defi }
   async function startRace(o = {}) {
-    if (loading) return; if (!Scores.seats.length) { askName(0, () => startRace(o)); return; }
+    if (race?.salon && !o.salon) return; if (loading) return; if (!Scores.seats.length) { askName(0, () => startRace(o)); return; } if (!o.salon && AMIS) AMIS.quitter(); if (o.salon) mission = null;
     if (o.mission !== undefined) mission = o.mission; keep();
-    const coupe = mission?.type === 'coupe', act = coupe ? [Scores.seats[0]] : [...Scores.seats], dev = Input.assign(act), best = Scores.best(track.id), tr = track, f = Circuits.fiche(track.id, true);
+    const coupe = mission?.type === 'coupe', act = coupe || o.salon ? [Scores.seats[0]] : [...Scores.seats], dev = Input.assign(act), best = Scores.best(track.id), tr = track, f = Circuits.fiche(track.id, true);
     if (coupe) mission.rivaux = Profil.rivauxManche(mission.coupe, mission.manche, f, act[0].id, track);
-    const riv = coupe ? mission.rivaux.filter(r => r.entree).map(r => ({ name: r.nom, color: r.c, entry: r.entree, tag: 'rival' })) : rivals();
-    if (Scores.online) { loading = true; Menu.occupe('Chargement des adversaires'); await Scores.need(tr.id, [best, ...riv.map(x => x.entry)]); loading = false; Menu.occupe(''); if (track !== tr) return; }
+    const riv = coupe ? mission.rivaux.filter(r => r.entree).map(r => ({ name: r.nom, color: r.c, entry: r.entree, tag: 'rival' })) : o.salon ? o.salon.rivaux : rivals();
+    if (Scores.online && !o.salon) { loading = true; Menu.occupe('Chargement des adversaires'); await Scores.need(tr.id, [best, ...riv.map(x => x.entry)]); loading = false; Menu.occupe(''); if (track !== tr) return; }
     const ok = e => e.r || e.w || e.p || e.brain;
-    race = new Race.Session(track, act.map((p, i) => ({ id: p.id, name: p.name, color: peinture(i), dot: PLACES[i], dev: dev[i], read: () => lire(dev[i]) })), riv.filter(x => ok(x.entry)), best && ok(best) ? Race.run(track, best) : null);
-    race.boss = best; race.pas = o.vite ? .5 : .9; race.wait = race.pas * 3 - DT; res = replay = null; tPodium = 0; surPodium = false;
+    race = new Race.Session(track, act.map((p, i) => ({ id: p.id, name: p.name, color: o.salon ? o.salon.couleur : peinture(i), dot: o.salon ? o.salon.dot : PLACES[i], dev: dev[i], read() { return race?.salon && phase === 'pause' ? [0, 0, 0] : lire(dev[i], this.c); } })), riv.filter(x => x.reseau || ok(x.entry)), best && ok(best) ? Race.run(track, best) : null);
+    race.salon = o.salon || null; if (race.salon) race.salon.lu = race.salon.t0; race.boss = best; race.pas = o.vite ? .5 : .9; race.wait = race.pas * 3 - DT; DEP?.debut(race, track, !!o.vite); res = replay = null; tPodium = 0; surPodium = false;
     for (const h of race.humans) { const e = Scores.list(track.id, h.id)[0], m = Profil.medaille(h.id, track.id); h.rec0 = e && ok(e) ? e.id === best?.id ? race.ref : Race.run(track, e) : null; h.st = { proches: new Map(), froles: 0, volRec: Profil.lire(h.id).vol || 0, vol: 0, sauts: 0, boue: 0, envol: 0, air: false, chaine: 0, avantCh: 0, mot: 0, cumul: 0, drift: 0, combo: 0, vmax: 0, k: 0, debut: 0, secs: [], etats: [], tour: 0, tourA: 0, pos: 0, sp: [], but: m < 3 ? m + 1 : 3 }; }
     for (const r of race.rivals) r.st = { sp: [] }; for (const h of race.humans) h.vise = repereDe(h);
     document.activeElement?.blur?.(); Input.clear(); $('hud').hidden = false; monterVues(); world.clearFx(); snap = true; prevF = null; dernierCompte = 4;
@@ -213,14 +214,14 @@
   }
   // À qui on se compare en direct : l'adversaire choisi s'il est seul, sinon le fantôme de la médaille visée, son propre record, puis le boss
   function repereDe(h) {
-    const R = race.rivals, seul = R.length === 1 && R[0], but = R.find(r => r.tag === 'but'), court = r => r.tag === 'but' ? ['sur le bronze', 'sur l\'argent', 'sur l\'or', 'sur le platine'][r.entry.rang] : r.tag === 'boss' ? 'sur le boss' : r.tag === 'moi' ? 'sur ton record' : r.tag === 'live' ? 'sur l\'IA' : 'sur ' + r.name.split(',')[0];
+    const R = race.rivals.filter(r => !r.reseau), seul = R.length === 1 && R[0], but = R.find(r => r.tag === 'but'), court = r => r.tag === 'but' ? ['sur le bronze', 'sur l\'argent', 'sur l\'or', 'sur le platine'][r.entry.rang] : r.tag === 'boss' ? 'sur le boss' : r.tag === 'moi' ? 'sur ton record' : r.tag === 'live' ? 'sur l\'IA' : 'sur ' + r.name.split(',')[0];
     const de = r => { const run = r.entry.id === race.boss?.id && race.ref || Race.run(track, r.entry); return run.time ? { run, nom: court(r) } : null; };
     return seul && de(seul) || but && de(but) || h.rec0?.time && { run: h.rec0, nom: 'sur ton record' } || race.ref?.time && { run: race.ref, nom: 'sur le boss' } || null;
   }
   function finIntro() { if (phase !== 'intro') return; phase = 'course'; intro = null; Menu.fermer(); $('hud').hidden = false; commandes(); snap = true; layout(); tourner(); }
   /* Téléphone tenu debout : on propose de le tourner avant de partir. La course attend, et on peut aussi jouer comme ça. */
   let attendTour = false, deboutOk = false;
-  function tourner() { attendTour = tactile && REG.tourne && !deboutOk && phase === 'course' && !!race && race.humans.length === 1 && innerHeight > innerWidth * 1.15; $('tourne').hidden = !attendTour; }
+  function tourner() { attendTour = !race?.salon && tactile && REG.tourne && !deboutOk && phase === 'course' && !!race && !race.salon && race.humans.length === 1 && innerHeight > innerWidth * 1.15; if (!attendTour && !$('tourne').hidden && race?.wait <= 0) Mobile.reprise(); $('tourne').hidden = !attendTour; }
   $('tNon').onclick = () => { deboutOk = true; tourner(); jouer('valider'); };
   let intro = null, dernierCompte = 4;
   function monterVues() {
@@ -237,9 +238,9 @@
 
   // Pas de course : la simulation d'abord, puis les événements qui font les annonces et les statistiques
   function raceTick() {
-    const was = race.over, attente = race.wait > 0; race.tick(); for (const o of race.all) if (o.c) { o.c.sonChoc = Math.max(o.c.sonChoc || 0, o.c.choc || 0); o.c.sonBump = Math.max(o.c.sonBump || 0, o.c.bump || 0); }
+    const was = race.over, attente = race.wait > 0; race.tick(); if (race.salon) AMIS.pas(race); if (attente) DEP?.pas(race); for (const o of race.all) if (o.c) { o.c.sonChoc = Math.max(o.c.sonChoc || 0, o.c.choc || 0); o.c.sonBump = Math.max(o.c.sonBump || 0, o.c.bump || 0); }
     for (const o of race.all) { const k = Math.floor(o.c.s / 12); if (k >= 0 && !o.c.done && o.st.sp[k] === undefined) o.st.sp[k] = o.c.t - o.c.bonus; }
-    if (attente) { const n = Math.ceil(race.wait / race.pas); if (n !== dernierCompte && race.wait > 0) { dernierCompte = n; jouer('compte', { n }); } if (race.wait <= 0) { jouer('partez'); for (const v of views) annoncer(v, 'Partez', '', 'go'); vibrer(.6, 220); } return; }
+    if (attente) { const n = Math.ceil(race.wait / race.pas); if (n !== dernierCompte && race.wait > 0) { dernierCompte = n; jouer('compte', { n }); } if (race.wait <= 0) { jouer('partez'); const mots = DEP?.partez(race); views.forEach((v, i) => annoncer(v, mots?.[i].titre || 'Partez', mots?.[i].sous, mots?.[i].cls || 'go')); vibrer(.6, 220); } return; }
     race.humans.forEach((h, i) => { if (h.c.bump > 3) { world.bump(h.c.bump * .09, i); if (!h.chocs) { jouer('choc', { force: Math.min(1, h.c.bump / 16) }); vibrer(Math.min(1, h.c.bump / 14), 160, i); } h.chocs = 12; } else if (h.chocs) h.chocs--; if (!h.res) suivre(h, views[i]); });
     while (race.events.length) arrived(race.events.shift());
     if (race.over && !was) finish();
@@ -289,17 +290,18 @@
     const part = (e, t) => `<i class="${e <= 0 ? 'up' : 'dn'}">${signe(e)}</i> ${t}`, txt = [er != null ? part(er, 'ton record') : '', eb != null && race.ref !== h.rec0 ? part(eb, 'le boss') : ''].filter(Boolean).join('   ') || val(d);
     annoncer(v, record ? 'Secteur record' : 'Secteur ' + (k + 1), txt, record ? 'rec' : base == null ? '' : base <= 0 ? 'bien' : 'mal');
   }
-  function vibrer(f, ms, i = 0) { if (!REG.vib) return; try { const d = race?.humans[i]?.dev || 'tout', p = Input.pads()[d.startsWith('pad') ? +d[3] : 0]; if ((d === 'tout' || d.startsWith('pad')) && p) p.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: f, weakMagnitude: f * .7 })?.catch?.(() => {}); } catch { /* manette sans vibration */ } }
+  function vibrer(f, ms, i = 0) { if (!REG.vib) return; if (tactile && race?.humans.length === 1) Mobile.vibre(f, ms); try { const d = race?.humans[i]?.dev || 'tout', p = Input.pads()[d.startsWith('pad') ? +d[3] : 0]; if ((d === 'tout' || d.startsWith('pad')) && p) p.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: f, weakMagnitude: f * .7 })?.catch?.(() => {}); } catch { /* manette sans vibration */ } }
 
   // Un joueur vient de passer la ligne : son temps entre au classement s'il est dans son top 10
   function arrived(h) {
-    if (!h.human) return; const old = Scores.list(track.id, h.id)[0], boss = Scores.best(track.id), e = { t: h.res, b: h.bonus, r: h.rec.a };
+    if (!h.human) return; const old = Scores.list(track.id, h.id)[0], boss = Scores.best(track.id), e = { t: h.res, b: h.bonus, r: h.rec.a, ...(h.d ? { d: h.d } : {}) };
     h.propre = h.c.hits === 0; if (h.st.k < 3) while (h.st.k < 3) secteur(h, null);
     h.valid = !!h.auto || (!track.points || h.c.pts > 0) && Race.verify(track, e); h.old = old && old.t; h.beat = !boss || h.res < boss.t; h.trone = !!boss && h.beat && boss.who !== h.id;
     world.fete(h.c.x, h.c.y); h.add = h.valid ? Scores.add(track.id, h.id, e) : { rank: 0, saved: true }; h.recordPerso = h.valid && (!old || h.res < old.t);
     const v = views[race.humans.indexOf(h)]; if (v) { v.ann.length = 0; v.annT = 0; annoncer(v, track.points && h.c.s < track.LR ? 'Temps écoulé' : 'Arrivée', val(h.res), 'fin'); } jouer('arrivee'); if (h.recordPerso) jouer('record'); if (h.trone) jouer('feuArtifice'); vibrer(.8, 400, race.humans.indexOf(h));
   }
   function finish() {
+    if (race.salon) { AMIS.arrivee(race); return; }
     const f = Circuits.fiche(track.id, true), coupe = mission?.type === 'coupe', hs = race.humans;
     let rows = race.all.map(o => ({ name: o.name, color: o.dot || o.color, human: o.human, tag: o.tag, o, ...(o.res ? { t: o.res, b: o.bonus } : o.entry.t ? { t: o.entry.t, b: o.entry.b } : (l => ({ t: l.time || (track.points ? Sim.cleDe(l.pts) : 0), b: l.bonus }))(Race.run(track, o.entry))) }));
     if (coupe) for (const r of mission.rivaux) if (!rows.some(x => x.name === r.nom)) rows.push({ name: r.nom, color: r.c, t: r.t, ref: true });
@@ -309,21 +311,24 @@
       const place = rows.findIndex(x => x.o === h) + 1, suivant = rows[place], devant = rows[place - 2]; let plus = null, manche = null, defi = null;
       if (coupe) { manche = Profil.mancheCoupe(h.id, mission.coupe, mission.manche, [h.res, ...mission.rivaux.map(r => r.t)]); if (manche.gain) plus = [`${mission.coupe.nom} : ${manche.rang}${manche.rang > 1 ? 'e' : 're'} place`, manche.gain]; }
       if (mission?.type === 'defi') { const ok = Profil.reussi(mission.defi, { t: h.res, bonus: h.bonus, propre: h.propre }), x = ok ? Profil.validerDefi(h.id) : 0; defi = { ok, xp: x }; if (x) plus = ['Défi du jour', x]; }
+      if (h.d === 2) plus = plus ? [plus[0] + ' et départ parfait', plus[1] + 40] : ['Départ parfait', 40];
       const p = Profil.course(h.id, { circuit: f, t: h.res, propre: h.propre, drift: h.st.drift, combo: h.st.combo, vmax: h.st.vmax, rivaux: rows.length - 1, place, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, boue: h.st.boue, chaine: Math.round(h.st.chaine), avance: !track.points && place === 1 && suivant?.t ? suivant.t - h.res : 0, bossBattu: h.trone, record: h.recordPerso, secteurs: h.st.secs, pilotes: hs.length, temps: h.c.t, plus });
       res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, chaine: h.st.chaine, place, sur: rows.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi });
     }
     if (!coupe && race.boss == null) res.premier = true;
     const R = race; phase = 'fin'; setTimeout(() => { if (race !== R || phase !== 'fin') return; commandes(false); Input.clear(); surPodium = true; layout(); Menu.aller('resultats'); }, 1300);
   }
-  function pause() { if (phase !== 'course' || !race || race.over) return; phase = 'pause'; Input.clear(); son('pause', true); commandes(false); tourner(); Menu.aller('pause'); }
-  function reprendre() { if (phase !== 'pause') return; phase = 'course'; acc = 0; son('pause', false); Menu.fermer(); Input.clear(); commandes(); tourner(); }
-  function quitter() { race = replay = null; views = []; $('vhs').innerHTML = ''; $('hud').hidden = true; phase = 'menu'; commandes(false); tourner(); son('pause', false); son('musique', 'menu'); world.clearFx(); layout(); snap = true; prevF = null; }
+  function pause() { if (phase !== 'course' || !race || race.over && !race.salon) return; phase = 'pause'; Input.clear(); son('pause', true); commandes(false); tourner(); Menu.aller('pause'); }
+  function reprendre() { if (phase !== 'pause') return; phase = 'course'; if (!race?.salon) acc = 0; son('pause', false); Menu.fermer(); Input.clear(); commandes(); tourner(); if (tactile && race?.wait <= 0) Mobile.reprise(); }
+  function quitter() { DEP?.fin(); race = replay = null; views = []; $('vhs').innerHTML = ''; $('hud').hidden = true; phase = 'menu'; commandes(false); tourner(); son('pause', false); son('musique', 'menu'); world.clearFx(); layout(); snap = true; prevF = null; }
+  // Fin d'une manche entre amis : la caméra tourne autour du vainqueur, le salon affiche les résultats
+  function finSalon() { if (!race?.salon) return; phase = 'fin'; commandes(false); Input.clear(); son('pause', false); surPodium = true; tPodium = 0; layout(); }
   function openGrid() { quitter(); mission = null; keep(); Scores.sync(track.id); picked ||= deBase(); Menu.aller('salon'); }
 
   /* ---------- revoir la course, avec les caméras de bord de piste ---------- */
   function revoir() {
     if (!race) return; const all = race.all.filter(o => o.entry || o.rec?.a.length); if (!all.length) return;
-    const S = new Race.Session(track, [], all.map(o => ({ name: o.name, color: o.color, dot: o.dot || o.color, moi: o.human, entry: o.human ? { r: o.rec.a } : o.entry, st: { sp: [] } })), null); S.wait = 0;
+    const S = new Race.Session(track, [], all.map(o => ({ name: o.name, color: o.color, dot: o.dot || o.color, moi: o.human, entry: o.human ? { r: o.rec.a, d: o.d } : o.entry, st: { sp: [] } })), null); S.wait = 0; DEP?.revoir(S.rivals, track);
     replay = { S, cible: Math.max(0, S.rivals.findIndex(r => r.moi)), vite: 1, t: 0 }; phase = 'revoir'; $('hud').hidden = true; acc = 0; world.clearFx(); snap = true; Menu.aller('revoir'); layout();
   }
   function finRevoir() { replay = null; phase = 'fin'; $('hud').hidden = false; snap = true; layout(); Menu.aller('resultats'); }
@@ -359,15 +364,15 @@
       for (let k = 0; k < 3; k++) { const e = q.secs.children[k], s = h.st.etats[k] || (k === h.st.k && m.s > 0 ? 'cours' : ''); if (e.dataset.s !== s) e.dataset.s = s; }
       if (race.humans.length === 1 && race.all.length > 1) liste(v, ord, pos);
       // prochain virage
-      const s = m.s0, w = m.done ? null : tournants.find(t => t.s1 > s + 4) || (track.open ? null : tournants[0]); let d = w ? w.s0 - s : 1e9; if (d < -400) d += track.L; const vu = w && d < 60 + m.vf * 3.2 && d < track.LR - m.s; cl(q.vir, 'on', vu && m.t > 0 && !race.over); if (vu) { if (v.vir !== w) { v.vir = w; q.virF.innerHTML = fleche(w); q.vir.dataset.f = w.k > .05 ? 3 : w.k > .028 ? 2 : 1; } put(q.virD, d < 8 ? '' : Math.round(d / 10) * 10 + ' m'); }
+      const s = m.s0, w = m.done || !REG.camera.copilote ? null : tournants.find(t => t.s1 > s + 4) || (track.open ? null : tournants[0]); let d = w ? w.s0 - s : 1e9; if (d < -400) d += track.L; const vu = w && d < 60 + m.vf * 3.2 && d < track.LR - m.s; cl(q.vir, 'on', vu && m.t > 0 && !race.over); if (vu) { if (v.vir !== w) { v.vir = w; const [, n, mot] = Regard.note(w), i = tournants.indexOf(w), x = tournants[i + 1]; q.virF.innerHTML = fleche(w); q.vir.dataset.f = n < 3 ? 3 : n < 5 ? 2 : 1; put(q.virN, mot); q.virP.innerHTML = x && x.s0 - w.s1 < 45 ? 'puis' + fleche(x) : ''; } put(q.virD, d < 8 ? '' : Math.round(d / 10) * 10 + ' m'); q.vir.style.setProperty('--p', borne(1 - d / 150, 0, 1).toFixed(2)); }
       prochain(v, m); if (v.vol) { v.vol.reste -= dt * 6; if (v.vol.reste <= 0) v.vol = null; } cl(q.vol, 'on', v.vol); v.el.classList.toggle('envol', !!m.air && m.vol > .1); if (v.vol) { put(q.volN, v.vol.nom); put(q.volT, v.vol.a); put(q.volD, v.vol.b); cl(q.vol, 'frole', v.vol.frole); cl(q.vol, 'fini', v.vol.fini); }
       q.keys.style.opacity = REG.touches && m.t < 6 && phase === 'course' ? 1 : 0;
     }
     // compte à rebours
-    const n = race.wait > 0 ? Math.ceil(race.wait / race.pas) : 0, t = n ? String(n) : m.done && !h.res ? '' : m.done && race.humans.length > 1 && !race.over ? 'Arrivé' : ''; if (q.count.dataset.t !== t) { q.count.dataset.t = t; q.count.innerHTML = t ? `<b>${t}</b>` : ''; cl(q.count, 'done', m.done); q.feux.dataset.n = n ? 4 - n : 0; cl(q.feux, 'on', n > 0); }
+    const n = race.wait > 0 ? Math.ceil(race.wait / race.pas) : 0, t = n ? DEP ? '' : String(n) : m.done && !h.res ? '' : m.done && race.humans.length > 1 && !race.over ? 'Arrivé' : ''; if (q.count.dataset.t !== t) { q.count.dataset.t = t; q.count.innerHTML = t ? `<b>${t}</b>` : ''; cl(q.count, 'done', m.done); q.feux.dataset.n = n ? 4 - n : 0; cl(q.feux, 'on', n > 0 && !DEP); } DEP?.hud(v, race);
     cl(q.obj, 'on', phase === 'course' && m.t < 2.6 && !m.done);
     // annonces, une par une
-    if (v.annT > 0) { v.annT -= dt; if (v.annT <= 0) q.ann.className = 'ann'; } if (v.annT <= 0 && v.ann.length && (!m.air || v.ann[0].cls === 'fin')) { const a = v.ann.shift(); q.annT.textContent = a.titre; q.annS.innerHTML = a.sous; q.ann.className = 'ann'; void q.ann.offsetWidth; q.ann.className = 'ann on ' + a.cls; v.annT = a.cls === 'go' ? .9 : a.cls === 'fin' ? 2.4 : 1.7; }
+    if (v.annT > 0) { v.annT -= dt; if (v.annT <= 0) q.ann.className = 'ann'; } if (v.annT <= 0 && v.ann.length && (!m.air || v.ann[0].cls === 'fin')) { const a = v.ann.shift(); q.annT.textContent = a.titre; q.annS.innerHTML = a.sous; q.ann.className = 'ann'; void q.ann.offsetWidth; q.ann.className = 'ann on ' + a.cls; v.annT = a.cls.startsWith('go') ? .9 : a.cls === 'fin' ? 2.4 : 1.7; }
   }
   // Prochain saut, obstacle, bosse ou trou de boue, et de quel côté passer
   const SIGNES = { saut: ['Saut', 'M4 33H36L30 12Z'], bosses: ['Bosses', 'M3 31Q9 13 15 31Q21 13 27 31Q32 17 37 31Z'], obstacle: ['Obstacle', 'M5 15H35V24H5ZM9 24H13V34H9ZM27 24H31V34H27Z'], boue: ['Boue', 'M4 29Q8 21 13 25Q18 15 25 23Q34 19 36 29Q30 35 20 34Q8 35 4 29Z'], eau: ['Gué', 'M3 19Q9 13 15 19T27 19T38 17V22Q32 27 26 23T14 23T3 24ZM3 29Q9 23 15 29T27 29T38 27V32Q32 37 26 33T14 33T3 34Z'] };
@@ -399,7 +404,7 @@
   function image(dt, liste, f, cockpit) {
     if (!SON) return; const course = phase === 'course' && race; let tension = 0;
     if (course && race.humans[0]) { const h = race.humans[0], p = borne(h.c.s / track.LR, 0, 1); tension = borne(p * .6 + (track.laps > 1 && h.st.tour === track.laps - 1 ? .25 : 0) + (h.c.combo > (track.points ? 1500 : .5) ? .15 : 0), 0, 1); }
-    son('image', { dt, objets: track.objets, theme: track.theme, course: !!course, tension, oreille: { x: f?.x || 0, y: f?.y || 0, h: f?.h || 0, cockpit: !!cockpit }, voitures: liste.map(([id, moi, c, p]) => ({ id, moi, x: p.x, y: p.y, h: p.h, vf: c.vf, vl: c.vl, gaz: c.gas || 0, hb: !!c.hb, pad: !!c.pad, bump: Math.max(c.bump || 0, c.sonBump || 0), choc: c.sonChoc || 0, sol: c.sol?.type || null, air: !!c.air, vol: c.vol || 0, alt: c.alt || 0, pts: c.pts || 0, mult: c.mult || 1, chaine: c.chaine || 0, hold: c.hold || 0, fini: !!c.done, mort: !!c.dead, drift: borne((Math.abs(c.slip || 0) - .1) / .45, 0, 1), combo: (c.combo || 0) / (track.points ? 4000 : 1) })) }); for (const [, , c] of liste) c.sonChoc = c.sonBump = 0;
+    son('image', { dt, objets: track.objets, theme: track.theme, course: !!course, tension, oreille: { x: f?.x || 0, y: f?.y || 0, h: f?.h || 0, cockpit: !!cockpit }, voitures: liste.map(([id, moi, c, p]) => ({ id, moi, x: p.x, y: p.y, h: p.h, vf: c.vf, vl: c.vl, gaz: c.gas || 0, hb: !!c.hb, pad: !!c.pad, bump: Math.max(c.bump || 0, c.sonBump || 0), choc: c.sonChoc || 0, sol: c.sol?.type || null, air: !!c.air, vol: c.vol || 0, alt: c.alt || 0, pts: c.pts || 0, mult: c.mult || 1, chaine: c.chaine || 0, hold: c.hold || 0, ...DEP?.son(c), fini: !!c.done, mort: !!c.dead, drift: borne((Math.abs(c.slip || 0) - .1) / .45, 0, 1), combo: (c.combo || 0) / (track.points ? 4000 : 1) })) }); for (const [, , c] of liste) c.sonChoc = c.sonBump = 0;
   }
 
   /* ---------- dessins 2D ---------- */
@@ -457,8 +462,13 @@
   const SP = [[1, '×1'], [3, '×3'], [10, '×10'], [0, 'Turbo']]; $('speeds').innerHTML = SP.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('');
   function setSpeed(v) { speed = v; demo = null; follow = null; snap = true; for (const b of $('speeds').children) b.setAttribute('aria-pressed', +b.dataset.v === v); }
   $('speeds').onclick = e => { const b = e.target.closest('button'); if (b) { setSpeed(+b.dataset.v); jouer('valider'); } };
-  const CAMS = { suivre: 'Vue : suivre', capot: 'Vue : cockpit', helico: 'Vue : hélico', circuit: 'Vue : circuit' };
-  function nextCam() { const k = Object.keys(CAMS); camMode = k[(k.indexOf(camMode) + 1) % k.length]; $('bCam').textContent = CAMS[camMode]; layout(); snap = true; if (race && phase === 'course') annoncer(views[0], CAMS[camMode], '', 'petit'); }
+  const CAMS = Regard.VUES;
+  function nextCam() { const k = Object.keys(CAMS); camMode = k[(k.indexOf(camMode) + 1) % k.length]; $('bCam').textContent = 'Vue : ' + CAMS[camMode].toLowerCase(); if (Regard.estVue(camMode)) { REG.cam = camReg = camMode; store.set('reglages', REG); } layout(); snap = true; if (race && phase === 'course') annoncer(views[0], CAMS[camMode], '', 'petit'); }
+  // Caméra verrouillée ou libre (touche V) : le choix est gardé dans les réglages
+  let regardAvant = 'retour';
+  function verrouiller() { const c = REG.camera; if (c.regard === 'verrou') c.regard = regardAvant; else { regardAvant = c.regard; c.regard = 'verrou'; } appliquer(); annoncer(views[0], c.regard === 'verrou' ? 'Caméra verrouillée' : 'Caméra libre', '', 'petit'); jouer('onglet'); }
+  const conduit = () => phase === 'labo' || phase === 'course' && !!race && Regard.estVue(camMode);
+  Regard.brancher($('view'), conduit, (x, y) => { const R = RECTS(views.length || 1), i = R.findIndex(r => x >= r[0] * innerWidth && x < (r[0] + r[2]) * innerWidth && y >= r[1] * innerHeight && y < (r[1] + r[3]) * innerHeight); return Math.max(0, i); });
   $('bCam').onclick = nextCam; const tog = (id, f) => $(id).onclick = () => $(id).setAttribute('aria-pressed', f()); tog('bLine', () => (lineFor = undefined, showLine = !showLine)); tog('bRays', () => showRays = !showRays);
   let sure = 0; $('bReset').onclick = () => { const b = $('bReset'); if (!sure) { b.textContent = 'Effacer cet apprentissage ?'; sure = setTimeout(() => { sure = 0; b.textContent = 'Repartir de zéro'; }, 3000); return; } clearTimeout(sure); sure = 0; b.textContent = 'Repartir de zéro'; load(track.id, true); pack(); };
   const more = $('more'); if (etroit.matches || innerHeight < 481) more.open = false; more.ontoggle = () => { chartGen = -1; if (phase === 'labo') ui(); };
@@ -468,18 +478,15 @@
   /* ---------- clavier, tactile ---------- */
   addEventListener('keydown', e => {
     if (e.ctrlKey && e.code !== 'ControlRight' || e.metaKey || e.altKey) return; reveiller(); if (e.isTrusted && !e.target.matches?.('input')) modeTactile(false); if (Menu.touche(e)) return;
-    if (phase === 'labo') { if (e.code === 'KeyC') nextCam(); return; } if (phase !== 'course' && phase !== 'fin') return; const fini = phase === 'fin';
-    if (e.code === 'KeyC' && !fini) nextCam(); else if (e.code === 'KeyR' || e.code === 'Backspace') { e.preventDefault(); if (!e.repeat) startRace({ vite: true }); } else if ((e.code === 'Escape' || e.code === 'KeyP') && !fini) { e.preventDefault(); if (!e.repeat) pause(); } else if (Input.uses(e.code)) { Input.down[e.code] = true; e.preventDefault(); }
+    if (phase === 'labo') { if (e.code === 'KeyC') nextCam(); else if (e.code === 'KeyV' && !e.repeat) verrouiller(); return; } if (phase !== 'course' && phase !== 'fin') return; const fini = phase === 'fin';
+    if (e.code === 'KeyC' && !fini) nextCam(); else if (e.code === 'KeyV' && !fini) { if (!e.repeat) verrouiller(); } else if (e.code === 'KeyR' || e.code === 'Backspace') { e.preventDefault(); if (!e.repeat) startRace({ vite: true }); } else if ((e.code === 'Escape' || e.code === 'KeyP') && !fini) { e.preventDefault(); if (!e.repeat) pause(); } else if (Input.uses(e.code)) { Input.down[e.code] = true; e.preventDefault(); }
   });
   addEventListener('keyup', e => { Input.down[e.code] = false; }); addEventListener('blur', () => Input.clear()); addEventListener('pointerdown', e => { reveiller(); modeTactile(e.pointerType !== 'mouse'); }, true);
   Input.Tactile.brancher(); document.body.classList.toggle('tactile', tactile);
-  // Plein écran, là où le navigateur le permet (pas sur iPhone) ; en course, on tente aussi de garder l'écran couché
-  const plein = { possible: !!(document.fullscreenEnabled && document.documentElement.requestFullscreen), get actif() { return !!document.fullscreenElement; }, async basculer() { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } } catch { /* refusé : on reste comme ça */ } } };
-  document.addEventListener('fullscreenchange', () => { layout(); if (Menu.ecran) Menu.maj(); });
   $('bPause').onclick = pause; $('bRefaire').onclick = () => { if (phase === 'course' && race && (race.wait <= 0 || race.over)) startRace({ vite: true }); };
   // Boutons de manette qui servent pendant la course (les menus gèrent les leurs)
-  function bouton(b) { reveiller(); if (phase === 'course') { if (b === 9) pause(); if (b === 3) nextCam(); if (b === 8) startRace({ vite: true }); } }
-  addEventListener('pagehide', pack); document.addEventListener('visibilitychange', () => { if (document.hidden) { Equipe.pause(true); pack(); if (race?.wait <= 0) pause(); son('silence', true); } else { son('silence', false); last = performance.now(); if (Menu.ecran === 'salon') Scores.sync(track.id); } });
+  function bouton(b) { reveiller(); if (phase === 'course') { if (race?.salon && AMIS.bouton(b)) return; if (b === 9) pause(); if (b === 3) nextCam(); if (b === 8) startRace({ vite: true }); } }
+  addEventListener('pagehide', pack); document.addEventListener('visibilitychange', () => { if (document.hidden) { Equipe.pause(true); pack(); if (race && !race.salon && (race.wait <= 0 || tactile)) pause(); son('silence', true); } else { son('silence', false); last = performance.now(); if (Menu.ecran === 'salon') Scores.sync(track.id); } });
   addEventListener('resize', () => { chartGen = -1; layout(); tourner(); });
 
   /* ---------- caméras des menus ---------- */
@@ -503,44 +510,48 @@
     const c = phase === 'course' || phase === 'intro'; if (!c) { lent = 0; gene = false; } else if (raw < 400) { lent = lent * .96 + raw * .04; if (lent > 21) gene = true; } Equipe.pause(gene || document.hidden);
   }
   function tick(now) {
-    requestAnimationFrame(tick); const raw = now - last, dt = Math.min(.1, Math.max(0, raw / 1000)); last = now; horloge += dt;
+    requestAnimationFrame(tick); if (world.saute?.(now - last)) return; const raw = now - last, dt = Math.min(.1, Math.max(0, raw / 1000)); last = now; horloge += dt;
     if (chantier) { Menu.image(now, dt); return; }
     if (world.adapter) { const q = world.adapter(raw - simMs); if (auto === 'auto' && q < world.level) { world.quality(q); slow = frame = 0; } }
     if (auto === 'auto' && raw < 400) { slow = slow * .97 + (raw - simMs) * .03; if (frame > 150 && slow > 25 && world.level > 1) { world.quality(world.level - 1); slow = 0; frame = 0; } } simMs = 0; frame++; menager(raw);
+    if (conduit()) for (let i = 0; i < Math.max(1, views.length); i++) Regard.lire(i, views[i]?.h.dev || 'tout', dt, Input.pads()); else if (phase !== 'pause') Regard.remettre();
     Menu.image(now, dt); const dots = [], sons = []; let f = null, seen = null, cam = null, inset = 0, low = 0;
     for (const [p, c] of parked) world.put(p, c, true);
     if (replay) ({ f, cam } = imageReplay(dt, dots, sons)); else if (race) { f = imageCourse(dt, dots, sons); if (phase === 'intro') cam = intro.v; }
     else if (phase === 'labo') { ({ f, seen } = imageLabo(dt, dots)); sons.push(['ia', true, seen, f]); const p = $('panel'); if (!etroit.matches) inset = p.offsetWidth + 24; else low = Math.min(p.offsetHeight, innerHeight * .45); if (frame % 5 === 0) { ui(); if (more.open) { drawRadar(seen); drawBrain(seen, cerveau(seen)); } } }
-    else ({ f, cam } = imageMenu(dt, dots));
+    else { ({ f, cam } = imageMenu(dt, dots)); if (!cam) [inset, low] = Menu.cadre(); }
     if (T.record !== kept && now - keptAt > 1000) { keptAt = now; keep(); }
     // trajectoire de la championne, redessinée quand le record tombe
     const want = showLine && T.record && (phase === 'labo' || phase === 'course' || phase === 'pause') ? T.record.w : null; if (want !== lineFor && (now - lineAt > 900 || lineFor === undefined)) { lineAt = now; lineFor = want; world.setLine(want ? Sim.lap(track, want).path : null); }
-    world.showRays(phase === 'labo' && showRays && seen && !seen.dead ? { x: f.x, y: f.y, h: f.h + (T.nw === Sim.NW2 && seen.vf > 5 ? Math.atan2(seen.vl, seen.vf) : 0) } : null); if (phase !== 'pause') world.fx(dt);
+    world.showRays(phase === 'labo' && showRays && seen && !seen.dead ? { x: f.x, y: f.y, h: f.h + (T.nw === Sim.NW2 && seen.vf > 5 ? Math.atan2(seen.vl, seen.vf) : 0) } : null); if (phase !== 'pause' || race?.salon) world.fx(dt);
     if (cam) { [inset, low] = Menu.cadre(); world.camera('libre', { x: f.x, y: f.y, h: f.h, vf: 0, vl: 0, ...cam }, dt, true, inset, low, 0); }
     else if (race && surPodium && phase === 'fin') {
-      const g = race.humans.reduce((m, h) => h.res && h.res < m.res ? h : m, race.humans[0]); f = pose(g.c, acc / DT); [inset, low] = Menu.cadre(); const c = CINE?.podium?.(track, { ...f, idx: g.c.idx }, tPodium += dt);
+      const g = race.salon ? race.order()[0] : race.humans.reduce((m, h) => h.res && h.res < m.res ? h : m, race.humans[0]); f = pose(g.c, acc / DT); [inset, low] = Menu.cadre(); const c = CINE?.podium?.(track, { ...f, idx: g.c.idx }, tPodium += dt);
       if (c) world.camera('libre', { x: f.x, y: f.y, h: f.h, vf: 0, vl: 0, ...c, fov: c.fov * (innerWidth < 760 ? 1.45 : 1) }, dt, true, inset, low, 0); else world.camera('vitrine', f, dt, false, inset, low, 0);
     }
-    else if (race && parVue()) views.forEach((v, i) => world.camera(camMode, v.f, phase === 'pause' ? 0 : dt, snap, 0, 0, i));
+    else if (race && parVue()) { const regle = Menu.plateau === 'camera', c = regle && views.length < 2 ? Menu.cadre() : [0, 0]; views.forEach((v, i) => world.camera(camMode, v.f, phase === 'pause' && !race.salon && !regle ? 0 : dt, snap, c[0], c[1], i)); }
     else world.camera(camMode, f, dt, snap, inset, low, 0);
-    snap = false; const noir = cam?.voile || 0; if (noir !== fondu) { fondu = noir; $('fondu').style.opacity = noir; } world.flush(); world.render(); if (frame % 2 && (phase === 'course' || phase === 'labo' || phase === 'pause')) drawMap(dots);
-    image(dt, sons, f, camMode === 'capot' && race); if (now - saved > 8000 && !(race && !race.over)) { saved = now; pack(); } if (phase === 'menu' && frame % 15 === 0) apprendreFiches();
+    snap = false; const noir = cam?.voile || 0; if (noir !== fondu) { fondu = noir; $('fondu').style.opacity = noir; } world.flush(); world.render(); AMIS?.image(world); if (frame % 2 && (phase === 'course' || phase === 'labo' || phase === 'pause')) drawMap(dots);
+    image(dt, sons, f, camMode === 'capot' && race); if (now - saved > 8000 && !(race && !race.over)) { saved = now; pack(); } if (phase === 'menu' && frame % 15 === 0 && !AMIS?.actif()) apprendreFiches(); // en salon, aucun calcul qui fige : le départ est commun
   }
   // Les fiches des circuits se calculent une par une quand rien ne presse
   function apprendreFiches() { const id = Circuits.TOUS.find(i => !Circuits.connue(i)); if (!id) return; const f = Circuits.fiche(id, track.id === id); let xp = 0; for (const p of Scores.seats) xp += Profil.rattraper(p.id, f); if (xp && !Circuits.TOUS.some(i => !Circuits.connue(i))) for (const p of Scores.seats) Profil.verifier(p.id); Menu.fiche(id, xp); }
   // À plusieurs, tout le monde part du même point : au départ seulement, on écarte l'image des voitures (pas la simulation)
   function coteACote(c, p, i) { const n = views.length, k = borne(1 - c.s / 80, 0, 1), d = (i - (n - 1) / 2) * Math.min(3.2, 9.6 / n) * k * k * (3 - 2 * k); p.x -= track.TY[c.idx] * d; p.y += track.TX[c.idx] * d; }
-  // Un fantôme juste derrière le joueur boucherait la caméra : on ne le dessine pas
-  function devantCamera(p) { if (views.length > 1 || camMode !== 'suivre' || phase !== 'course') return false; const f = views[0].f, x = p.x - f.x, y = p.y - f.y, co = Math.cos(f.h), si = Math.sin(f.h), d = -(x * co + y * si); return d > 1.5 && d < 10 && Math.abs(-x * si + y * co) < 1.6; }
+  // Un fantôme juste derrière le joueur boucherait la caméra : sans la transparence, on ne le dessine pas
+  function devantCamera(p) { if (REG.camera.transp || views.length > 1 || camMode !== 'suivre' || phase !== 'course') return false; const f = views[0].f, x = p.x - f.x, y = p.y - f.y, co = Math.cos(f.h), si = Math.sin(f.h), d = -(x * co + y * si); return d > 1.5 && d < 10 && Math.abs(-x * si + y * co) < 1.6; }
   function imageCourse(dt, dots, sons) {
-    const fige = phase === 'pause'; if (phase === 'intro') { intro.t += dt; const v = intro.passe ? null : CINE.intro(track, intro.t); if (!v) finIntro(); else intro.v = v; }
-    if (!fige && !attendTour && phase !== 'intro') { acc = Math.min(acc + dt, .1); while (acc >= DT && race) { raceTick(); acc -= DT; } } crunch(fige ? 6 : Equipe.nombre ? .5 : race.over || race.wait > 0 ? 5 : tactile ? 1.5 : 3); // les autres coeurs travaillent : on laisse l'image tranquille
-    const a = acc / DT, libre = phase === 'intro';
+    const direct = race.salon, fige = phase === 'pause' && !direct; if (phase === 'intro') { intro.t += dt; const v = intro.passe ? null : CINE.intro(track, intro.t); if (!v) finIntro(); else intro.v = v; }
+    if (!fige) Mobile.image(dt, attendTour); if (!fige && !attendTour && (direct || !Mobile.fige()) && phase !== 'intro') { /* en direct, l'heure est la même pour tous : après une image lente ou une page cachée, on rattrape */ if (direct) { const t = performance.now(); acc = Math.min(acc + (t - direct.lu) / 1000, 150); direct.lu = t; } else acc = Math.min(acc + dt, .1); let pas = 0; while (acc >= DT && race && pas++ < 240) { raceTick(); acc -= DT; } } crunch(fige ? 6 : Equipe.nombre ? .5 : race.over || race.wait > 0 ? 5 : tactile ? 1.5 : 3); // les autres coeurs travaillent : on laisse l'image tranquille
+    const a = Math.min(1, acc / DT), libre = phase === 'intro';
     views.forEach((v, i) => {
-      const m = v.h.c, p = pose(m, a); v.vrai = { x: p.x, y: p.y }; if (views.length > 1) coteACote(m, p, i); if (v.f && !snap) { p.dx = p.x - v.f.x; p.dy = p.y - v.f.y; } v.f = p; dots.unshift([p.x, p.y, v.h.dot, 6]); sons.push([v.h.id, true, m, p]);
-      if (camMode !== 'capot' || views.every((o, j) => j >= i || Math.hypot(p.x - o.f.x, p.y - o.f.y) > 1.6)) show(m, p, v.h.color, fige ? 0 : dt); /* deux cockpits confondus : un seul est dessiné */ if (!libre) viewHud(v, fige ? 0 : dt, race.order(v.h));
+      const m = v.h.c, p = pose(m, a), elan = DEP ? DEP.coup(m) : 0; if (direct) AMIS.grille(v.h, p, m, race); v.vrai = { x: p.x, y: p.y }; if (views.length > 1) coteACote(m, p, i); if (v.f && !snap) { p.dx = p.x - v.f.x; p.dy = p.y - v.f.y; } v.f = p; dots.unshift([p.x, p.y, v.h.dot, 6]); sons.push([v.h.id, true, m, p]);
+      if (camMode !== 'capot' || views.every((o, j) => j >= i || Math.hypot(p.x - o.f.x, p.y - o.f.y) > 1.6)) show(m, p, v.h.color, fige ? 0 : dt); /* deux cockpits confondus : un seul est dessiné */ p.vf += elan; if (!libre) viewHud(v, fige ? 0 : dt, race.order(v.h));
     });
-    for (const o of race.rivals) { const p = pose(o.c, a); if (camMode === 'circuit' || libre || views.every(v => Math.hypot(p.x - v.vrai.x, p.y - v.vrai.y) > 1.2) && !devantCamera(p)) show(o.c, p, o.color, fige ? 0 : dt); dots.unshift([p.x, p.y, o.color, 4]); sons.push([o.name, false, o.c, p]); }
+    DEP?.image(race); for (const o of race.rivals) { const p = pose(o.c, a); if (direct) { AMIS.grille(o, p, o.c, race); o.aff = p; if (o.cache) continue; } DEP?.placer(o.c, p); if (camMode === 'circuit' || libre || views.every(v => Math.hypot(p.x - v.vrai.x, p.y - v.vrai.y) > 1.2) && !devantCamera(p)) show(o.c, p, o.color, fige ? 0 : dt); dots.unshift([p.x, p.y, o.dot || o.color, direct ? 5 : 4]); sons.push([o.name, false, o.c, p]); }
+    // arrivé avant les autres : on suit ceux qui courent encore
+    const vu = direct && AMIS.spectacle(race); if (vu !== (direct?.regarde || null)) { if (direct) direct.regarde = vu; snap = true; }
+    if (vu) { const q = { ...vu.aff }, z = direct.avant; if (z && !snap) { q.dx = q.x - z.x; q.dy = q.y - z.y; } direct.avant = q; views[0].f = q; }
     return views[0].f;
   }
   function imageReplay(dt, dots, sons) {
@@ -549,6 +560,7 @@
     if (moi.res && moi.c.t > moi.res + moi.c.bonus + 2.5 || moi.c.t > track.max) { const m = replay.cible; revoir(); if (replay) replay.cible = m; }
     return { f, cam: camTele({ ...moi.c, ...f, s: moi.c.s, s0: moi.c.s0, idx: moi.c.idx }) };
   }
+  let apercuCam = false;
   function imageLabo(dt, dots) {
     let f, seen; if (speed) {
       acc += dt * speed; const b0 = performance.now(), e = b0 + 11; while (acc >= DT) { if (performance.now() > e) { acc = 0; break; } for (const c of T.cars) { c.px = c.x; c.py = c.y; c.ph = c.h; c.pz = c.alt; } if (T.step()) { follow = null; snap = true; } acc -= DT; }
@@ -562,17 +574,24 @@
   }
   // Menus : les voitures des pilotes sur la grille, vues en vitrine ou au loin pendant les plans de décor
   function imageMenu(dt) {
-    crunch(Equipe.nombre ? 2 : tactile ? 3 : 6); acc = 0; const pl = Menu.plateau, n = pl === 'grille' ? Math.max(1, Scores.seats.length) : 1, seul = pl === 'garage' ? Menu.pilote : 0; let f = null, z = 0;
-    for (let i = 0; i < n; i++) { const q = world.at(6 - i * 5.2, n > 1 ? (i % 2 ? -1.7 : 1.7) : 0); world.put({ x: q.x, y: q.y, h: q.h, steer: .28, spin: 0 }, pl === 'garage' ? Menu.apercu || peinture(seul) : peinture(i)); if (!i) { f = { x: q.x, y: q.y, h: q.h }; z = q.z; } }
-    prevF = null; prevCar = null; if (pl === 'decor') return { f, cam: camDecor(horloge) }; if (n > 1) { const q = world.at(6 - (n - 1) * 2.6, 0); f = { x: q.x, y: q.y, h: q.h }; z = q.z; } return { f, cam: camVitrine(f, z, dt, (pl === 'grille' ? 8 : 7) + (track.theme === 'stade' ? .8 : 0) + (n - 1) * 1.9 + (innerWidth < 760 ? 2.4 : 0), n > 1) };
+    if (Menu.plateau === 'camera') { // aperçu des réglages de caméra : la voiture à l'entrée d'un virage serré
+      const w = [...tournants].filter(t => t.s0 > 60).sort((a, b) => Regard.note(a)[1] - Regard.note(b)[1])[0], q = world.at(Math.max(20, (w?.s0 || 60) - 16), 0), f = { x: q.x, y: q.y, h: q.h, vf: 19, vl: 0, r: 0, alt: 0 }; crunch(4); acc = 0; prevF = null; if (!apercuCam) snap = apercuCam = true;
+      world.put({ x: q.x, y: q.y, h: q.h, steer: .1 * (w?.sens || 0), spin: 0, v: 19 }, peinture(0)); return { f, cam: null };
+    }
+    apercuCam = false;
+    if (!AMIS?.actif()) crunch(Equipe.nombre ? 2 : tactile ? 3 : 6); acc = 0; const pl = Menu.plateau, amis = pl === 'amis' && AMIS?.voitures(), n = amis ? Math.max(1, amis.length) : pl === 'grille' ? Math.max(1, Scores.seats.length) : 1, seul = pl === 'garage' ? Menu.pilote : 0; let f = null, z = 0;
+    for (let i = 0; i < n; i++) { const q = world.at(6 - i * 5.2, n > 1 ? (i % 2 ? -1.7 : 1.7) : 0); world.put({ x: q.x, y: q.y, h: q.h, steer: .28, spin: 0 }, pl === 'garage' ? Menu.apercu || peinture(seul) : amis ? amis[i] || peinture(0) : peinture(i)); if (!i) { f = { x: q.x, y: q.y, h: q.h }; z = q.z; } }
+    prevF = null; prevCar = null; if (pl === 'decor') return { f, cam: camDecor(horloge) }; if (n > 1) { const q = world.at(6 - (n - 1) * 2.6, 0); f = { x: q.x, y: q.y, h: q.h }; z = q.z; } return { f, cam: camVitrine(f, z, dt, (pl === 'grille' || amis ? 8 : 7) + (track.theme === 'stade' ? .8 : 0) + (n - 1) * 1.9 + (innerWidth < 760 ? 2.4 : 0), n > 1) };
   }
 
   /* ---------- démarrage ---------- */
+  DEP?.init({ world, jouer, store, calme, vibrer(f, ms, i, doux) { vibrer(f, ms, i); if (REG.vib && tactile && !doux) navigator.vibrate?.(ms); } });
   Menu.init({
     get track() { return track; }, get T() { return T; }, get race() { return race; }, get res() { return res; }, get phase() { return phase; }, get picked() { return picked ||= deBase(); }, set picked(v) { picked = v; }, get filter() { return filter; }, set filter(v) { filter = v; }, get qualite() { return String(auto); }, get replay() { return replay; }, get niveauQ() { return world.level; },
-    fantomeBut, REG, PLACES, AI, BOSS, sec, tactile: () => tactile, plein, esc, de, pluriel, label, colorOf, deBase, rivals, rowsOf, son, jouer, askName, fermerNom, charger, startRace, openGrid, pause, reprendre, quitter, saison, labo, revoir, finRevoir, passer: () => { if (intro) { intro.passe = true; finIntro(); } }, setQ, appliquer, bouton, reveiller, orbite, garage: GAR,
+    fantomeBut, REG, PLACES, AI, BOSS, sec, tactile: () => tactile, plein: Mobile.plein, esc, de, pluriel, label, colorOf, deBase, rivals, rowsOf, son, jouer, askName, fermerNom, charger, startRace, openGrid, pause, reprendre, quitter, finSalon, annoncer: (t, s, c) => annoncer(views[0], t, esc(s), c), saison, labo, revoir, finRevoir, passer: () => { if (intro) { intro.passe = true; finIntro(); } }, setQ, appliquer, bouton, reveiller, orbite, garage: GAR,
   });
+  Mobile.init({ REG, tactile: () => tactile, get phase() { return phase; }, get race() { return race; }, get track() { return track; }, appliquer, pause, jouer, redessiner: () => { if (Menu.ecran) Menu.maj(); }, replacer: () => { layout(); if (Menu.ecran) Menu.maj(); } });
   let id0 = store.get('v') === 2 && store.get('last') || 'tokyo'; if (!Circuits.valable(id0)) id0 = 'tokyo'; store.set('v', 2); setQ(auto); Menu.chargement(id0, true);
-  setTimeout(() => { load(id0); appliquer(); setSpeed(3); $('bCam').textContent = CAMS[camMode]; last = performance.now(); Menu.chargement(null); Menu.aller('titre'); (document.fonts?.ready || Promise.resolve()).then(() => { chartGen = -1; }); requestAnimationFrame(tick); Scores.flush(); window.__dbg.pret = true; }, 60);
+  const debut = enCharge = { id: id0 }; debut.p = new Promise(ok => setTimeout(async () => { await decor(() => load(id0, false, !!world.charger)); if (enCharge === debut) enCharge = null; appliquer(); setSpeed(3); $('bCam').textContent = 'Vue : ' + CAMS[camMode].toLowerCase(); last = performance.now(); if (!enCharge) Menu.chargement(null); Menu.aller('titre'); (document.fonts?.ready || Promise.resolve()).then(() => { chartGen = -1; }); requestAnimationFrame(tick); Scores.flush(); window.__dbg.pret = true; ok(); }, 60));
   window.__dbg = { quitter, get T() { return T; }, get race() { return race; }, get views() { return views; }, get reperes() { return reperes; }, commandes, get phase() { return phase; }, get res() { return res; }, get replay() { return replay; }, crunch, world, startRace, openGrid, pause, revoir, charger };
 }

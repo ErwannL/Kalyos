@@ -1,7 +1,8 @@
 // Essai d'un serveur Ghostline en marche, sans navigateur :
 //   node smoke.mjs <url> <dossier du jeu> [pseudo]
 // Vérifie la page et ses fichiers, crée un pseudo, fait un vrai tour avec un pilote automatique, l'envoie, le relit dans le
-// classement et contrôle qu'un temps truqué ou un mauvais code sont refusés. À lancer sur un serveur d'essai uniquement :
+// classement et contrôle qu'un temps truqué ou un mauvais code sont refusés. Fait aussi courir deux joueurs dans un salon en
+// direct (WebSocket, Node 22 ou plus). À lancer sur un serveur d'essai uniquement :
 // il écrit un pseudo et un temps.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -71,9 +72,9 @@ const slide = () => {
     return [aim * 4.8 + lack * 1.8, pedal, car.vf > 12 && lack * side > 0.5 ? 1 : 0];
   };
 };
-function drive(id, pilotAt) {
+function drive(id, pilotAt, start = 0) {
   const track = Sim.makeTrack(id);
-  const car = Sim.newCar(track);
+  const car = Sim.lancer(Sim.newCar(track), start); // qualité du départ : -1 moteur noyé, 0 normal, 1 bon, 2 parfait
   const keys = [];
   const record = (steer, gas, brake) => {
     const n = keys.length;
@@ -98,6 +99,12 @@ const sent = await api("time", lap);
 const ms = Math.round(performance.now() - t0);
 assert.equal(sent.status, 200, JSON.stringify(sent.data));
 assert.equal(sent.data.rank, 1);
+// Un départ parfait fait gagner un peu : le temps n'est accepté qu'avec la qualité de ce départ, gardée au classement.
+const quick = drive("stade", cruise(24), 2);
+assert.ok(quick.time < time, "un départ parfait est plus rapide");
+assert.equal((await api("time", quick.lap)).status, 422, "départ parfait non déclaré refusé");
+const quickSent = await api("time", { ...quick.lap, d: 2 });
+assert.deepEqual([quickSent.status, quickSent.data.rank], [200, 1], JSON.stringify(quickSent.data));
 // Le circuit le plus long, roulé lentement : le serveur doit accepter la durée que le jeu laisse au joueur.
 const longest = Object.keys(Sim.TRACKS).sort((x, y) => Sim.makeTrack(y).LR - Sim.makeTrack(x).LR)[0];
 const slow = drive(longest, cruise(20));
@@ -117,6 +124,7 @@ assert.deepEqual([driftSent.status, driftSent.data.rank], [200, 1], `${scored}, 
 const board = await api("board?track=stade");
 const mine = board.data.times.find((e) => e.id === sent.data.id);
 assert.ok(mine && Math.abs(mine.t - time) < 0.05, "temps présent au classement");
+assert.deepEqual([mine.d, board.data.times.find((e) => e.id === quickSent.data.id).d], [undefined, 2], "qualité du départ au classement");
 assert.equal(board.data.names[pilot.id], pseudo);
 assert.deepEqual((await api(`replay?track=stade&id=${sent.data.id}`)).data.r, keys);
 
@@ -135,4 +143,87 @@ const after = (await api("board?track=stade")).data;
 assert.ok(!after.times.some((e) => e.who === other.id) && !(other.id in after.names), "pseudo effacé du classement");
 assert.ok(after.times.some((e) => e.who === pilot.id), "les autres pilotes restent");
 assert.equal((await api("export", theirs)).status, 403);
-console.log(`smoke : ${url} répond, ${assets.length} fichiers, ${ids.length} circuits, tour de ${time.toFixed(2)} s accepté (vérifié en ${ms} ms), ${longest} en ${slow.time.toFixed(0)} s accepté, ${scored} à ${points} points accepté.`);
+
+// 7. Un salon en direct : entrer avec le code, recevoir les nouvelles des autres, retrouver sa place après une coupure, sortir.
+const direct = new URL("ws", url);
+direct.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+async function player(hello) {
+  const ws = new WebSocket(direct);
+  const box = [];
+  const waiting = new Set();
+  ws.onmessage = (e) => {
+    box.push(JSON.parse(e.data));
+    for (const look of waiting) look();
+  };
+  const closed = new Promise((done) => (ws.onclose = (e) => done(e.code)));
+  await new Promise((ok, no) => {
+    ws.onopen = ok;
+    ws.onerror = () => no(new Error("WebSocket /ws refusé"));
+  });
+  const send = (m) => ws.send(typeof m === "string" ? m : JSON.stringify(m));
+  // Le premier message, déjà reçu ou à venir, qui convient
+  const next = (fits, what) =>
+    new Promise((ok, no) => {
+      const timer = setTimeout(() => no(new Error(`salon : rien reçu pour « ${what} »`)), 5000);
+      const look = () => {
+        const i = box.findIndex(fits);
+        if (i < 0) return;
+        clearTimeout(timer);
+        waiting.delete(look);
+        ok(box.splice(i, 1)[0]);
+      };
+      waiting.add(look);
+      look();
+    });
+  send({ t: "entrer", ...hello });
+  const first = await next((m) => m.t === "ok" || m.t === "refus", "entrée");
+  return { ws, send, next, closed, first };
+}
+const anna = await player({ creer: true });
+const { code } = anna.first;
+assert.match(code, /^[ACDEFGHJKLMNPRTVWXY]{5}$/);
+anna.send({ t: "e", p: { n: "Anna", rg: 1, ok: 1 } });
+assert.deepEqual((await anna.next((m) => m.t === "m", "écho")).p, { [anna.first.id]: { n: "Anna", rg: 1, ok: 1 } });
+const boris = await player({ code });
+assert.deepEqual(boris.first.pairs.map((p) => [p.id, p.etat.n, p.absent]), [[anna.first.id, "Anna", false], [boris.first.id, undefined, false]]);
+assert.equal((await anna.next((m) => m.t === "+", "arrivée")).id, boris.first.id);
+boris.send({ t: "e", p: { n: "Boris", v: [1, 2.5, -3], MAJ: 1 } });
+assert.deepEqual((await anna.next((m) => m.p?.[boris.first.id], "voiture")).p[boris.first.id], { n: "Boris", v: [1, 2.5, -3] });
+anna.send({ t: "e", p: { ok: null } });
+assert.deepEqual((await boris.next((m) => m.p?.[anna.first.id], "effacement")).p[anna.first.id], { ok: null });
+boris.ws.close();
+assert.deepEqual(await anna.next((m) => m.t === "a", "absence"), { t: "a", id: boris.first.id, a: 1 });
+const back = await player({ code, refaire: true, jeton: boris.first.jeton });
+assert.equal(back.first.id, boris.first.id, "même place après une coupure");
+assert.deepEqual(back.first.pairs.map((p) => p.etat), [{ n: "Anna", rg: 1 }, { n: "Boris", v: [1, 2.5, -3] }]);
+assert.equal((await anna.next((m) => m.t === "a", "retour")).a, 0);
+const twin = await player({ code, jeton: boris.first.jeton });
+assert.equal(await back.closed, 4001, "la même place ouverte ailleurs ferme la première fenêtre");
+twin.send({ t: "e", p: { gros: "x".repeat(5000) } }); // trop gros pour un état : ignoré, le salon continue
+const others = await Promise.all(Array.from({ length: 6 }, () => player({ code })));
+const ninth = await player({ code });
+assert.deepEqual([ninth.first.t, ninth.first.code], ["refus", "complet"]);
+assert.equal((await player({ code: "AAAAA" })).first.code, "inconnu");
+const noisy = others.pop();
+noisy.send("pas du JSON");
+assert.equal(await noisy.closed, 1007);
+const huge = others.pop();
+huge.send("x".repeat(9000));
+assert.equal(await huge.closed, 1009);
+const flood = others.pop();
+for (let i = 0; i < 400; i++) flood.send({ t: "e", p: { b: i } });
+assert.equal(await flood.closed, 1008);
+const again = await player({ code: "AAAAA", refaire: true, jeton: "x".repeat(22) });
+assert.deepEqual([again.first.code, again.first.pairs.length], ["AAAAA", 1], "un salon perdu au redémarrage se recrée");
+again.send({ t: "sortir" });
+twin.send({ t: "sortir" });
+assert.equal((await anna.next((m) => m.t === "-", "sortie")).id, boris.first.id);
+for (const p of [anna, ...others]) p.send({ t: "sortir" });
+await anna.closed;
+const foreign = new WebSocket(direct, { headers: { origin: "https://ailleurs.example" } });
+assert.equal(await new Promise((done) => ((foreign.onopen = () => done("ouvert")), (foreign.onerror = () => done("refusé")))), "refusé", "la page d'un autre site n'entre pas");
+const odd = (path, headers) => fetch(new URL(path, url), { headers }).then((r) => r.status);
+assert.equal(await odd("ws", {}), 404, "/ws sans WebSocket");
+
+console.log(`smoke : ${url} répond, ${assets.length} fichiers, ${ids.length} circuits, tour de ${time.toFixed(2)} s accepté (vérifié en ${ms} ms), ${longest} en ${slow.time.toFixed(0)} s accepté, ${scored} à ${points} points accepté, salon ${code} en direct.`);
+process.exit(0); // les liens d'essai encore ouverts retiendraient Node

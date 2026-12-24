@@ -1427,7 +1427,7 @@
     return m;
   }
 
-  Decor.part('touge', 'decor', 20, ctx => {
+  Decor.part('touge', 'decor', 20, function* (ctx) {
     const { T, HW, r, S, grp, at, clear, ground, many, detail, add, curve, pools, tick, cameras, occupy, libre, lin } = ctx,
       N = T.N,
       mt = matieres(ctx),
@@ -1702,7 +1702,7 @@
         R = torii(HW + 1.75, 9.9, 1.15, true),
         noir = lin('#15161a'),
         clair = lin('#e8eaec');
-      batir(q, R, { nom: 'torii' });
+      if (Decor.souffle()) yield; batir(q, R, { nom: 'torii' });
       prendre(-9, 9, 0);
       for (const f of [1, -1]) image(pose(a.x, a.z, -a.y, a.h).multiply(pose(f * 0.43, 9.18, 0, (f * PI) / 2)), 1.24, 1.5, 'plaque', 1.25);
       // damier : trois rangs de cases de 50 cm, posés sur la pente
@@ -2125,7 +2125,7 @@
     };
     {
       const q = chercher(34, 14, (q, s) => plat(q) + loin(s, 40) * 5) || chercher(34, 14, plat, { courbe: 0.035 });
-      if (q) {
+      if (Decor.souffle()) yield; if (q) {
         const R = terrasse(q, { sol: '#5d6066' }),
           x = -10.6,
           z = -2.6,
@@ -2160,7 +2160,7 @@
             ]
           );
         R.push(...toit({ x, z, y: 3.25, L: lt + 2, W: pt_ + 2.8, H: 2.1, releve: 0.28 }));
-        for (const s of [1, -1])
+        if (Decor.souffle()) yield; for (const s of [1, -1])
           R.push(
             [
               nappe(
@@ -2576,7 +2576,7 @@
           q.z = q.zr + H;
           L0.push([Math.abs(H - 4.8) * 2 + loin(s, N * 0.22) * 2 + (q.z - q.lo) * 0.3, q]);
         }
-      L0.sort((a, b) => a[0] - b[0]);
+      if (Decor.souffle()) yield; L0.sort((a, b) => a[0] - b[0]);
       const q = (L0.find(([, q]) =>
         q.bord.every(([x, z]) => {
           const p = q.sur(x, z);
@@ -2782,7 +2782,7 @@
         S.people.push({ ...q.sur(0.4, 4, 0, PI / 2), kind: 'debout' }, { ...q.sur(-4.6, 3.9, 0, PI / 2), kind: 'debout' });
         halo(q, 0, 1.8, 5.5, '#ffa552', 0.5);
         batir(q, R, { nom: 'sanctuaire' });
-        for (let i = 1; i < 4; i++) {
+        if (Decor.souffle()) yield; for (let i = 1; i < 4; i++) {
           const p = q.sur(0, 5.5 + (i * (bout - z0)) / 4);
           occupy(p.x, p.y, 3.4);
         }
@@ -2846,12 +2846,12 @@
           [serie(6, i => cone(0.03, 0.04, 0.12, -2.2 + i * 0.88, 0.06, 0.2, 8)), '#e8e2d2', { em: 0.3 }],
           [serie(6, i => boule(0.02, 0.04, 0.02, -2.2 + i * 0.88, 0.17, 0.2, 6)), '#ffb04a', { em: 4 }]
         );
-        sur(j, L.lanterne, -3.2, 1.1, 0);
+        if (Decor.souffle()) yield; sur(j, L.lanterne, -3.2, 1.1, 0);
         sur(j, L.lanterne, 3.2, 1.1, 0);
         batir(j, R, { nom: 'jizo' });
       }
       const b = chercher(13, 5, (q, s) => plat(q) + loin(s, N * 0.33), { courbe: 0.04 });
-      if (b) {
+      if (Decor.souffle()) yield; if (b) {
         const R = terrasse(b, { sol: '#6f6552' }),
           buche = (x, y, z, R0, lg) => {
             R.push([
@@ -3194,7 +3194,7 @@
         n = Math.floor(N / pas);
       for (const c of [1, -1]) {
         // hauteur et largeur de talus possibles, tous les 2 m ; 0 = pas de mur
-        const H = new Float32Array(n),
+        if (Decor.souffle()) yield; const H = new Float32Array(n),
           O = new Float32Array(n),
           ok = new Uint8Array(n);
         for (let i = 0; i < n; i++) {
@@ -3400,7 +3400,7 @@
     }
 
     /* ---------- 10. lampadaires, miroirs, panneaux, bornes, belvédères ---------- */
-    const dansGalerie = s => S.galerie && s > S.galerie[0] - 3 && s < S.galerie[1] + 3,
+    if (Decor.souffle()) yield; const dansGalerie = s => S.galerie && s > S.galerie[0] - 3 && s < S.galerie[1] + 3,
       lampes = [];
     {
       let last = -99;
@@ -3684,7 +3684,7 @@
     pe.forEach(m => m && detail(m));
     for (const [k, q] of S.autosCol || []) L.autos[k].push(q);
     L.autos.forEach((l, k) => semer(() => voiture(k), l, { recv: 1 }, 'voiture' + k));
-    if (L.portiques.length) many(L.cadre, mt.m, L.portiques, { cast: 1, recv: 1 });
+    if (Decor.souffle()) yield; if (L.portiques.length) many(L.cadre, mt.m, L.portiques, { cast: 1, recv: 1 });
     pools(
       taches.filter(q => q.fort),
       21,
@@ -4257,7 +4257,7 @@
       ]
     ]);
 
-  Decor.part('touge', 'moments', 15, ctx => {
+  Decor.part('touge', 'moments', 15, function* (ctx) {
     const { T, HW, r, S, at, ground, many, add, curve, tick, cameras, occupy, libre, lin } = ctx,
       N = T.N,
       mt = matieres(ctx),
@@ -4265,8 +4265,8 @@
       fin = T.open ? T.fin : N,
       mod = i => ((i % N) + N) % N,
       uni = lin('#ffffff');
-    if (T.open) Decor.sansEtirement(ctx.grp);
-    const pris = (S.pris = []),
+    if (Decor.souffle()) yield; if (T.open) Decor.sansEtirement(ctx.grp);
+    if (Decor.souffle()) yield; const pris = (S.pris = []),
       dessus = (S.dessus = new Uint8Array(N)),
       lieux = [],
       solides = (S.solides = []),
@@ -4429,7 +4429,7 @@
         a = at(s);
       prendre(s - 6, s + 6, 0, 1);
       poser(arriveeCol(HW), a, { cast: true }, mt.m, 900);
-      texte(0, a, -0.58, 8.42, 0, FACE, 11, 2.6);
+      if (Decor.souffle()) yield; texte(0, a, -0.58, 8.42, 0, FACE, 11, 2.6);
       texte(0, a, 0.58, 8.42, 0, -FACE, 11, 2.6);
       for (const c of [1, -1]) {
         const p = at(s, c * (HW + 3.6));
@@ -4514,7 +4514,7 @@
 
     /* ----- 2. sur la route ----- */
     if (S.pont) pontSuspendu(S.pont);
-    const guirlandes = [],
+    if (Decor.souffle()) yield; const guirlandes = [],
       toriis = [];
     const voies = {
         toriis: {
@@ -4561,7 +4561,7 @@
       return true;
     };
     for (let s0 = 230; s0 < fin - 100; s0 += 330) {
-      const L = ordre
+      if (Decor.souffle()) yield; const L = ordre
         .slice()
         .sort((a, b) => (vus[a] || 0) - (vus[b] || 0) || ((ordre.indexOf(a) - tour + 9) % 3) - ((ordre.indexOf(b) - tour + 9) % 3));
       let fait = 0;
@@ -4619,7 +4619,7 @@
       }
     }
     for (let v = 0; v < (longue ? 2 : 1); v++) {
-      const f = x => (x + v * 0.5) % 1;
+      if (Decor.souffle()) yield; const f = x => (x + v * 0.5) % 1;
       {
         const q = chercher('cascade', f(0.36), 9, 44, 30, 1, { portee: 700 });
         if (q) cascade(q);
@@ -4644,10 +4644,10 @@
         if (q) belvedere(q);
       }
     }
-    telepherique();
-    if (vues.length) instances(modeles.belv, vues, { recv: 1 }, 380);
+    if (Decor.souffle()) yield; telepherique();
+    if (Decor.souffle()) yield; if (vues.length) instances(modeles.belv, vues, { recv: 1 }, 380);
     instances(auberge(), maisons, { recv: 1 }, 420);
-    instances(bainChaud(), bains, { recv: 1 }, 260);
+    if (Decor.souffle()) yield; instances(bainChaud(), bains, { recv: 1 }, 260);
     instances(rizPousse(), pousses, {}, 170);
     instances(lampeTorche(), torches, {}, 200);
 
@@ -5404,7 +5404,7 @@
       g.computeVertexNormals();
       add(g, enseignes(ctx), { noRecv: 1 });
     }
-    if (rizieres.p.length) {
+    if (Decor.souffle()) yield; if (rizieres.p.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(rizieres.p, 3));
       g.setIndex(rizieres.i);
