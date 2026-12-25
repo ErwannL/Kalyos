@@ -1,0 +1,60 @@
+[Unit]
+Description=TUER HIER : jeu d'action 3D (serveur Node, page + salons) sur le serveur games
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tuer-hier
+Group=tuer-hier
+WorkingDirectory=/srv/tuer-hier/app
+# Écoute en local seulement : le Funnel Tailscale (port 10000, /tuer-hier) est le seul accès. Le jeu lit l'adresse du joueur
+# dans X-Forwarded-For, posé par Tailscale, pour ses limites de demandes.
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8795 BASE=/tuer-hier
+# Mémoire bornée sous MemoryMax : pleine (30 salons, joueurs qui ne lisent plus), le jeu reste à 182 Mo. Sans ces réglages, Node
+# laisse grossir sa mémoire jusqu'à être tué par le système.
+ExecStart=/usr/bin/node --max-old-space-size=128 --max-semi-space-size=8 /srv/tuer-hier/app/server/server.mjs
+Restart=always
+RestartSec=5
+# À l'arrêt (SIGTERM), le jeu prévient les joueurs et ferme en 3 s au plus.
+TimeoutStopSec=10
+# Le code arrive tout seul d'un dépôt public : aucun fichier modifiable (le jeu n'enregistre rien), aucun droit système.
+# Pas de MemoryDenyWriteExecute : Node compile du code en mémoire et ne démarrerait pas.
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/tmp /var/tmp
+PrivateDevices=true
+PrivateIPC=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=true
+ProtectHostname=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RemoveIPC=true
+LockPersonality=true
+SystemCallArchitectures=native
+# Il répond, il n'appelle personne : sans « connect », il ne peut joindre ni Internet, ni Kalyos et Ascendrya en local.
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources connect
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+SocketBindDeny=any
+SocketBindAllow=ipv4:tcp:8795
+# Machine partagée (Celeron, 3 Go) : le jeu passe après Kalyos et Ascendrya si le processeur sature.
+CPUWeight=50
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

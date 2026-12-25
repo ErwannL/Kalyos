@@ -1,0 +1,19 @@
+[Unit]
+Description=TUER HIER : mise à jour depuis la branche games du dépôt du jeu
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/tuer-hier-update
+# 34 Mo par version : de quoi les recevoir par une connexion lente.
+TimeoutStartSec=15min
+# En root pour redémarrer le jeu, mais git et les contrôles tournent avec l'utilisateur tuer-hier, et rien d'autre que
+# /srv/tuer-hier n'est modifiable.
+ProtectSystem=strict
+ReadWritePaths=/srv/tuer-hier /run/lock
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+# Machine partagée (Celeron, 3 Go) : passe après Kalyos et Ascendrya si le processeur sature.
+CPUWeight=20

@@ -1,0 +1,124 @@
+#!/bin/bash
+# Met à jour TUER HIER sur le serveur games depuis la branche `games` du dépôt du jeu, publiée par ses GitHub Actions
+# (un seul commit : le dossier livré, à la racine). Lancé toutes les 5 minutes (tuer-hier-update.timer). Si le contenu a
+# changé : extraction dans releases/<arbre git>, contrôles, bascule atomique du lien /srv/tuer-hier/app, redémarrage,
+# vérification de /api/info et de la page ; sinon retour à la version précédente. Le contenu refusé est noté dans
+# /srv/tuer-hier/failed (pas réessayé, sauf --force).
+# Relais : tant que le dépôt du jeu n'a jamais répondu, la branche `tuer-hier-games` de Kalyos (même contenu) le remplace.
+# Une version est désignée par son arbre git, pas par son commit : passer du relais au dépôt du jeu ne redémarre rien.
+set -euo pipefail
+REPO=${TUER_HIER_REPO:-https://github.com/ErwannL/tuer-hier}   # les deux surchargés par test-install.sh seulement
+RELAY=${TUER_HIER_RELAY:-https://github.com/ErwannL/Kalyos}
+BASE=/srv/tuer-hier
+SRC=$BASE/deploy.git
+REL=$BASE/releases
+WORK=$BASE/work
+APP=$BASE/app
+FAILED=$BASE/failed
+WAITING=$BASE/attente         # version prête, retenue par une partie en cours ; sa date : première fois qu'on l'a vue
+DIRECT=$BASE/depot-du-jeu     # témoin : le dépôt du jeu a répondu une fois
+LOCAL=http://127.0.0.1:8795/tuer-hier
+force=
+[ "${1:-}" != "--force" ] || force=1
+
+cd /   # le dossier courant de sudo peut être illisible pour l'utilisateur tuer-hier
+umask 027
+exec 9> /run/lock/tuer-hier-update.lock
+# À la main, on attend la fin d'un passage de la minuterie ; la minuterie, elle, laisse sa place.
+if [ -n "$force" ]; then flock -w 900 9 || { echo "tuer-hier-update : une autre mise à jour est en cours"; exit 1; }
+else flock -n 9 || exit 0; fi
+
+# setpriv plutôt que runuser, qui écrirait deux lignes dans le journal à chaque commande.
+as_game() { setpriv --reuid tuer-hier --regid tuer-hier --init-groups env HOME=$BASE GIT_TERMINAL_PROMPT=0 "$@"; }
+# Lent ou coupé : git abandonne après 1 minute sous 1 ko/s. Ménage fait plus bas, jamais en arrière-plan.
+g() { as_game git -C "$SRC" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 -c gc.auto=0 -c maintenance.auto=false "$@"; }
+pull() { g fetch -q --depth 1 --no-tags "$1" "+refs/heads/$2:refs/heads/jeu"; }
+info() { curl -fs -m 5 "$LOCAL/api/info" 2> /dev/null; }
+healthy() { [[ $(info) == *'"ok":true'* ]] && curl -fs -m 5 "$LOCAL/" 2> /dev/null | cmp -s - "$APP/dist/index.html"; }
+# Bonne santé deux fois de suite : un jeu qui répond puis tombe aussitôt n'est pas en bonne santé.
+wait_healthy() {
+  for _ in $(seq 1 30); do
+    sleep 1
+    healthy && sleep 2 && healthy && return 0
+  done
+  return 1
+}
+switch_to() { ln -sfn "$1" "$APP.new" && mv -T "$APP.new" "$APP" && { systemctl restart tuer-hier || true; }; }
+
+[ -d "$SRC" ] || as_game git init -q --bare "$SRC"
+if [ -f "$DIRECT" ]; then
+  # Le relais peut être en retard : une panne de GitHub ne doit pas remettre une vieille version.
+  pull "$REPO" games || { echo "tuer-hier-update : $REPO injoignable, nouvel essai au prochain passage"; exit 1; }
+elif pull "$REPO" games 2> /dev/null; then
+  touch "$DIRECT"
+  echo "tuer-hier-update : le dépôt du jeu répond, le relais ne sert plus"
+else
+  pull "$RELAY" tuer-hier-games || { echo "tuer-hier-update : ni $REPO (branche games) ni le relais $RELAY (branche tuer-hier-games) ne répondent"; exit 1; }
+fi
+new=$(g rev-parse 'refs/heads/jeu^{tree}')
+previous=$(readlink -e "$APP" || true)
+current=$(basename "${previous:-aucune}")
+if [ -z "$force" ]; then
+  [ "$new" != "$current" ] || { rm -f "$WAITING"; exit 0; }
+  ! grep -qx "$new" "$FAILED" 2> /dev/null || exit 0
+fi
+fail() { echo "tuer-hier-update : échec ($1), version en ligne inchangée"; echo "$new" >> "$FAILED"; exit 1; }
+
+dir=$REL/$new
+if [ ! -d "$dir" ]; then
+  echo "tuer-hier-update : $current -> $new ($(g log -1 --format=%s refs/heads/jeu))"
+  tree=$(g ls-tree -r "$new")
+  ! grep -vE '^100(644|755) ' <<< "$tree" || fail "lien symbolique ou fichier spécial"
+  trap 'rm -rf "$WORK"' EXIT
+  rm -rf "$WORK"   # reste d'un passage interrompu
+  as_game mkdir "$WORK"
+  g archive "$new" | as_game tar -x -C "$WORK"
+  for f in dist/index.html dist/main.js server/server.mjs; do [ -s "$WORK/$f" ] || fail "$f absent ou vide"; done
+  as_game timeout 60 /usr/bin/node --check "$WORK/server/server.mjs" || fail "server/server.mjs ne se lit pas"
+  # Adresses relatives seulement : le jeu est dans un sous-dossier.
+  ! grep -iE "(src|href)=[\"']?/" "$WORK/dist/index.html" || fail "adresse absolue dans index.html"
+  mv "$WORK" "$dir"
+fi
+
+# Redémarrer coupe les parties : tant qu'un joueur est dans un salon, la version attend, une heure au plus (un joueur parti
+# en laissant sa page ouverte ne doit pas bloquer les mises à jour).
+if [ -z "$force" ] && [ -n "$previous" ]; then
+  [ "$(cat "$WAITING" 2> /dev/null)" = "$new" ] || echo "$new" > "$WAITING"
+  players=$(info | sed -nE 's/.*"joueurs":([0-9]+).*/\1/p') || true   # jeu en panne : personne à attendre
+  left=$(($(stat -c %Y "$WAITING") + 3600 - $(date +%s)))
+  if [ "${players:-0}" -gt 0 ] && [ "$left" -gt 0 ]; then
+    echo "tuer-hier-update : $new prête, $players joueur(s) en salon : attente ($((left / 60)) min au plus)"
+    exit 0
+  fi
+fi
+
+touch "$dir"   # un retour à un ancien contenu reprend son dossier : sans cela, le ménage pourrait l'effacer
+switch_to "$dir"
+if wait_healthy; then
+  echo "tuer-hier-update : $new en ligne"
+  rm -f "$WAITING"
+  [ ! -f "$FAILED" ] || sed -i "/^$new\$/d" "$FAILED"   # réussi avec --force
+  # Garde la version en ligne et les 2 précédentes. Chaque version pèse 34 Mo dans git et la branche est réécrite à chaque
+  # fois : sans ménage, le dépôt grossirait d'autant.
+  ls -1dt "$REL"/*/ | tail -n +4 | xargs -r rm -rf
+  g gc -q --prune=now || echo "tuer-hier-update : ménage du dépôt impossible, sans gravité"
+  exit 0
+fi
+if [ "$dir" = "$previous" ]; then
+  echo "tuer-hier-update : ALERTE, la version en ligne ne répond pas (journalctl -u tuer-hier)"
+  exit 1
+fi
+echo "$new" >> "$FAILED"
+rm -f "$WAITING"
+if [ -n "$previous" ]; then
+  switch_to "$previous"
+  rm -rf "$dir"
+  echo "tuer-hier-update : échec de la vérification, retour à $current"
+  wait_healthy && { echo "tuer-hier-update : version précédente de nouveau en ligne"; exit 1; }
+  echo "tuer-hier-update : ALERTE, la version précédente ne répond pas non plus"
+else
+  systemctl stop tuer-hier   # rien à remettre : le jeu ne doit pas redémarrer sans fin
+  rm -rf "$APP" "$dir"
+  echo "tuer-hier-update : échec de la vérification (journalctl -u tuer-hier)"
+fi
+exit 1

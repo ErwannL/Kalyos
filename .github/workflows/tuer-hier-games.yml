@@ -1,0 +1,47 @@
+# Rejoue la vraie installation de TUER HIER sur le serveur « games » (install.sh, systemd, mise à jour, relais, versions
+# cassées, retrait) avec le vrai jeu, sur le runner, qui est jetable. Rien n'est publié : le serveur suit directement le dépôt
+# du jeu (deploy/games/tuer-hier/tuer-hier-update).
+name: TUER HIER (serveur games)
+
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/games/tuer-hier/**", "deploy/games/kalyos-card.mjs", ".github/workflows/tuer-hier-games.yml"]
+  pull_request:
+    paths: ["deploy/games/tuer-hier/**", "deploy/games/kalyos-card.mjs", ".github/workflows/tuer-hier-games.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tuer-hier-games-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - name: Base Kalyos d'essai
+        run: npm run db:migrate && npm run db:seed
+        env:
+          DATABASE_URL: file:${{ runner.temp }}/kalyos.db
+      - name: Vrai jeu (dépôt du jeu, sinon relais)
+        run: |
+          git clone -q --depth 1 -b games https://github.com/ErwannL/tuer-hier "$RUNNER_TEMP/jeu" \
+            || git clone -q --depth 1 -b tuer-hier-games https://github.com/ErwannL/Kalyos "$RUNNER_TEMP/jeu"
+        env:
+          GIT_TERMINAL_PROMPT: 0
+      - name: Répétition de l'installation (service, relais, mise à jour, versions cassées, retrait)
+        run: |
+          sudo ln -sf "$(command -v node)" /usr/bin/node
+          sudo THROWAWAY=1 bash deploy/games/tuer-hier/test-install.sh "$RUNNER_TEMP/jeu" "$RUNNER_TEMP/kalyos.db"
