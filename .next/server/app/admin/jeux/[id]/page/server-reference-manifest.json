@@ -1,0 +1,75 @@
+{
+  "node": {
+    "60b98aa950e7fb0913922fbf5d7e008f3bfcae562f": {
+      "workers": {
+        "app/admin/jeux/[id]/page": {
+          "moduleId": 83578,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "403d72c91079823e092d0414e489fa6f65eca8f624": {
+      "workers": {
+        "app/admin/jeux/[id]/page": {
+          "moduleId": 83578,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "602ab25df0060c517ad0d03b53f74c27ad4f77e499": {
+      "workers": {
+        "app/admin/jeux/[id]/page": {
+          "moduleId": 83578,
+          "async": true
+        }
+      },
+      "exportedName": "saveGameAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "602f2af313d1d1ff9db90031cf7638e4ceeba9a0f9": {
+      "workers": {
+        "app/admin/jeux/[id]/page": {
+          "moduleId": 83578,
+          "async": true
+        }
+      },
+      "exportedName": "importReleasesAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "4067ba8b9817fd759a4834bf0588d2f0f098c64fee": {
+      "workers": {
+        "app/admin/jeux/[id]/page": {
+          "moduleId": 83578,
+          "async": true
+        }
+      },
+      "exportedName": "rotateIngestKeyAction",
+      "filename": "src/app/admin/crashs/actions.ts"
+    },
+    "40862e9b4f447eb4bf3ebdfc8c72a5db0ce8eb21a4": {
+      "workers": {
+        "app/admin/jeux/[id]/page": {
+          "moduleId": 83578,
+          "async": true
+        }
+      },
+      "exportedName": "deleteCrashGroupAction",
+      "filename": "src/app/admin/crashs/actions.ts"
+    },
+    "40fffe53f3dcd7a6f1e1646cfc3d36655df4c22c21": {
+      "workers": {
+        "app/admin/jeux/[id]/page": {
+          "moduleId": 83578,
+          "async": true
+        }
+      },
+      "exportedName": "setCrashStatusAction",
+      "filename": "src/app/admin/crashs/actions.ts"
+    }
+  },
+  "edge": {}
+}

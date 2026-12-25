@@ -1,0 +1,55 @@
+{
+  "node": {
+    "60b98aa950e7fb0913922fbf5d7e008f3bfcae562f": {
+      "workers": {
+        "app/admin/medias/page": {
+          "moduleId": 62658,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "403d72c91079823e092d0414e489fa6f65eca8f624": {
+      "workers": {
+        "app/admin/medias/page": {
+          "moduleId": 62658,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "403304d4de5b2e4f6ad7cd3d1f361cb524ba08a107": {
+      "workers": {
+        "app/admin/medias/page": {
+          "moduleId": 62658,
+          "async": true
+        }
+      },
+      "exportedName": "deleteMediaAction",
+      "filename": "src/app/admin/medias/actions.ts"
+    },
+    "600b7ef5a60b52bb023f0fd87532560d3f7b403638": {
+      "workers": {
+        "app/admin/medias/page": {
+          "moduleId": 62658,
+          "async": true
+        }
+      },
+      "exportedName": "updateAltAction",
+      "filename": "src/app/admin/medias/actions.ts"
+    },
+    "607960503f15c01b415919c8b49de3080f8b212159": {
+      "workers": {
+        "app/admin/medias/page": {
+          "moduleId": 62658,
+          "async": true
+        }
+      },
+      "exportedName": "uploadMediaAction",
+      "filename": "src/app/admin/medias/actions.ts"
+    }
+  },
+  "edge": {}
+}

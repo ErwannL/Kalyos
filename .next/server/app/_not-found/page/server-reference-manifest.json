@@ -1,0 +1,25 @@
+{
+  "node": {
+    "60b98aa950e7fb0913922fbf5d7e008f3bfcae562f": {
+      "workers": {
+        "app/_not-found/page": {
+          "moduleId": 83275,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "403d72c91079823e092d0414e489fa6f65eca8f624": {
+      "workers": {
+        "app/_not-found/page": {
+          "moduleId": 83275,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    }
+  },
+  "edge": {}
+}

@@ -1,0 +1,65 @@
+{
+  "node": {
+    "60b98aa950e7fb0913922fbf5d7e008f3bfcae562f": {
+      "workers": {
+        "app/admin/jeux/[id]/classements/page": {
+          "moduleId": 85330,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "403d72c91079823e092d0414e489fa6f65eca8f624": {
+      "workers": {
+        "app/admin/jeux/[id]/classements/page": {
+          "moduleId": 85330,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "404852caf96306864b29b45c3c4b1295a8cec3b36d": {
+      "workers": {
+        "app/admin/jeux/[id]/classements/page": {
+          "moduleId": 85330,
+          "async": true
+        }
+      },
+      "exportedName": "deleteLeaderboardAction",
+      "filename": "src/app/admin/jeux/actions-donnees.ts"
+    },
+    "40a9db320695d6ea2570da75f5c6a60a65f3913494": {
+      "workers": {
+        "app/admin/jeux/[id]/classements/page": {
+          "moduleId": 85330,
+          "async": true
+        }
+      },
+      "exportedName": "deleteAchievementAction",
+      "filename": "src/app/admin/jeux/actions-donnees.ts"
+    },
+    "604c90aafbb84097857686d14d8dc39f7e68341897": {
+      "workers": {
+        "app/admin/jeux/[id]/classements/page": {
+          "moduleId": 85330,
+          "async": true
+        }
+      },
+      "exportedName": "saveAchievementAction",
+      "filename": "src/app/admin/jeux/actions-donnees.ts"
+    },
+    "60e03dc826ab3e4ca82a0e381a4f22b7cb39e610ee": {
+      "workers": {
+        "app/admin/jeux/[id]/classements/page": {
+          "moduleId": 85330,
+          "async": true
+        }
+      },
+      "exportedName": "saveLeaderboardAction",
+      "filename": "src/app/admin/jeux/actions-donnees.ts"
+    }
+  },
+  "edge": {}
+}

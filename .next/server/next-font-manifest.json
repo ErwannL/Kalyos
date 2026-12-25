@@ -1,0 +1,109 @@
+{
+  "app": {
+    "[project]/src/app/[slug]/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/_not-found/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/abonnement/confirmer/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/abonnement/desinscrire/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/abonnements/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/ascendrya/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/bugs/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/connexion/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/crashs/[id]/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/crashs/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/jeux/[id]/classements/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/jeux/[id]/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/jeux/[id]/succes/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/jeux/nouveau/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/jeux/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/journal/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/liens-github/[id]/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/liens-github/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/localize/[id]/memoire/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/localize/[id]/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/localize/fichiers/[fileId]/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/localize/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/medias/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/pages/[id]/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/pages/nouveau/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/pages/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/presse/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/admin/utilisateurs/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/compte/connexion/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/compte/inscription/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/compte/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ],
+    "[project]/src/app/presse/page": [
+      "static/media/fraunces_latin_900_italic-s.p.27csasic-vb2y.woff2"
+    ]
+  },
+  "appUsingSizeAdjust": true,
+  "pages": {},
+  "pagesUsingSizeAdjust": false
+}

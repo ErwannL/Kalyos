@@ -1,0 +1,13 @@
+var R=require("../../../../../chunks/[turbopack]_runtime.js")("server/app/api/jeux/[slug]/derniere-version/route.js")
+R.c("server/chunks/src_lib_github_store_ts_12vlp7cf4mquj._.js")
+R.c("server/chunks/[root-of-the-server]__1yy6m7rtytz6w._.js")
+R.c("server/chunks/_0iae9nlm01sgk._.js")
+R.c("server/chunks/src_lib_18scj_sdwz2nu._.js")
+R.c("server/chunks/[root-of-the-server]__1cftuj8xtta7t._.js")
+R.c("server/chunks/_0reux6j653xqa._.js")
+R.c("server/chunks/node_modules_zod_v4_classic_external_0qoqh-q5drsgn.js")
+R.c("server/chunks/node_modules_next_16f_l0tczko3d._.js")
+R.c("server/chunks/node_modules_next_dist_1ay2mbp3uhcgg._.js")
+R.c("server/chunks/1oeh_server_app_api_jeux_[slug]_derniere-version_route_actions_mjs_1upgnmv88hc_7._.js")
+R.m(95344)
+module.exports=R.m(95344).exports

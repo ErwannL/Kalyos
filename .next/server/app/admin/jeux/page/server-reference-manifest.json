@@ -1,0 +1,75 @@
+{
+  "node": {
+    "60b98aa950e7fb0913922fbf5d7e008f3bfcae562f": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "403d72c91079823e092d0414e489fa6f65eca8f624": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "4014ea2babd5ded0671c15d0f1297447492397628f": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "deleteGameAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "401e0cc012eed73a1172e4b6bb213593e871beb5eb": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "moveGameAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "40d69bf5e2cc43a1f14e3696b0b1ac59bb5d1919e7": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "togglePublishedAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "602ab25df0060c517ad0d03b53f74c27ad4f77e499": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "saveGameAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "602f2af313d1d1ff9db90031cf7638e4ceeba9a0f9": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "importReleasesAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    }
+  },
+  "edge": {}
+}

@@ -1,0 +1,3 @@
+{
+  "/api/crash/unreal/[gameSlug]/route": "app/api/crash/unreal/[gameSlug]/route.js"
+}

@@ -1,0 +1,55 @@
+{
+  "node": {
+    "60b98aa950e7fb0913922fbf5d7e008f3bfcae562f": {
+      "workers": {
+        "app/abonnement/confirmer/page": {
+          "moduleId": 54187,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "403d72c91079823e092d0414e489fa6f65eca8f624": {
+      "workers": {
+        "app/abonnement/confirmer/page": {
+          "moduleId": 54187,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "407c9f1fffc221af25422a6c6c7cfab23c4a65244d": {
+      "workers": {
+        "app/abonnement/confirmer/page": {
+          "moduleId": 54187,
+          "async": true
+        }
+      },
+      "exportedName": "unsubscribeAction",
+      "filename": "src/app/abonnement/actions.ts"
+    },
+    "409ecd22638caddc271cd56a161f1053bd3b473d00": {
+      "workers": {
+        "app/abonnement/confirmer/page": {
+          "moduleId": 54187,
+          "async": true
+        }
+      },
+      "exportedName": "confirmAction",
+      "filename": "src/app/abonnement/actions.ts"
+    },
+    "601dc239d126047547ca465b1229ac28850a636960": {
+      "workers": {
+        "app/abonnement/confirmer/page": {
+          "moduleId": 54187,
+          "async": true
+        }
+      },
+      "exportedName": "subscribeAction",
+      "filename": "src/app/abonnement/actions.ts"
+    }
+  },
+  "edge": {}
+}
