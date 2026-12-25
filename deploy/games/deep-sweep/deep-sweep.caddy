@@ -1,6 +1,6 @@
 # Site de Deep Sweep (fichiers statiques), servi en local pour le Funnel Tailscale :
 #   https://games.unicorn-geological.ts.net:10000/deep-sweep/ -> 127.0.0.1:8793/deep-sweep/
-# Même port public que Ghostline (et qu'OCTORAIL), dans un sous-dossier : l'admin de Kalyos (443) garde son origine pour elle seule.
+# Même port public que Ghostline (et qu'OCTORAIL et TUER HIER), dans un sous-dossier : l'admin de Kalyos (443) garde son origine pour elle seule.
 http://:8793 {
 	bind 127.0.0.1
 	root * /srv/deep-sweep/app

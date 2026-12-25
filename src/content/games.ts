@@ -2,10 +2,10 @@
  * Catalogue des jeux du studio.
  *
  * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. Projets réels : Ascendrya (projet 1), Lumiraw (projet 2,
- * dépôt ErwannL/Manga), Ghostline (projet 3, code dans jeux/ghostline), Deep Sweep (projet 4, dépôt ErwannL/deep-sweep)
- * et Octorail (projet 5, à télécharger pour Windows). L'entrée « Projet 6 » (`placeholder: true`) est provisoire : contenu à
- * remplacer depuis l'admin.
- * En production, le seed n'est pas relancé : les cartes Ghostline, Deep Sweep et Octorail y sont posées par
+ * dépôt ErwannL/Manga), Ghostline (projet 3, code dans jeux/ghostline), Deep Sweep (projet 4, dépôt ErwannL/deep-sweep),
+ * Octorail (projet 5, à télécharger pour Windows) et Tuer Hier (projet 6). Plus aucune entrée n'est provisoire : `placeholder`
+ * reste disponible pour annoncer un prochain projet avant son contenu.
+ * En production, le seed n'est pas relancé : les cartes Ghostline, Deep Sweep, Octorail et Tuer Hier y sont posées par
  * deploy/games/kalyos-card.mjs, avec les mêmes textes (vérifié par kalyos-card.test.ts).
  */
 
@@ -77,12 +77,12 @@ export const GAMES: Game[] = [
     lien: "https://games.unicorn-geological.ts.net:10000/octorail/",
   },
   {
-    slug: "projet-6",
-    nom: "Projet 6",
-    pitch: "Bientôt dévoilé.",
-    statut: "en-projet",
-    genre: "À définir",
-    couleur: "#7fd8ff",
-    placeholder: true,
+    slug: "tuer-hier",
+    nom: "Tuer Hier",
+    pitch: "Tuez la cible. Remontez le temps. Battez celui que vous étiez hier. Seul ou jusqu'à huit, sur ordinateur.",
+    statut: "en-cours",
+    genre: "Action 3D contre la montre",
+    couleur: "#ff4b1f",
+    lien: "https://games.unicorn-geological.ts.net:10000/tuer-hier/",
   },
 ];

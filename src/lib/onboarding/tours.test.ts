@@ -168,6 +168,19 @@ describe("visite utilisateur générée à partir des données", () => {
     ]);
   });
 
+  it("aucun jeu en projet : pas de préinscription annoncée, ni de case « Vous inscrire à un jeu » impossible à cocher", () => {
+    const s = studio([game("ascendrya", "en-cours"), game("octorail", "sorti")]);
+    const tour = buildUserTour(s, player);
+    expect(step(tour, "account-subscriptions").body[0]).not.toContain("Préinscriptions ouvertes");
+    expect(step(tour, "finish").items?.map((i) => i.id)).toEqual(["profile", "discord"]);
+    expect(step(buildUserTour(s, anon), "account").items?.[0]?.label).toBe("Préinscriptions : aucune ouverte pour l'instant");
+    expect(step(buildUserTour(s, anon), "finish").items?.map((i) => i.id)).not.toContain("subscribe");
+    expect(assistantQuestions(s, player).join(" ")).not.toContain("préinscrit");
+    // Déjà préinscrit à un jeu passé « en cours » depuis : la case reste, cochée.
+    const subscribed = { ...player, player: { ...player.player!, subscriptions: ["id-ascendrya"] } };
+    expect(step(buildUserTour(s, subscribed), "finish").items?.find((i) => i.id === "subscribe")).toMatchObject({ done: true });
+  });
+
   it("l'étape assistant est facultative (sautée sans le widget) et ses 3 questions viennent des projets réels", () => {
     const s = studio([game("ascendrya", "en-cours", { releases: [release("v1.0", T0)] }), game("projet-5", "en-projet", { name: "Projet 5" })]);
     const tour = buildUserTour(s, player);

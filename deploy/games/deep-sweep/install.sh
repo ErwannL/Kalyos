@@ -11,7 +11,7 @@ cd /
 BASE=/srv/deep-sweep
 PORT=8793
 LOCAL=http://127.0.0.1:$PORT/deep-sweep
-FUNNEL_PORT=10000   # partagé : Ghostline sur « / », Deep Sweep sur /deep-sweep, OCTORAIL sur /octorail
+FUNNEL_PORT=10000   # partagé : Ghostline sur « / », Deep Sweep sur /deep-sweep, OCTORAIL sur /octorail, TUER HIER sur /tuer-hier
 SITE=https://games.unicorn-geological.ts.net:$FUNNEL_PORT/deep-sweep/
 TITLE='<title>Deep Sweep</title>'
 CADDYFILE=/etc/caddy/Caddyfile

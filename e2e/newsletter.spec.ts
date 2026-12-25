@@ -12,6 +12,22 @@ async function adminLogin(page: Page, email: string) {
   await expect(page).toHaveURL(/\/admin$/);
 }
 
+/**
+ * Plus aucun jeu du catalogue n'est « En projet » : le test ouvre lui-même les préinscriptions d'un jeu que les autres specs
+ * ne modifient pas. Pas de nouveau jeu : il changerait la grille du cube 3D que vérifie cube.spec.ts, qui tourne en parallèle.
+ */
+const PREREG = { slug: "deep-sweep", name: "Deep Sweep", status: "sorti" };
+
+async function setStatus(admin: Page, name: string, status: string) {
+  await admin.goto("/admin/jeux");
+  await admin.getByRole("link", { name: `Éditer ${name}` }).click();
+  await expect(admin.getByRole("heading", { level: 1, name: `Éditer ${name}` })).toBeVisible();
+  await admin.waitForLoadState("networkidle");
+  await admin.getByLabel("Statut", { exact: true }).selectOption(status);
+  await admin.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(admin).toHaveURL(/\/admin\/jeux$/);
+}
+
 async function mailLinks(request: APIRequestContext, to: string) {
   let text = "";
   await expect
@@ -95,8 +111,13 @@ test("consentement non coché : refus, aucune inscription", async ({ page, reque
   expect(((await res.json()) as { messages: unknown[] }).messages).toHaveLength(0);
 });
 
-test("préinscription à un jeu en-projet depuis le compte joueur ; absente pour un jeu en cours", async ({ page, browser, request }) => {
+test("préinscription à un jeu passé en-projet, depuis le compte joueur ; absente pour un jeu en cours ou sorti", async ({ page, browser, request }) => {
   // Kalyos n'a plus de page par jeu : la préinscription à un jeu en projet passe par « Mon compte ».
+  const ctx = await browser.newContext();
+  const ed = await ctx.newPage();
+  await adminLogin(ed, "editor@e2e.test");
+  await setStatus(ed, PREREG.name, "en-projet");
+
   const email = `prereg-${tag}@e2e.test`;
   await page.goto("/compte/inscription");
   await page.getByLabel("Adresse e-mail", { exact: true }).fill(email);
@@ -106,29 +127,25 @@ test("préinscription à un jeu en-projet depuis le compte joueur ; absente pour
   await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page).toHaveURL(/\/compte$/);
   await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("button", { name: "S'abonner : Ascendrya" })).toHaveCount(0);
-  const section = page.locator("form").filter({ has: page.getByRole("button", { name: "S'abonner : Projet 6" }) });
+  for (const name of ["Ascendrya", "Tuer Hier", "Octorail"]) await expect(page.getByRole("button", { name: `S'abonner : ${name}` })).toHaveCount(0);
+  const section = page.locator("form").filter({ has: page.getByRole("button", { name: `S'abonner : ${PREREG.name}` }) });
   await expect(section.getByRole("checkbox")).not.toBeChecked();
   await section.getByRole("checkbox").check();
-  await section.getByRole("button", { name: "S'abonner : Projet 6" }).click();
+  await section.getByRole("button", { name: `S'abonner : ${PREREG.name}` }).click();
   // Une fois abonné, le formulaire de ce jeu quitte la page : l'abonnement apparaît dans « Mes abonnements », en attente.
-  await expect(page.getByRole("list", { name: "Mes abonnements" })).toContainText("Projet 6 : en attente de confirmation par e-mail");
-  await expect(page.getByRole("button", { name: "S'abonner : Projet 6" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Mes abonnements" })).toContainText(`${PREREG.name} : en attente de confirmation par e-mail`);
+  await expect(page.getByRole("button", { name: `S'abonner : ${PREREG.name}` })).toHaveCount(0);
 
   const links = await mailLinks(request, email);
   await confirm(page, links.confirm);
 
   // Un éditeur voit l'adresse masquée, sans export ni suppression.
-  const ctx = await browser.newContext();
-  const ed = await ctx.newPage();
-  await adminLogin(ed, "editor@e2e.test");
-  await ed.goto("/admin/abonnements?jeu=projet-6");
+  await ed.goto(`/admin/abonnements?jeu=${PREREG.slug}`);
   await expect(ed.getByTestId("sub-list")).not.toContainText(email);
   await expect(ed.getByTestId("sub-list")).toContainText("p***@e2e.test");
   await expect(ed.getByRole("link", { name: /Exporter/ })).toHaveCount(0);
   await expect(ed.getByRole("button", { name: /Supprimer/ })).toHaveCount(0);
   expect((await ed.request.get("/admin/abonnements/export")).status()).toBe(403);
-  await ctx.close();
 
   // Le propriétaire exporte (confirmés seulement) et peut supprimer.
   const octx = await browser.newContext();
@@ -137,11 +154,18 @@ test("préinscription à un jeu en-projet depuis le compte joueur ; absente pour
   const csv = await ow.request.get("/admin/abonnements/export");
   expect(csv.status()).toBe(200);
   expect(await csv.text()).toContain(email);
-  await ow.goto("/admin/abonnements?jeu=projet-6");
+  await ow.goto(`/admin/abonnements?jeu=${PREREG.slug}`);
   await ow.getByRole("button", { name: /Supprimer/ }).first().click();
   await ow.getByRole("button", { name: "Confirmer la suppression" }).click();
   await expect(ow.getByTestId("sub-list")).not.toContainText(email);
   await octx.close();
+
+  // Le jeu reprend son statut : ses préinscriptions se ferment, il ne reste que la newsletter du studio.
+  await setStatus(ed, PREREG.name, PREREG.status);
+  await ctx.close();
+  await page.goto("/compte");
+  await expect(page.getByRole("button", { name: "S'abonner : Newsletter du studio" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `S'abonner : ${PREREG.name}` })).toHaveCount(0);
 });
 
 test("e-mail : en-têtes List-Unsubscribe et désinscription POST one-click", async ({ page, request }) => {

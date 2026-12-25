@@ -132,12 +132,12 @@ test("étape assistant : une question d'exemple ferme la visite et ouvre l'assis
 });
 
 test("« Quoi de neuf » : à la connexion suivante, la release ajoutée apparaît", async ({ page, context, baseURL, request, browser }) => {
-  // Préparation (staff) : un jeu existant (« Projet 6 », que les autres specs ne modifient pas) relié à un repo de test.
+  // Préparation (staff) : un jeu existant (« Tuer Hier », que les autres specs ne modifient pas) relié à un repo de test.
   // Pas de nouveau jeu : il changerait la grille du cube 3D que vérifie cube.spec.ts, qui tourne en parallèle.
   const admin = await browser.newPage();
   await adminLogin(admin, "editor@e2e.test");
   await admin.goto("/admin/jeux");
-  const name = "Projet 6";
+  const name = "Tuer Hier";
   await admin.getByRole("link", { name: a.games.editLabel(name) }).click();
   await admin.waitForLoadState("networkidle");
   await admin.getByLabel(/^Repo GitHub/).fill(`e2e/onboarding-${tag}`);

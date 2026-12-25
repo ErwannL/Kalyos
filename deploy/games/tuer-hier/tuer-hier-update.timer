@@ -1,0 +1,10 @@
+[Unit]
+Description=TUER HIER : vérifie la branche games du dépôt du jeu toutes les 5 minutes
+
+[Timer]
+OnBootSec=7min
+OnUnitActiveSec=5min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

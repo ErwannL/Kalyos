@@ -11,6 +11,7 @@ renvoie vers les projets :
 | Ghostline (projet 3) | https://games.unicorn-geological.ts.net:10000 | `ghostline.service` (Node, 127.0.0.1:8792), voir « Ghostline » plus bas |
 | Deep Sweep (projet 4) | https://games.unicorn-geological.ts.net:10000/deep-sweep/ | Caddy (site statique, 127.0.0.1:8793), voir « Deep Sweep » plus bas |
 | OCTORAIL (projet 5) | https://games.unicorn-geological.ts.net:10000/octorail/ | Caddy (site statique, 127.0.0.1:8794), voir « OCTORAIL » plus bas |
+| TUER HIER (projet 6) | https://games.unicorn-geological.ts.net:10000/tuer-hier/ | `tuer-hier.service` (Node, 127.0.0.1:8795), voir « TUER HIER » plus bas |
 
 Chemin d'une requête sur le Funnel (443) :
 
@@ -100,8 +101,8 @@ Internet -> Funnel Tailscale (10000), / -> ghostline.service (127.0.0.1:8792)
 ```
 
 Le Funnel n'accepte que les ports 443, 8443 et 10000 : les trois sont pris. Sur le port 10000, `/deep-sweep` sert à Deep
-Sweep et `/octorail` à OCTORAIL. Un prochain projet devra passer par un autre sous-dossier du 10000 (même origine que
-Ghostline pour le navigateur) ou par Caddy et un vrai domaine (comme Ascendrya).
+Sweep, `/octorail` à OCTORAIL et `/tuer-hier` à TUER HIER. Un prochain projet devra passer par un autre sous-dossier du 10000
+(même origine que Ghostline pour le navigateur) ou par Caddy et un vrai domaine (comme Ascendrya).
 
 ### Installation (une fois)
 
@@ -162,7 +163,7 @@ sudo systemctl start ghostline
 Retirer le jeu : masquer la carte dans `/admin/jeux`, puis
 `sudo tailscale funnel --https=10000 --set-path / off && sudo systemctl disable --now ghostline ghostline-update.timer ghostline-backup.timer`
 (les données restent dans `/srv/ghostline/data`). Ne pas oublier `--set-path /` : sans lui, Tailscale ferme tout le port 10000,
-Deep Sweep et OCTORAIL compris.
+Deep Sweep, OCTORAIL et TUER HIER compris.
 
 ## Deep Sweep
 
@@ -209,7 +210,7 @@ sudo systemctl start deep-sweep-update                                      # v�
 sudo /usr/local/sbin/deep-sweep-update --force                              # réessayer une version refusée
 ```
 
-Retirer le jeu : masquer la carte dans `/admin/jeux`, puis (Ghostline et OCTORAIL gardent leur adresse) :
+Retirer le jeu : masquer la carte dans `/admin/jeux`, puis (Ghostline, OCTORAIL et TUER HIER gardent leur adresse) :
 
 ```sh
 sudo tailscale funnel --https=10000 --set-path /deep-sweep off
@@ -270,10 +271,81 @@ sudo /usr/local/sbin/octorail-update --force                                # r�
 curl http://127.0.0.1:8794/octorail/version.json                            # version, taille et empreinte en ligne
 ```
 
-Retirer le site : masquer la carte dans `/admin/jeux`, puis (Ghostline et Deep Sweep gardent leur adresse) :
+Retirer le site : masquer la carte dans `/admin/jeux`, puis (Ghostline, Deep Sweep et TUER HIER gardent leur adresse) :
 
 ```sh
 sudo tailscale funnel --https=10000 --set-path /octorail off
 sudo systemctl disable --now octorail-update.timer
 sudo rm /etc/caddy/sites/octorail.caddy && sudo systemctl reload caddy
 ```
+
+## TUER HIER
+
+Action 3D contre la montre, seul ou jusqu'à 8 par salon. Son code est dans un autre dépôt
+([ErwannL/tuer-hier](https://github.com/ErwannL/tuer-hier)), rien n'en est copié ici. Un seul processus Node sans dépendance
+sert la page (39 Mo de fichiers) et relaie les salons en WebSocket, ou par SSE et POST si le WebSocket est bloqué.
+
+```
+Internet -> Funnel Tailscale (10000), /tuer-hier -> tuer-hier.service (127.0.0.1:8795)
+```
+
+Le jeu n'enregistre rien sur le serveur : les salons sont en mémoire et disparaissent avec leur dernier joueur. La progression
+est dans le navigateur, liée à cette adresse : rien à sauvegarder ici, mais changer d'adresse la remettrait à zéro.
+
+Comme son code arrive tout seul d'un dépôt public, le service est verrouillé : aucun fichier modifiable, aucun droit système,
+aucun appel vers Internet ni vers les autres services de la machine, un seul port. Une version du jeu qui voudrait enregistrer
+quelque chose ou appeler un autre site demanderait donc de changer `tuer-hier.service`.
+
+### Installation (une fois)
+
+```sh
+cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/tuer-hier/install.sh
+```
+
+Le script crée l'utilisateur et le service, met le jeu en ligne, ouvre `/tuer-hier` sur le port 10000 puis, en dernier, pose la
+carte sur l'accueil de Kalyos (« Projet 6 » encore provisoire devient Tuer Hier). Il ne touche ni à Caddy ni aux autres jeux.
+Relançable sans risque, mais le jeu redémarre : les parties en cours sont coupées.
+
+### Mise à jour
+
+Pousser sur le dépôt du jeu suffit. Ses GitHub Actions publient le dossier livré, prêt à servir, sur la branche **`games`**
+(réécrite à chaque fois : ne pas y travailler), et `tuer-hier-update.timer` la vérifie toutes les 5 minutes. Si son contenu a
+changé :
+
+1. le serveur l'extrait et le contrôle : aucun lien symbolique, page et scripts présents, serveur lisible par Node, aucune
+   adresse absolue dans la page ;
+2. si quelqu'un est dans un salon, la version attend le passage suivant, une heure au plus (une page oubliée ouverte ne doit
+   pas bloquer les mises à jour) ; le solo n'est pas compté, il se joue dans le navigateur ;
+3. il bascule, redémarre le jeu, puis vérifie `api/info` et la page servie. En cas d'échec, la version précédente revient et le
+   contenu refusé est noté dans `/srv/tuer-hier/failed` (pas réessayé, sauf `--force` ; un nouveau contenu repart de zéro).
+
+**Relais** : tant que le dépôt du jeu ou sa branche `games` n'est pas lisible, le serveur suit la branche `tuer-hier-games` de
+Kalyos, qui a le même contenu. Dès que le dépôt du jeu a répondu une fois, il le note dans `/srv/tuer-hier/depot-du-jeu` et ne
+revient plus jamais au relais : une panne de GitHub remettrait sinon une vieille version. Une version étant désignée par son
+contenu et non par son commit, ce passage ne redémarre rien si les fichiers sont les mêmes. La branche `tuer-hier-games` peut
+ensuite être supprimée.
+
+Les fichiers de `deploy/games/tuer-hier/` ne changent sur le serveur qu'en relançant `install.sh`.
+`.github/workflows/tuer-hier-games.yml` rejoue toute l'installation avec le vrai jeu sur une machine jetable
+(`test-install.sh`) quand ils changent.
+
+### Au quotidien
+
+`/srv/tuer-hier/app` : lien vers la version en ligne (`releases/<arbre git>`, 3 gardées).
+
+```sh
+journalctl -u tuer-hier -u tuer-hier-update                                 # journaux
+curl http://127.0.0.1:8795/tuer-hier/api/info                               # salons et joueurs en ce moment
+sudo systemctl start tuer-hier-update                                       # vérifier tout de suite
+sudo /usr/local/sbin/tuer-hier-update --force                               # sans attendre la fin des parties, ou réessayer une version refusée
+node deploy/games/tuer-hier/smoke.mjs https://games.unicorn-geological.ts.net:10000/tuer-hier/   # essai complet, ne laisse rien derrière lui
+```
+
+Retirer le jeu : masquer la carte dans `/admin/jeux`, puis (Ghostline, Deep Sweep et OCTORAIL gardent leur adresse) :
+
+```sh
+sudo tailscale funnel --https=10000 --set-path /tuer-hier off
+sudo systemctl disable --now tuer-hier tuer-hier-update.timer
+```
+
+Il n'y a rien à garder dans `/srv/tuer-hier`.
