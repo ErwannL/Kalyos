@@ -75,8 +75,10 @@ const Secours = (() => {
     try { o.refaire(); if (etape === 2) o.world.quality(Math.max(0, q - 1)); if (etape === 3) { afficher('L\'image revient', 'Le décor se refait. Un instant.'); progres(0); o.pause(); o.ranimer(Math.max(0, q - 1)).catch(e => noter('Reprise ratée', e.message)).then(() => { if (!perdu) cacher(); }); } } catch (e) { noter('Réparation ratée', e.message); } prochaine = t + 600; return true;
   }
   const dites = new Set();
+  // Où la boucle a échoué, d'après la pile : « car-leger.js:398:15, world.js:195:178 ». Sans cela, un incident noté ne dit pas quoi réparer
+  const lieu = e => [...String(e.stack || '').matchAll(/([\w.-]+\.js)[^:\s]*:(\d+:\d+)/g)].slice(0, 3).map(m => m[1] + ':' + m[2]).join(', ');
   function panne(e, n) {
-    if (!dites.has(e.message)) { dites.add(e.message); console.error(e); } vides++; if (!o || perdu) return; if (n > 2) /* reparer espace lui-même les essais de 1,2 s */ { if (etape > 2 && n > 200 && !o.occupe()) { noter('Boucle en panne', e.message); abandon(); } else reparer('Boucle en panne', performance.now(), '(' + e.message + ')'); }
+    if (!dites.has(e.message)) { dites.add(e.message); console.error(e); } vides++; if (!o || perdu) return; if (n > 2) /* reparer espace lui-même les essais de 1,2 s */ { if (etape > 2 && n > 200 && !o.occupe()) { noter('Boucle en panne', `${e.message} ${lieu(e)}`); abandon(); } else reparer('Boucle en panne', performance.now(), `(${e.message} ${lieu(e)})`); }
   }
 
   /* ---------- 3. veille : deux fois par seconde, même si la boucle est en panne ---------- */

@@ -103,7 +103,7 @@ const World = (canvas) => {
   // Générateur : la voiture se fabrique en plusieurs tranches. enModele : voiture en travaux, rien à dessiner
   let enModele = false, modeleLeger = null; const seul = f => f && (f.etapes ? f.etapes() : (function* () { return f(); })());
   function* useModel(th, souple) {
-    enModele = true; yield* choisirModele(th, souple); enModele = false; modeleLeger = !!leste();
+    enModele = true; do { modeleLeger = !!leste(); yield* choisirModele(th, souple); } while (modeleLeger !== !!leste()); enModele = false; // la qualité a changé de famille pendant les travaux : on refait la bonne, sinon plus rien ne se dessine
   }
   function* choisirModele(th, souple) {
     for (const k in models) montrer(models[k], false); if (flotte) flotte.groupe.visible = leste();
