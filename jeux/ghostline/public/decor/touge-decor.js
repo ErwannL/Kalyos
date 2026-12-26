@@ -1419,7 +1419,7 @@
       s.fragmentShader = s.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-      { vec3 nm=inverseTransformDirection(normal,viewMatrix); float bordL=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);
+      { vec3 nm=inverseTransformDirection(normal,viewMatrix); float bordL=pow(max(0.,1.-abs(dot(normalize(vViewPosition),normal))),3.);
         totalEmissiveRadiance+=diffuseColor.rgb*${k.toFixed(2)}*(vec3(.30,.38,.56)*(.62+.38*nm.y)+vec3(.20,.29,.50)*bordL); }`
       );
     };

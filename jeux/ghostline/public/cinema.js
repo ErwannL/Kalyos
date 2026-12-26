@@ -189,9 +189,11 @@ const Cinema = (() => {
   function podium(T, v, t) {
     // on tourne sur une ellipse dans le repère de la route, resserrée du côté du mur le plus proche
     const i = v.idx, tx = T.TX[i], ty = T.TY[i], off = -(v.x - T.X[i]) * ty + (v.y - T.Y[i]) * tx, a = .5 + t * .3 + .5 * (1 - Math.exp(-t * .8)), c = Math.cos(a) * 5.7, s = Math.sin(a), b = s * borne(T.hw + .4 - Math.sign(s) * off, 1.9, 4.9);
-    const x = v.x + tx * c - ty * b, y = v.y + ty * c + tx * b, e = doux(t / 3.5), z = sol(T, v.x, v.y, i);
+    let x = v.x + tx * c - ty * b, y = v.y + ty * c + tx * b, haut = 0; const e = doux(t / 3.5), z = sol(T, v.x, v.y, i);
+    // jamais dans la falaise ni dans un tas : on revient vers la route, ou on passe au-dessus
+    for (let k = .85; k > .3 && Sim.dist(T, x, y) > T.hw + .8; k -= .12) { x = v.x + (tx * c - ty * b) * k; y = v.y + (ty * c + tx * b) * k; } if (Sim.dist(T, x, y) > T.hw - .2) haut = 1.3; for (const o of T.tas || []) { const d = Math.hypot(x - o.x, y - o.y) - o.r; if (d < 2) haut = Math.max(haut, (o.haut + .3) * (1 - doux((d - .6) / 1.4))); }
     // caméra basse, regard un peu au-dessus du toit : la voiture en bas de l'image, le ciel, les papiers et les fusées en haut
-    return Object.assign(vue([x, sol(T, x, y, i) + mix(.55, 1.05, e) + .25 * Math.sin(t * .45), -y], [v.x, z + mix(1.55, 1.3, e), -v.y], mix(62, 56, e)), { coupe: t < .02 });
+    return Object.assign(vue([x, sol(T, x, y, i) + Math.max(haut, mix(.55, 1.05, e) + .25 * Math.sin(t * .45)), -y], [v.x, z + mix(1.55, 1.3, e), -v.y], mix(62, 56, e)), { coupe: t < .02 });
   }
 
   return { intro, tele, menu, podium, INTRO, PLAN };

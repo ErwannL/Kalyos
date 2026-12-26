@@ -211,7 +211,7 @@ const Garage = (() => {
       return vec3(max(max(co*.97,t*.96),voile*.62*min(1.,s*2.5)),h,clamp(max(co*smoothstep(.12,.5,e),t*.6)*mix(.4,1.,b2),0.,1.));
     }
     vec3 gTerre(vec3 k){return gBoue.w>1.5?gBoue.rgb*(.86+.14*k.y):gBoue.w>.5?gBoue.rgb*(.8+.35*k.y):gBoue.rgb*mix(1.6,.55,k.z)*(.82+.4*k.y);}
-    vec3 gBosse(vec3 N,vec3 vue,float h,float k){vec3 dx=dFdx(vue),dy=dFdy(vue),r1=cross(dy,N),r2=cross(N,dx);float d=dot(dx,r1);vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2)*k;return normalize(abs(d)*N-g);}
+    vec3 gBosse(vec3 N,vec3 vue,float h,float k){vec3 dx=dFdx(vue),dy=dFdy(vue),r1=cross(dy,N),r2=cross(N,dx);float d=dot(dx,r1);vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2)*k;return normalize((abs(d)+1e-12)*N-g);}
     `;
   // Tôle sale : la boue recouvre la couleur, éteint le vernis et donne du relief
   const SALIR = `

@@ -616,7 +616,7 @@
       if (os.x > 4.5 && os.z > .5 && abs(os.z - objet) > .5) { p = vec3(0., 1.1, 0.); return; }
 
       /* ce qui se passe autour : direction des voitures (repère de la personne), envie de s'enflammer, peur */
-      vec2 ici = instanceMatrix[3].xz, av = normalize(instanceMatrix[0].xz), vers = vec2(0.); float tot = 0., envie = 0., peur = 0., gens = jambes == 1. ? 0. : 1.;
+      vec2 ici = instanceMatrix[3].xz, av = instanceMatrix[0].xz / max(length(instanceMatrix[0].xz), 1e-6), vers = vec2(0.); float tot = 0., envie = 0., peur = 0., gens = jambes == 1. ? 0. : 1.;
       for (int i = 0; i < ${N_AUTOS}; i++) { vec2 d = uAuto[i].xy - ici; float l = length(d) + .01, g = uAuto[i].z, w = uAuto[i].w * smoothstep(105., 60., l), u = w / (1. + l * l * .012); vers += u * vec2(dot(d, av), dot(d, vec2(-av.y, av.x))) / l; tot += u; envie = max(envie, w * (smoothstep(.02, .13, g) * (.42 * smoothstep(95., 50., l) + .3 * smoothstep(34., 9., l)) + 1.3 * g * smoothstep(42., 9., l))); peur = max(peur, w * smoothstep(7.5 + 5. * g, 4. + 2.4 * g, l) * smoothstep(.12, .6, g)); }
       for (int i = 0; i < ${N_EV}; i++) { float l = distance(uEv[i].xy, ici), dt = uT - uEv[i].z - l * .016 - .55 * a2; envie = max(envie, uEv[i].w * smoothstep(0., .4, dt) * exp(-max(0., dt) * (.24 + .16 * a3)) * smoothstep(95., 45., l) * 1.35); }
       float voit = clamp(tot * 6., 0., 1.); vers /= max(tot, .0001); float cap = clamp(atan(-vers.y, vers.x + .0001), -1.75, 1.75); voit *= smoothstep(-.85, -.2, vers.x) * gens;
@@ -707,7 +707,7 @@
       const relief = pres ? `#include <normal_fragment_maps>
         if (vAux.w > .5) { // froissé du tissu, en relief
           float h = froisse(vPos) * .0046 * smoothstep(16., 5., length(vViewPosition)); vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition), ca = cross(b, normal), cb = cross(normal, a); float det = dot(a, ca);
-          vec3 g = sign(det) * (dFdx(h) * ca + dFdy(h) * cb); normal = normalize(abs(det) * normal - g);
+          vec3 g = sign(det) * (dFdx(h) * ca + dFdy(h) * cb); normal = normalize((abs(det) + 1e-12) * normal - g);
         }` : '#include <normal_fragment_maps>';
       s.fragmentShader = `varying vec4 vAux; varying vec3 vPos; varying float vMotif, vLum; uniform float uNuit;
         float gr(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -725,7 +725,7 @@
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * vAux.y;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * max(0., -vAux.z);')
         .replace('#include <normal_fragment_maps>', relief)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          float bord = pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.); // liseré : lumière de la ville la nuit, duvet du tissu le jour
+          float bord = pow(max(0., 1. - abs(dot(normal, normalize(vViewPosition)))), 3.); // liseré : lumière de la ville la nuit, duvet du tissu le jour
           totalEmissiveRadiance += diffuseColor.rgb * (max(0., vAux.z) + (vAux.x > .5 && vAux.x < 1.5 ? vec3(.07, .025, .015) : vec3(0.)) + uNuit * .05) + diffuseColor.rgb * mix(vec3(1.), vec3(1., .76, .5), uNuit) * vLum * (.55 + .45 * dot(normal, (viewMatrix * vec4(.0, 1., 0., 0.)).xyz)) + bord * mix(diffuseColor.rgb * .12, vec3(.075, .035, .12), uNuit);`);
     };
     m.customProgramCacheKey = () => 'gensB' + pres; return matieres[pres] = m;
@@ -944,7 +944,7 @@
         else if (k.y < 1.5) { p.x += .09 * sin(uT * 1.3 + k.x * 5.); p.y += .07 * sin(uT * 1.7 + k.x * 3.); e = (.75 + .25 * sin(uT * .6 + k.x * 7.)) * 1.5; t = .13; }
         else { e = 2.1 + .7 * sin(uT * 23. + k.x) * sin(uT * 37.); t = .75; }
         vec4 m = viewMatrix * vec4(p, 1.); vC = teinte * e; gl_Position = e < .02 ? vec4(2., 2., 2., 1.) : projectionMatrix * m; gl_PointSize = clamp(t * projectionMatrix[1][1] * uH / max(.5, -m.z), 1.6, uH * .09);
-      }`, fragmentShader: 'varying vec3 vC; void main() { float d = length(gl_PointCoord - .5) * 2., a = max(0., 1. - d); gl_FragColor = vec4(vC * (a * a * .55 + smoothstep(.34, .1, d) * 1.6), 1.); }' });
+      }`, fragmentShader: 'varying vec3 vC; void main() { float d = length(gl_PointCoord - .5) * 2., a = max(0., 1. - d); gl_FragColor = vec4(vC * (a * a * .55 + smoothstep(.34, .1, d) * 1.6), 1.);\n#include <sortie_saine>\n}' });
     const q = new THREE.Points(g, matEclats); q.frustumCulled = false; q.renderOrder = 4; q.userData.mobile = true; ctx.grp.add(q); ctx.tick(() => { hauteurVue.value = innerHeight * .5 * Math.min(devicePixelRatio || 1, 1.5); }); return q;
   }
   // Fumigènes tenus à bout de bras au dernier rang : peu de bouffées, transparentes, poussées vers l'extérieur de la piste et effacées de tout près
@@ -955,7 +955,7 @@
     matFumee = matFumee || new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: temps, uNuit: nuit }, vertexShader: `attribute vec3 iP, iC; attribute vec4 iK; uniform float uT, uNuit; varying vec2 vQ; varying vec4 vC;
       void main() { float a = fract(uT * .17 + iK.x); vec3 p = iP + vec3(iK.z, 0., iK.w) * (.2 + 3.4 * a * a) + vec3(sin(iK.y + a * 4.), 0., cos(iK.y + a * 3.)) * .45 * a; p.y += 3.1 * a - .9 * a * a; vec4 m = viewMatrix * vec4(p, 1.); float t = .22 + 1.35 * a, c = cos(iK.y + a), s = sin(iK.y + a), d = -m.z; m.xy += position.xy * t; vQ = mat2(c, s, -s, c) * position.xy;
         vC = vec4(mix(iC, vec3(dot(iC, vec3(.33))), .25 + .3 * a) * mix(.95, .42, uNuit), .34 * smoothstep(0., .08, a) * (1. - a) * (1. - .55 * a) * smoothstep(4., 15., d) * smoothstep(260., 120., d)); gl_Position = projectionMatrix * m; }`,
-      fragmentShader: 'varying vec2 vQ; varying vec4 vC; void main() { float r = length(vQ), n = .75 + .25 * sin(vQ.x * 5. + sin(vQ.y * 4.)) * sin(vQ.y * 6. + 1.); gl_FragColor = vec4(vC.rgb * (.85 + .2 * vQ.y), vC.a * smoothstep(1., .15, r) * n); }' });
+      fragmentShader: 'varying vec2 vQ; varying vec4 vC; void main() { float r = length(vQ), n = .75 + .25 * sin(vQ.x * 5. + sin(vQ.y * 4.)) * sin(vQ.y * 6. + 1.); gl_FragColor = vec4(vC.rgb * (.85 + .2 * vQ.y), vC.a * smoothstep(1., .15, r) * n);\n#include <sortie_saine>\n}' });
     const m = new THREE.Mesh(g, matFumee); m.frustumCulled = false; m.renderOrder = 5; m.userData.mobile = true; m.userData.reflet = false; ctx.grp.add(m);
   }
   // Lampions de papier tendus entre des piquets, derrière les groupes : la nuit, ce sont eux qui éclairent les visages

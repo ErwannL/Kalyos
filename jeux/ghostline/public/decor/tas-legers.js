@@ -359,7 +359,7 @@ const TasLegers = (() => {
     if (mat1) return mat1; mat1 = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, vertexColors: true }); mat1.onBeforeCompile = s => {
       s.uniforms.uH = heure; s.vertexShader = COMMUN + `attribute vec3 aCo;attribute vec4 aTo;mat3 tourner(vec3 a,float t){float c=cos(t),s=sin(t),k=1.-c;return mat3(c+a.x*a.x*k,a.x*a.y*k+a.z*s,a.x*a.z*k-a.y*s,a.x*a.y*k-a.z*s,c+a.y*a.y*k,a.y*a.z*k+a.x*s,a.x*a.z*k+a.y*s,a.y*a.z*k-a.x*s,c+a.z*a.z*k);}\n` + s.vertexShader
         .replace('#include <color_vertex>', 'vColor=color*aCo;')
-        .replace('#include <beginnormal_vertex>', `float t=max(0.,uH-aDe.w),dure=aTo.y,k=aSol.y,vt=aSol.z,ex=(1.-exp(-k*t))/k;vec3 c=aDe.xyz+aVi.xyz*ex;c.y=aDe.y+(aVi.y+vt)*ex-vt*t;
+        .replace('#include <beginnormal_vertex>', `float t=max(0.,uH-aDe.w),dure=aTo.y,k=max(aSol.y,.01),vt=aSol.z,ex=(1.-exp(-k*t))/k;vec3 c=aDe.xyz+aVi.xyz*ex;c.y=aDe.y+(aVi.y+vt)*ex-vt*t;
           float sol=mix(aDe.y,aSol.x,min(1.,ex*k*1.2)),h=max(0.,c.y-aSol.x),libre=smoothstep(0.,.5,h),q=aVi.w*6.283;
           c.x+=(sin(t*2.3+q)*.34+sin(t*1.1+q*3.)*.4)*aTo.x*libre*min(1.,t*2.);c.z+=(cos(t*2.1+q*2.)*.34+cos(t*1.3+q)*.4)*aTo.x*libre*min(1.,t*2.);c.y+=sin(t*4.6+q)*.07*libre;
           float vieux=t-dure,pose=1.-smoothstep(0.,.22,h);c.y=max(c.y,aSol.x+.025+aVi.w*.03);
@@ -372,7 +372,7 @@ const TasLegers = (() => {
   function matPoudre() {
     if (mat2) return mat2; mat2 = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, vertexColors: true }); mat2.onBeforeCompile = s => {
       s.uniforms.uH = heure; s.vertexShader = COMMUN + 'attribute vec3 aCo;attribute vec4 aTo;varying vec2 vQ;\n' + s.vertexShader.replace('#include <color_vertex>', 'vColor=aCo;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);')
-        .replace('#include <begin_vertex>', `float t=max(0.,uH-aDe.w),k=aSol.y,ex=(1.-exp(-k*t))/k,u=t/aTo.y,a=aVi.w*6.28+t*(aVi.w-.5);vec3 c=aDe.xyz+aVi.xyz*ex;c.y=max(c.y-aSol.z*t*t*.5,aSol.x+.12);vQ=position.xy;vVie=aDe.w<=0.||uH<aDe.w||u>1.?0.:aTo.x*pow(1.-u,1.6)*min(1.,t*14.);
+        .replace('#include <begin_vertex>', `float t=max(0.,uH-aDe.w),k=max(aSol.y,.01),ex=(1.-exp(-k*t))/k,u=t/max(aTo.y,.01),a=aVi.w*6.28+t*(aVi.w-.5);vec3 c=aDe.xyz+aVi.xyz*ex;c.y=max(c.y-aSol.z*t*t*.5,aSol.x+.12);vQ=position.xy;vVie=aDe.w<=0.||uH<aDe.w||u>1.?0.:aTo.x*pow(max(0.,1.-u),1.6)*min(1.,t*14.);
           vec2 p=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy*aSol.w*(.45+1.5*sqrt(u))*(vVie>0.?1.:0.);vec3 D=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x),U=vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y);vVie*=smoothstep(1.2,4.5,distance(cameraPosition,c));vec3 transformed=c+D*p.x+U*p.y;`);
       s.fragmentShader = 'varying float vVie;varying vec2 vQ;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat ra=length(vQ),gr=.5+.5*sin(vQ.x*7.+sin(vQ.y*6.+vVie*3.)*1.5)*cos(vQ.y*8.+vQ.x*3.);diffuseColor.a*=vVie*smoothstep(1.,.15,ra+gr*.28);if(diffuseColor.a<.004)discard;');
     }; mat2.customProgramCacheKey = () => 'poudre-tas'; return mat2;

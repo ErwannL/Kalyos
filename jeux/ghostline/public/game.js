@@ -9,7 +9,7 @@
   const { sec, nombre } = Format, val = (t, d) => Format.valeur(track, t, d), signe = (d, n) => Format.signe(track, d, n);
   const de = n => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(n) ? 'd\'' : 'de ') + n;
   // Modules facultatifs : le jeu tourne aussi sans eux
-  const SON = typeof Son !== 'undefined' ? Son : null, CINE = typeof Cinema !== 'undefined' ? Cinema : null, GAR = typeof Garage !== 'undefined' ? Garage : null, AMIS = typeof Salon !== 'undefined' ? Salon : null, DEP = typeof Depart !== 'undefined' ? Depart : null, ECOLE = typeof Ecole !== 'undefined' ? Ecole : null, COUP = typeof Coups !== 'undefined' ? Coups : null, CHAP = typeof Chapeaux !== 'undefined' ? Chapeaux : null;
+  const SON = typeof Son !== 'undefined' ? Son : null, CINE = typeof Cinema !== 'undefined' ? Cinema : null, GAR = typeof Garage !== 'undefined' ? Garage : null, AMIS = typeof Salon !== 'undefined' ? Salon : null, DEP = typeof Depart !== 'undefined' ? Depart : null, ECOLE = typeof Ecole !== 'undefined' ? Ecole : null, COUP = typeof Coups !== 'undefined' ? Coups : null, CHAP = typeof Chapeaux !== 'undefined' ? Chapeaux : null, SEC = typeof Secours !== 'undefined' ? Secours : null;
   const son = (f, ...a) => { try { SON?.[f]?.(...a); } catch (e) { console.warn('son', e.message); } }, jouer = (nom, o) => son('jouer', nom, o);
 
   let world;
@@ -95,8 +95,8 @@
   // Construit le décor du circuit : morceau par morceau si world sait le faire. L'image s'arrête pendant ce temps, l'écran de chargement avance.
   let chantier = 0; // nombre de constructions en cours : une nouvelle annule la précédente, et l'image ne reprend qu'après la dernière
   async function decor(avant) {
-    chantier++; try { avant?.(); if (world.charger) await world.charger(track, p => Menu.progres(p)); else if (!avant) world.setTrack(track); }
-    catch (e) { console.warn('décor', e.message); world.setTrack(track); } finally { chantier--; COUP?.monter(track, { niveau: world.level }); snap = true; last = performance.now(); slow = frame = 0; }
+    chantier++; try { avant?.(); if (world.charger) await world.charger(track, p => { Menu.progres(p); SEC?.progres(p); }); else if (!avant) world.setTrack(track); }
+    catch (e) { console.warn('décor', e.message); if (!world.perdu) world.setTrack(track); /* contexte perdu : secours.js refera le décor à son retour */ } finally { chantier--; COUP?.monter(track, { niveau: world.level }); snap = true; last = performance.now(); slow = frame = 0; }
   }
   // Saison : le décor est refait une fois le choix posé, pas à chaque cran
   let saisonT = 0;
@@ -551,7 +551,7 @@
   let regardAvant = 'retour';
   function verrouiller() { const c = REG.camera; if (c.regard === 'verrou') c.regard = regardAvant; else { regardAvant = c.regard; c.regard = 'verrou'; } appliquer(); annoncer(views[0], c.regard === 'verrou' ? 'Caméra verrouillée' : 'Caméra libre', '', 'petit'); jouer('onglet'); }
   const conduit = () => phase === 'labo' || phase === 'course' && !!race && Regard.estVue(camMode);
-  Regard.brancher($('view'), conduit, (x, y) => { const R = RECTS(views.length || 1), i = R.findIndex(r => x >= r[0] * innerWidth && x < (r[0] + r[2]) * innerWidth && y >= r[1] * innerHeight && y < (r[1] + r[3]) * innerHeight); return Math.max(0, i); });
+  const brancherToile = () => Regard.brancher($('view'), conduit, (x, y) => { const R = RECTS(views.length || 1), i = R.findIndex(r => x >= r[0] * innerWidth && x < (r[0] + r[2]) * innerWidth && y >= r[1] * innerHeight && y < (r[1] + r[3]) * innerHeight); return Math.max(0, i); }); brancherToile();
   $('bCam').onclick = nextCam; const tog = (id, f) => $(id).onclick = () => $(id).setAttribute('aria-pressed', f()); tog('bLine', () => (lineFor = undefined, showLine = !showLine)); tog('bRays', () => showRays = !showRays);
   let sure = 0; $('bReset').onclick = () => { const b = $('bReset'); if (!sure) { b.textContent = 'Effacer cet apprentissage ?'; sure = setTimeout(() => { sure = 0; b.textContent = 'Repartir de zéro'; }, 3000); return; } clearTimeout(sure); sure = 0; b.textContent = 'Repartir de zéro'; load(track.id, true); pack(); };
   const more = $('more'); if (etroit.matches || innerHeight < 481) more.open = false; more.ontoggle = () => { chartGen = -1; if (phase === 'labo') ui(); };
@@ -593,11 +593,13 @@
   function menager(raw) {
     const c = phase === 'course' || phase === 'intro'; if (!c) { lent = 0; gene = false; } else if (raw < 400) { lent = lent * .96 + raw * .04; if (lent > 21) gene = true; } Equipe.pause(gene || document.hidden);
   }
-  function tick(now) {
-    requestAnimationFrame(tick); if (world.saute?.(now - last)) return; const raw = now - last, dt = Math.min(.1, Math.max(0, raw / 1000)); last = now; horloge += dt;
+  let rates = 0; // images ratées de suite
+  function tick(now) { requestAnimationFrame(tick); try { boucle(now); } catch (e) { if (!SEC) throw e; SEC.panne(e, ++rates); } }
+  function boucle(now) {
+    if (world.saute?.(now - last)) return; const raw = now - last, dt = Math.min(.1, Math.max(0, raw / 1000)); last = now; horloge += dt;
     if (chantier) { Menu.image(now, dt); planAvant = null; return; }
     if (world.adapter) { const q = world.adapter(raw - simMs); if (auto === 'auto' && q < world.level) { world.quality(q); slow = frame = 0; } }
-    if (auto === 'auto' && raw < 400) { if (!frame) depuisQ = 0; depuisQ += raw; const k = Math.min(.1, raw / 550); slow += (Math.min(100, raw - simMs) - slow) * k; if (world.level > 1 && slow > 25 && depuisQ > (slow > 45 ? 1300 : 2500)) { world.quality(slow > 60 ? 1 : world.level - 1); slow = 0; frame = -1; } } simMs = 0; frame++; if (COUP) COUP.rythme = replay ? replay.vite * (replay.mem?.ralenti ?? 1) : phase === 'pause' && !race?.salon ? 0 : lenteur; menager(raw);
+    if (auto === 'auto' && raw < 400) { if (!frame) depuisQ = 0; depuisQ += raw; const k = borne(raw / 550, 0, .1); slow += (Math.min(100, raw - simMs) - slow) * k; if (world.level > 1 && slow > 25 && depuisQ > (slow > 45 ? 1300 : 2500)) { world.quality(slow > 60 ? 1 : world.level - 1); slow = 0; frame = -1; } } simMs = 0; frame++; if (COUP) COUP.rythme = replay ? replay.vite * (replay.mem?.ralenti ?? 1) : phase === 'pause' && !race?.salon ? 0 : lenteur; menager(raw);
     if (conduit()) for (let i = 0; i < Math.max(1, views.length); i++) Regard.lire(i, views[i]?.h.dev || 'tout', dt, Input.pads()); else if (phase !== 'pause') Regard.remettre();
     Menu.image(now, dt); const dots = [], sons = []; let f = null, seen = null, cam = null, inset = 0, low = 0;
     for (const [p, c] of parked) world.put(p, c, true);
@@ -615,7 +617,7 @@
     }
     else if (race && parVue()) { const regle = Menu.plateau === 'camera', c = regle && views.length < 2 ? Menu.cadre() : [0, 0]; views.forEach((v, i) => world.camera(camMode, v.f, phase === 'pause' && !race.salon && !regle ? 0 : dt, snap, c[0], c[1], i)); }
     else world.camera(camMode, f, dt, snap, inset, low, 0);
-    snap = false; CHAP?.fin(); world.flush(); if (world.render() !== false) Passage.image(); AMIS?.image(world); if (frame % 2 && (phase === 'course' || phase === 'labo' || phase === 'pause')) drawMap(dots);
+    snap = false; CHAP?.fin(); world.flush(); { const r = world.render(), vue = r !== false; if (vue) { rates = 0; Passage.image(); } SEC?.image(vue, r === true); } AMIS?.image(world); if (frame % 2 && (phase === 'course' || phase === 'labo' || phase === 'pause')) drawMap(dots);
     image(dt, sons, f, camMode === 'capot' && race); if (now - saved > 8000 && !(race && !race.over)) { saved = now; pack(); } if (phase === 'menu' && frame % 15 === 0 && !AMIS?.actif()) { if (Menu.ecran === 'salon' && picked?.has('niveau') && bande.L.length < 3) adversaires(1); else apprendreFiches(); } // en salon, aucun calcul qui fige : le départ est commun
   }
   /* Menus : d'un plan à l'autre, la caméra glisse si elle tourne autour de la même voiture, sinon les deux images se fondent. */
@@ -682,6 +684,15 @@
     fantomeBut, REG, PLACES, AI, BOSS, sec, tactile: () => tactile, plein: Mobile.plein, esc, de, pluriel, label, colorOf, deBase, rivals, rowsOf, son, jouer, askName, fermerNom, charger, startRace, openGrid, pause, reprendre, quitter, finSalon, commandes, enFond, annoncer: (t, s, c) => annoncer(views[0], t, esc(s), c), saison, labo, revoir, finRevoir, choisirQ, passer: () => { if (intro) { intro.passe = true; finIntro(); } }, setQ, appliquer, bouton, reveiller, orbite, garage: GAR,
   });
   Mobile.init({ REG, tactile: () => tactile, get phase() { return phase; }, get race() { return race; }, get track() { return track; }, appliquer, pause, jouer, redessiner: () => { if (Menu.ecran) Menu.maj(); }, replacer: () => { layout(); if (Menu.ecran) Menu.maj(); } });
+  SEC?.init({
+    world, vues: () => RECTS(views.length || 1), occupe: () => !!(enCharge || chantier), pause: () => { if (!race?.salon) pause(); }, dire: t => Mobile.dire(t, 3500), liberer: () => Passage.liberer(), refaire: () => { world.refaire(); snap = true; },
+    etat: () => ({ circuit: track?.id, saison: Saison.actuelle, metre: Math.round(race?.humans[0]?.c.s || 0), vue: camMode, phase, qualite: `${auto === 'auto' ? 'auto ' : ''}${world.level}`, echelle: world.echelle, carte: world.profil?.carte || '', textures: world.info?.memory.textures, geometries: world.info?.memory.geometries, enCourse: !!race && /course|pause|intro|fin/.test(phase), salon: !!race?.salon }),
+    async ranimer(q) { if (world.profil) world.profil.conseil = Math.min(world.profil.conseil, q); world.quality(q, true); world.views(RECTS(views.length || 1)); await decor(); },
+    toileNeuve() { // le navigateur ne rend pas le contexte : toile et rendu neufs, sous le même objet world pour tous les modules
+      const v = $('view'), n = v.cloneNode(false); try { const w = World(n); world.abandonner(); v.replaceWith(n); Object.defineProperties(world, Object.getOwnPropertyDescriptors(w)); } catch (e) { console.warn('toile neuve', e.message); return false; }
+      Passage.init({ world, vue: n, calme, son: (f, ...a) => son(f, ...a) }); brancherToile(); return true;
+    },
+  });
   let id0 = store.get('v') === 2 && store.get('last') || 'stade'; if (!Circuits.valable(id0)) id0 = 'stade'; /* première visite : le circuit le plus simple */ store.set('v', 2); setQ(auto); Menu.chargement(id0, true);
   const debut = enCharge = { id: id0 }; debut.p = new Promise(ok => setTimeout(async () => { await decor(() => load(id0, false, !!world.charger)); if (enCharge === debut) enCharge = null; appliquer(); setSpeed(3); $('bCam').textContent = 'Vue : ' + CAMS[camMode].toLowerCase(); last = performance.now(); if (!enCharge) Menu.chargement(null); Menu.aller('titre'); (document.fonts?.ready || Promise.resolve()).then(() => { chartGen = -1; }); requestAnimationFrame(tick); Scores.flush(); window.__dbg.pret = true; ok(); }, 60));
   window.__dbg = { quitter, versPodium: () => versPodium(race), get T() { return T; }, get race() { return race; }, get views() { return views; }, get reperes() { return reperes; }, commandes, get phase() { return phase; }, get res() { return res; }, get replay() { return replay; }, crunch, world, startRace, openGrid, pause, revoir, charger };

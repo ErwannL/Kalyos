@@ -1,5 +1,5 @@
 /* Page « Données et confidentialité » : copie et effacement des données d'un pilote (API export et supprimer de server.js),
-   et de ce que garde le navigateur (clés mcia:*, voir scores.js). */
+   et de ce que garde le navigateur (clés mcia:*, voir scores.js, et ghostline:*, voir secours.js). */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id), form = $('f'), buttons = form.querySelectorAll('button');
@@ -22,6 +22,6 @@
   };
   twice($('sup'), 'Appuie encore pour effacer', () => ask('supprimer', () => 'Ton pseudo et tes temps sont effacés du serveur.'));
   twice($('nav'), 'Appuie encore pour effacer', () => {
-    try { for (const k of Object.keys(localStorage)) if (k.startsWith('mcia:')) localStorage.removeItem(k); say($('etatNav'), 'Ce navigateur ne garde plus rien du jeu. Ferme les autres onglets de Ghostline, sinon ils peuvent réécrire leurs réglages.'); } catch { say($('etatNav'), 'Le stockage de ce navigateur est inaccessible.', true); }
+    try { for (const k of Object.keys(localStorage)) if (/^(mcia|ghostline):/.test(k)) localStorage.removeItem(k); say($('etatNav'), 'Ce navigateur ne garde plus rien du jeu. Ferme les autres onglets de Ghostline, sinon ils peuvent réécrire leurs réglages.'); } catch { say($('etatNav'), 'Le stockage de ce navigateur est inaccessible.', true); }
   });
 })();

@@ -143,7 +143,7 @@
           float ng=smoothstep(uNeige-16.,uNeige+12.,P.y+(grand.r-.5)*26.+(moyen.r-.5)*9.)*smoothstep(.42,.74,N0.y+(moyen.a-.5)*.3+(fin.r-.5)*.15);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.44,.50,.60)*(.85+.3*fin.r),ng);mouille*=1.-ng;`)
         // clair de lune dans la matière : les versants à l'ombre restent lisibles
-        .replace('#include <emissivemap_fragment>', 'vec3 nLune=inverseTransformDirection(normal,viewMatrix);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.40,.48,.66)*(.6+.4*nLune.y)+vec3(.16,.25,.45)*pow(1.-abs(dot(normalize(vViewPosition),normal)),3.));')
+        .replace('#include <emissivemap_fragment>', 'vec3 nLune=inverseTransformDirection(normal,viewMatrix);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.40,.48,.66)*(.6+.4*nLune.y)+vec3(.16,.25,.45)*pow(max(0.,1.-abs(dot(normalize(vViewPosition),normal))),3.));')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.97,.62,mouille);')
         .replace('#include <normal_fragment_maps>', `
           vec3 pente=vec3(0.);float pres=1./(1.+dCam*.012);
@@ -348,7 +348,7 @@
           float nu=nuage(d);vec3 cn=mix(vec3(.020,.030,.055),vec3(.34,.38,.45),pow(L,14.)*.75+pow(L,3.)*.10+.03);
           c=mix(c,cn,nu*.62);
           // halo : aura large, couronne irisée
-          float a=acos(min(1.,L));c+=vec3(.16,.20,.30)*exp(-a*9.)*.85+vec3(.55,.53,.48)*exp(-a*30.)*.5+vec3(.05,.035,.025)*exp(-pow((a-.125)*46.,2.));
+          float a=acos(min(1.,L));c+=vec3(.16,.20,.30)*exp(-a*9.)*.85+vec3(.55,.53,.48)*exp(-a*30.)*.5+vec3(.05,.035,.025)*exp(-2116.*(a-.125)*(a-.125));
           c+=vec3(.9,1.,1.3)*(file(d,0.)+file(d,1.)+file(d,2.))*(1.-nu);
           gl_FragColor=vec4(c,1.);${FIN}}`,
     })), { noRecv: 1 }); voute.frustumCulled = false; voute.renderOrder = -9;
