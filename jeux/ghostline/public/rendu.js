@@ -517,7 +517,7 @@ const Rendu = env => {
       for (const c of o.children) if (c.isReflector || c.userData.reflet === false || c.userData.part === 'gens' || (!c.castShadow && poids(c) > 60000)) cacher(c);
     }
     const auto = R.shadowMap.autoUpdate, ac = R.autoClear; R.shadowMap.autoUpdate = false; R.autoClear = true; S.cam.position.copy(S.pos); S.cam.updateMatrixWorld(true);
-    const plus = env.plus && env.plus(); if (plus) plus.sonde(S.pos); for (const f of faces) { R.setRenderTarget(S.rt, f); R.render(scene, S.cam.children[f]); } if (plus) plus.rendre();
+    const plus = env.plus && env.plus(); if (plus) plus.sonde(S.pos); for (const f of faces) { R.setRenderTarget(S.rt, f); GA.image(true); try { R.render(scene, S.cam.children[f]); } finally { GA.image(false); } } if (plus) plus.rendre();
     R.shadowMap.autoUpdate = auto; R.autoClear = ac; for (const o of caches) o.visible = true;
   }
   function filtrer() { const S = sonde; if (S.vieux !== S.neuf) S.vieux.dispose(); S.vieux = S.neuf; S.neuf = S.pm.fromCubemap(S.rt.texture); S.k = 0; }
@@ -530,7 +530,7 @@ const Rendu = env => {
   function actualiserSonde(dt, cam) {
     const S = sonde; if (niveau < 3 || !hdr || !cam || mode === 'circuit' || !soleil || !soleil.shadow.map || !scene.environment) { if (S.mix && niveau < 3) habillerAutos(null); return; }
     const a = memo.autos[0], d = a && a.d < 30 ? S1.set(a[0], a[1] + .5, a[2]) : S1.copy(cam.position); let loin = d.distanceTo(S.pos);
-    if (!S.cam) { S.rt = new THREE.WebGLCubeRenderTarget(128, { format: THREE.RGBAFormat, type: THREE.HalfFloatType }); S.cam = new THREE.CubeCamera(.6, 3500, S.rt); S.pm = new THREE.PMREMGenerator(R); }
+    if (!S.cam) { S.rt = new THREE.WebGLCubeRenderTarget(128, { format: THREE.RGBAFormat, type: THREE.HalfFloatType }); S.cam = new THREE.CubeCamera(.6, 3500, S.rt); S.pm = S.pm || new THREE.PMREMGenerator(R); }
     const direct = mode === 'vitrine' || typeof Race === 'undefined', saut = d.distanceTo(S.ici) > 60; // sans le jeu (outils photo) : direct aussi
     S.ici.copy(d);
     if (S.neuve) { S.neuve = false; S.face = -1; loin = 1e9; amorcer(); }
@@ -551,6 +551,7 @@ const Rendu = env => {
   }
   const nombre = (v, d) => Number.isFinite(v) ? v : d; // une force ou une durée indéfinie resterait dans l'image pour toujours
 
+  let repete = false; const GA = Appareil.garder(R); // une matière pas encore prête ne fige pas l'image : voir decor/tri.js
   const api = {
     ambiance: () => amb, // réglages en cours, modifiables pour les essais
     render() {
@@ -559,7 +560,7 @@ const Rendu = env => {
       actualiserSonde(dt, seule);
       for (const v of vues) {
         rectGL(v, rect); if (niveau < 2) rect.multiplyScalar(echelle); cadrer(rtS, rect); if (v === vues[0]) jeter(0); if (fin) v.cam.layers.enable(COUCHE); else v.cam.layers.disable(COUCHE); voile.visible = fin;
-        R.setRenderTarget(rtS); R.autoClear = true; v.setup(); placerOmbres(v.cam); if (phare) phare.intensity *= (amb.phares || 1) * (phareNeige ? .42 : 1); R.render(scene, v.cam); if (rtAir) air = lumiereAir(v.cam);
+        R.setRenderTarget(rtS); R.autoClear = true; v.setup(); placerOmbres(v.cam); if (phare) phare.intensity *= (amb.phares || 1) * (phareNeige ? .42 : 1); GA.image(true); try { R.render(scene, v.cam); } finally { GA.image(false); } if (rtAir) air = lumiereAir(v.cam);
       }
       voile.visible = false; if (niveau > 2) { Rendu.ecran.eC.value = rtS.texture; Rendu.ecran.eZ.value = rtS.depthTexture; } jeter(1); if (H.length) halo();
       if (L) { uMes.t.value = rtS.texture; uMes.av.value = L[0].texture; uMes.k.value = neuf ? 1 : 1 - Math.exp(-dt * 1.3); dessiner(mesurer, L[1]); L.reverse(); uF.tL.value = L[0].texture; neuf = false; }
@@ -578,6 +579,8 @@ const Rendu = env => {
       }
       R.setScissorTest(false); R.setViewport(0, 0, w, h); R.autoClear = auto;
     },
+    // À blanc, pendant le chargement : toutes les passes finales, et le reflet de la voiture en qualité maximum (voir Appareil.prechauffer)
+    repeter() { api.render(); if (niveau > 2 && hdr && H.length) { if (!sonde.pm) sonde.pm = new THREE.PMREMGenerator(R); if (!repete) { repete = true; sonde.pm.compileCubemapShader(); } if (scene.environment) { amorcer(); habillerAutos(null); } } neuf = true; memo.ok = false; sonde.neuve = true; },
     setSize(w, h, ratio) { W = Math.max(1, Math.floor(w * ratio)); Ht = Math.max(1, Math.floor(h * ratio)); if (rtS) tailles(); else creer(); },
     quality(level) { if (level === niveau && rtS) return; niveau = Math.max(0, Math.min(3, level)); if (niveau > 1) echelle = 1; creer(); },
     // Part de la résolution réellement dessinée, 0,5 à 1 (qualités 0 et 1 seulement) ; ne recrée rien

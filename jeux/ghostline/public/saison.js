@@ -185,11 +185,12 @@ const Saison = (() => {
 
   /* ================= habillage : appelé par Decor en dernier, pour les quatre mondes ================= */
   const VEGETAL = new Set(['terrain', 'ciel', 'horizon', 'flore', 'plantes']), SANS = new Set(['gens', 'route', 'traces', 'feuilles', 'saison', 'ombres']);
-  function habiller(ctx) {
+  function* habiller(ctx) {
     const s = actuelle(), { th, grp } = ctx;
     // les matières déjà vues une autre saison reviennent à leur état d'origine en été
     grp.traverse(q => { if (!q.material) return; let r = q; while (r.parent && r.parent !== grp) r = r.parent; const part = r.userData.part || ''; for (const m of [].concat(q.material)) if (vues.has(m)) enneiger(m); else if (s !== 'ete' && !SANS.has(part) && !(m.transparent && m.opacity < .9)) enneiger(m, { ...(VEGETAL.has(part) && { vegetal: 1, seuil: .5 }), ...(th === 'canyon' && { force: .95, seuil: .66, fondu: .2, plaques: 1.1 }) }); });
     if (s === 'ete') return; if (th === 'stade' && s !== 'hiver' && typeof RouteKit !== 'undefined') enneiger(RouteKit.solHerbe(), { vegetal: 1 }); // la pelouse prend les teintes de la forêt
+    { const G = Appareil.garder(ctx.R); if (G.parallele && Decor.etat.souple) { G.blanc(() => abris(ctx)); if (G.attente.size) yield G.tous(); } }
     abris(ctx);
     if (s === 'hiver') {
       if (ctx.rain) ctx.grp.children.filter(q => q.material && q.material.uniforms && q.material.uniforms.o === ctx.rain.material.uniforms.o).forEach(q => { ctx.grp.remove(q); q.geometry.dispose(); }); // la neige remplace la pluie

@@ -1,7 +1,7 @@
 /* Rendu 3D. Repère : sim (x, y, altitude z) -> three (x, z, -y). Trois ambiances : stade, tokyo, touge. */
 const World = (canvas) => {
   const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // l'écran ne reçoit que la passe finale : l'anticrénelage se fait avant
-  const profil = Appareil.lire(R.getContext()), small = profil.mobile || Math.min(innerWidth, innerHeight) < 600; Appareil.legerete(); Appareil.instances(R);
+  const profil = Appareil.lire(R.getContext()), small = profil.mobile || Math.min(innerWidth, innerHeight) < 600; Appareil.legerete(); const garde = Appareil.garder(R); Garage.paliers = garde.parallele; Appareil.instances(R);
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
   // Carte d'ombre : seulement les tranches et les objets de la zone du soleil (voir Tranches dans tri.js)
   const brancherOmbres = () => { const S = R.shadowMap, rendre = S.render; S.render = function (L, sc, c) { const p = sc === scene && tri && tri.plus; if (!p || !L.length || !S.enabled || !S.autoUpdate && !S.needsUpdate) return rendre.call(S, L, sc, c); p.ombres(sun); rendre.call(S, L, sc, c); p.rendre(); }; }; brancherOmbres(); // à refaire après une perte du contexte : three repart d'une carte d'ombre neuve
@@ -34,7 +34,7 @@ const World = (canvas) => {
   const skyM = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: C }, b: { value: C }, c: { value: C } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;uniform vec3 a,b,c;void main(){float h=normalize(d).y;vec3 k=h<.22?mix(c,b,smoothstep(-.02,.22,h)):mix(b,a,smoothstep(.22,.8,h));gl_FragColor=vec4(k,1.);\n#include <encodings_fragment>\n}' });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 20), skyM); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
   let pm = new THREE.PMREMGenerator(R), envs = {}; const probe = new THREE.LightProbe(), probes = {}; // probe : même lumière que l'image d'ambiance, en 9 couleurs (qualités 0 et 1)
-  function env(th) {
+  function env(th, blanc) {
     const cle = th + Saison.actuelle, froid = Saison.actuelle === 'hiver'; if (envs[cle]) return envs[cle]; const s = new THREE.Scene(), m = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), skyM); s.add(m); const add = (c, k, x, y, z, w, h) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glow(c, k, { side: THREE.DoubleSide })); q.position.set(x, y, z); q.lookAt(0, 0, 0); s.add(q); };
     const g = new THREE.Mesh(new THREE.CircleGeometry(48, 24).rotateX(-Math.PI / 2), glow(froid ? { stade: '#b9c6d8', canyon: '#a58c90', boue: '#8f9aa6', touge: '#26344f', tokyo: '#1d2036' }[th] : th === 'canyon' ? '#8a4a2a' : th === 'boue' ? '#2c2f1c' : th === 'stade' ? '#59803a' : '#0b0d16')); g.position.y = -3; s.add(g);
     if (th === 'stade') add('#fff6df', 14, 18, 30, 12, 12, 12);
@@ -42,7 +42,7 @@ const World = (canvas) => {
     if (th === 'canyon') { add('#ffd9a0', 16, -26, 14, 14, 10, 10); add('#ffb072', 3, 20, 8, -20, 30, 8); }
     if (th === 'boue') add('#ffe3ac', 11, 20, 24, -22, 9, 9);
     if (th === 'touge') { add('#dbe7ff', 16, -20, 26, -12, 7, 7); add('#ffd9a0', 4, 16, 12, 6, 5, 3); }
-    probes[cle] = Appareil.harmoniques(s, skyM); return envs[cle] = pm.fromScene(s, .03).texture;
+    probes[cle] = Appareil.harmoniques(s, skyM); if (blanc) return garde.blanc(() => pm.fromScene(s, .03)).dispose(); return envs[cle] = pm.fromScene(s, .03).texture;
   }
 
   /* ---------- voitures ---------- */
@@ -327,7 +327,7 @@ const World = (canvas) => {
   function* batir(t, souple) { // chaque `yield` est un moment où l'on peut rendre la main à la page
     T = t; th = t.theme; TH = Saison.themes(th, THEMES[th]); const HW = t.hw; if (ctx && ctx.mirror) ctx.mirror.getRenderTarget().dispose(); ancien = level < 2 || souple ? Appareil.inventaire(scene, R) : null; if (ancien && level > 1) ancien.M.clear(); /* qualités 2 et 3 : on rend les images du monde quitté (elles s'empilaient : 640 Mo après cinq mondes), les matières restent compilées */ allege = null; ombreA = null; construit = level;
     if (typeof Tas !== 'undefined') Tas.demonter(); if (grp) demolir(grp); grp = new THREE.Group(); scene.add(grp); budget = [.5, .75, 1, 1][level]; setLine(null); FX.clear(); if (souple) yield; yield* useModel(th, souple); if (souple) yield; extras = []; ticks = []; tri = null;
-    [skyM.uniforms.a.value, skyM.uniforms.b.value, skyM.uniforms.c.value] = TH.sky.map(lin); if (souple) yield; scene.environment = env(th); if (souple) yield; probe.sh.coefficients = probes[th + Saison.actuelle]; if (level < 2) scene.add(probe); else scene.remove(probe);
+    [skyM.uniforms.a.value, skyM.uniforms.b.value, skyM.uniforms.c.value] = TH.sky.map(lin); if (souple) yield; if (souple && garde.parallele && !Object.keys(envs).length) { env(th, true); yield garde.tous(); } scene.environment = env(th); if (souple) yield; probe.sh.coefficients = probes[th + Saison.actuelle]; if (level < 2) scene.add(probe); else scene.remove(probe);
     scene.fog = new THREE.Fog(lin(TH.fog[0]), TH.fog[1], TH.fog[2]); hemi.color.set(TH.hemi[0]); hemi.groundColor.set(TH.hemi[1]); hemi.intensity = TH.hemi[2]; sun.color.set(TH.sun[0]); sun.intensity = TH.sun[1]; beam.intensity = TH.night ? 5 : 0; FX.setTheme(TH); ground = () => 0;
     const pris = grille(16), base = { T, th, TH, HW, grp, at, clear, ground: (x, y) => ground(x, y), zT, band, quads, many, detail, add, curve, tex, relief, noise, std, glow, lin, TX, JP, cards, M, M2, Q, E, V, C, ONE, V3, small, addM, radial, merge, box, ext, poly, pools, portal, banT, scene, R, flatV: std({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: .35, roughness: .6 }),
       S: { people: [], trees: [], B: [] }, level: () => level, finesse: () => level < 2 ? rythme.finesse * budget : 1, cameras: () => sonde || yeux(), vu: (x, y, r) => sonde ? true : vu(x, y, r), loinOk: (x, y, r) => { const d = Math.min(TH.fog[2] * 1.05 + r, r * [130, 240, 340, 340][level] * base.finesse()); return sonde ? true : views.some(v => (v.cam.position.x - x) ** 2 + (v.cam.position.z + y) ** 2 < d * d); }, cap, tick: f => ticks.push(f), saison: Saison.actuelle, voitures: () => vivantes, setGround: f => { ground = f; }, occupy: (x, y, r) => pris.poser(x, y, r, [x, y, r]), libre: (x, y, r) => !pris.chercher(x, y, r, q => !((q[0] - x) ** 2 + (q[1] - y) ** 2 > (q[2] + r) ** 2)) }; base.cles = new Set([...Object.keys(base), 'cles']); ctx = base;
@@ -380,7 +380,7 @@ const World = (canvas) => {
   let modeCam = 'suivre', level = profil.conseil, comp = null, W = 0, H = 0, clock = 0, rythme = null;
   // differe : si le décor doit être refait, l'appelant s'en charge (quality rend alors vrai) ; sinon il est refait ici, d'un bloc
   function quality(l, differe) {
-    approche++; if (devance) { devance.vider(); devance = null; }
+    approche++; if (belle) belle.vider(); if (devance) { devance.vider(); devance = null; }
     level = Math.max(0, Math.min(3, l)); const leger = level < 2, points = innerWidth * innerHeight, pr = Math.min(devicePixelRatio || 1, [1.15, profil.mobile ? 1.5 : 1.25, 2, 2][level], Math.max(1, Math.sqrt(4.6e6 / points))); // au-delà de 4,6 millions de points, le gain ne se voit plus
     R.setPixelRatio(pr); R.shadowMap.enabled = level > 0; R.shadowMap.autoUpdate = !leger; sun.castShadow = level > 0; W = 0; if (ctx && ctx.mirror) ctx.mirror.visible = level > 1; applyDetail(); ombreA = null;
     R.gammaFactor = leger ? 3 : 2; // sert d'interrupteur aux matières légères : voir Appareil.legerete
@@ -389,7 +389,7 @@ const World = (canvas) => {
     if (!comp) comp = Rendu({ R, scene, small, views: () => views, mode: () => modeCam, theme: () => th, plus: () => tri && tri.plus }); comp.quality(level); rythme = Appareil.rythme(profil, level, e => comp.echelle(e));
     if (leger) scene.add(probe); else scene.remove(probe); if (T && level > 1) detaille(true);
     R.outputEncoding = THREE.LinearEncoding; scene.traverse(o => { const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => x.needsUpdate = true); });
-    if (T && level > construit && construit < 2) { if (differe) return true; setTrack(T); } // le décor allégé ne contient plus tout : on le refait
+    if (T && differe && modeleLeger !== null && modeleLeger !== !!leste()) return true; /* l'autre famille de voitures : refaite avec le décor, morceau par morceau */ if (T && level > construit && construit < 2) { if (differe) return true; setTrack(T); } // le décor allégé ne contient plus tout : on le refait
     // Entre 2 et 1, les voitures changent de famille (détaillées, ou flotte légère). Sans ceci, la baisse automatique en course cherchait une flotte jamais préparée : erreur à chaque image, écran noir
     if (T && !enModele && modeleLeger !== null && modeleLeger !== !!leste()) { const s = Decor.etat.souple; Decor.etat.souple = false; try { Decor.fini(useModel(th)); } finally { Decor.etat.souple = s; enModele = false; } }
   }
@@ -459,6 +459,7 @@ const World = (canvas) => {
     let n = 0; for (const [m, t] of libres) if (m.visible && m.layers.mask) n += m.isInstancedMesh ? t * m.count : t * .3; return n;
   }; const doser = () => { const max = [220000, 440000][level], n = tri.total + (allege ? allege.total : 0) + autres(), vise = Math.max([.17, .17][level], Math.min(1, budget * (max / Math.max(1, n)) ** .8)); budget += (vise - budget) * (vise < budget ? .5 : .12); };
   function render() {
+    if (S2.size && !belle && performance.now() > prochain) { prochain = performance.now() + 1500; embellir(); }
     if (perdu || chauffe || R.getContext().isContextLost()) return false; if (tri) { for (const v of views) v.cam.updateMatrixWorld(); const vues = tri.maj(views.map(v => v.cam), th === 'tokyo' && level > 1, level < 2 ? rythme.finesse * budget : 1); if (vues && allege) { const saut = !lots || lots.vues.length !== vues.length || vues.some((v, i) => v.p.distanceToSquared(lots.vues[i].p) > 60 || Math.abs(v.q.dot(lots.vues[i].q)) < .99); lots = { vues, faire: true, saut: saut || lots.faire }; } if (allege && lots && lots.faire && (lots.saut || !vues)) { allege.maj(lots.vues, rythme.finesse * budget); lots.faire = false; doser(); } if (allege && lots) allege.suivre(lots.vues, rythme.finesse * budget); }
     if (temoin.parent && --temoin.userData.reste < 0) scene.remove(temoin); comp.render(); return true;
   }
@@ -468,7 +469,7 @@ const World = (canvas) => {
   const saute = ecoule => !chauffe && !!rythme && rythme.saute(ecoule); // cadence régulière : image de l'écran à passer
   function adapter(ms) { return rythme ? rythme.image(ms, level) : level; }
   // Compile les matières sans bloquer la page, là où le navigateur sait le faire. À attendre pendant l'écran de chargement.
-  let chauffe = false; const prechauffer = async progres => { const j = jeton; chauffe = true; try { await Appareil.prechauffer(R, scene, views[0].cam, progres); } finally { if (j === jeton) chauffe = false; } };
+  let chauffe = false; const prechauffer = async progres => { const j = jeton; chauffe = true; try { await Appareil.prechauffer(R, scene, views[0].cam, progres, () => comp.repeter()); } finally { if (j === jeton) chauffe = false; } };
   /* Charge un circuit sans figer l'écran : le décor est bâti morceau par morceau (26 ms de travail d'affilée, soit deux images, puis la page reprend la main ; ce qui est confié à l'atelier est attendu), puis les matières sont compilées.
      progres(0 à 1). Un nouvel appel annule le précédent (la promesse rend alors faux). */
   async function charger(t, progres = () => {}) {
@@ -480,7 +481,7 @@ const World = (canvas) => {
   /* Baisse de qualité en pleine course, sans figer l'image : flotte légère et programmes préparés pendant que la course continue à la qualité actuelle, puis bascule
      d'une image à l'autre. Un choix du joueur, un autre circuit ou un contexte perdu annule tout. Rend vrai si la qualité a changé ici. */
   async function descendre(l) {
-    if (devance || l >= level || !T || chauffe || enModele) return false; const n = ++approche, j = jeton, ok = () => n === approche && j === jeton && !perdu && !chauffe; devance = { vider() {} }; let cible = null;
+    if (devance || l >= level || !T || chauffe || enModele) return false; const n = ++approche, j = jeton, ok = () => n === approche && j === jeton && !perdu && !chauffe; if (belle) belle.vider(); devance = { vider() {} }; let cible = null;
     try {
       if (l < 2 && level > 1 && flotte) { await Decor.mener(flotte.modele(th, l)); for (let k = 0; ok() && k < 80 && !flotte.prete(th, l); k++) await new Promise(r => setTimeout(r, 50)); if (!ok()) return false; }
       const objets = []; scene.traverse(o => { if (o.material && (o.isMesh || o.isPoints || o.isLine || o.isSprite)) objets.push(o); });
@@ -489,6 +490,19 @@ const World = (canvas) => {
       }
       devance = null; quality(l); return true;
     } catch (e) { console.warn('baisse préparée', e.message); if (ok()) { quality(l); return true; } return false; } finally { if (cible) cible.dispose(); if (n === approche) devance = null; }
+  }
+  /* Voitures en deux temps (garage.js, etager) : la peinture simple a permis de partir sans attendre, la complète se prépare pendant qu'on joue, puis prend sa place.
+     Une machine qui peine déjà garde la simple : elle est aussi plus légère à dessiner. */
+  let prochain = 0, belle = null; const S2 = Garage.simples;
+  async function embellir() {
+    if (belle || devance || !S2.size || !T || chauffe || perdu || document.hidden || rythme && (rythme.moyenne > 45 || rythme.finesse < .9)) return; const j = jeton, n = approche, objets = [], L = new Set(); scene.traverse(o => { for (const m of [].concat(o.material || [])) if (S2.has(m) && (o.isInstancedMesh ? o.instanceMatrix : true)) { objets.push(o); L.add(m); } }); if (!L.size) { prochain = performance.now() + 5000; return; }
+    const ok = () => j === jeton && n === approche && !perdu && !chauffe, poser = v => { for (const m of L) { m.userData.simple = v; m.needsUpdate = true; } }; let cible = null; const d = belle = { vider() {} };
+    try {
+      cible = comp.essai(level); const e = belle = Appareil.devancer(R, scene, objets, v => { for (const m of L) m.userData.simple = !v; }, cible); await e.fait; if (!ok()) return; poser(false);
+      const avant = garde.sautes, image = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); await image(); await image();
+      if (garde.sautes > avant && ok()) { poser(true); for (const p of [...garde.attente]) if (!await garde.attendre(p, () => !ok())) return; for (const p of [...garde.attente]) garde.finir(p); poser(false); } // une variante imprévue : on revient à la simple le temps qu'elle soit prête
+      for (const m of L) S2.delete(m);
+    } catch (e) { console.warn('belle peinture', e.message); poser(true); } finally { if (cible) cible.dispose(); belle = null; prochain = performance.now() + 1500; if (World.log) console.warn('belle peinture', L.size, S2.size, performance.now() | 0); }
   }
   let perdu = false, mort = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); perdu = true; }); // mort : une toile neuve a pris la suite (secours.js)
   canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { // three a déjà refait son état : on refabrique tout ce qui vivait sur la carte graphique

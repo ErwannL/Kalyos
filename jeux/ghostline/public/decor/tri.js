@@ -720,45 +720,74 @@ const Appareil = (() => {
      1. toutes les compilations sont lancées d'un coup, sans rien demander au pilote (il travaille en parallèle) ;
      2. on attend qu'elles soient finies, puis on lit leurs paramètres un par un, en rendant la main toutes les 10 ms. */
   const pause = ms => new Promise(ok => setTimeout(ok, ms));
-  async function prechauffer(R, scene, cam, progres = () => {}) {
-    const gl = R.getContext(), x = gl.getExtension('KHR_parallel_shader_compile'), avant = new Set(R.info.programs), erreurs = R.debug.checkShaderErrors, lireParam = gl.getProgramParameter; let Uni = null;
-    R.debug.checkShaderErrors = false; gl.getProgramParameter = function (p, n) { return n === gl.ACTIVE_UNIFORMS ? 0 : lireParam.call(gl, p, n); };
-    try { cam.updateMatrixWorld(); R.compile(scene, cam); } finally { delete gl.getProgramParameter; R.debug.checkShaderErrors = erreurs; }
-    const L = R.info.programs.filter(p => !avant.has(p)); let t = performance.now(), n = 0;
-    for (const p of L) {
-      if (x) for (let k = 0; k < 1500 && !gl.isContextLost() && !gl.getProgramParameter(p.program, x.COMPLETION_STATUS_KHR); k++) { await pause(8); t = performance.now(); }
-      if (gl.isContextLost()) return; if (!gl.getProgramParameter(p.program, gl.LINK_STATUS)) console.error('shader', p.name, gl.getProgramInfoLog(p.program));
-      const u = p.getUniforms(); Uni = u.constructor; const v = new Uni(gl, p.program); u.seq = v.seq; u.map = v.map; progres(++n / L.length); if (performance.now() - t > 10) { await pause(0); t = performance.now(); }
+  /* Le garde : une matière dont le programme n'est pas prêt n'arrête jamais la page. Lire l'état d'un programme (ses réglages, ses attributs, son succès) ou s'en servir
+     fait attendre sa compilation : jusqu'à 40 s sous Windows. Tant qu'il n'est pas prêt, three le croit donc sans réglages, et l'image de course (image(vrai)) saute ses dessins.
+     Prêt, il est relu une bonne fois. Hors de l'image de course (passes finales, images fabriquées une fois), on attend comme avant : ces programmes sont petits. */
+  const gardes = new WeakMap(), garder = R => gardes.get(R) || garde(R); let rangs = 1e6;
+  function garde(R) {
+    const gl = R.getContext(); let x = gl.getExtension('KHR_parallel_shader_compile'), souple = false, blanc = false, saute = null, sautes = 0; const attente = new Set(), lire = gl.getProgramParameter, lier = gl.linkProgram, user = gl.useProgram, jeter = gl.deleteProgram;
+    { const s = new THREE.Scene(), g = new THREE.BufferGeometry(), m = new THREE.MeshBasicMaterial(); s.add(new THREE.Mesh(g, m)); R.compile(s, new THREE.Camera()); const U = R.info.programs[0].getUniforms().constructor; // la classe des réglages n'est pas publique
+      if (!U.garde) { U.garde = true; const choisir = U.seqWithValue, envoyer = U.upload; U.seqWithValue = (seq, v) => { const r = choisir(seq, v); if (!seq.length) r.source = seq; return r; }; U.upload = (g, seq, v, t) => { if (seq.source && seq.source.length) { seq.push(...choisir(seq.source, v)); seq.source = null; } envoyer(g, seq, v, t); }; }
+      m.dispose(); g.dispose(); }
+    R.debug.checkShaderErrors = false; // l'erreur est lue plus bas, une fois le programme prêt
+    const pret = p => !attente.has(p) || !x || gl.isContextLost() || !!lire.call(gl, p, x.COMPLETION_STATUS_KHR);
+    function finir(p) { // programme prêt (ou dont on ne peut plus se passer) : three relit tout
+      if (!attente.delete(p) || gl.isContextLost()) return; if (saute === p) { user.call(gl, p); saute = null; } const T = R.info.programs.find(q => q.program === p); if (!lire.call(gl, p, gl.LINK_STATUS)) { console.error('shader', T && T.name, gl.getProgramInfoLog(p)); return; } if (!T) return;
+      const u = T.getUniforms(); if (!u.seq.length) { const v = new u.constructor(gl, p); u.seq.push(...v.seq); u.map = v.map; }
+      const a = T.getAttributes(); if (!Object.keys(a).length) for (let i = 0, n = lire.call(gl, p, gl.ACTIVE_ATTRIBUTES); i < n; i++) { const nom = gl.getActiveAttrib(p, i).name; a[nom] = gl.getAttribLocation(p, nom); } T.id = ++rangs; // nouveau numéro : les liaisons faites sans attributs sont oubliées
     }
-    if (Uni) scene.traverse(o => { for (const m of [].concat(o.material || [])) { const q = R.properties.get(m); if (q.currentProgram && q.uniforms) q.uniformsList = Uni.seqWithValue(q.currentProgram.getUniforms().seq, q.uniforms); } });
+    gl.linkProgram = p => { lier.call(gl, p); attente.add(p); };
+    gl.deleteProgram = p => { attente.delete(p); if (saute === p) saute = null; jeter.call(gl, p); };
+    gl.getProgramParameter = (p, n) => attente.has(p) && (n === gl.ACTIVE_UNIFORMS || n === gl.ACTIVE_ATTRIBUTES) ? 0 : lire.call(gl, p, n);
+    gl.useProgram = p => { if (p && attente.has(p)) { if (souple && x) { saute = p; return; } finir(p); } saute = null; user.call(gl, p); };
+    for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = gl[k]; if (f) gl[k] = (a, b, c, d, e) => { if (saute) { sautes++; return; } f.call(gl, a, b, c, d, e); }; }
+    R.domElement.addEventListener('webglcontextlost', () => { attente.clear(); saute = null; }); R.domElement.addEventListener('webglcontextrestored', () => { x = gl.getExtension('KHR_parallel_shader_compile'); });
+    const G = {
+      get parallele() { return !!x; }, attente, pret, finir, get sautes() { return sautes; },
+      image(oui) { // avant et après le dessin du monde. Un seul programme interrogé par image : chaque question passe par la carte
+        if (oui) { if (attente.size) { const p = attente.values().next().value; if (pret(p)) { finir(p); R.shadowMap.needsUpdate = true; } else { attente.delete(p); attente.add(p); } } } souple = oui || blanc;
+      },
+      // Passage à blanc : lance les programmes de f sans attendre (rien n'est dessiné) ; on refait f une fois tous() tenue. Sans compilation en parallèle, f est faite pour de bon.
+      blanc(f) { const a = blanc, s = souple; blanc = souple = true; try { return f(); } finally { blanc = a; souple = s; } },
+      async tous(progres) { const limite = performance.now() + 30000, L = [...attente]; let n = 0, t = performance.now(); for (const p of L) { if (!pret(p)) { await G.attendre(p, () => performance.now() > limite); t = performance.now(); } if (gl.isContextLost() || t > limite) return; finir(p); progres?.(++n / L.length); if (performance.now() - t > 10) { await pause(0); t = performance.now(); } } },
+      async attendre(p, fini = () => false) { let n = 0; while (!fini() && !gl.isContextLost() && !pret(p)) { await pause(n++ < 40 ? 8 : 40); } return !fini() && !gl.isContextLost(); },
+    }; gardes.set(R, G); return G;
+  }
+
+  async function prechauffer(R, scene, cam, progres = () => {}, passes = null) {
+    const G = garder(R), gl = R.getContext(); cam.updateMatrixWorld(); R.compile(scene, cam); if (G.parallele && passes) G.blanc(passes); const L = [...G.attente]; let t = performance.now(), n = 0; const limite = t + 90000;
+    for (const p of L) {
+      if (G.parallele && !G.pret(p)) { await G.attendre(p, () => performance.now() > limite); t = performance.now(); } if (gl.isContextLost()) return; if (t > limite) break; // le reste apparaîtra pendant la course
+      G.finir(p); progres(++n / L.length); if (performance.now() - t > 10) { await pause(0); t = performance.now(); }
+    }
+    if (G.parallele && passes) for (let k = 0; k < 3 && !gl.isContextLost(); k++) { G.blanc(passes); if (!G.attente.size) break; await G.tous(); } // variantes que seul un vrai dessin révèle
   }
 
   /* Le même travail en pleine course, avant une baisse de qualité : les programmes de la qualité visée, par tranches de 8 ms, pendant que l'image continue avec
      les siens, puis un premier dessin de chacun dans une cible minuscule de même format (cible) : beaucoup de pilotes, dont Metal, ne finissent la compilation qu'à ce
      moment-là. regler(vrai) met le rendu à la qualité visée, regler(faux) le remet. Rend { fait : promesse, vider() : finit tout de suite ce qui est lancé }. */
   function devancer(R, scene, objets, regler, cible) {
-    const gl = R.getContext(), x = gl.getExtension('KHR_parallel_shader_compile'), lireParam = gl.getProgramParameter, vus = new Set(), file = [], tirs = [], neufs = [], lampes = [], ombre = new THREE.PerspectiveCamera(); let fini = false, i = 0;
+    const gl = R.getContext(), G = garder(R), vus = new Set(), file = [], tirs = [], neufs = [], lampes = [], ombre = new THREE.PerspectiveCamera(); let fini = false, i = 0;
     ombre.layers.enableAll(); scene.traverseVisible(o => { if (o.isLight) lampes.push(o); });
     for (const o of objets) for (const m of [].concat(o.material || [])) { const c = o.geometry && o.geometry.attributes.color, k = [m.uuid, o.isInstancedMesh ? 1 : 0, o.instanceColor ? 1 : 0, o.receiveShadow ? 1 : 0, c ? c.itemSize : 0].join(); if (!vus.has(k)) { vus.add(k); file.push([o, m]); } }
     let lot = []; const faux = { isScene: true, environment: scene.environment, fog: scene.fog, traverseVisible: f => lampes.forEach(f), traverse: f => lot.forEach(f) };
     function lancer() {
-      const t = performance.now(), avant = new Set(R.info.programs), erreurs = R.debug.checkShaderErrors, faits = []; R.debug.checkShaderErrors = false; gl.getProgramParameter = function (p, n) { return n === gl.ACTIVE_UNIFORMS ? 0 : lireParam.call(gl, p, n); }; regler(true);
-      try { do { lot = file.slice(i, i += 4).map(([o, m]) => { const q = Object.create(o); Object.defineProperty(q, 'material', { value: m }); faits.push(m); return q; }); R.compile(faux, ombre); for (const q of lot) { const m = q.material, p = R.properties.get(m).currentProgram, A = q.geometry ? q.geometry.attributes : {}, k = [p && p.id, m.transparent, m.blending, m.blendSrc, m.blendDst, m.side, m.depthWrite, m.depthTest, m.colorWrite, m.polygonOffset, m.alphaToCoverage, ...Object.keys(A).map(n => A[n].itemSize + (A[n].normalized ? 'n' : '') + (A[n].array ? A[n].array.constructor.name : ''))].join(); if (!vus.has(k)) { vus.add(k); if (q.geometry) tirs.push([q, m]); } } } while (i < file.length && performance.now() - t < 8); } finally { regler(false); delete gl.getProgramParameter; R.debug.checkShaderErrors = erreurs; for (const m of faits) m.needsUpdate = true; /* l'image suivante reprend son propre programme */ }
-      for (const p of R.info.programs) if (!avant.has(p)) neufs.push(p);
+      const t = performance.now(), avant = new Set(G.attente), faits = []; regler(true);
+      try { do { lot = file.slice(i, i += 4).map(([o, m]) => { const q = Object.create(o); Object.defineProperty(q, 'material', { value: m }); faits.push(m); return q; }); R.compile(faux, ombre); for (const q of lot) { const m = q.material, p = R.properties.get(m).currentProgram, A = q.geometry ? q.geometry.attributes : {}, k = [p && p.id, m.transparent, m.blending, m.blendSrc, m.blendDst, m.side, m.depthWrite, m.depthTest, m.colorWrite, m.polygonOffset, m.alphaToCoverage, ...Object.keys(A).map(n => A[n].itemSize + (A[n].normalized ? 'n' : '') + (A[n].array ? A[n].array.constructor.name : ''))].join(); if (!vus.has(k)) { vus.add(k); if (q.geometry) tirs.push([q, m]); } } } while (i < file.length && performance.now() - t < 8); } finally { regler(false); for (const m of faits) m.needsUpdate = true; /* l'image suivante reprend son propre programme */ }
+      for (const p of G.attente) if (!avant.has(p)) neufs.push(p);
     }
     const decor = new THREE.Scene(), oeil = new THREE.PerspectiveCamera(60, 1, .4, 4000), rien = () => {}; decor.autoUpdate = false; decor.environment = faux.environment; decor.fog = faux.fog; oeil.layers.enableAll(); oeil.position.set(0, 60, 0); oeil.updateMatrixWorld();
     function tirer(L) { // premier dessin : un exemplaire de chaque, invisible pour le joueur
       const a = { rt: R.getRenderTarget(), clear: R.autoClear, auto: R.shadowMap.autoUpdate, maj: R.shadowMap.needsUpdate }; decor.children = [...lampes, ...L.map(([q]) => { for (const [k, v] of Object.entries({ visible: true, frustumCulled: false, children: [], onBeforeRender: rien, onAfterRender: rien, ...(q.isInstancedMesh && { count: 1 }) })) Object.defineProperty(q, k, { value: v, writable: true }); return q; })];
-      regler(true); R.shadowMap.autoUpdate = R.shadowMap.needsUpdate = false; for (const [, m] of L) m.needsUpdate = true; try { R.setRenderTarget(cible); R.autoClear = false; R.render(decor, oeil); } finally { decor.children = []; regler(false); R.setRenderTarget(a.rt); R.autoClear = a.clear; R.shadowMap.autoUpdate = a.auto; R.shadowMap.needsUpdate = a.maj; for (const [, m] of L) m.needsUpdate = true; }
+      regler(true); R.shadowMap.autoUpdate = R.shadowMap.needsUpdate = false; for (const [, m] of L) m.needsUpdate = true; try { R.setRenderTarget(cible); R.autoClear = false; const f = () => R.render(decor, oeil); if (G.parallele) G.blanc(f); else f(); } finally { decor.children = []; regler(false); R.setRenderTarget(a.rt); R.autoClear = a.clear; R.shadowMap.autoUpdate = a.auto; R.shadowMap.needsUpdate = a.maj; for (const [, m] of L) m.needsUpdate = true; }
     }
     async function attendre() { const f = gl.fenceSync && gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); do await pause(4); while (f && !gl.isContextLost() && !fini && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED); if (f) gl.deleteSync(f); } // interroger une carte occupée bloquerait la page
-    const lire = p => { const u = p.getUniforms(), v = new u.constructor(gl, p.program); u.seq = v.seq; u.map = v.map; };
     return {
-      vider() { if (fini) return; fini = true; if (!gl.isContextLost()) while (neufs.length) lire(neufs.pop()); },
+      vider() { fini = true; }, // ce qui est lancé finit tout seul, sans qu'on l'attende
       fait: (async () => {
         while (i < file.length && !fini && !gl.isContextLost()) { lancer(); await pause(0); } await attendre(); let t = performance.now();
-        while (neufs.length && !fini && !gl.isContextLost()) { const p = neufs[0]; if (x) for (let k = 0; k < 1500 && !fini && !gl.isContextLost() && !gl.getProgramParameter(p.program, x.COMPLETION_STATUS_KHR); k++) { await pause(8); t = performance.now(); } if (fini || gl.isContextLost()) return; if (!gl.getProgramParameter(p.program, gl.LINK_STATUS)) console.error('shader', p.name, gl.getProgramInfoLog(p.program)); neufs.shift(); lire(p); if (performance.now() - t > 8) { await attendre(); t = performance.now(); } }
-        if (typeof World !== "undefined" && World.log) console.warn("décor devancer", file.length, tirs.length, neufs.length, performance.now() | 0); for (let k = 0; cible && k < tirs.length && !fini && !gl.isContextLost(); k += 2) { tirer(tirs.slice(k, k + 2)); await attendre(); }
+        while (neufs.length && !fini && !gl.isContextLost()) { const p = neufs[0]; if (G.parallele && !G.pret(p)) { if (!await G.attendre(p, () => fini)) return; t = performance.now(); } neufs.shift(); G.finir(p); if (performance.now() - t > 8) { await attendre(); t = performance.now(); } } if (fini) return;
+        if (typeof World !== "undefined" && World.log) console.warn("décor devancer", file.length, tirs.length, neufs.length, performance.now() | 0); for (let k = 0; cible && k < tirs.length && !fini && !gl.isContextLost(); k += 2) { const L = tirs.slice(k, k + 2); for (let n = 0; n < 3 && !fini; n++) { const a = G.sautes; tirer(L); await attendre(); if (G.sautes === a) break; for (const p of [...G.attente]) { if (!await G.attendre(p, () => fini)) return; G.finir(p); } } }
         fini = true;
       })(),
     };
@@ -795,5 +824,5 @@ const Appareil = (() => {
     while (Math.max(w, h) > 1024) { const W = w >> 1, H = h >> 1, e = new Uint8Array(W * H * k); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let j = 0; j < k; j++) { const o = (y * 2 * w + x * 2) * k + j; e[(y * W + x) * k + j] = (d[o] + d[o + k] + d[o + w * k] + d[o + w * k + k] + 2) >> 2; } d = e; w = W; h = H; }
     t.dispose(); t.image = { data: d, width: w, height: h }; t.needsUpdate = true;
   }
-  return { lire, mesurer, legerete, harmoniques, rythme, prechauffer, devancer, inventaire, liberer, instances };
+  return { lire, mesurer, legerete, harmoniques, rythme, garder, prechauffer, devancer, inventaire, liberer, instances };
 })();
