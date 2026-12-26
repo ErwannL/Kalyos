@@ -147,7 +147,7 @@ const Decor = (() => {
   /* tache(nom, arguments, surPlace, poser) : même calcul dans l'atelier si le chargement est souple (Decor.souple, réglé par world.charger), sinon tout de suite.
      poser(résultat) est appelé quand c'est prêt ; world.charger attend Decor.enCours avant de montrer le circuit. */
   const enCours = [];
-  function tache(nom, args, surPlace, poser) { if (!etat.souple) return poser(surPlace()); const p = confier(nom, args).catch(surPlace).then(poser).then(() => { const i = enCours.indexOf(p); if (i >= 0) enCours.splice(i, 1); }); enCours.push(p); }
+  function tache(nom, args, surPlace, poser) { if (!etat.souple) return poser(surPlace()); const p = confier(nom, args).catch(surPlace).then(poser).catch(e => console.error('décor, tâche ' + nom, e)).then(() => { const i = enCours.indexOf(p); if (i >= 0) enCours.splice(i, 1); }); enCours.push(p); }
   const etat = { souple: false, debut: 1e18 };
   // Un morceau écrit en générateur fait `if (Decor.souffle()) yield;` aux bons endroits : la page reprend la main toutes les 26 ms environ, seulement en chargement souple
   const souffle = () => performance.now() - etat.debut > 26;

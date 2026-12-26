@@ -36,10 +36,10 @@ const Regard = (() => {
   const TOUCHES = new Set([GAUCHE, DROITE, ARRIERE].flatMap(Object.values)), COTE = 1.15;
   const presse = (K, dev) => ['zqsd', 'fleches'].some(k => (dev === k || dev === 'tout') && touches[K[k]]);
   const zoneMorte = v => Math.abs(v) < .16 ? 0 : Math.sign(v) * (Math.abs(v) - .16) / .84;
-  function lire(i, dev, dt, pads) {
-    const j = joueurs[i]; if (!j) return; const g = dev === 'tout' ? pads[0] : dev && dev.startsWith('pad') ? pads[+dev[3]] : null, fige = o.regard === 'verrou';
+  function lire(i, dev, dt, pads) { // pads : liste, ou fonction qui rend la manette d'un périphérique
+    const j = joueurs[i]; if (!j) return; const g = typeof pads === 'function' ? pads(dev) : dev === 'tout' ? pads[0] : dev && dev.startsWith('pad') ? pads[+dev[3]] : null, fige = o.regard === 'verrou';
     let u = (presse(GAUCHE, dev) ? COTE : 0) - (presse(DROITE, dev) ? COTE : 0), q = 0;
-    if (g && !fige) { const x = zoneMorte(g.axes[2] || 0), y = zoneMorte(g.axes[3] || 0); if (x) u = -x * Math.abs(x) * 2.1; q = y * .8 * (o.inverse ? -1 : 1); }
+    if (g && !fige && g.mapping !== '') { /* sans plan standard, l'axe 2 est souvent une gâchette, à -1 au repos */ const x = zoneMorte(g.axes[2] || 0), y = zoneMorte(g.axes[3] || 0); if (x) u = -x * Math.abs(x) * 2.1; q = y * .8 * (o.inverse ? -1 : 1); }
     j.derriere = presse(ARRIERE, dev) || !!g?.buttons[11]?.pressed || !!g?.buttons[4]?.pressed;
     if (fige) j.du = j.dq = 0; else if (!j.tenu) { j.repos += dt; if (o.regard === 'retour' && j.repos > .8) { j.du = vers(tourne(j.du), 0, 2.6, dt); j.dq = vers(j.dq, 0, 2.6, dt); } }
     j.u = vers(j.u, u, u ? 9 : 6, dt); j.q = vers(j.q, q, 7, dt);
@@ -60,13 +60,13 @@ const Regard = (() => {
     const doigts = new Map(); let pince = 0; const tenir = () => { for (let i = 0; i < 4; i++) joueurs[i].tenu = [...doigts.values()].filter(d => d.i === i).length; };
     toile.addEventListener('pointerdown', e => { if (!actif()) return; const i = vue(e.clientX, e.clientY), t = e.timeStamp, j = joueurs[i]; if (!j) return; if (t - (j.clic || 0) < 320 && !doigts.size) centrer(i); j.clic = t; doigts.set(e.pointerId, { i, x: e.clientX, y: e.clientY, souris: e.pointerType === 'mouse' }); try { toile.setPointerCapture(e.pointerId); } catch { /* doigt déjà parti */ } pince = 0; tenir(); });
     toile.addEventListener('pointermove', e => {
-      const d = doigts.get(e.pointerId); if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; if (!actif()) return; const L = [...doigts.values()].filter(q => q.i === d.i);
+      const d = doigts.get(e.pointerId); if (!d) return; if (d.souris && !e.buttons) { doigts.delete(e.pointerId); tenir(); return; } /* bouton relâché hors de la page, ou sur un menu du navigateur */ const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; if (!actif()) return; const L = [...doigts.values()].filter(q => q.i === d.i);
       if (L.length > 1) { const n = Math.hypot(L[0].x - L[1].x, L[0].y - L[1].y); if (pince) zoomer(d.i, borne(pince / Math.max(20, n), .8, 1.25)); pince = n; return; } // deux doigts : distance
       const k = d.souris ? .0052 : 2.6 / Math.max(320, Math.min(innerWidth, innerHeight)); bouger(d.i, dx * k, dy * k * .7);
     });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) toile.addEventListener(n, e => { if (doigts.delete(e.pointerId)) { pince = 0; tenir(); } });
     toile.addEventListener('wheel', e => { if (!actif()) return; e.preventDefault(); zoomer(vue(e.clientX, e.clientY), Math.exp(borne(e.deltaY * (e.deltaMode ? 16 : 1), -120, 120) * .0011)); }, { passive: false });
-    addEventListener('keydown', e => { if (TOUCHES.has(e.code) && actif() && !e.ctrlKey && !e.metaKey && !e.altKey) { touches[e.code] = true; e.preventDefault(); } }); addEventListener('keyup', e => { touches[e.code] = false; }); addEventListener('blur', relacher);
+    addEventListener('keydown', e => { if (TOUCHES.has(e.code) && actif() && !(e.ctrlKey && !(typeof Input !== 'undefined' && Input.down.ControlRight)) && !e.metaKey && !e.altKey) { touches[e.code] = true; e.preventDefault(); } }); addEventListener('keyup', e => { touches[e.code] = false; if (e.key === 'Meta') relacher(); }); addEventListener('blur', () => { doigts.clear(); pince = 0; relacher(); });
   }
 
   /* ---------- lecture du circuit ---------- */

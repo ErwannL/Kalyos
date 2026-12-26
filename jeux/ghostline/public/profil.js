@@ -71,7 +71,18 @@ const Profil = (() => {
   const neuf = () => ({ v: 1, xp: 0, courses: 0, km: 0, temps: 0, drift: 0, combo: 0, victoires: 0, boss: 0, propres: 0, vmax: 0, med: {}, succes: {}, secteurs: {}, mondes: {}, bossMondes: {}, coupes: {}, coupe: null, defi: { serie: 0, max: 0, total: 0, dernier: '' }, style: {}, vus: {},
     froles: 0, vol: 0, sauts: 0, boue: 0, chaine: 0, points: 0, tas: 0, tasPlein: 0 }); // tas percutés, dont en plein centre. // plus long saut (s), nombre de sauts, boue parcourue (m), plus grosse chaîne et total de points de drift
   // niv : niveau des adversaires. Un nouveau pilote commence en Détente ; un pilote d'avant ce réglage, en Normal. serieN : défaites larges (négatif) ou victoires faciles (positif) de suite
-  function lire(id) { if (cache[id]) return cache[id]; const s = store.get('profil:' + id); return cache[id] = Object.assign(neuf(), { niv: s?.courses ? 'normal' : 'detente', serieN: 0 }, s || {}); }
+  // Une sauvegarde abîmée ou d'une autre version ne doit jamais bloquer le jeu : chaque champ garde son type et ses bornes, les champs inconnus restent
+  const objet = o => !!o && typeof o === 'object' && !Array.isArray(o), nombre = v => typeof v !== 'object' && +v > 0 ? Math.min(1e9, +v) : 0, trier = (o, f) => Object.fromEntries(Object.entries(objet(o) ? o : {}).map(([k, v]) => [k, f(v)]).filter(x => x[1] !== undefined));
+  function sain(s) {
+    const d = { ...neuf(), ...s }, N = neuf(); for (const k in N) if (typeof N[k] === 'number') d[k] = nombre(d[k]); d.v = 1;
+    d.med = trier(d.med, r => Number.isInteger(r) && r >= 0 ? Math.min(3, r) : undefined); for (const k of ['succes', 'mondes', 'bossMondes']) d[k] = trier(d[k], v => nombre(v) || undefined); if (!objet(d.vus)) d.vus = {};
+    d.secteurs = trier(d.secteurs, L => Array.isArray(L) ? L.slice(0, 3).map(t => nombre(t) || null) : undefined); d.style = trier(d.style, o => objet(o) ? trier(o, v => typeof v === 'string' ? v : undefined) : undefined);
+    d.coupes = trier(d.coupes, c => objet(c) && c.rang >= 1 && c.rang <= 6 ? { ...c, rang: Math.round(c.rang), pts: nombre(c.pts) } : undefined);
+    const c = objet(d.coupe) && COUPES.find(x => x.id === d.coupe.id); if (c) { const L = Array.isArray(d.coupe.res) ? d.coupe.res : [], bon = m => Array.isArray(m) && m.length === RIVAUX.length + 1 && m.every(t => Number.isFinite(t) && t > 0), k = L.findIndex(m => !bon(m)); d.coupe = { ...d.coupe, res: L.slice(0, Math.min(k < 0 ? 99 : k, c.circuits.length)) }; } else d.coupe = null;
+    const f = objet(d.defi) ? d.defi : {}; d.defi = { ...f, serie: nombre(f.serie), max: nombre(f.max), total: nombre(f.total), dernier: /^\d{4}-\d\d-\d\d$/.test(f.dernier) ? f.dernier : '' }; d.serieN = Number.isFinite(d.serieN) ? d.serieN : 0; return d;
+  }
+  function lire(id) { if (cache[id]) return cache[id]; let s = store.get('profil:' + id); if (!objet(s)) s = {}; return cache[id] = sain({ niv: s.courses ? 'normal' : 'detente', ...s }); }
+  if (typeof document !== 'undefined') addEventListener('storage', e => { if (e.key?.startsWith('mcia:profil:')) delete cache[e.key.slice(12)]; }); // un autre onglet a joué : on relit au lieu d'écraser
   const garder = id => store.set('profil:' + id, lire(id));
 
   /* ---------- niveaux ---------- */
@@ -90,7 +101,7 @@ const Profil = (() => {
   const medaille = (id, circuit) => lire(id).med[circuit] ?? -1;
   function bilan(id) {
     const d = lire(id), R = Object.values(d.med), n = k => R.filter(r => r >= k).length;
-    return { niveau: niveau(d.xp).n, bronze: n(0), argent: n(1), or: n(2), platine: n(3), detail: [0, 1, 2, 3].map(k => R.filter(r => r === k).length), coupes: Object.values(d.coupes).filter(c => c.rang === 1).length, podiums: Object.values(d.coupes).filter(c => c.rang <= 3).length, tas: d.tas || 0, tranchant: d.coupes.tranchant?.rang === 1 ? 1 : 0, succes: Object.keys(d.succes).length };
+    return { niveau: niveau(d.xp).n, bronze: n(0), argent: n(1), or: n(2), platine: n(3), detail: [0, 1, 2, 3].map(k => R.filter(r => r === k).length), coupes: Object.values(d.coupes).filter(c => c.rang === 1).length, podiums: Object.values(d.coupes).filter(c => c.rang <= 3).length, tas: d.tas || 0, tranchant: d.coupes.tranchant?.rang === 1 ? 1 : 0, succes: SUCCES.filter(s => d.succes[s.id]).length };
   }
 
   /* ---------- succès ---------- */
@@ -197,9 +208,9 @@ const Profil = (() => {
   function course(id, c) {
     const d = lire(id), f = c.circuit, avant = { xp: d.xp, niveau: niveau(d.xp) }, libres = ouverts(id), gains = [], dit = (nom, xp) => { xp = Math.round(xp); if (xp > 0) { gains.push([nom, xp]); d.xp += xp; } };
     const m0 = medaille(id, f.id), rang = Circuits.rang(f, c.t);
-    d.courses++; d.km += f.long / 1000; d.temps += c.temps || c.t; d.drift += c.drift || 0; d.combo = Math.max(d.combo, c.combo || 0); d.vol = Math.max(d.vol, c.vol || 0); d.sauts += c.sauts || 0; d.froles += c.froles || 0; d.tas = (d.tas || 0) + (c.tas || 0); d.tasPlein = (d.tasPlein || 0) + (c.tasPlein || 0); d.boue += c.boue || 0; d.chaine = Math.max(d.chaine, c.chaine || 0); if (f.points) d.points += Sim.ptsDe(c.t);
+    if (!c.abandon) { d.courses++; d.km += f.long / 1000; } d.temps += c.temps || c.t; d.drift += c.drift || 0; d.combo = Math.max(d.combo, c.combo || 0); d.vol = Math.max(d.vol, c.vol || 0); d.sauts += c.sauts || 0; d.froles += c.froles || 0; d.tas = (d.tas || 0) + (c.tas || 0); d.tasPlein = (d.tasPlein || 0) + (c.tasPlein || 0); d.boue += c.boue || 0; d.chaine = Math.max(d.chaine, c.chaine || 0); if (f.points) d.points += Sim.ptsDe(c.t);
     d.vmax = Math.max(d.vmax, Math.round(c.vmax || 0)); d.mondes[f.monde] = (d.mondes[f.monde] || 0) + 1;
-    dit('Course terminée', 60 + f.long / 1000 * 70);
+    if (!c.abandon) dit('Course terminée', 60 + f.long / 1000 * 70);
     if (c.propre) { d.propres++; dit(f.obstacles ? 'Sans rien toucher' : 'Sans toucher un mur', 60 + f.long / 1000 * 15); }
     if (f.points) dit('Points de drift', Math.min(320, 160 * Sim.ptsDe(c.t) / Math.max(1, Sim.ptsDe(f.medailles.or)))); else if (f.drift && c.drift > 1) dit('Drift', Math.min(200, c.drift * 7));
     if (c.sauts) dit(c.sauts > 1 ? c.sauts + ' sauts' : 'Saut', Math.min(120, c.sauts * 15)); if (c.froles) dit(c.froles > 1 ? c.froles + ' obstacles frôlés' : 'Obstacle frôlé', Math.min(120, c.froles * 12)); if (c.tas) dit(c.tas > 1 ? c.tas + ' tas traversés' : 'Tas traversé', Math.min(80, c.tas * 8)); if (c.boue > 60) dit('Boue traversée', Math.min(100, c.boue / 8));
@@ -279,7 +290,7 @@ const Profil = (() => {
   }
   function mancheCoupe(id, coupe, k, temps) {
     const d = lire(id), c = d.coupe; c.res[k] = temps; const C = classement(id, coupe, c.res), rang = C.findIndex(p => p.moi) + 1, finie = c.res.length >= coupe.circuits.length;
-    let gain = 0; if (finie) { const a = d.coupes[coupe.id]; gain = [900, 600, 400, 200, 150, 100][rang - 1]; if (!a || rang < a.rang) d.coupes[coupe.id] = { rang, pts: C[rang - 1].pts, date: Date.now() }; }
+    let gain = 0; if (finie) { const a = d.coupes[coupe.id]; const prime = [900, 600, 400, 200, 150, 100][rang - 1]; gain = Math.max(0, prime - (c.prime || 0)); /* manche rejouée : seulement ce qui manque */ c.prime = Math.max(prime, c.prime || 0); if (!a || rang < a.rang) d.coupes[coupe.id] = { rang, pts: C[rang - 1].pts, date: Date.now() }; }
     garder(id); return { classement: C, rang, finie, gain };
   }
   const finirCoupe = id => { lire(id).coupe = null; garder(id); };
@@ -295,8 +306,11 @@ const Profil = (() => {
     return { jour: j, circuit: id, fiche: f, ...o };
   }
   const reussi = (d, c) => d.type === 'drift' ? c.bonus >= d.but : d.type === 'propre' ? c.propre && c.t <= d.but : c.t <= d.but;
-  function serie(id) { const d = lire(id).defi, j = jour(); return { n: d.dernier === j || d.dernier === veille(j) ? d.serie : 0, fait: d.dernier === j, max: d.max, total: d.total }; }
-  function validerDefi(id) { const d = lire(id).defi, j = jour(); if (d.dernier === j) return 0; d.serie = d.dernier === veille(j) ? d.serie + 1 : 1; d.dernier = j; d.total++; d.max = Math.max(d.max, d.serie); garder(id); return 200 + Math.min(7, d.serie) * 50; }
+  // Horloge reculée d'un jour (voyage vers l'ouest) : le défi de « demain » est déjà fait, celui d'aujourd'hui aussi
+  const dejaFait = (d, j) => d.dernier === j || !!d.dernier && veille(d.dernier) === j;
+  function serie(id) { const d = lire(id).defi, j = jour(), fait = dejaFait(d, j); return { n: fait || d.dernier === veille(j) ? d.serie : 0, fait, max: d.max, total: d.total }; }
+  // j : le jour du défi relevé. Commencé avant minuit et fini après, il compte pour la veille
+  function validerDefi(id, j = jour()) { const d = lire(id).defi; if (dejaFait(d, j)) return 0; d.serie = d.dernier === veille(j) ? d.serie + 1 : 1; d.dernier = j; d.total++; d.max = Math.max(d.max, d.serie); garder(id); return 200 + Math.min(7, d.serie) * 50; }
 
   return { lire, garder, niveau, besoin, NOMS, rattraper, medaille, bilan, SUCCES, verifier, OPTIONS, CATS, NOMCAT, acces, prochain, style, changerStyle, course, COUPES, POINTS, RIVAUX, NIVEAUX, ORDREN, PARCOURS, suivant, adversaire, niveauAdv, changerNiveau, ajuster, rivauxManche, ouvrirCoupe, classement, mancheCoupe, finirCoupe, defi, reussi, serie, validerDefi, jour, MAXI };
 })();

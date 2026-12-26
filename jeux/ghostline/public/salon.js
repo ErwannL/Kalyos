@@ -26,7 +26,7 @@ const Salon = (() => {
   function lirePartie(p) {
     if (!p || typeof p !== 'object') return null; if (lus.has(p)) return lus.get(p); const R = p.regl || {}, L = (v, max, f) => Array.isArray(v) ? v.slice(0, max).map(f).filter(x => x !== null) : [], ligne = x => Array.isArray(x) && idSur(x[0]) ? x : null; let o = null;
     if (ent(p.ep, 1, 1e6) && ent(p.n, 0, 1e6) !== null && PHASES.includes(p.ph)) o = {
-      ep: p.ep, n: p.n, ph: p.ph, choix: p.choix === '?' || p.choix === '?+' ? p.choix : circuitSur(p.choix) || '?', circuit: circuitSur(p.circuit), k: ent(p.k, 0, 20, 0), regl: { ia: ent(R.ia, 0, 3, 0), nb: MANCHES.includes(R.nb) ? R.nb : 3, suite: typeof R.suite === 'string' && Object.hasOwn(SUITES, R.suite) ? R.suite : 'hasard' },
+      ep: p.ep, n: p.n, ph: p.ph, choix: p.choix === '?' || p.choix === '?+' ? p.choix : circuitSur(p.choix) || '?', circuit: circuitSur(p.circuit), k: ent(p.k, 0, 20, 0), regl: { ia: ent(R.ia, 0, 3, 0), nb: MANCHES.includes(R.nb) ? R.nb : 3, suite: typeof R.suite === 'string' && Object.prototype.hasOwnProperty.call(SUITES, R.suite) ? R.suite : 'hasard' },
       l: L(p.l, 8, idSur), joues: L(p.joues, 12, circuitSur), res: L(p.res, 11, x => ligne(x) && [x[0], nomSur(x[1]), nb(x[2], 0, 5000, 0), ent(x[3], 0, 15, 0)]), tot: L(p.tot, 24, x => ligne(x) && [x[0], nomSur(x[1]), ent(x[2], 0, 9999, 0)]),
     }; lus.set(p, o); return o;
   }
@@ -87,12 +87,13 @@ const Salon = (() => {
     // un rang de plus que les autres : l'ordre d'arrivée, sans horloge commune
     if (!rang && (L.length || t - entreA > 1500)) { rang = Math.min(1e6, Math.max(0, ...L.map(j => j.rg)) + 1); publier({ rg: rang }); return; } if (!rang) return;
     for (const j of L) noms[j.id] = j.nom; if (t - eveilA < 3500 && L.length > 1 && L.every(j => j.moi || j.absent)) { rafraichir(); return; }
-    elire(L.filter(j => !j.absent), t); if (partie) { suivre(); compterPrets(L, t); if (hote()) mener(L); limite(L); } mesurer(L); rafraichir();
+    // la connexion de l'hôte vient de couper : quatre secondes pour revenir, avant de donner le salon à un autre
+    const h = L.find(j => j.id === hoteId); if (!(h && h.absent && t - h.vu < 4000)) elire(L.filter(j => !j.absent), t); if (partie) { suivre(); compterPrets(L, t); if (hote()) mener(L); limite(L); } mesurer(L); rafraichir();
   }
   function elire(L, t) {
     let m = null; for (const j of L) { const p = lirePartie(j.brutPartie); if (p && (!m || p.ep > m.p.ep || p.ep === m.p.ep && (j.rg < m.j.rg || j.rg === m.j.rg && j.id < m.j.id))) m = { j, p }; }
     const avant = hoteId; if (m) { if (partie !== m.p) { partie = m.p; } hoteId = m.j.id; if (!m.j.moi && moiJ()?.brutPartie) { rang = Math.min(1e6, Math.max(...L.map(j => j.rg)) + 1); publier({ partie: null, rg: rang }); } /* un autre a pris la suite pendant notre absence */ }
-    else if (L[0]?.moi && t - connecteA > 3000) { const p = partie || { ep: 0, n: 0, ph: 'salon', choix: J.track.id, circuit: J.track.id, k: 0, regl: { ia: 0, nb: 3, suite: 'hasard' }, l: [], joues: [], res: [], tot: [] }; hoteId = sal.moi; ecrire({ ...p, ep: p.ep + 1 }); }
+    else if (L[0]?.moi && t - connecteA > (partie ? 6000 : 3000)) { /* serveur redémarré : l'hôte d'avant a le temps de revenir */ const p = partie || { ep: 0, n: 0, ph: 'salon', choix: J.track.id, circuit: J.track.id, k: 0, regl: { ia: 0, nb: 3, suite: 'hasard' }, l: [], joues: [], res: [], tot: [] }; hoteId = sal.moi; ecrire({ ...p, ep: p.ep + 1 }); }
     if (hoteId !== avant && avant && noms[hoteId]) toast('', hoteId === sal.moi ? 'Tu es maintenant l\'hôte' : `${noms[hoteId]} est maintenant l'hôte`);
   }
   function ecrire(p) { partie = { ...partie, ...p }; const brut = { ...partie }; publier({ partie: brut }); partie = lirePartie(brut) || partie; }
@@ -113,10 +114,10 @@ const Salon = (() => {
   }
   // L'hôte fait avancer la partie
   function mener(L) {
-    const t = maintenant(), P = partie, la = id => L.find(j => j.id === id);
-    if (P.ph === 'charge') { const dedans = P.l.map(la).filter(j => j && !j.absent); if (dedans.length && dedans.every(j => j.pret === P.n) || t > finCharge()) ecrire({ ph: 'go' }); }
+    const t = maintenant(), P = partie, la = id => L.find(j => j.id === id), retour = t - connecteA < PERDU; // serveur redémarré : chacun revient à son rythme, un absent n'est pas encore perdu
+    if (P.ph === 'charge') { const dedans = P.l.map(la).filter(j => j && !j.absent); if (dedans.length && dedans.every(j => j.pret === P.n) && !(retour && P.l.some(id => !la(id))) || t > finCharge()) ecrire({ ph: 'go' }); }
     else if (P.ph === 'go') {
-      const etats = P.l.map(id => { const j = la(id); return !j || j.ab === P.n ? 'perdu' : j.fin?.n === P.n ? 'fini' : j.absent && t - j.vu > PERDU ? 'perdu' : 'court'; }); if (!etats.includes('court')) resolu ||= t; else resolu = 0;
+      const etats = P.l.map(id => { const j = la(id); return !j && retour ? 'court' : !j || j.ab === P.n ? 'perdu' : j.fin?.n === P.n ? 'fini' : j.absent && t - j.vu > PERDU ? 'perdu' : 'court'; }); if (!etats.includes('court')) resolu ||= t; else resolu = 0;
       const tard = premier && t - premier > RESTE + 2500 || t - phaseA > duree() * 1000 + 15000; if (resolu && t - resolu > (etats.includes('fini') ? 2600 : 600) || tard) compter(L);
     } else if (P.ph === 'fin' && t - phaseA > PAUSE) apres();
   }
@@ -251,7 +252,7 @@ const Salon = (() => {
   // L'hôte renvoie le numéro de chacun ; on mesure l'aller et retour
   function mesurer(L) {
     const t = maintenant(); if (partie && partie.ph === 'go') return; if (hote()) { const r = {}; for (const j of L) if (!j.moi && j.q !== null) r[j.id] = j.q; const s = JSON.stringify(r); if (s !== mesurer.dit) { mesurer.dit = s; publier({ qr: r }); } if (monPing !== null) { monPing = null; publier({ pg: null }); } return; }
-    const h = sal.pairs().find(p => p.id === hoteId), r = h?.etat.qr; if (qEnvoi && r && typeof r === 'object' && Object.hasOwn(r, sal.moi) && r[sal.moi] === compteurQ) { const p = Math.min(9999, Math.round(t - qEnvoi)); qEnvoi = 0; mesurer.L = [...(monPing === null ? [] : mesurer.L), p].slice(-5); monPing = Math.min(...mesurer.L); publier({ pg: monPing }); mesurer.prochain = t + 2500; } if (!qEnvoi && t > (mesurer.prochain || 0) || qEnvoi && t - qEnvoi > 6000) { compteurQ = (compteurQ + 1) % 1e6; qEnvoi = t; publier({ q: compteurQ }); }
+    const h = sal.pairs().find(p => p.id === hoteId), r = h?.etat.qr; if (qEnvoi && r && typeof r === 'object' && Object.prototype.hasOwnProperty.call(r, sal.moi) && r[sal.moi] === compteurQ) { const p = Math.min(9999, Math.round(t - qEnvoi)); qEnvoi = 0; mesurer.L = [...(monPing === null ? [] : mesurer.L), p].slice(-5); monPing = Math.min(...mesurer.L); publier({ pg: monPing }); mesurer.prochain = t + 2500; } if (!qEnvoi && t > (mesurer.prochain || 0) || qEnvoi && t - qEnvoi > 6000) { compteurQ = (compteurQ + 1) % 1e6; qEnvoi = t; publier({ q: compteurQ }); }
   }
   function reagir(k) { const t = maintenant(); if (!sal || !MOTS[k] || t - reactionA < 1200) return; reactionA = t; compteurR++; publier({ re: [k, compteurR] }); toast(moiJ()?.nom || '', MOTS[k], couleur(sal.moi)); J.jouer('valider'); $('amisMots').hidden = true; }
   function recevoirRestes() { if (!sal) return; for (const p of sal.pairs()) { if (p.moi) continue; const r = Array.isArray(p.etat.re) ? p.etat.re : null, k = r && ent(r[0], 0, MOTS.length - 1), n = r && ent(r[1], 0, 1e9); if (k === null || n === null) { if (!vuR.has(p.id)) vuR.set(p.id, { n: 0, t: 0 }); continue; } const v = vuR.get(p.id), t = maintenant(); if (!v) { vuR.set(p.id, { n, t: 0 }); continue; } if (n === v.n) continue; v.n = n; if (t - v.t < 900) continue; v.t = t; toast(nomSur(p.etat.n), MOTS[k], couleur(p.id)); J.jouer('survol'); } }

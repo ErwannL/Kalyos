@@ -132,7 +132,7 @@ const Race = (() => {
         const c = r.c; c.px = c.x; c.py = c.y; c.ph = c.h; c.pz = c.alt;
         if (r.reseau) r.go(c, this, r); /* ami en direct : salon.js place sa voiture */
         else if (r.human && !c.done) { if (r.auto) r.auto(c); else { const [a, b, h] = r.read(), s = q(a), g = q(b), k = h ? 1 : 0; r.rec.push(s, g, k); Sim.step(T, c, s, g, true, k); r.arret = s || g > 0 || k || Math.abs(c.vf) > 1 ? 0 : (r.arret || 0) + 1; } }
-        else if (r.human || c.done && T.open || c.done && r.entry.r === undefined && c.vf < 30 && !r.entry.p) Sim.step(T, c, Math.max(-1, Math.min(1, -c.off * .08)), c.vf > 1 ? -.6 : 0, true); else r.go(c);
+        else if (r.human || c.done && T.open || c.done && !r.entry.p && (r.entry.r || c.vf < 30) /* ligne passée : ses touches s'arrêtent là, il freine en suivant la route comme en course */) Sim.step(T, c, Math.max(-1, Math.min(1, -c.off * .08)), c.vf > 1 ? -.6 : 0, true); else r.go(c);
         if (T.points && !c.done) { const k = Math.floor(c.s / PAS); if (k >= 0 && r.jal[k] === undefined) r.jal[k] = c.pts; }
         if (c.done && !r.res && !r.hors) { r.res = c.time; r.bonus = c.bonus; this.events.push(r); }
       }

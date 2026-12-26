@@ -406,7 +406,7 @@ const Son = (() => {
   const TAS_DEFAUT = { feuilles: 'feuilles', bonhomme: 'neige', pneus: 'pneus' }; let tTas = -9, tTasAutre = -9, tTasFoule = -9;
   function tas(genre, peau, force = .5, pan = 0, distance = 0) {
     if (!x || cache || !horsLigne && x.state !== 'running' && performance.now() - tReveil > 1500) return false;
-    const F = Number.isFinite(force) ? borne(force) : .5, P = Number.isFinite(pan) ? borne(pan, -1, 1) : 0, d = Number.isFinite(distance) ? Math.max(0, distance) : 0, moi = d < .5, t = maintenant() + .004, k = Object.hasOwn(TAS, peau) ? peau : TAS_DEFAUT[genre] || 'feuilles';
+    const F = Number.isFinite(force) ? borne(force) : .5, P = Number.isFinite(pan) ? borne(pan, -1, 1) : 0, d = Number.isFinite(distance) ? Math.max(0, distance) : 0, moi = d < .5, t = maintenant() + .004, k = Object.prototype.hasOwnProperty.call(TAS, peau) /* Object.hasOwn manque avant iOS 15.4 */ ? peau : TAS_DEFAUT[genre] || 'feuilles';
     // deux chocs du joueur sont toujours séparés ; les autres voitures ne peuvent pas s'empiler
     if (d > 95 || (moi ? t - tTas < .12 : t - tTasAutre < .16)) return false; if (moi) tTas = t; else tTasAutre = t;
     const loin = moi ? 1 : .62 / (1 + (d / 13) ** 1.5), v = loin * (.42 + .58 * F) * .95, fc = Math.min(15000, (1500 + 11500 * F ** 1.3) * (moi ? 1 : 1 / (1 + d / 45))), place = q => borne(P + q * (moi ? .8 : .3), -1, 1), lourd = !moi && d > 45;
@@ -584,7 +584,7 @@ const Son = (() => {
      « interrupted » après un appel, Siri ou un réveil, et l'horloge qui reste figée alors que le contexte se dit en marche. */
   let montre = { t: -1, fige: 0, essai: 0 };
   function veiller() {
-    if (!x || cache) return; if (x.state === 'running' && soigner()) return; if (theme && performance.now() - derniere > 350) taire(); const m = montre, t = performance.now();
+    if (!x || cache) return; if (x.state === 'closed') return renaitre(); if (x.state === 'running' && soigner()) return; if (theme && performance.now() - derniere > 350) taire(); const m = montre, t = performance.now();
     if (x.state !== 'running') { m.fige = 0; if (arme && dejaJoue && t - m.essai > 1500) { m.essai = t; x.resume()?.catch?.(() => {}); } return; }
     dejaJoue = true; if (x.currentTime !== m.t) { m.t = x.currentTime; m.fige = 0; return; } if (++m.fige === 8) { const c = x; c.suspend()?.then?.(() => c === x && !cache && c.resume()).catch?.(() => {}); } else if (m.fige >= 25) { m.fige = 0; renaitre(); }
   }

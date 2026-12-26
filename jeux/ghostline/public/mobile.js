@@ -26,18 +26,22 @@ const Mobile = (() => {
   let verrou = null, vouluAllume = false;
   async function veille(oui = vouluAllume) {
     vouluAllume = oui; if (!oui) { verrou?.release?.().catch?.(() => {}); verrou = null; return; } if (verrou || document.hidden || !navigator.wakeLock) return;
-    try { const v = await navigator.wakeLock.request('screen'); verrou = v; v.addEventListener('release', () => { if (verrou === v) verrou = null; }); if (!vouluAllume) veille(false); } catch { /* batterie faible ou interdit dans ce cadre */ }
+    try { const v = await navigator.wakeLock.request('screen'); if (verrou) { v.release(); return; } /* deux demandes de suite : un seul verrou, sinon l'écran reste allumé après la course */ verrou = v; v.addEventListener('release', () => { if (verrou === v) verrou = null; }); if (!vouluAllume) veille(false); } catch { /* batterie faible ou interdit dans ce cadre */ }
   }
 
   /* ---------- inclinaison : le téléphone est le volant ---------- */
-  const incline = { ok: false, essaye: false, brut: 0, centre: 0, somme: 0, n: 0 };
+  const incline = { ok: false, essaye: false, vu: 0, brut: 0, centre: 0, somme: 0, n: 0 };
   let permissions = null, vuEvt = 0; const avecDelai = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms, null))]);
   const sens = () => screen.orientation?.angle ?? window.orientation ?? 0;
   /* Le capteur donne la direction du haut du monde dans le repère du téléphone. Ramenée au repère de l'écran, sa part vers la gauche ou la droite
      est l'angle du volant, que le téléphone soit tenu droit ou presque à plat. */
   function orienter(e) {
     if (e.beta == null || e.gamma == null) return; vuEvt++; const r = Math.PI / 180, b = e.beta * r, g = e.gamma * r, a = sens() * r;
-    const x = -Math.cos(b) * Math.sin(g), y = Math.sin(b); incline.brut = T.lisser(incline.f ||= T.lisseur(0), Math.asin(borne(x * Math.cos(a) - y * Math.sin(a), -1, 1)) / r, e.timeStamp || performance.now(), .5);
+    const x = -Math.cos(b) * Math.sin(g), y = Math.sin(b); incline.vu = Math.asin(borne(x * Math.cos(a) - y * Math.sin(a), -1, 1)) / r; suivreAngle(e.timeStamp || performance.now());
+  }
+  /* Le navigateur se tait dès que le téléphone ne bouge plus (moins de 0,1 degré) : le lissage doit continuer sans lui, sinon le volant reste bloqué avant l'angle tenu. */
+  function suivreAngle(t) {
+    const f = incline.f ||= T.lisseur(incline.vu); if (f.t && t - f.t < 4) return; incline.brut = T.lisser(f, incline.vu, t, .5);
     const max = 24 / (J?.REG.sens || 1), d = borne((incline.brut - incline.centre) / max, -1, 1), u = Math.abs(d); T.incliner(u < .05 ? 0 : Math.sign(d) * (u - .05) / .95);
   }
   function recentrer() { incline.somme = incline.n = 0; }
@@ -92,7 +96,7 @@ const Mobile = (() => {
     secours.frein = secours.cote = 0; if (!c || c.done || c.air) return [x, g, h]; const attend = attendre(x, g, h, c, T, R);
     // Coincé contre un mur : en Facile, la voiture recule toute seule en se remettant face à la route
     if (R.guidage > .5) {
-      secours.bloque = attend || c.t < 2 || Math.abs(c.vf) > 2 || secours.recul ? 0 : secours.bloque + 1; if (secours.bloque > 35) { secours.recul = 75; secours.bloque = 0; } if (c.t < .1) secours.recul = 0;
+      secours.bloque = attend || g <= 0 /* il freine ou recule lui-même */ || c.t < 2 || Math.abs(c.vf) > 2 || secours.recul ? 0 : secours.bloque + 1; if (secours.bloque > 35) { secours.recul = 75; secours.bloque = 0; } if (c.t < .1 || secours.recul && secours.recul < 50 && Math.abs(c.vf) < .5 /* un mur derrière */) secours.recul = 0;
       if (secours.recul > 0) { secours.recul--; return [borne(tourAngle(c.h - Math.atan2(T.TY[c.idx], T.TX[c.idx])) * 2, -1, 1), -1, 0]; }
     }
     if (attend) { const f = 1 - (secours.repos - PATIENCE) / 90; g = f > 0 ? Math.min(g, f) : c.vf > 1 ? -.5 : 0; secours.frein = g < 0 ? 1 : .5; h = 0; } // elle ralentit, s'arrête, et repart au premier geste
@@ -161,7 +165,8 @@ const Mobile = (() => {
     const W = innerWidth, H = innerHeight, S = marges(), R = REG(), debout = H > W, mm = T.o.mm, b = borne(debout ? W * .19 : H * .19, 10 * mm, 15 * mm), m = 14, e = 2.4 * mm, // tailles pensées en millimètres : un pouce tombe à 5 ou 10 mm de ce qu'il vise
       drift = edite || !!J.track?.drift, manuel = !R.gazAuto, P = {};
     const g = Math.max(S.g, m), d = W - Math.max(S.d, m), bas = H - Math.max(S.b, 12), coin = (k, x, w, h, y = bas) => { P[k] = { x: x - w / 2, y: y - h / 2, w, h }; return x - w - e; }; // x : bord droit
-    if (manuel) { const w = b * (debout ? 1.2 : 1.35), h = b * 1.6, x = coin('U', d, w, h); coin('D', x, b * (debout ? 1 : 1.15), drift && !debout ? b * .95 : b * 1.25); if (drift) debout ? coin('H', d, w, b * 1.05, bas - h - e) : coin('H', x, b * 1.15, b * .95, bas - b * .95 - e); }
+    if (manuel && debout && R.volant === 'boutons' && d - g < b * 4.3 + e * 3) { let y = bas; for (const [k, h] of [['U', 1.5], ['D', 1], ['H', 1]]) if (k !== 'H' || drift) { coin(k, d, b * 1.2, b * h, y); y -= b * h + e; } } // écran très étroit (pliable fermé) : quatre boutons de front ne tiennent pas, les pédales s'empilent
+    else if (manuel) { const w = b * (debout ? 1.2 : 1.35), h = b * 1.6, x = coin('U', d, w, h); coin('D', x, b * (debout ? 1 : 1.15), drift && !debout ? b * .95 : b * 1.25); if (drift) debout ? coin('H', d, w, b * 1.05, bas - h - e) : coin('H', x, b * 1.15, b * .95, bas - b * .95 - e); }
     else if (R.volant === 'incline') { coin(drift ? 'H' : 'D', d, b * 1.6, b * 1.35); if (drift) coin('D', g + b * 1.6, b * 1.6, b * 1.35); }
     else if (drift) { const x = coin('H', d, b * (debout ? 1.35 : 1.6), b * 1.35); debout ? coin('D', d, b * 1.35, b, bas - b * 1.35 - e) : coin('D', x, b * 1.2, b * 1.1); }
     else coin('D', d, b * 1.6, b * 1.35);
@@ -244,7 +249,7 @@ const Mobile = (() => {
 
   /* ---------- branchement ---------- */
   function init(j) {
-    J = j; REG().doigt = { ...PREREGLAGES.facile.doigt, ...REG().doigt }; T.o.mm = /iPad|Macintosh/.test(navigator.userAgent) ? 5.2 : 6.3; // un pixel CSS : 0,19 mm sur iPad, 0,16 mm sur un téléphone
+    J = j; T.relire = () => { if (incline.ok) suivreAngle(performance.now()); }; REG().doigt = { ...PREREGLAGES.facile.doigt, ...REG().doigt }; T.o.mm = /iPad|Macintosh/.test(navigator.userAgent) ? 5.2 : 6.3; // un pixel CSS : 0,19 mm sur iPad, 0,16 mm sur un téléphone
     for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, change);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) veille(); });
     // Premiers vrais appuis : les navigateurs n'accordent le plein écran et l'inclinaison qu'à ce moment-là

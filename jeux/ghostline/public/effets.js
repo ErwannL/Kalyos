@@ -885,7 +885,7 @@ const Effets = env => {
   /* ---------- flashs du public : un éclair au-dessus d'une vraie tête, prise dans les personnages du décor ---------- */
   let gens = null; // lots d'instances du morceau « gens » ; leur nombre visible change avec la caméra, on relit donc sur place
   function flash(force) {
-    if (calme) return; if (!gens) { gens = []; scene.traverse(m => { if (m.isInstancedMesh && m.userData.part === 'gens') gens.push(m); }); } if (!gens.length) return; const o = yeux[Math.random() * nYeux | 0];
+    if (repos()) return; if (!gens) { gens = []; scene.traverse(m => { if (m.isInstancedMesh && m.userData.part === 'gens') gens.push(m); }); } if (!gens.length) return; const o = yeux[Math.random() * nYeux | 0];
     for (let t = 0; t < 30; t++) {
       const m = gens[Math.random() * gens.length | 0]; if (!m.visible || !m.count) continue; const a = m.instanceMatrix.array, i = (Math.random() * m.count | 0) * 16 + 12, x = a[i], y = a[i + 1], z = a[i + 2], dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz); if (d < 9 || d > 130 || (dx * regard.x + dz * regard.z) < d * .45) continue;
       lueur(x, -z, y + 1.45, .22 + d * .011, .09, -999, ECLAIR, force); lueur(x, -z, y + 1.45, .8 + d * .025, .16, -999, ECLAIR, force * .22); return;
