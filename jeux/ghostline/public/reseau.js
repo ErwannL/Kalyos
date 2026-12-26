@@ -50,7 +50,7 @@ const Reseau = (() => {
     const veiller = () => { if (S.fini) return clearInterval(veille); const t = performance.now(), trou = t - tour; tour = t; if (trou > 6000) return reveil(trou); if (ouvert && parle > dernier && t - dernier > 7000 && t - parle < 6000) { ouvert = false; const w = ws; ws = null; try { w.close(); } catch { /* déjà mort */ } coupure(); } };
     // Téléphone rallumé, réseau revenu : on n'attend pas la prochaine tentative, et on vérifie tout de suite qu'un lien resté « ouvert » répond encore
     let sonde = 0; function reveil(trou = 0) {
-      if (S.fini || !entre) return; const t = tour = performance.now(); if (coupeA) coupeA = Math.min(t, coupeA + trou);
+      if (S.fini || !entre) return; const t = performance.now(); trou = Math.max(trou, t - tour > 6000 ? t - tour : 0); tour = t; /* le réveil peut arriver avant la veille : le trou se mesure aussi ici */ if (coupeA) coupeA = Math.min(t, coupeA + trou);
       if (!ouvert) { if (ws && ws.readyState === 0 && !trou) return; essais = 0; clearTimeout(relance); lier(); return; }
       if (ws.readyState !== 1) { ouvert = false; coupure(); return; } if (t - dernier < 1500) return; api.publier({}); clearTimeout(sonde); const w = ws;
       sonde = setTimeout(() => { if (S.fini || w !== ws || !ouvert || dernier > t) return; ouvert = false; ws = null; try { w.close(); } catch { /* déjà mort */ } coupure(); }, 3000);
