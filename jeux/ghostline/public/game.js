@@ -34,8 +34,9 @@
   let qualiteT = 0;
   function choisirQ(q) {
     auto = q; slow = 0; store.set('q', q); clearTimeout(qualiteT); qualiteT = setTimeout(() => {
-      if (enCharge || chantier) { qualiteT = setTimeout(() => choisirQ(auto), 400); return; } Passage.rideau(`<h2>Qualité</h2>`);
-      setTimeout(async () => { try { if (world.quality(auto === 'auto' ? world.profil?.conseil ?? (tactile || innerWidth < 800 ? 1 : 3) : +auto, true) === true) await decor(); } finally { last = performance.now(); slow = frame = 0; if (!enCharge && !chantier) Passage.rideau(null); } }, 200);
+      if (enCharge || chantier) { qualiteT = setTimeout(() => choisirQ(auto), 400); return; }
+      const q = auto === 'auto' ? world.profil?.conseil ?? (tactile || innerWidth < 800 ? 1 : 3) : +auto; if (q === world.level) return; const baisse = q < world.level && !!world.descendre; if (baisse) Mobile.dire('La nouvelle qualité se prépare, tu peux continuer.', 3500); else Passage.rideau(`<h2>Qualité</h2>`);
+      setTimeout(async () => { try { if (baisse && await world.descendre(q) || q === world.level || enCharge || chantier) return; if (baisse) Passage.rideau(`<h2>Qualité</h2>`); if (world.quality(q, true) === true) await decor(); else await world.prechauffer?.(() => {}); } finally { last = performance.now(); slow = frame = 0; if (!enCharge && !chantier) Passage.rideau(null); } }, baisse ? 0 : 200);
     }, 320);
   }
   function appliquer() {
@@ -709,5 +710,5 @@
   });
   let id0 = store.get('v') === 2 && store.get('last') || 'stade'; if (!Circuits.valable(id0)) id0 = 'stade'; /* première visite : le circuit le plus simple */ store.set('v', 2); setQ(auto); Menu.chargement(id0, true);
   const debut = enCharge = { id: id0 }; debut.p = new Promise(ok => setTimeout(async () => { await decor(() => load(id0, false, !!world.charger)); if (enCharge === debut) enCharge = null; appliquer(); setSpeed(3); $('bCam').textContent = 'Vue : ' + CAMS[camMode].toLowerCase(); last = performance.now(); if (!enCharge) Menu.chargement(null); Menu.aller('titre'); (document.fonts?.ready || Promise.resolve()).then(() => { chartGen = -1; }); requestAnimationFrame(tick); Scores.flush(); window.__dbg.pret = true; ok(); }, 60));
-  window.__dbg = { REG, quitter, versPodium: () => versPodium(race), get T() { return T; }, get race() { return race; }, get views() { return views; }, get reperes() { return reperes; }, commandes, get phase() { return phase; }, get res() { return res; }, get replay() { return replay; }, crunch, world, startRace, openGrid, pause, revoir, charger };
+  window.__dbg = { REG, quitter, versPodium: () => versPodium(race), get T() { return T; }, get race() { return race; }, get views() { return views; }, get reperes() { return reperes; }, commandes, get phase() { return phase; }, get res() { return res; }, get replay() { return replay; }, crunch, world, startRace, openGrid, pause, revoir, charger, choisirQ, enCours: () => !!(enCharge || chantier) };
 }

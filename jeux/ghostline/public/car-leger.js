@@ -64,6 +64,7 @@ const Flotte = (() => {
     if (souffle()) yield; const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(q, 3)); m.setAttribute('num', new THREE.BufferAttribute(c, 4, true)); // les deux faces : un panneau vu de dos cache aussi
     const mat = photographier.matiere || (photographier.matiere = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'attribute vec4 num;flat varying vec4 v;void main(){v=num;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'.replace('flat varying', 'varying'), fragmentShader: 'varying vec4 v;void main(){gl_FragColor=v;}', blending: THREE.NoBlending, toneMapped: false, fog: false })); // une seule compilation pour toutes les photos
     const cote = TUILE * COTE, rt = new THREE.WebGLRenderTarget(cote, cote, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }), sc = new THREE.Scene(), me = new THREE.Mesh(m, mat); me.frustumCulled = false; sc.add(me);
+    if (!photographier.pret && Decor.etat && Decor.etat.souple) { photographier.pret = true; const G = Appareil.garder(R), a = R.getRenderTarget(); if (G.parallele) { R.setRenderTarget(rt); G.blanc(() => R.render(sc, cams[0])); R.setRenderTarget(a); yield G.tous(); } }
     const avant = { rt: R.getRenderTarget(), auto: R.autoClear, ombre: R.shadowMap.enabled, alpha: R.getClearAlpha(), coul: R.getClearColor(new THREE.Color()).clone() }; R.shadowMap.enabled = false; R.setClearColor(0, 0); R.setRenderTarget(rt); rt.scissorTest = false; R.clear(); R.autoClear = false;
     cams.forEach((cam, i) => { rt.viewport.set((i % COTE) * TUILE, (i / COTE | 0) * TUILE, TUILE, TUILE); rt.scissor.copy(rt.viewport); rt.scissorTest = true; R.setRenderTarget(rt); cam.updateMatrixWorld(true); R.render(sc, cam); });
     const remettre = () => { R.setRenderTarget(avant.rt); R.autoClear = avant.auto; R.shadowMap.enabled = avant.ombre; R.setClearColor(avant.coul, avant.alpha); }, buf = new Uint8Array(cote * cote * 4);
@@ -272,7 +273,7 @@ const Flotte = (() => {
     peindre(); if (document.fonts) document.fonts.load('800 92px "Saira Condensed"', '0').then(f => { if (f.length) peindre(); }).catch(() => {}); return t;
   }
   // Joints de tôle : traits de 6 mm, toujours lissés, qui pâlissent quand ils deviennent plus fins qu'un point de l'écran
-  const JOINTS = th => { const J = FICHES[th].joints, f = v => v.toFixed(4); return J ? `if(gM>.5&&gA<1.5&&gSal.x<2.){vec3 jn=abs(normalize(gNor));vec2 jp=max(abs(dFdx(gPos.xy))+abs(dFdy(gPos.xy)),vec2(1e-4));float jz=max(fwidth(gPos.z),1e-4),jd=0.;
+  const JOINTS = th => { const J = FICHES[th].joints, f = v => v.toFixed(4); return J ? `if(gM>.5&&gA<1.5&&gSal.x<2.){vec3 jn=abs(normalize(gNor));vec2 jp=max(gFw.xy,vec2(1e-4));float jz=max(gFw.z,1e-4),jd=0.;
       if(jn.z>.45&&gPos.y<${f(J[4])}&&gPos.y>${f(J[3] - .004)}){float xa=mix(${f(J[0])},${f(J[1])},smoothstep(${f(J[3])},.5,gPos.y));float w=max(jp.x,.006);jd=max(1.-smoothstep(.5,1.,abs(gPos.x-xa)/w),1.-smoothstep(.5,1.,abs(gPos.x-${f(J[2])})/w))*min(1.,.006/jp.x);
         if(gPos.x>xa&&gPos.x<${f(J[2])}){float v=max(jp.y,.006);jd=max(jd,(1.-smoothstep(.5,1.,abs(gPos.y-${f(J[3])})/v))*min(1.,.006/jp.y));}}
       if(jn.y>.6&&gPos.x>${f(J[5] - .02)}&&gPos.y<1.2){float zc=mix(${f(J[6])},${f(J[7])},clamp((gPos.x-${f(J[5])})/1.1,0.,1.)),w=max(jz,.006),v=max(jp.x,.006);jd=max(jd,(1.-smoothstep(.5,1.,abs(abs(gPos.z)-zc)/w))*min(1.,.006/jz));if(abs(gPos.z)<zc)jd=max(jd,(1.-smoothstep(.5,1.,abs(gPos.x-${f(J[5])})/v))*min(1.,.006/jp.x));}
@@ -291,27 +292,27 @@ const Flotte = (() => {
       gLueur=iv*.75;diffuseColor.rgb=vec3(.004);}` : ''; };
   // Bandes de course de la livrée d'origine : peintes et lissées (en relief, elles perçaient la tôle simplifiée)
   const BANDES = {
-    canyon: `if(gK==20&&int(gSty.y+.5)==0&&gPos.y>.727&&(gPos.x>-1.68||gPos.y>.86)){vec3 bn=abs(normalize(gNor));float bz=abs(gPos.z),bp=max(fwidth(bz),1e-4),b=gB(.045-abs(bz-.26),bp)+gB(.0065-abs(bz-.3235),bp)*min(1.,.013/bp);b*=step(bn.z,.55)*step(.3,bn.y+step(1.9,gPos.x));diffuseColor.rgb=mix(diffuseColor.rgb,gAcc.rgb,min(b,1.));}`,
-    boue: `if(gK==20&&int(gSty.y+.5)==0&&gPos.x>.76&&gPos.x<1.79&&gPos.y<1.2){float bz=abs(gPos.z),bp=max(fwidth(bz),1e-4),b=gB(.055-abs(bz-.115),bp)+gB(.0075-abs(bz-.1975),bp)*min(1.,.015/bp);diffuseColor.rgb=mix(diffuseColor.rgb,gAcc.rgb,min(b,1.)*step(.6,abs(normalize(gNor).y)));}`,
+    canyon: `if(gK==20&&int(gSty.y+.5)==0&&gPos.y>.727&&(gPos.x>-1.68||gPos.y>.86)){vec3 bn=abs(normalize(gNor));float bz=abs(gPos.z),bp=max(gFw.z,1e-4),b=gB(.045-abs(bz-.26),bp)+gB(.0065-abs(bz-.3235),bp)*min(1.,.013/bp);b*=step(bn.z,.55)*step(.3,bn.y+step(1.9,gPos.x));diffuseColor.rgb=mix(diffuseColor.rgb,gAcc.rgb,min(b,1.));}`,
+    boue: `if(gK==20&&int(gSty.y+.5)==0&&gPos.x>.76&&gPos.x<1.79&&gPos.y<1.2){float bz=abs(gPos.z),bp=max(gFw.z,1e-4),b=gB(.055-abs(bz-.115),bp)+gB(.0075-abs(bz-.1975),bp)*min(1.,.015/bp);diffuseColor.rgb=mix(diffuseColor.rgb,gAcc.rgb,min(b,1.)*step(.6,abs(normalize(gNor).y)));}`,
   };
-  const COULEUR = th => `vec3 gLueur=vec3(0.);int gK=int(vAux.y+.5);float gC=0.,rugo=vAux.z,meta=vAux.w,gExpo=gInfo.y<.5?-1.:gInfo.y>1.5?1.:0.,gCoat=0.;diffuseColor.rgb=vTe.rgb;
-    if(gK>=40){gCoat=1.-smoothstep(.52,.7,rugo);gK-=40;if(gK==1){diffuseColor.rgb*=gTeinte;gM=1.;}else if(gK==3){diffuseColor.rgb=gAcc.rgb;gM=1.;gA=1.;}else{gC=float(gK);if(gInfo.x>.01){vec3 nn=abs(gNor);vec2 q=(nn.y>.6?gPos.xz:nn.x>.6?gPos.zy:gPos.xy)*230.;vec2 fw=fwidth(q);float net=1.-smoothstep(.25,.8,max(fw.x,fw.y));vec2 i=floor(q);diffuseColor.rgb*=mix(1.,mix(.78,mix(.5,1.2,step(1.5,mod(i.x+i.y,4.))),net),gInfo.x);}}}
+  const COULEUR = (th, simple) => `vec3 gLueur=vec3(0.);int gK=int(vAux.y+.5);float gC=0.,rugo=vAux.z,meta=vAux.w,gExpo=gInfo.y<.5?-1.:gInfo.y>1.5?1.:0.,gCoat=0.;diffuseColor.rgb=vTe.rgb;
+    if(gK>=40){gCoat=1.-smoothstep(.52,.7,rugo);gK-=40;if(gK==1){diffuseColor.rgb*=gTeinte;gM=1.;}else if(gK==3){diffuseColor.rgb=gAcc.rgb;gM=1.;gA=1.;}else{gC=float(gK);if(gInfo.x>.01){vec3 nn=abs(gNor);vec2 q=(nn.y>.6?gPos.xz:nn.x>.6?gPos.zy:gPos.xy)*230.;vec2 fw=(nn.y>.6?gFw.xz:nn.x>.6?gFw.zy:gFw.xy)*230.;float net=1.-smoothstep(.25,.8,max(fw.x,fw.y));vec2 i=floor(q);diffuseColor.rgb*=mix(1.,mix(.78,mix(.5,1.2,step(1.5,mod(i.x+i.y,4.))),net),gInfo.x);}}}
     else if(gK>=20){
-      if(gK==20){diffuseColor.rgb=gDecor(gTeinte);gM=1.;gCoat=1.;}
-      else if(gK==21){gM=1.;gCoat=1.;if(gSty.z>1.5&&gSty.z<2.5&&gSty.y>.5)diffuseColor.rgb=gDecor(gTeinte);else{diffuseColor.rgb=gAcc.rgb;gA=1.;}}
+      if(gK==20||gK==21&&gSty.z>1.5&&gSty.z<2.5&&gSty.y>.5){diffuseColor.rgb=gDecor(gTeinte);gM=1.;gCoat=1.;}
+      else if(gK==21){gM=1.;gCoat=1.;{diffuseColor.rgb=gAcc.rgb;gA=1.;}}
       else if(gK==22){gCoat=1.;${LIVREES[th] ? LIVREES[th].code : ''}}
       else if(gK==23)gCoat=.35;else if(gK==26)gCoat=1.;else if(gK==29){diffuseColor.rgb*=gAcc.rgb;gM=1.;gA=1.;gCoat=1.;}
     }else{gC=float(gK);if(gK==1)diffuseColor.rgb*=gTeinte;}
     ${BANDES[th] || ''}
     if(gM>.5){float l=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=max(vec3(0.),mix(vec3(l),diffuseColor.rgb,1.16));} // couleurs franches malgré l'étalonnage
-    ${JOINTS(th)}${PLAQUE(th)}
+    ${simple ? '' : JOINTS(th)}${simple ? '' : PLAQUE(th)}
     #ifdef PLEINES
-    ${HABITACLE(th)}
+    ${simple ? 'if(gK==26)diffuseColor.rgb=vec3(.004);' : HABITACLE(th)}
     #endif`;
   /* Vernis des téléphones : au lieu d'une deuxième couche complète, un seul reflet du décor (Garage.FOND), plus net,
      les panneaux lumineux de l'image d'ambiance et l'éclat serré du soleil. */
   const VERNIS = `
-    {vec3 gW=inverse4g(viewMatrix,-vViewPosition);float corps=gSal.x>=2.?0.:1.,ao=vTe.a,bas=mix(1.,mix(.5,1.,smoothstep(.06,.5,gPos.y)),corps)*mix(.32,1.,ao);
+    {vec3 gW=inverse4g(viewMatrix,-vViewPosition);gFlo=gFlou(gRm,gW);float corps=gSal.x>=2.?0.:1.,ao=vTe.a,bas=mix(1.,mix(.5,1.,smoothstep(.06,.5,gPos.y)),corps)*mix(.32,1.,ao);
       reflectedLight.indirectDiffuse*=mix(.5,1.,ao)*mix(.75,1.,bas);reflectedLight.directDiffuse*=mix(.55,1.,ao);if(gM<.5&&corps>.5&&gPos.y<.52)reflectedLight.directSpecular*=.25; // le bas de caisse est à l'ombre de la voiture
      if(gInfo.x>.01||int(vAux.y+.5)==23)reflectedLight.indirectSpecular*=.4;reflectedLight.indirectSpecular*=bas*mix(.35,1.,smoothstep(-.35,.15,gRm.y));
       bool chrome=gM>.5&&int(gSty.x+.5)==5;float kk=gK*gVer*((vAux.y>25.5&&vAux.y<26.5?.1:gM>.5?.085:.045)+.9*gF)/(1.+min(3.,length(fwidth(gRm))*2.5));if(chrome)kk=.75; // un reflet plus serré qu'un point de l'écran scintillerait
@@ -327,20 +328,25 @@ const Flotte = (() => {
         if(chrome)fo=mix(fo,vec3(dot(fo,vec3(.3,.55,.15))),.45)*mix(1.5,.75,smoothstep(.02,.3,abs(gRm.y)));
         totalEmissiveRadiance+=fo*kk*(chrome?diffuseColor.rgb*1.15:vec3(1.))*bas;}
       float nb=corps*smoothstep(.62,.12,gPos.y)*(.55+.45*clamp(-gNor.y+.3,0.,1.));totalEmissiveRadiance+=gNeon*nb*nb*(diffuseColor.rgb*.6+.03)*(gGen.y>.5?.5:.12);}`;
+  // Salissure de la tôle et des pièces en une seule lecture (Garage.SALIR et SALIR_PIECE réunis)
+  const SALIR = cab => `{bool tole=gM>.5||gCoat>.4;float ex=gSal.x>.004?1.:0.;if(!tole){if(gExpo<=-.5${cab ? '||gLim.w>=9.5' : ''})ex=0.;else if(gExpo<.5&&gSal.x<1.5){vec4 g=gGab(gSty.z);ex*=max(step(.88*g.y,abs(gPos.z)),step(.74*g.x,abs(gPos.x)))*step(gPos.y,.8*g.w);}}
+      vec3 gk=vec3(0.);if(ex>.5)gk=gCrasse(gPos,normalize(gNor),gSal.x);float gkx=dFdx(gk.y),gky=dFdy(gk.y);if(!tole&&gC>5.5&&gC<6.5)gk.x*=.9;
+      if(gk.x>.002){diffuseColor.rgb=mix(diffuseColor.rgb,gTerre(gk),gk.x);roughnessFactor=mix(roughnessFactor,gBoue.w>.5?.95:mix(.93,.38,gk.z*gk.z),gk.x);metalnessFactor*=1.-gk.x;if(tole){gVer*=1.-gk.x;gLum*=1.-gk.x;}else totalEmissiveRadiance*=1.-.8*gk.x;
+        normal=normalize(mix(normal,gBosse(normal,gDx,gDy,gkx,gky,.007),gk.x));}}`;
   function matiere(th, genre, tOs, q) { // genre : 'opaque', 'verre' ou 'cabine'
     const G = Garage.GLSL, verre = genre === 'verre', cab = genre === 'cabine', m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, envMapIntensity: 1, transparent: verre, depthWrite: !verre, side: cab ? THREE.DoubleSide : THREE.FrontSide }), A = Garage.uni, liv = LIVREES[th], U = creer.livrees[th] || {};
     m.extensions = { derivatives: true };
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, A, U, { tOs: { value: tOs }, uT: Decor.time, uPlaque: { value: plaqueImage(th) } });
+      const simple = m.userData.simple; Object.assign(s.uniforms, A, U, { tOs: { value: tOs }, uT: Decor.time, uPlaque: { value: plaqueImage(th) } });
       s.vertexShader = TETE_VS(th) + s.vertexShader.replace('#include <beginnormal_vertex>', `int bn=int(os.x+.5);vec3 objectNormal=normalize(vec3(dot(osL(bn,0).xyz,normal),dot(osL(bn,1).xyz,normal),dot(osL(bn,2).xyz,normal)));`).replace('#include <begin_vertex>', DEBUT_VS(th));
-      const pieces = G.PIECES.replace('float gC=vAux.y;', '').replace(/if\(gC>1\.5&&gC<2\.5\)\{[^\n]*\}\}/, 'if(gC>1.5&&gC<2.5){if(gJan.w>-.5){float L=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=gJan.rgb*clamp(.55+L*1.1,.6,1.15);roughnessFactor=floor(gJan.w+.001)*.01;metalnessFactor=fract(gJan.w+.001);}}').replace('vec3(1.,.035,.03)*(gFeu.x>.5?7.:1.4)','vec3(1.,.012,.01)*(gFeu.x>.5?(gGen.y>.5?4.5:2.8):gGen.y>.5?1.1:.5);if(gC>7.5&&gC<8.5)diffuseColor.rgb=vec3(.16,.003,.003)').replace(/if\(gLim\.w>9\.5\)\{[^}]*\}/, cab ? x => x : '');
-      let f = s.fragmentShader.replace('#include <color_fragment>', COULEUR(th)).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rugo;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=meta;')
+      const pieces = (simple ? G.PIECES.replace(/\/\/ pneu[\s\S]*?roughnessFactor=\.72;\}\}/, '\nroughnessFactor=.8;}') : G.PIECES).replace('float gC=vAux.y;', '').replace(/if\(gC>1\.5&&gC<2\.5\)\{[^\n]*\}\}/, 'if(gC>1.5&&gC<2.5){if(gJan.w>-.5){float L=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=gJan.rgb*clamp(.55+L*1.1,.6,1.15);roughnessFactor=floor(gJan.w+.001)*.01;metalnessFactor=fract(gJan.w+.001);}}').replace('vec3(1.,.035,.03)*(gFeu.x>.5?7.:1.4)','vec3(1.,.012,.01)*(gFeu.x>.5?(gGen.y>.5?4.5:2.8):gGen.y>.5?1.1:.5);if(gC>7.5&&gC<8.5)diffuseColor.rgb=vec3(.16,.003,.003)').replace(/if\(gLim\.w>9\.5\)\{[^}]*\}/, cab ? x => x : '');
+      let f = s.fragmentShader.replace('#include <color_fragment>', COULEUR(th, simple)).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rugo;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=meta;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*(gK<20?vAux.x:0.);totalEmissiveRadiance+=gLueur;if(gK==24)totalEmissiveRadiance+=vTe.rgb*(gInfo.z>.5?.6:5.);else if(gK==25){float b=gFeu.x>.5?(gGen.y>.5?4.5:2.8):gGen.y>.5?1.1:.55;totalEmissiveRadiance+=vec3(b,b*.012,b*.01);diffuseColor.rgb=vec3(.16,.003,.003);}');
-      f = f.replace('#include <lights_physical_fragment>', pieces + '\nfloat gVer,gVerR;' + G.FINITION_NUE.replace('float gVer=clearcoat,gVerR=clearcoatRoughness;', 'gVer=gCoat;gVerR=.05;').replace('gK=.55', 'gKv=1.').replace(/\bgK=/g, 'gKv=') + `\nif(gM>.5||gCoat>.4){${G.SALIR}}else{${G.SALIR_PIECE.replace('gLim.w<9.5', cab ? 'gLim.w<9.5' : 'true')}}\nif(gC>8.5)totalEmissiveRadiance+=vec3(1.,.9,.68)*4.2;\n#include <lights_physical_fragment>`);
+      f = f.replace('#include <lights_physical_fragment>', pieces + '\nfloat gVer,gVerR;' + G.FINITION_NUE.replace('float gVer=clearcoat,gVerR=clearcoatRoughness;', 'gVer=gCoat;gVerR=.05;').replace('gK=.55', 'gKv=1.').replace(/\bgK=/g, 'gKv=') + `\n${simple ? '' : SALIR(cab)}\nif(gC>8.5)totalEmissiveRadiance+=vec3(1.,.9,.68)*4.2;\n#include <lights_physical_fragment>`);
       f = f.replace('#include <aomap_fragment>', VERNIS.replace('gK*gVer', 'gKv*gVer') + (verre ? 'diffuseColor.a=clamp(.3+.6*gF+.5*max(0.,dot(totalEmissiveRadiance,vec3(.3))),0.,1.);' : ''));
-      s.fragmentShader = (verre || cab ? '' : '#define PLEINES\n') + 'uniform highp sampler2D tOs;uniform sampler2D uPlaque;varying vec4 vAux,vTe,gEtat,gFeu,gJan,gLim;varying vec3 gInfo;' + (th === 'tokyo' ? 'varying vec2 gUv;' : '') + '\n' + G.FS_TETE + (liv ? liv.tete.replace(/PXU/g, '') : '') + (cab ? G.CADRANS : '') + '\n' + f.replace(/PXU/g, (390 / 2048).toFixed(5)).replace(/PXM/g, '390');
+      s.fragmentShader = (verre || cab ? '' : '#define PLEINES\n') + 'uniform highp sampler2D tOs;uniform sampler2D uPlaque;varying vec4 vAux,vTe,gEtat,gFeu,gJan,gLim;varying vec3 gInfo;' + (th === 'tokyo' ? 'varying vec2 gUv;' : '') + '\n' + G.FS_TETE + (liv ? liv.tete.replace(/PXU/g, '') : '') + (cab ? G.CADRANS : '') + '\n' + f.replace('void main() {', 'void main() {\n' + G.AMORCE).replace(/PXU/g, (390 / 2048).toFixed(5)).replace(/PXM/g, '390');
     };
-    m.customProgramCacheKey = () => ['flotte', th, genre, q].join('-'); m.name = 'flotte ' + genre;
+    m.customProgramCacheKey = () => ['flotte', th, genre, q].join('-'); m.name = 'flotte ' + genre; Garage.etager(m);
     if (typeof Regard !== 'undefined' && Regard.tramer) { // voitures transparentes devant la route à voir (camera.js) : même calcul, centre de la voiture lu dans les os
       Regard.tramer(m); const f = m.onBeforeCompile; m.onBeforeCompile = function (s, r) { f.call(m, s, r); const v = s.vertexShader.replace(/#ifdef USE_INSTANCING\s+vTrame=[\s\S]*?#endif/, 'vTrame=rA.w>.01?trameDe(vec3(osL(0,0).w,osL(0,1).w,osL(0,2).w)):1.;'); if (v === s.vertexShader) console.warn('flotte : tramage non raccordé'); s.vertexShader = v; };
     }

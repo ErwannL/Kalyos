@@ -102,6 +102,13 @@ const Garage = (() => {
     #endif
     `;
   const OUTILS = `
+    // Dérivées prises une fois, en tête de programme (AMORCE). Prises dans un « if », elles obligent le compilateur de Windows (Direct3D) à tout dérouler : 20 à 40 s par matière.
+    vec3 gFw=vec3(0.),gDx=vec3(0.),gDy=vec3(0.);float gPx=1e-5,gFlo=0.;
+    #if __VERSION__>=300
+    #define gLire(t,u) textureLod(t,u,0.)
+    #else
+    #define gLire(t,u) texture2D(t,u)
+    #endif
     float gH(vec2 p){p=fract(p*vec2(.1031,.1131));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*1.7+p.y*13.1);}
     float gH3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
     float gBruit(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(gH(i),gH(i+vec2(1.,0.)),f.x),mix(gH(i+vec2(0.,1.)),gH(i+1.),f.x),f.y);}
@@ -109,13 +116,14 @@ const Garage = (() => {
   // Le monde vu dans un reflet : ciel, silhouettes, vitrines, sol. o : position monde, h : hauteur au-dessus du sol, net : 1 pour un miroir
   const FOND = `
     uniform vec3 gCiel[3],gSolC;uniform vec4 gGen;
+    float gFlou(vec3 d,vec3 o){float ty=gGen.x;vec2 q=(o.xz+d.xz/(length(d.xz)+1e-3)*(ty<.5?70.:ty<1.5?13.:ty<2.5?22.:ty<3.5?120.:26.))/(ty>.5&&ty<1.5?4.:9.);return clamp(length(fwidth(q))*1.6-.2,0.,1.);}
     vec3 gFond(vec3 d,vec3 o,float h,float net){
       float l=length(d.xz)+1e-3,ty=gGen.x,nuit=gGen.y;
       vec3 haze=gCiel[2]*(nuit>.5?.6:.9);
       if(d.y<0.){float t=h/max(-d.y,.002);vec3 s=gSolC*(ty>.5&&ty<1.5?1.:.85+.3*net*gBruit((o.xz+d.xz*t)*3.));return mix(haze,s,exp(-t*.03));}
       vec3 c=mix(mix(gCiel[2],gCiel[1],smoothstep(0.,.3,d.y)),gCiel[0],smoothstep(.2,.85,d.y));
       float R=ty<.5?70.:ty<1.5?13.:ty<2.5?22.:ty<3.5?120.:26.;vec2 p=o.xz+d.xz/l*R;float e=d.y/l*R+h;
-      vec2 q=p/(ty>.5&&ty<1.5?4.:9.);float flou=clamp(length(fwidth(q))*1.6-.2,0.,1.);
+      vec2 q=p/(ty>.5&&ty<1.5?4.:9.);float flou=gFlo;
       if(ty>.5&&ty<1.5){ // rue de Tokyo : façades, fenêtres et enseignes
         vec2 i=floor(q);float a=gH(i),H=mix(12.+16.*a,18.,flou);vec3 f=vec3(.018,.016,.034);
         vec2 w=vec2((q.x+q.y)*3.,e*.62);float on=step(.62,gH(floor(w)+i*7.))*step(.2,fract(w.x))*step(.3,fract(w.y));f+=mix(on,.18,flou)*mix(vec3(1.,.72,.4),vec3(.5,.75,1.),step(.6,gH(i+3.)))*.55;
@@ -131,12 +139,12 @@ const Garage = (() => {
   const MOTIFS = `
     uniform sampler2D gChif;
     float gB(float x,float px){return clamp(.5+x/px,0.,1.);}
-    float gLettre(vec2 q,float i){if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return 0.;return texture2D(gChif,vec2((i+clamp(q.x,.02,.98))/16.,q.y)).r;}
+    float gLettre(vec2 q,float i){if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return 0.;return gLire(gChif,vec2((i+clamp(q.x,.02,.98))/16.,q.y)).r;}
     float gNombre(vec2 q,float n){ // q : -1 à 1, deux chiffres au plus
       if(n<9.5)return gLettre(q*vec2(.9,.5)+.5,n);
       return q.x<0.?gLettre(vec2(q.x+1.,q.y*.5+.5),floor(n/10.)):gLettre(vec2(q.x,q.y*.5+.5),mod(n,10.));}
     vec4 gMotif(int id,vec3 p,vec3 n,vec4 g){
-      float az=abs(p.z),k=g.z,v=az-p.y+g.w,X=p.x/g.x,px=length(fwidth(p))+1e-5;vec4 r=vec4(0.);
+      float az=abs(p.z),k=g.z,v=az-p.y+g.w,X=p.x/g.x,px=gPx;vec4 r=vec4(0.);
       if(id==2){
         r.x=gB(min(az-.085*k,.27*k-az),px)+gB(min(az-.3*k,.325*k-az),px);
         if(k>.6)r.x+=gB(min(p.y-.335,.4-p.y),px)*step(.55,abs(n.z))+gB(min(p.y-.42,.434-p.y),px)*step(.55,abs(n.z));}
@@ -164,7 +172,7 @@ const Garage = (() => {
         float t=p.x*.86+v*.52,bord=.12*sin(v*7.)+.10*(gBruit(vec2(v*9.,3.))-.5);r.y=gB(-.35+bord-t,px)*.9;r.x=gB(min(t+.29-bord,.02-t+bord*.4),px);r.z=gB(min(t-.07-bord*.4,.12+bord*.4-t),px);
         vec2 q=vec2(t*7.,v*11.),i=floor(q);float h=gH(i),d=length(fract(q)-.5-.25*(vec2(gH(i+3.),gH(i+7.))-.5));float e=smoothstep(.95,.0,abs(t+.35)*1.4);float m=gB((.42*e*h-d)*.09,px);r.x=max(r.x,m*step(t,-.3)*step(.45,h));r.y=max(r.y,m*step(-.3,t)*step(t,.02)*.9);r.x*=1.-r.y*step(-.29,t);}
       else if(id==11){ // courbes de niveau d'une carte de terrain, une maîtresse sur cinq
-        vec2 q=vec2(p.x,v)*1.9/mix(.75,1.,k);float a=(gBruit(q+4.)*.62+gBruit(q*2.1+9.)*.28+gBruit(q*4.3)*.1)*16.,w=length(vec2(dFdx(a),dFdy(a)))+1e-4,d=abs(fract(a)-.5),n5=mod(floor(a),5.);
+        vec2 q=vec2(p.x,v)*1.9/mix(.75,1.,k);float a=(gBruit(q+4.)*.62+gBruit(q*2.1+9.)*.28+gBruit(q*4.3)*.1)*16.,w=24.*px/mix(.75,1.,k)+1e-4,d=abs(fract(a)-.5),n5=mod(floor(a),5.);
         float ep=n5<.5?.16:.06;r.x=clamp((ep-(.5-d))/w*.9+.5,0.,1.)*(1.-smoothstep(.5,1.1,w));r.x=mix(r.x,.18,smoothstep(.35,1.1,w));r.y=.32*smoothstep(6.5,5.5,a);}
       return r;
     }
@@ -173,14 +181,14 @@ const Garage = (() => {
       vec4 s=t<.5?vec4(-.8,.9,.155,.075):t<1.5?vec4(.13,.63,.235,.24):t<2.5?vec4(.16,.66,.205,.22):t<3.5?vec4(.1,.68,.25,.27):vec4(.08,.78,.235,.25);vec2 q;float R;
       if(abs(n.y)<.62&&abs(n.z)>.3){q=vec2(sign(p.z)*(p.x-s.x),p.y-s.y);R=s.z;}
       else if(n.y>.5){float x0=t<.5?1.02:p.x>.7?(t>3.5?1.3:1.42):-.45;q=vec2(p.z,p.x-x0);R=x0<0.?s.w*1.35:s.w;}else return;
-      float d=length(q),px=length(fwidth(p))+1e-5;c=mix(c,acc,gB(R*1.12-d,px));c=mix(c,nb,gB(R*1.05-d,px)*gB(d-R*.97,px));
+      float d=length(q),px=gPx;c=mix(c,acc,gB(R*1.12-d,px));c=mix(c,nb,gB(R*1.05-d,px)*gB(d-R*.97,px));
       float m=smoothstep(.35,.6,gNombre(q/(R*vec2(.66,.78)),num));c=mix(c,nb,m*step(d,R));
     }
     // Couleur finale de la tôle : c = peinture à nu
     float gLum=0.;
     vec3 gDecor(vec3 c){
       int id=int(gSty.y+.5);vec4 g=gGab(gSty.z);vec3 a=gAcc.rgb,o=c;if(id<2)return c;
-      if(id==9){float L=dot(a,vec3(.3,.6,.1));float az=abs(gPos.z);float px=length(fwidth(gPos))+1e-5;c=mix(c,a,gB(min(gPos.y-.3*g.w,.36*g.w-gPos.y),px)*step(.5,abs(gNor.z)));gPastille(c,gPos,normalize(gNor),g,gSty.z,a,L>.25?vec3(.008,.009,.012):vec3(.88),gSty.w);return c;}
+      if(id==9){float L=dot(a,vec3(.3,.6,.1));float az=abs(gPos.z);float px=gPx;c=mix(c,a,gB(min(gPos.y-.3*g.w,.36*g.w-gPos.y),px)*step(.5,abs(gNor.z)));gPastille(c,gPos,normalize(gNor),g,gSty.z,a,L>.25?vec3(.008,.009,.012):vec3(.88),gSty.w);return c;}
       vec4 m=clamp(gMotif(id,gPos,normalize(gNor),g),0.,1.);c=mix(c,o*.16+vec3(.003),m.y);c=mix(c,a,m.x);c=mix(c,mix(a,id==4?vec3(1.,.62,.08):vec3(1.,.95,.85),id==4?.85:.62),m.z);gLum=m.w;return c;}
     `;
 
@@ -191,7 +199,7 @@ const Garage = (() => {
     uniform vec4 gBoue;
     float gTaches(vec2 q,float c,float dens){vec2 i=floor(q/c),f=fract(q/c)-.5,h=vec2(gH(i+1.7),gH(i+8.3))-.5;float r=.46*gH(i+4.1);r*=step(1.-dens,gH(i+12.9));vec2 d=f-h*(1.-2.*r)*.9;float a=atan(d.y,d.x);d+=.16*r*vec2(sin(a*2.+h.x*30.),cos(a*3.+h.y*20.));return smoothstep(0.,.05,r*(.78+.3*gBruit(q/c*4.3))-length(d*vec2(.82,1.1)));}
     vec3 gCrasse(vec3 p,vec3 n,float s){
-      float px=length(fwidth(p))+1e-5;vec3 a=abs(n);vec2 q;float z;
+      float px=gPx;vec3 a=abs(n);vec2 q;float z;
       if(s>1.5){s-=2.;float ray=length(p.xy),R=gSty.z<.5?.42:gSty.z<1.5?.335:gSty.z<2.5?.305:gSty.z<3.5?.345:.42;q=a.z>.6?p.xy:vec2(atan(p.y,p.x)*R,p.z);
         z=.92+.25*smoothstep(R-.012,R-.03,ray)-.3*smoothstep(R*.62,R*.4,ray);}
       else{vec4 g=gGab(gSty.z);q=a.y>max(a.x,a.z)?p.xz:a.x>a.z?p.zy:p.xy;float y=p.y/g.w,az=abs(p.z)/g.y,cote=smoothstep(.55,.85,az);
@@ -211,13 +219,13 @@ const Garage = (() => {
       return vec3(max(max(co*.97,t*.96),voile*.62*min(1.,s*2.5)),h,clamp(max(co*smoothstep(.12,.5,e),t*.6)*mix(.4,1.,b2),0.,1.));
     }
     vec3 gTerre(vec3 k){return gBoue.w>1.5?gBoue.rgb*(.86+.14*k.y):gBoue.w>.5?gBoue.rgb*(.8+.35*k.y):gBoue.rgb*mix(1.6,.55,k.z)*(.82+.4*k.y);}
-    vec3 gBosse(vec3 N,vec3 vue,float h,float k){vec3 dx=dFdx(vue),dy=dFdy(vue),r1=cross(dy,N),r2=cross(N,dx);float d=dot(dx,r1);vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2)*k;return normalize((abs(d)+1e-12)*N-g);}
+    vec3 gBosse(vec3 N,vec3 dx,vec3 dy,float hx,float hy,float k){vec3 r1=cross(dy,N),r2=cross(N,dx);float d=dot(dx,r1);vec3 g=sign(d)*(hx*r1+hy*r2)*k;return normalize((abs(d)+1e-12)*N-g);}
     `;
   // Tôle sale : la boue recouvre la couleur, éteint le vernis et donne du relief
   const SALIR = `
-    if(gSal.x>.004){vec3 gk=gCrasse(gPos,normalize(gNor),gSal.x);if(gk.x>.002){
+    {vec3 gk=vec3(0.);if(gSal.x>.004)gk=gCrasse(gPos,normalize(gNor),gSal.x);float gkx=dFdx(gk.y),gky=dFdy(gk.y);if(gk.x>.002){
       diffuseColor.rgb=mix(diffuseColor.rgb,gTerre(gk),gk.x);roughnessFactor=mix(roughnessFactor,gBoue.w>.5?.95:mix(.93,.38,gk.z*gk.z),gk.x);metalnessFactor*=1.-gk.x;gVer*=1.-gk.x;gLum*=1.-gk.x;
-      normal=normalize(mix(normal,gBosse(normal,-vViewPosition,gk.y,.007),gk.x));}}`;
+      normal=normalize(mix(normal,gBosse(normal,gDx,gDy,gkx,gky,.007),gk.x));}}`;
   /* Finitions, juste avant l'éclairage : gM = part de tôle peinte. Modifie diffuseColor, rugosité, métal, normale (paillettes) et vernis. */
   const FINITION = `
     float gVer=clearcoat,gVerR=clearcoatRoughness;vec3 gVue=normalize(vViewPosition),gRm=inverseTransformDirection(reflect(-gVue,geometryNormal),viewMatrix);float gF=pow(1.-clamp(dot(geometryNormal,gVue),0.,1.),5.),gK=.55;
@@ -225,17 +233,17 @@ const Garage = (() => {
       int f=int(gSty.x+.5);float nv=clamp(dot(normal,gVue),0.,1.);vec3 c=diffuseColor.rgb;float ru=roughnessFactor,me=metalnessFactor;
       if(f==1){ru=.58;me=.05;gVer=0.;gK=0.;c*=.94;}
       else if(f==2){ // paillettes : cellules toujours plus grosses qu'un pixel
-        float pas=max(1.,length(fwidth(gPos))*520.),lv=log2(pas),a=floor(lv),t=lv-a;vec3 n1=vec3(0.);float ec=0.;
+        float pas=max(1.,gPx*520.),lv=log2(pas),a=floor(lv),t=lv-a;vec3 n1=vec3(0.);float ec=0.;
         for(int i=0;i<2;i++){vec3 q=floor(gPos*520./exp2(a+float(i)));float w=i==0?1.-t:t;vec3 h=vec3(gH3(q),gH3(q+17.3),gH3(q+41.7))-.5;n1+=h*w;ec+=w*pow(gH3(q+5.),18.);}
         normal=normalize(normal+n1*.55/(1.+lv*1.5));ru=.3;me=.78;c=c*1.25+ec*.4/(1.+lv)*(c+.1);}
       else if(f==3){ // nacré : la teinte glisse vers sa voisine sur les bords, reflet laiteux
         vec3 h=c.gbr*.55+c.brg*.25+vec3(.12,.1,.16);float b=smoothstep(.15,.95,1.-nv);c=mix(c,h,b*.75);c+=vec3(.06,.05,.075)*pow(nv,3.);ru=.3;me=.45;gVerR=.03;
-        vec3 q=floor(gPos*700.);normal=normalize(normal+(vec3(gH3(q),gH3(q+9.),gH3(q+27.))-.5)*.12*smoothstep(2.,.6,length(fwidth(gPos))*700.));}
+        vec3 q=floor(gPos*700.);normal=normalize(normal+(vec3(gH3(q),gH3(q+9.),gH3(q+27.))-.5)*.12*smoothstep(2.,.6,gPx*700.));}
       else if(f==4){ // caméléon : peinture, accent, puis violet selon l'angle
         float b=1.-nv+.1*normal.x;vec3 k3=mix(gAcc.rgb.brg,vec3(.35,.05,.6),.5);c=mix(c,gAcc.rgb*.9+.02,smoothstep(.12,.42,b)*step(gA,.5));c=mix(c,k3,smoothstep(.45,.85,b));ru=.26;me=.85;c*=1.35;}
       else if(f==5){ru=.055;me=1.;c=mix(vec3(.78),c,.62)*1.05+.05;gVer=0.;gK=1.;}
       else if(f==6){ // carbone satiné : sergé visible de près, teinté dans la masse
-        vec3 nn=abs(gNor);vec2 q=(nn.y>.6?gPos.xz:nn.x>.6?gPos.zy:gPos.xy)*85.;vec2 fw=fwidth(q);float net=1.-smoothstep(.25,.9,max(fw.x,fw.y));vec2 i=floor(q),r=fract(q)-.5;float s=step(1.5,mod(i.x+i.y,4.));
+        vec3 nn=abs(gNor);vec2 q=(nn.y>.6?gPos.xz:nn.x>.6?gPos.zy:gPos.xy)*85.;vec2 fw=(nn.y>.6?gFw.xz:nn.x>.6?gFw.zy:gFw.xy)*85.;float net=1.-smoothstep(.25,.9,max(fw.x,fw.y));vec2 i=floor(q),r=fract(q)-.5;float s=step(1.5,mod(i.x+i.y,4.));
         float fil=1.-abs(s>.5?r.y:r.x)*1.2;vec3 k=mix(vec3(.022,.023,.026),c*.8,gA>.5?.8:.13);c=k*mix(1.,mix(.55,1.5,s)*fil*1.2,net*(gA>.5?.25:.9));ru=mix(.42,mix(.34,.52,s),net);me=.35;gVer=.35;gVerR=.32;gK=.12;}
       diffuseColor.rgb=mix(diffuseColor.rgb,c,gM);roughnessFactor=mix(roughnessFactor,ru,gM);metalnessFactor=mix(metalnessFactor,me,gM);
       totalEmissiveRadiance+=gAcc.rgb*gLum*gM*(gGen.y>.5?.35:.1);
@@ -243,12 +251,27 @@ const Garage = (() => {
   const FINITION_NUE = FINITION.slice(0, FINITION.length - SALIR.length); // sans la salissure : voir car-leger.js
   // Après l'éclairage : reflet du décor dans le vernis, sol sombre sous la caisse, lueur du néon
   const REFLET = `
-    {vec3 gW=(inverse4g(viewMatrix,-vViewPosition));float bas=mix(.42,1.,smoothstep(.06,.5,gPos.y));
+    {vec3 gW=(inverse4g(viewMatrix,-vViewPosition));gFlo=gFlou(gRm,gW);float bas=mix(.42,1.,smoothstep(.06,.5,gPos.y));
       reflectedLight.indirectSpecular*=bas*mix(.3,1.,smoothstep(-.35,.15,gRm.y));reflectedLight.indirectDiffuse*=mix(.6,1.,bas);
       float kk=gK*gVer*(.045+.955*gF)*.9;if(gM>.5&&int(gSty.x+.5)==5)kk=.75;
       if(kk>.004){vec3 fo=gFond(gRm,gW,max(gPos.y,.05),0.);if(gM>.5&&int(gSty.x+.5)==5)fo=mix(fo,vec3(dot(fo,vec3(.3,.55,.15))),.45)*mix(1.5,.75,smoothstep(.02,.3,abs(gRm.y)));totalEmissiveRadiance+=fo*kk*(gM>.5&&int(gSty.x+.5)==5?diffuseColor.rgb*1.15:vec3(1.))*mix(.5,1.,bas);}
       float nb=smoothstep(.62,.12,gPos.y)*(.55+.45*clamp(-gNor.y+.3,0.,1.));totalEmissiveRadiance+=gNeon*nb*nb*(diffuseColor.rgb*.6+.03)*(gGen.y>.5?.5:.12);}`;
+  const AMORCE = 'gFw=fwidth(gPos);gPx=length(gFw)+1e-5;gDx=dFdx(-vViewPosition);gDy=dFdy(-vViewPosition);\n';
   const FS_TETE = 'varying vec3 gPos,gNor,gTeinte,gNeon;varying vec4 gAcc,gSty,gSal;float gM=0.,gA=0.;\n' + OUTILS + FOND + GAB + MOTIFS + SALETE + 'vec3 inverse4g(mat4 v,vec3 p){return (vec4(p-v[3].xyz,0.)*v).xyz;}\n';
+
+  /* ---------- matières en deux temps ----------
+     Sous Windows, le pilote met 20 à 40 s à traduire la peinture complète. La voiture se montre donc d'abord avec une version simple (même teinte, même motif, sans salissure,
+     pastille, cadrans ni décor calculé dans le vernis), prête en quelques secondes ; la version complète se prépare pendant que le jeu tourne (World.embellir), puis prend la place. */
+  const simples = new Set();
+  function vider(f, signature, corps) { // remplace le corps d'une fonction GLSL
+    const a = f.indexOf(signature); if (a < 0) return f; const d = f.indexOf('{', a); let k = 1, i = d + 1; for (; k && i < f.length; i++) k += f[i] === '{' ? 1 : f[i] === '}' ? -1 : 0; return f.slice(0, d + 1) + corps + f.slice(i - 1);
+  }
+  const CREUX = [['void gPastille(', ''], ['vec3 gCrasse(', 'return vec3(0.);'], ['vec3 gInstrument(', 'return vec3(.015,.05,.06);'], ['vec3 gFond(', 'float s=smoothstep(-.06,.1,d.y);vec3 c=mix(gCiel[2]*.8,mix(gCiel[1],gCiel[0],smoothstep(.2,.85,d.y)),smoothstep(0.,.35,d.y));return mix(gSolC*.9,c,s);']];
+  const epurer = f => CREUX.reduce((s, [a, b]) => vider(s, a, b), f);
+  function etager(m) {
+    if (!api.paliers) return m; const avant = m.onBeforeCompile, cle = m.customProgramCacheKey; simples.add(m); m.userData.simple = true; m.addEventListener('dispose', () => simples.delete(m));
+    m.onBeforeCompile = function (s, r) { avant.call(m, s, r); if (m.userData.simple) s.fragmentShader = epurer(s.fragmentShader); }; m.customProgramCacheKey = function () { return cle.call(m) + (m.userData.simple ? '|simple' : ''); }; return m;
+  }
 
   /* Donne finitions et motifs à une matière physique. couleur : code qui remplace <color_fragment> ;
      il doit fixer diffuseColor.rgb, gM (part peinte) et gA (1 = accent). */
@@ -259,9 +282,9 @@ const Garage = (() => {
       s.vertexShader = VS_TETE + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VS_CORPS);
       let f = s.fragmentShader; if (couleur) f = f.replace('#include <color_fragment>', couleur);
       f = f.replace('#include <lights_physical_fragment>', FINITION + THREE.ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;', 'material.clearcoat = gVer;').replace('material.clearcoatRoughness = clearcoatRoughness;', 'material.clearcoatRoughness = gVerR;'));
-      f = f.replace(/#include <aomap_fragment>|\/\*REFLET\*\//, REFLET); s.fragmentShader = FS_TETE + f;
+      f = f.replace(/#include <aomap_fragment>|\/\*REFLET\*\//, REFLET); s.fragmentShader = FS_TETE + f.replace('void main() {', 'void main() {\n' + AMORCE);
     };
-    m.customProgramCacheKey = () => 'garage-' + cle; return m;
+    m.customProgramCacheKey = () => 'garage-' + cle; return cle === 'verni' ? m : etager(m);
   }
   const PEINTURE = 'diffuseColor.rgb*=gTeinte;gM=1.;diffuseColor.rgb=gDecor(diffuseColor.rgb);', ACCENT = 'gM=1.;if(gSty.z>1.5&&gSty.z<2.5&&gSty.y>.5)diffuseColor.rgb=gDecor(gTeinte);else{diffuseColor.rgb=gAcc.rgb;gA=1.;}';
   const phys = o => new THREE.MeshPhysicalMaterial({ roughness: .3, metalness: .2, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: 1.1, ...o });
@@ -275,7 +298,7 @@ const Garage = (() => {
   // Cadrans et écrans : u = position dans le cadran (-1 à 1), code = gLim.w
   const CADRANS = `
     uniform vec2 gPiste[16];uniform vec4 gCarte;
-    float gTexte(vec2 q,float ligne){if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return 0.;return texture2D(gChif,vec2(.8125+q.x*.1875,(ligne>.5?0.:.5)+q.y*.5)).r;}
+    float gTexte(vec2 q,float ligne){if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return 0.;return gLire(gChif,vec2(.8125+q.x*.1875,(ligne>.5?0.:.5)+q.y*.5)).r;}
     float gEntier(vec2 q,float n,float nb){if(q.x<0.||q.x>=nb||q.y<0.||q.y>1.)return 0.;float i=nb-1.-floor(q.x),P=i<.5?1.:i<1.5?10.:i<2.5?100.:1000.;n=floor(n+.5);if(n<P&&i>.5)return 0.;return gLettre(vec2(fract(q.x),q.y),mod(floor(n/P+.0001),10.));}
     float gRapport(vec2 q,float r){return gLettre(q,r<-.5?11.:r<.5?10.:r);}
     vec3 gInstrument(vec2 u,float code,float z){
@@ -328,19 +351,19 @@ const Garage = (() => {
     else if(gC>3.5&&gC<4.5){float q=clamp(gEtat.w,0.,1.)*smoothstep(.055,.13,length(gPos.xy));diffuseColor.rgb*=1.-.6*q;totalEmissiveRadiance+=vec3(1.,.13+.3*q*q,.015+.12*q*q*q)*q*q*(.8+3.4*q);}
     else if(gC>4.5&&gC<5.5)totalEmissiveRadiance+=vec3(1.,.97,.9)*gFeu.y*4.;
     else if(gC>5.5&&gC<6.5){ // pneu : sculptures, usure et flanc satiné ; estompés quand la roue tourne vite
-      float R=gSty.z<.5?.42:gSty.z<1.5?.335:gSty.z<2.5?.305:gSty.z<3.5?.345:9.,q=length(gPos.xy),a=atan(gPos.y,gPos.x),z=gPos.z,net=1.-smoothstep(35.,110.,gEtat.x);float px=length(fwidth(gPos))+1e-5;
+      float R=gSty.z<.5?.42:gSty.z<1.5?.335:gSty.z<2.5?.305:gSty.z<3.5?.345:9.,q=length(gPos.xy),a=atan(gPos.y,gPos.x),z=gPos.z,net=1.-smoothstep(35.,110.,gEtat.x);float px=gPx;
       if(q>R*.962){float m=0.,A=a*R;if(gSty.z>.5){float az=abs(z),s=sign(z);m=gB(.0032-abs(fract((A+az*.62*s)/.052)-.5)*.052,px)*step(.018,az);m=max(m,gB(.0016-abs(fract((A-az*.9*s)/.026)-.5)*.026,px)*step(az,.07)*step(.03,az));m*=1.-smoothstep(.0,.02,px-.004);}
         else m=.35*gBruit(vec2(A*60.,z*24.));diffuseColor.rgb*=mix(1.,.28,m*net);diffuseColor.rgb+=.012*(1.-smoothstep(.0,.6,abs(z)/R));roughnessFactor=mix(.86,.97,m);}
       else if(R>1.){diffuseColor.rgb*=.8+.35*gBruit(gPos.xy*60.);roughnessFactor=.88;}
       else{float n=gB(.0012-abs(fract((q-R*.72)/.011)-.5)*.011,px)*smoothstep(.006,.002,px);diffuseColor.rgb*=1.-.35*n;roughnessFactor=.72;}}
-    else if(gC>6.5&&gC<7.5){vec3 nn=abs(gNor);vec2 q=(nn.y>.6?gPos.xz:nn.x>.6?gPos.zy:gPos.xy)*190.;vec2 fw=fwidth(q);float net=1.-smoothstep(.25,.9,max(fw.x,fw.y));vec2 i=floor(q);diffuseColor.rgb*=mix(1.,mix(.5,1.7,step(1.5,mod(i.x+i.y,4.))),net);}
+    else if(gC>6.5&&gC<7.5){vec3 nn=abs(gNor);vec2 q=(nn.y>.6?gPos.xz:nn.x>.6?gPos.zy:gPos.xy)*190.;vec2 fw=(nn.y>.6?gFw.xz:nn.x>.6?gFw.zy:gFw.xy)*190.;float net=1.-smoothstep(.25,.9,max(fw.x,fw.y));vec2 i=floor(q);diffuseColor.rgb*=mix(1.,mix(.5,1.7,step(1.5,mod(i.x+i.y,4.))),net);}
     else if(gC>7.5&&gC<8.5)totalEmissiveRadiance+=vec3(1.,.035,.03)*(gFeu.x>.5?7.:1.4);
     if(gLim.w>9.5){diffuseColor.rgb=vec3(.004);roughnessFactor=.25;metalnessFactor=0.;totalEmissiveRadiance+=gInstrument(gLim.xy,gLim.w,gLim.z);}`;
   // Pièces : tout ce qui est exposé se salit ; l'intérieur reste propre
   const SALIR_PIECE = `
-    if(gSal.x>.004&&gExpo>-.5&&gLim.w<9.5){float ex=1.;if(gExpo<.5&&gSal.x<1.5){vec4 g=gGab(gSty.z);ex=max(step(.88*g.y,abs(gPos.z)),step(.74*g.x,abs(gPos.x)))*step(gPos.y,.8*g.w);}
-      if(ex>.5){vec3 gk=gCrasse(gPos,normalize(gNor),gSal.x);if(gC>5.5&&gC<6.5)gk.x*=.9;if(gk.x>.002){diffuseColor.rgb=mix(diffuseColor.rgb,gTerre(gk),gk.x);roughnessFactor=mix(roughnessFactor,gBoue.w>.5?.95:mix(.93,.38,gk.z*gk.z),gk.x);metalnessFactor*=1.-gk.x;totalEmissiveRadiance*=1.-.8*gk.x;
-        normal=normalize(mix(normal,gBosse(normal,-vViewPosition,gk.y,.007),gk.x));}}}`;
+    {float ex=gSal.x>.004&&gExpo>-.5&&gLim.w<9.5?1.:0.;if(gExpo<.5&&gSal.x<1.5){vec4 g=gGab(gSty.z);ex*=max(step(.88*g.y,abs(gPos.z)),step(.74*g.x,abs(gPos.x)))*step(gPos.y,.8*g.w);}
+      vec3 gk=vec3(0.);if(ex>.5)gk=gCrasse(gPos,normalize(gNor),gSal.x);float gkx=dFdx(gk.y),gky=dFdy(gk.y);{if(gC>5.5&&gC<6.5)gk.x*=.9;if(gk.x>.002){diffuseColor.rgb=mix(diffuseColor.rgb,gTerre(gk),gk.x);roughnessFactor=mix(roughnessFactor,gBoue.w>.5?.95:mix(.93,.38,gk.z*gk.z),gk.x);metalnessFactor*=1.-gk.x;totalEmissiveRadiance*=1.-.8*gk.x;
+        normal=normalize(mix(normal,gBosse(normal,gDx,gDy,gkx,gky,.007),gk.x));}}}`;
   const NEON_BAS = 'float gNb=smoothstep(.55,.08,(gC>1.5&&gC<2.5)||gC>5.5&&gC<6.5?.3:gPos.y);totalEmissiveRadiance+=gNeon*gNb*gNb*(diffuseColor.rgb+.02)*(gGen.y>.5?.45:.1);';
   function prop() {
     const base = Decor.matter({ envMapIntensity: .9 }), m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: .9 }); chiffres(); m.extensions = { derivatives: true };
@@ -348,10 +371,10 @@ const Garage = (() => {
       base.onBeforeCompile(s); Object.assign(s.uniforms, uni);
       s.vertexShader = VS_PROP + s.vertexShader.replace('mix(vec3(1.),instanceColor,aux.y)', 'mix(vec3(1.),instanceColor,aux.y>1.5?0.:aux.y)').replace('float la=lim.z*', 'float la=(abs(lim.w)>6.5?0.:lim.z)*').split('if(lim.z!=0.)').join('if(la!=0.)')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + AILE_MOBILE + 'gPos=position;gNor=normal;gLim=lim;gAcc=iAcc;gSty=iSty;gEtat=iEtat;gFeu=iFeu;gNeon=gDepaq(iFeu.w);gSal=iSale;gExpo=aux.x>150.?-1.:aux.x>50.?1.:0.;vAux.x=mod(aux.x,100.);\n').replace('attribute float wind;', '').replace(/if\(wind!=0\.\)\{[^}]*\}/, '');
-      s.fragmentShader = 'varying vec3 gPos,gNeon,gNor;varying float gExpo;varying vec4 gAcc,gSty,gEtat,gFeu,gLim,gSal;uniform vec3 gSolC;uniform vec4 gGen;\n' + OUTILS + GAB + MOTIFS.replace(/\/\/ Couleur finale[\s\S]*$/, '') + SALETE + CADRANS + s.fragmentShader
+      s.fragmentShader = 'varying vec3 gPos,gNeon,gNor;varying float gExpo;varying vec4 gAcc,gSty,gEtat,gFeu,gLim,gSal;uniform vec3 gSolC;uniform vec4 gGen;\n' + OUTILS + GAB + MOTIFS.replace(/\/\/ Couleur finale[\s\S]*$/, '') + SALETE + CADRANS + s.fragmentShader.replace('void main() {', 'void main() {\n' + AMORCE)
         .replace('#include <lights_physical_fragment>', PIECES + SALIR_PIECE + NEON_BAS + '\n#include <lights_physical_fragment>');
     };
-    m.customProgramCacheKey = () => 'garage-prop'; return m;
+    m.customProgramCacheKey = () => 'garage-prop'; return etager(m);
   }
   // Pièces vernies multicolores (format Decor.tint) : tint 1 = peinture avec finition, 3 = accent, 7 = carbone, 8 = feu stop
   function verni() {
@@ -359,9 +382,9 @@ const Garage = (() => {
     const f = m.onBeforeCompile; m.onBeforeCompile = s => {
       f(s); s.vertexShader = 'attribute vec4 aux,iEtat;varying vec4 vAux,gEtat,gFeu;\n' + s.vertexShader.replace('#include <color_vertex>', 'vColor=color;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAux=aux;gEtat=iEtat;gFeu=iFeu;');
       s.fragmentShader = 'varying vec4 vAux,gEtat,gFeu;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vAux.z;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vAux.w;')
-        .replace('float gVer=clearcoat', `if(vAux.y>6.5&&vAux.y<7.5){vec2 q=(abs(gNor.y)>.6?gPos.xz:gPos.xy)*190.;vec2 fw=fwidth(q);float net=1.-smoothstep(.25,.9,max(fw.x,fw.y));vec2 i=floor(q);diffuseColor.rgb*=mix(1.,mix(.5,1.7,step(1.5,mod(i.x+i.y,4.))),net);}if(vAux.y>7.5&&vAux.y<8.5)totalEmissiveRadiance+=vec3(1.,.035,.03)*(gFeu.x>.5?7.:1.4);if(vAux.y>8.5)totalEmissiveRadiance+=vec3(1.,.9,.68)*4.2;\nfloat gVer=clearcoat*(vAux.y<.5?1.-smoothstep(.52,.7,vAux.z):1.)`);
+        .replace('float gVer=clearcoat', `if(vAux.y>6.5&&vAux.y<7.5){vec2 q=(abs(gNor.y)>.6?gPos.xz:gPos.xy)*190.;vec2 fw=(abs(gNor.y)>.6?gFw.xz:gFw.xy)*190.;float net=1.-smoothstep(.25,.9,max(fw.x,fw.y));vec2 i=floor(q);diffuseColor.rgb*=mix(1.,mix(.5,1.7,step(1.5,mod(i.x+i.y,4.))),net);}if(vAux.y>7.5&&vAux.y<8.5)totalEmissiveRadiance+=vec3(1.,.035,.03)*(gFeu.x>.5?7.:1.4);if(vAux.y>8.5)totalEmissiveRadiance+=vec3(1.,.9,.68)*4.2;\nfloat gVer=clearcoat*(vAux.y<.5?1.-smoothstep(.52,.7,vAux.z):1.)`);
     };
-    return m;
+    return etager(m);
   }
 
   /* ---------- rétroviseurs : la route derrière, le décor et les poursuivants, calculés dans le reflet ---------- */
@@ -378,7 +401,7 @@ const Garage = (() => {
         #endif
         `);
       s.fragmentShader = 'varying vec3 gPos,gR,gRw,gW;uniform vec4 gRoute,gDer[4];uniform vec3 gDerC[4];\n' + OUTILS + FOND + s.fragmentShader.replace('#include <color_fragment>', `
-        vec3 r=normalize(gR),c=gFond(normalize(gRw),gW,max(gPos.y,.3),1.);float nuit=gGen.y;
+        gFlo=gFlou(normalize(gRw),gW);vec3 r=normalize(gR),c=gFond(normalize(gRw),gW,max(gPos.y,.3),1.);float nuit=gGen.y;
         if(r.y<-.002){float t=gPos.y/-r.y;vec3 p=gPos+r*t;float b=-p.x,z=p.z-gRoute.x-gRoute.y*b-gRoute.z*b*b,HW=gGen.z,px=fwidth(z)*1.2+.01,fd=exp(-t*.016);
           float ro=smoothstep(HW+.05+px,HW-.05,abs(z));vec3 as=gSolC*(.9+.25*gBruit(p.xz*vec2(.7,5.)));
           float li=smoothstep(px+.09,.05,abs(abs(z)-HW+.35))+smoothstep(px+.07,.04,abs(z))*step(.5,fract((gRoute.w-b)/12.));as=mix(as,vec3(nuit>.5?.2:.75),clamp(li,0.,1.)*.85);
@@ -390,7 +413,7 @@ const Garage = (() => {
           c=mix(c,k,co);vec2 e=vec2(a-.66,q.y-.62);float d=dot(e,e);c+=vec3(1.,.93,.78)*((nuit>.5?1.4:.35)*exp(-d*30.)+(nuit>.5?5.:2.2)*exp(-d*260.));}
         diffuseColor.rgb=c*vec3(.86,.9,.92);`);
     };
-    m.customProgramCacheKey = () => 'garage-miroir'; return m;
+    m.customProgramCacheKey = () => 'garage-miroir'; return etager(m);
   }
   /* Règle chaque glace (gauche, centre, droite) pour qu'elle montre la route derrière au conducteur : mc = centre, mn = normale visée */
   function orienterMiroirs(g, oeil) {
@@ -414,9 +437,9 @@ const Garage = (() => {
             float pb=smoothstep(.1,.35,gNor.x)*step(1.1,gPos.y)*step(3.5,gSty.z);if(pb>.5){ // pare-brise : la boue s'arrête où passent les balais
               for(int i=0;i<2;i++){vec2 q=vec2(gPos.z-(i==0?-.5:.1),(gPos.y-1.175)*1.28);float l=length(q),a=atan(q.y,q.x),z=smoothstep(.13,.15,l)*smoothstep(.535,.52,l)*smoothstep(-.02,.03,a)*smoothstep(1.68,1.62,a);gk.x*=1.-z*(.9-.12*gBruit(vec2(l*90.,a*2.)));}}
             diffuseColor.a=mix(diffuseColor.a,1.,gk.x*.94);` : '') + 'diffuseColor.rgb=mix(diffuseColor.rgb,gTerre(gk),gk.x);' + (base ? '}' : 'roughnessFactor=mix(roughnessFactor,mix(.93,.42,gk.z*gk.z),gk.x);metalnessFactor*=1.-gk.x;}');
-        s.fragmentShader = 'varying vec4 gAcc,gEtat,gSal,gSty;varying vec3 gPos,gNor;\n' + OUTILS + GAB + SALETE + (base ? s.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n' + sale) : s.fragmentShader.replace('#include <lights_physical_fragment>', code + '\n' + sale + '\n#include <lights_physical_fragment>'));
+        s.fragmentShader = 'varying vec4 gAcc,gEtat,gSal,gSty;varying vec3 gPos,gNor;\n' + OUTILS + GAB + SALETE + (base ? s.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n' + sale) : s.fragmentShader.replace('#include <lights_physical_fragment>', code + '\n' + sale + '\n#include <lights_physical_fragment>')).replace('void main() {', 'void main() {\ngFw=fwidth(gPos);gPx=length(gFw)+1e-5;\n');
       };
-      m.customProgramCacheKey = () => 'garage-' + cle;
+      m.customProgramCacheKey = () => 'garage-' + cle; etager(m);
     };
     simple(M.rim, 'jante', 'if(gAcc.w>-.5){diffuseColor.rgb=gAcc.rgb;roughnessFactor=floor(gAcc.w+.001)*.01;metalnessFactor=fract(gAcc.w+.001);}');
     simple(M.disc, 'disque', 'float q=clamp(gEtat.w,0.,1.)*smoothstep(.055,.13,length(gPos.xy));totalEmissiveRadiance+=vec3(1.,.13+.3*q*q,.015+.12*q*q*q)*q*q*(.8+3.4*q);', .4);
@@ -550,5 +573,6 @@ const Garage = (() => {
   function ambiance(th, T, HW) { T.sky.forEach((h, i) => uni.gCiel.value[i].copy(lin(h))); uni.gSolC.value.copy(lin(SOLS[th] || SOLS.stade)); uni.gGen.value.set(Math.max(0, THEMES.indexOf(th)), T.night, HW, 0);
     const [c, g] = th !== 'boue' && typeof Saison !== 'undefined' && Saison.actuelle === 'hiver' ? SALISSURES.hiver : SALISSURES[th] || SALISSURES.defaut, k = lin(c); uni.gBoue.value.set(k.r, k.g, k.b, g); }
 
-  return { options, choix, defaut, style, arc, paquet, uni, habiller, matieres, peau, orienterMiroirs, ailerons, alleger, fondre, moyen, ambiance, tris, GLSL: { FINITION, REFLET, VS_TETE, VS_CORPS, FS_TETE, FINITION_NUE, SALIR, SALIR_PIECE, PIECES, CADRANS, AILE_MOBILE, SALETE, FOND } };
+  const api = { paliers: false, simples, etager, options, choix, defaut, style, arc, paquet, uni, habiller, matieres, peau, orienterMiroirs, ailerons, alleger, fondre, moyen, ambiance, tris, GLSL: { AMORCE, FINITION, REFLET, VS_TETE, VS_CORPS, FS_TETE, FINITION_NUE, SALIR, SALIR_PIECE, PIECES, CADRANS, AILE_MOBILE, SALETE, FOND } }; // paliers : vrai quand la carte sait compiler sans bloquer (World)
+  return api;
 })();

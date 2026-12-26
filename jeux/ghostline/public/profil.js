@@ -45,7 +45,7 @@ const Circuits = (() => {
   };
   // Construit le circuit une seule fois, en garde l'essentiel et libère le reste
   function fiche(id, garder) {
-    if (fiches[id]) return fiches[id];
+    if (fiches[id]) return fiches[id]; const P = typeof Fiches !== 'undefined' && !fiche.calculer && Fiches[id]; if (P) return fiches[id] = { id, ...P }; // calculées d'avance (faire-fiches.js) : 30 à 90 ms chacune, un à-coup dans les menus
     const t = Sim.makeTrack(id), fin = t.open ? t.fin : t.N, pas = Math.max(1, Math.round(fin / 160)), pts = [];
     for (let i = 0; i < fin; i += pas) pts.push([t.X[i], -t.Y[i]]);
     let virages = 0, dedans = false;
@@ -63,7 +63,7 @@ const Circuits = (() => {
     return fiches[id] = f;
   }
   const rang = (f, t) => { const m = f.medailles; return !t ? -1 : t <= m.platine ? 3 : t <= m.or ? 2 : t <= m.argent ? 1 : t <= m.bronze ? 0 : -1; };
-  return { MONDES, TOUS, TAS, valable, fiche, connue: id => fiches[id] || null, rang, monde: id => MONDES.find(m => m.id === id) };
+  return { MONDES, TOUS, TAS, fiches, valable, fiche, connue: id => fiches[id] || null, rang, monde: id => MONDES.find(m => m.id === id) };
 })();
 
 const Profil = (() => {
