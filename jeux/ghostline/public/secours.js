@@ -24,7 +24,7 @@ const Secours = (() => {
   const heure = t => { const d = new Date(t), z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
   function rapport() {
     let e = {}; try { e = o.etat(); } catch { /* idem */ }
-    return ['Ghostline, rapport de bug', `Appareil : ${e.carte || 'carte inconnue'}, écran ${innerWidth}x${innerHeight} (x${devicePixelRatio || 1})`, `Navigateur : ${navigator.userAgent}`, `En ce moment : ${e.circuit || '?'}, qualité ${e.qualite ?? '?'}`, L.length ? 'Incidents, du plus récent au plus ancien :' : 'Aucun incident noté.',
+    return [`Ghostline ${typeof Version !== 'undefined' ? Version.nom : ''}, rapport de bug`, `Appareil : ${e.carte || 'carte inconnue'}, écran ${innerWidth}x${innerHeight} (x${devicePixelRatio || 1})`, `Navigateur : ${navigator.userAgent}`, `En ce moment : ${e.circuit || '?'}, qualité ${e.qualite ?? '?'}`, L.length ? 'Incidents, du plus récent au plus ancien :' : 'Aucun incident noté.',
       ...L.slice().reverse().map(i => `- ${heure(i.date)} ${i.quoi}${i.fois > 1 ? ' (' + i.fois + ' fois)' : ''}${i.detail ? ' : ' + i.detail : ''} | ${i.circuit}, ${i.metre} m, saison ${i.saison}, vue ${i.vue}, ${i.phase}, qualité ${i.qualite}, résolution ${i.echelle}, ${i.textures} textures, ${i.geometries} formes`)].join('\n');
   }
 
@@ -60,7 +60,7 @@ const Secours = (() => {
     if (lecture) {
       const s = gl.getSyncParameter(lecture.s, gl.SYNC_STATUS); if (s !== gl.SIGNALED) { if (t - lecture.t > 3000) { gl.deleteSync(lecture.s); lecture = null; } return; }
       gl.deleteSync(lecture.s); const v = lecture.v, d = new Uint8Array(lecture.n); lecture = null; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, tampon); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, d); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-      const noir = v.some(([a, b]) => { for (let i = a; i < b; i += 4) if (d[i] > SOMBRE || d[i + 1] > SOMBRE || d[i + 2] > SOMBRE) return false; return b > a; }); prochaine = t + (noir ? 300 : 2000);
+      const noir = v.some(([a, b]) => { for (let i = a; i < b; i += 4) if (d[i] > SOMBRE || d[i + 1] > SOMBRE || d[i + 2] > SOMBRE) return false; return b > a; }); prochaine = t + (noir ? 250 : 1000);
       if (!noir) { suspect = 0; if (etape && t - repare > 15000) etape = 0; } else if (++suspect >= 3) { suspect = 0; reparer('Image noire', t); } return;
     }
     if (t < prochaine || gl.isContextLost()) return; const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, L = [], v = []; let n = 0;
@@ -72,11 +72,11 @@ const Secours = (() => {
   function reparer(cause, t = performance.now(), detail = '') {
     if (perdu || o.occupe() || t - repare < 1200) return false; repare = t; if (etape > 2) { if (etape++ === 3) noter(cause, 'toujours là après trois réparations ' + detail); return false; }
     const q = o.world.level, quoi = ['cibles et exposition refaites', 'qualité baissée', 'décor refait'][etape++]; noter(cause, `${quoi} ${detail}`.trim());
-    try { o.refaire(); if (etape === 2) o.world.quality(Math.max(0, q - 1)); if (etape === 3) o.ranimer(Math.max(0, q - 1)).catch(e => noter('Reprise ratée', e.message)); } catch (e) { noter('Réparation ratée', e.message); } prochaine = t + 600; return true;
+    try { o.refaire(); if (etape === 2) o.world.quality(Math.max(0, q - 1)); if (etape === 3) { afficher('L\'image revient', 'Le décor se refait. Un instant.'); progres(0); o.pause(); o.ranimer(Math.max(0, q - 1)).catch(e => noter('Reprise ratée', e.message)).then(() => { if (!perdu) cacher(); }); } } catch (e) { noter('Réparation ratée', e.message); } prochaine = t + 600; return true;
   }
   const dites = new Set();
   function panne(e, n) {
-    if (!dites.has(e.message)) { dites.add(e.message); console.error(e); } vides++; if (!o || perdu) return; if (n === 3 || n > 3 && n % 60 === 0) { if (etape > 2 && n > 200) { noter('Boucle en panne', e.message); abandon(); } else reparer('Boucle en panne', performance.now(), '(' + e.message + ')'); }
+    if (!dites.has(e.message)) { dites.add(e.message); console.error(e); } vides++; if (!o || perdu) return; if (n > 2) /* reparer espace lui-même les essais de 1,2 s */ { if (etape > 2 && n > 200 && !o.occupe()) { noter('Boucle en panne', e.message); abandon(); } else reparer('Boucle en panne', performance.now(), '(' + e.message + ')'); }
   }
 
   /* ---------- 3. veille : deux fois par seconde, même si la boucle est en panne ---------- */

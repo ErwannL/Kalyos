@@ -94,7 +94,7 @@ const Rendu = env => {
   const { R, scene } = env, COUCHE = 7, V2 = (x = 0, y = 0) => new THREE.Vector2(x, y), V4 = (x = 0, y = 0, z = 1, w = 1) => new THREE.Vector4(x, y, z, w);
   const webgl2 = R.capabilities.isWebGL2, ext = nom => !!R.extensions.get(nom);
   const hdr = webgl2 ? ext('EXT_color_buffer_float') || ext('EXT_color_buffer_half_float') : ext('OES_texture_half_float') && ext('OES_texture_half_float_linear') && ext('EXT_color_buffer_half_float');
-  const profondeurOK = webgl2 && hdr, calme = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const profondeurOK = webgl2 && hdr, calmeSys = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches, calme = () => calmeSys || typeof document !== 'undefined' && document.body.classList.contains('calme'); // du système ou du jeu
 
   /* ---------- réglages par ambiance ----------
      ombre, clair : teintes des ombres et des lumières ; contraste, sat ; noir : relevé des noirs ; vif : garde la couleur des zones vives ;
@@ -448,12 +448,13 @@ const Rendu = env => {
   let niveau = 1, W = 16, Ht = 16, rtS = null, rtAO = null, rtAO2 = null, rtAir = null, rtAir2 = null, H = [], L = null, neuf = true, avant = 0, prete = '';
   let amb = AMBIANCES.stade, TH0 = null, mode = 'suivre', vitesse = 0, coup = 0, elan = 0, champ = 0; const rect = V4(), ao = { 3: matAO(14, true), 2: matAO(7) }, taille = V2(), P3 = new THREE.Vector3();
   const voileF = { a: 0, b: 0, t: 0, d: 0, carre: false }; // voile de couleur : opacité de a vers b en d secondes
+  function format(n) { const P = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, stencilBuffer: true /* force un tampon de profondeur 24 bits */ };
+    if (n < 2 && compact()) P.internalFormat = 'R11F_G11F_B10F'; /* 4 octets par point au lieu de 8 */ return P; }
+  function principale(n, w, h) { const P = format(n), t = webgl2 && n > 1 ? new THREE.WebGLMultisampleRenderTarget(w, h, P) : new THREE.WebGLRenderTarget(w, h, P); if (P.internalFormat) t.texture.internalFormat = P.internalFormat; return t; }
   function creer() {
     Rendu.ecran.eNF.value.z = 0; Rendu.ecran.eC.value = Rendu.ecran.eZ.value = null;
     for (const r of [rtS, rtAO, rtAO2, rtAir, rtAir2, ...H, ...(L || [])]) if (r) r.dispose();
-    const P = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, stencilBuffer: true /* force un tampon de profondeur 24 bits */ };
-    if (niveau < 2 && compact()) P.internalFormat = 'R11F_G11F_B10F'; // 4 octets par point au lieu de 8
-    rtS = webgl2 && niveau > 1 ? new THREE.WebGLMultisampleRenderTarget(W, Ht, P) : new THREE.WebGLRenderTarget(W, Ht, P); if (P.internalFormat) rtS.texture.internalFormat = P.internalFormat;
+    const P = format(niveau); rtS = principale(niveau, W, Ht);
     rtAO = rtAO2 = rtAir = rtAir2 = L = null; const fin = niveau > 1 && profondeurOK;
     if (fin) { const z = new THREE.DepthTexture(W, Ht, THREE.UnsignedInt248Type); z.format = THREE.DepthStencilFormat; z.minFilter = z.magFilter = THREE.NearestFilter; rtS.depthTexture = z; rtAO = cible(THREE.NearestFilter); rtAO2 = cible(THREE.NearestFilter); }
     if (fin && niveau > 2) { rtAir = cible(THREE.NearestFilter); rtAir2 = cible(THREE.NearestFilter); L = [cible(THREE.NearestFilter), cible(THREE.NearestFilter)]; L.forEach(r => r.setSize(1, 1)); }
@@ -475,13 +476,13 @@ const Rendu = env => {
     d(rtAO, a); d(rtAO2, a); d(rtAir, 4); d(rtAir2, 4); H.forEach((h, i) => d(h, 2 ** (i + (niveau > 2 ? 1 : 2))));
   }
   // Deux versions seulement de la passe finale par ambiance : en course, et avec profondeur de champ
-  const version = c => { const fin = !!rtAO, air = !!rtAir; return finale({ PROFONDEUR: fin ? 1 : 0, FIN3: niveau > 2 ? 1 : 0, AIR: air ? 1 : 0, NETTETE: niveau > 1 ? 1 : 0, ...(niveau < 2 && { LISSE: 1 }), FLOU: fin && !c ? (niveau > 2 ? 10 : 6) : 0, CHAMP: fin && niveau > 2 && c ? 1 : 0, REFLET: niveau > 2 && !c ? 1 : 0, EXPO: L ? 1 : 0, GRAIN: niveau > 2 ? 1 : 0, PLUIE: niveau > 2 && amb.pluie && !c ? 1 : 0 }); };
+  const version = (c, niveau, fin, air) => { return finale({ PROFONDEUR: fin ? 1 : 0, FIN3: niveau > 2 ? 1 : 0, AIR: air ? 1 : 0, NETTETE: niveau > 1 ? 1 : 0, ...(niveau < 2 && { LISSE: 1 }), FLOU: fin && !c ? (niveau > 2 ? 10 : 6) : 0, CHAMP: fin && niveau > 2 && c ? 1 : 0, REFLET: niveau > 2 && !c ? 1 : 0, EXPO: L ? 1 : 0, GRAIN: niveau > 2 ? 1 : 0, PLUIE: niveau > 2 && amb.pluie && !c ? 1 : 0 }); };
   const mats = [null, null];
   // Compile tout au chargement plutôt qu'à la première pointe de vitesse
   function preparer() { const k = niveau + ' ' + amb.pluie; if (prete === k) return; prete = k; uF.rc.value.set(0, 0, 1, 1);
     // textures de l'image précédente retirées : en qualité 0 (pas de halo) on dessine dans rtS, que la passe finale lirait en même temps ; render() les remet toutes
     for (const n of ['t', 'tH', 'tH2', 'tAir', 'tL', 'tZ']) uF[n].value = null;
-    for (const c of [0, 1]) dessiner(mats[c] = version(c), H[H.length - 1] || rtS); }
+    for (const c of [0, 1]) dessiner(mats[c] = version(c, niveau, !!rtAO, !!rtAir), H[H.length - 1] || rtS); }
   // Place du soleil et de l'horizon dans la vue de la caméra
   function astre(cam) {
     const u = uF.sol.value, d = TH0 && TH0.dir; cam.getWorldDirection(P3); const x = P3.x, z = P3.z, l = Math.hypot(x, z) || 1; P3.set(cam.position.x + x / l * 900, cam.position.y, cam.position.z + z / l * 900).project(cam); uF.hz.value = Number.isFinite(P3.y) ? P3.y * .5 + .5 : .5;
@@ -568,7 +569,7 @@ const Rendu = env => {
       coup *= Math.exp(-dt * 6.5); elan *= Math.exp(-dt * 2.1); uF.coup.value = coup < .003 ? 0 : coup; uF.elan.value = elan < .01 ? 0 : elan * .5;
       const f = voileF; if (f.d) { f.t = Math.min(f.d, f.t + dt); const u = 1 - f.t / f.d; uF.fla.value.w = f.b + (f.a - f.b) * (f.carre ? u * u : u); if (f.t >= f.d) f.d = 0; }
       if (seule && fin) { // le flou de mouvement garde la même durée de pose quelle que soit la cadence
-        VP.multiplyMatrices(seule.projectionMatrix, seule.matrixWorldInverse); if (niveau > 2) { suivreAutos(seule); uF.mC.value.copy(seule.matrixWorld); uF.mP.value.copy(memo.VP); } uF.obt.value = memo.ok && !calme && mode !== 'libre' ? .0105 / memo.dt : 0; memo.VP.copy(VP); Rendu.ecran.eVP.value.copy(VP); Rendu.ecran.eNF.value.set(seule.near, seule.far, niveau > 2 ? 1 : 0); memo.pos.copy(seule.position); memo.ok = true;
+        VP.multiplyMatrices(seule.projectionMatrix, seule.matrixWorldInverse); if (niveau > 2) { suivreAutos(seule); uF.mC.value.copy(seule.matrixWorld); uF.mP.value.copy(memo.VP); } uF.obt.value = memo.ok && !calme() && mode !== 'libre' ? .0105 / memo.dt : 0; memo.VP.copy(VP); Rendu.ecran.eVP.value.copy(VP); Rendu.ecran.eNF.value.set(seule.near, seule.far, niveau > 2 ? 1 : 0); memo.pos.copy(seule.position); memo.ok = true;
       } else { uF.obt.value = 0; Rendu.ecran.eNF.value.z = 0; }
       const mat = mats[champ], s = R.getSize(taille), w = s.x, h = s.y; R.setScissorTest(true); R.setRenderTarget(null);
       for (const v of vues) {
@@ -581,23 +582,26 @@ const Rendu = env => {
     quality(level) { if (level === niveau && rtS) return; niveau = Math.max(0, Math.min(3, level)); if (niveau > 1) echelle = 1; creer(); },
     // Part de la résolution réellement dessinée, 0,5 à 1 (qualités 0 et 1 seulement) ; ne recrée rien
     echelle(e) { if (e === undefined) return echelle; echelle = niveau > 1 ? 1 : Math.max(.5, Math.min(1, W ? Math.round(W * e / 4) * 4 / W : e)); return echelle; },
+    // Matières des passes d'une autre qualité, à compiler d'avance
+    passes(n) { const fin = n > 1 && profondeurOK, air = fin && n > 2; for (const k of ['t', 'tH', 'tH2', 'tAir', 'tL', 'tZ']) uF[k].value = null; /* render() les remet à chaque image */ return [version(0, n, fin, air), version(1, n, fin, air), ...(n > 2 ? [extraire, reduire, agrandir] : [extraireL, reduireL, agrandirL]), ...(fin ? [ao[n], flouZ] : []), ...(air ? [matAir] : [])].map(m => new THREE.Mesh(tri, m)); },
+    essai(n) { return principale(n, 16, 16); }, // cible minuscule au format d'une autre qualité
     oublier() { corriger(); compactOK = null; Object.assign(sonde, { cam: null, rt: null, pm: null, vieux: null, neuf: null, mix: null, neuve: true }); for (const k in finales) delete finales[k]; if (rtS) creer(); }, // après une perte du contexte WebGL
     // appelé une fois par image : TH = ambiance, speed 0..1, multi = écran partagé, cam = première caméra
     frame(TH, speed, multi, cam) {
-      if (TH !== TH0) { TH0 = TH; amb = AMBIANCES[nomAmbiance(TH)]; neuf = true; sonde.neuve = true; } mode = env.mode ? env.mode() : 'suivre'; vitesse = calme ? 0 : Math.pow(Math.max(0, nombre(speed, 0)), 1.25);
+      if (TH !== TH0) { TH0 = TH; amb = AMBIANCES[nomAmbiance(TH)]; neuf = true; sonde.neuve = true; } mode = env.mode ? env.mode() : 'suivre'; vitesse = calme() ? 0 : Math.pow(Math.max(0, nombre(speed, 0)), 1.25);
       const flou = mode === 'libre' ? (env.flou ? env.flou() : Rendu.flou) : 0; champ = mode === 'vitrine' || flou ? 1 : 0; uF.foc.value.set(typeof flou === 'number' && mode === 'libre' ? flou : 0, mode === 'vitrine' ? 7 : 80);
       const V = (u, a) => u.value.set(a[0], a[1], a[2]), q = niveau > 2; uF.ex.value = nombre(TH.expo, 1) * nombre(amb.expo, 1); uF.film.value = amb.film; uF.vert.value = amb.vert;
       { const d = TH.dir, l = Math.hypot(...d), v = amb.voile; Air.sol.set([d[0] / l, d[1] / l, d[2] / l, 1]); Air.teinte.set(v[0]); Air.nappe.set([v[1], v[2], v[3]]); } uF.vit.value = vitesse; uF.capot.value = mode === 'capot' ? 1 : 0; uF.habit.value = mode === 'capot' ? (amb.habitacle || 1) - 1 : 0; uF.cle.value = Math.log(amb.cle); uF.vign.value = amb.vign * (multi ? .6 : 1); uF.reflet.value = amb.reflet; uF.hal.value = TH.bloom[0] * amb.halo * (q ? 1 : 1.22); uTri.seuil.value = hdr ? TH.bloom[2] : Math.min(.85, TH.bloom[2]);
       V(uF.ombre, amb.ombre); V(uF.clair, amb.clair); uF.cs.value.set(amb.contraste, amb.sat, amb.noir, amb.vif); uF.air.value.set(...amb.air[0]).multiplyScalar(amb.air[1]); uF.solC.value.set(...amb.soleil[0]).multiplyScalar(amb.soleil[1]);
-      uF.chaleur.value = calme ? 0 : amb.chaleur; uF.sale.value = q ? amb.sale : 0; uF.etoile.value = amb.etoile;
+      uF.chaleur.value = calme() ? 0 : amb.chaleur; uF.sale.value = q ? amb.sale : 0; uF.etoile.value = amb.etoile;
       uAO.ray.value = amb.ao[1]; uAO.force.value = amb.ao[0]; V(uAO.teinte, amb.aoT);
     },
     // Éblouissement : la couleur couvre l'image puis s'efface en `duree` secondes (adouci si le système demande moins d'animations)
-    flash(couleur = '#ffffff', duree = .5) { const c = new THREE.Color(couleur); uF.fla.value.set(c.r, c.g, c.b, 0); Object.assign(voileF, { a: calme ? .3 : .85, b: 0, t: 0, d: Math.max(.05, nombre(duree, .5)), carre: true }); },
+    flash(couleur = '#ffffff', duree = .5) { const c = new THREE.Color(couleur); uF.fla.value.set(c.r, c.g, c.b, 0); Object.assign(voileF, { a: calme() ? .3 : .85, b: 0, t: 0, d: Math.max(.05, nombre(duree, .5)), carre: true }); },
     // Fondu : vers = 1 couvre l'image, vers = 0 la découvre
     fondu(couleur = '#000000', vers = 1, duree = .5) { const c = new THREE.Color(couleur), a = uF.fla.value.w; uF.fla.value.set(c.r, c.g, c.b, vers ? a : 1); Object.assign(voileF, { a: vers ? a : 1, b: vers, t: 0, d: Math.max(.02, nombre(duree, .5)), carre: false }); },
-    secousse(k = 1) { if (!calme) coup = Math.min(1.3, Math.max(coup, nombre(k, 0))); },
-    elan(k = 1) { if (!calme) elan = Math.min(1.3, Math.max(elan, nombre(k, 0))); },
+    secousse(k = 1) { if (!calme()) coup = Math.min(1.3, Math.max(coup, nombre(k, 0))); },
+    elan(k = 1) { if (!calme()) elan = Math.min(1.3, Math.max(elan, nombre(k, 0))); },
   };
   return Rendu.actif = api;
 };

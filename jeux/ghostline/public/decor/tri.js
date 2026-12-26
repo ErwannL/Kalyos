@@ -616,10 +616,10 @@ const Appareil = (() => {
   // conseil : qualité de départ, 0 à 3. Se fie au doigt, à la mémoire, aux cœurs et au nom de la carte graphique (quand le navigateur le donne)
   function lire(gl) {
     const n = navigator, i = gl.getExtension('WEBGL_debug_renderer_info'), carte = String((i && gl.getParameter(i.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || ''), memoire = n.deviceMemory || 0, coeurs = n.hardwareConcurrency || 4;
-    const doigt = dit('(pointer: coarse)') && !dit('(any-pointer: fine)'), mobile = doigt || /Android|iPhone|iPad|iPod|Mobile/i.test(n.userAgent) || (/Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1), num = r => { const m = carte.match(r); return m ? +m[1] : 0; }, adreno = num(/Adreno\D*(\d{3})/i), mali = num(/Mali-G(\d+)/i);
-    const vieux = (adreno && adreno < 610) || /Mali-(4|T)|PowerVR.*(GE|SGX|Rogue G6)|Adreno.*3\d\d/i.test(carte) || (mali && mali < 57 && mali > 9), fort = adreno >= 730 || (mali >= 710 && mali < 1000) || /Apple/i.test(carte) || /Immortalis|Xclipse/i.test(carte), faible = vieux || (memoire && memoire <= 2) || coeurs <= 2;
+    const trouble = !!n.brave || !i; /* Brave et consorts tirent au sort le nombre de cœurs et la mémoire : ces deux nombres ne disent rien */ const doigt = dit('(pointer: coarse)') && !dit('(any-pointer: fine)'), mobile = doigt || /Android|iPhone|iPad|iPod|Mobile/i.test(n.userAgent) || (/Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1), num = r => { const m = carte.match(r); return m ? +m[1] : 0; }, adreno = num(/Adreno\D*(\d{3})/i), mali = num(/Mali-G(\d+)/i);
+    const vieux = (adreno && adreno < 610) || /Mali-(4|T)|PowerVR.*(GE|SGX|Rogue G6)|Adreno.*3\d\d/i.test(carte) || (mali && mali < 57 && mali > 9), fort = adreno >= 730 || (mali >= 710 && mali < 1000) || /Apple/i.test(carte) || /Immortalis|Xclipse/i.test(carte), faible = vieux || !trouble && ((memoire && memoire <= 2) || coeurs <= 2);
     const conseil = mobile ? faible ? 0 : 1 : faible && memoire && memoire <= 2 ? 1 : /Intel.*(HD|UHD) Graphics|Mali|Adreno|PowerVR|VideoCore/i.test(carte) ? 2 : 3;
-    return ajuster({ mobile, conseil, fort, faible, carte, memoire, coeurs });
+    return ajuster({ mobile, conseil, fort, faible, carte, memoire, coeurs, trouble });
   }
   /* Première visite : courte mesure réelle (moins de 0,2 s), gardée ensuite pour cet appareil. Elle corrige la qualité devinée au nom de la carte.
      carte : ms pour ombrer 262 144 points avec un calcul lourd (environ 0,7 milliard d'opérations) ; processeur : ms pour un calcul de matrices. */
@@ -628,7 +628,7 @@ const Appareil = (() => {
     let m = null; try { m = JSON.parse(localStorage.getItem(CLE)); } catch (e) { } if (!m || m.v !== 1 || m.nom !== p.carte) { m = /SwiftShader|llvmpipe|softpipe/i.test(p.carte) && !Appareil.essai ? null : mesurer(); if (m) { m.v = 1; m.nom = p.carte; try { localStorage.setItem(CLE, JSON.stringify(m)); } catch (e) { } } } // rendu logiciel : machines d'essai seulement
     p.mesure = m; if (!m) { p.conseil = Math.min(p.conseil, 2); return p; } // pas de mesure : on ne promet pas la qualité 3
     const lent = m.processeur > 30, g = m.carte, plein = g * Math.max(1, innerWidth * innerHeight * Math.min(devicePixelRatio || 1, 2) ** 2 / 2.1e6); // plein : coût ramené aux points de cet écran, 1920 x 1080 au moins
-    if (p.mobile) { p.conseil = lent || g > 15 || p.faible && g > 8 ? 0 : 1; p.fort = g < 4 && m.processeur < 14; } else p.conseil = Math.min(p.conseil, g > 24 ? 0 : plein > 9 || lent ? 1 : plein > 1.2 || m.processeur > 18 || p.coeurs < 6 ? 2 : 3); return p;
+    if (p.mobile) { p.conseil = lent || g > 15 || p.faible && g > 8 ? 0 : 1; p.fort = g < 4 && m.processeur < 14; } else p.conseil = Math.min(p.conseil, g > 24 ? 0 : plein > 9 || lent ? 1 : plein > 1.2 || m.processeur > 18 || p.coeurs < 6 && !p.trouble ? 2 : 3); return p;
   }
   function mesurer() {
     const debut = performance.now(); let carte = 0, gl = null;
@@ -733,6 +733,37 @@ const Appareil = (() => {
     if (Uni) scene.traverse(o => { for (const m of [].concat(o.material || [])) { const q = R.properties.get(m); if (q.currentProgram && q.uniforms) q.uniformsList = Uni.seqWithValue(q.currentProgram.getUniforms().seq, q.uniforms); } });
   }
 
+  /* Le même travail en pleine course, avant une baisse de qualité : les programmes de la qualité visée, par tranches de 8 ms, pendant que l'image continue avec
+     les siens, puis un premier dessin de chacun dans une cible minuscule de même format (cible) : beaucoup de pilotes, dont Metal, ne finissent la compilation qu'à ce
+     moment-là. regler(vrai) met le rendu à la qualité visée, regler(faux) le remet. Rend { fait : promesse, vider() : finit tout de suite ce qui est lancé }. */
+  function devancer(R, scene, objets, regler, cible) {
+    const gl = R.getContext(), x = gl.getExtension('KHR_parallel_shader_compile'), lireParam = gl.getProgramParameter, vus = new Set(), file = [], tirs = [], neufs = [], lampes = [], ombre = new THREE.PerspectiveCamera(); let fini = false, i = 0;
+    ombre.layers.enableAll(); scene.traverseVisible(o => { if (o.isLight) lampes.push(o); });
+    for (const o of objets) for (const m of [].concat(o.material || [])) { const c = o.geometry && o.geometry.attributes.color, k = [m.uuid, o.isInstancedMesh ? 1 : 0, o.instanceColor ? 1 : 0, o.receiveShadow ? 1 : 0, c ? c.itemSize : 0].join(); if (!vus.has(k)) { vus.add(k); file.push([o, m]); } }
+    let lot = []; const faux = { isScene: true, environment: scene.environment, fog: scene.fog, traverseVisible: f => lampes.forEach(f), traverse: f => lot.forEach(f) };
+    function lancer() {
+      const t = performance.now(), avant = new Set(R.info.programs), erreurs = R.debug.checkShaderErrors, faits = []; R.debug.checkShaderErrors = false; gl.getProgramParameter = function (p, n) { return n === gl.ACTIVE_UNIFORMS ? 0 : lireParam.call(gl, p, n); }; regler(true);
+      try { do { lot = file.slice(i, i += 4).map(([o, m]) => { const q = Object.create(o); Object.defineProperty(q, 'material', { value: m }); faits.push(m); return q; }); R.compile(faux, ombre); for (const q of lot) { const m = q.material, p = R.properties.get(m).currentProgram, A = q.geometry ? q.geometry.attributes : {}, k = [p && p.id, m.transparent, m.blending, m.blendSrc, m.blendDst, m.side, m.depthWrite, m.depthTest, m.colorWrite, m.polygonOffset, m.alphaToCoverage, ...Object.keys(A).map(n => A[n].itemSize + (A[n].normalized ? 'n' : '') + (A[n].array ? A[n].array.constructor.name : ''))].join(); if (!vus.has(k)) { vus.add(k); if (q.geometry) tirs.push([q, m]); } } } while (i < file.length && performance.now() - t < 8); } finally { regler(false); delete gl.getProgramParameter; R.debug.checkShaderErrors = erreurs; for (const m of faits) m.needsUpdate = true; /* l'image suivante reprend son propre programme */ }
+      for (const p of R.info.programs) if (!avant.has(p)) neufs.push(p);
+    }
+    const decor = new THREE.Scene(), oeil = new THREE.PerspectiveCamera(60, 1, .4, 4000), rien = () => {}; decor.autoUpdate = false; decor.environment = faux.environment; decor.fog = faux.fog; oeil.layers.enableAll(); oeil.position.set(0, 60, 0); oeil.updateMatrixWorld();
+    function tirer(L) { // premier dessin : un exemplaire de chaque, invisible pour le joueur
+      const a = { rt: R.getRenderTarget(), clear: R.autoClear, auto: R.shadowMap.autoUpdate, maj: R.shadowMap.needsUpdate }; decor.children = [...lampes, ...L.map(([q]) => { for (const [k, v] of Object.entries({ visible: true, frustumCulled: false, children: [], onBeforeRender: rien, onAfterRender: rien, ...(q.isInstancedMesh && { count: 1 }) })) Object.defineProperty(q, k, { value: v, writable: true }); return q; })];
+      regler(true); R.shadowMap.autoUpdate = R.shadowMap.needsUpdate = false; for (const [, m] of L) m.needsUpdate = true; try { R.setRenderTarget(cible); R.autoClear = false; R.render(decor, oeil); } finally { decor.children = []; regler(false); R.setRenderTarget(a.rt); R.autoClear = a.clear; R.shadowMap.autoUpdate = a.auto; R.shadowMap.needsUpdate = a.maj; for (const [, m] of L) m.needsUpdate = true; }
+    }
+    async function attendre() { const f = gl.fenceSync && gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); do await pause(4); while (f && !gl.isContextLost() && !fini && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED); if (f) gl.deleteSync(f); } // interroger une carte occupée bloquerait la page
+    const lire = p => { const u = p.getUniforms(), v = new u.constructor(gl, p.program); u.seq = v.seq; u.map = v.map; };
+    return {
+      vider() { if (fini) return; fini = true; if (!gl.isContextLost()) while (neufs.length) lire(neufs.pop()); },
+      fait: (async () => {
+        while (i < file.length && !fini && !gl.isContextLost()) { lancer(); await pause(0); } await attendre(); let t = performance.now();
+        while (neufs.length && !fini && !gl.isContextLost()) { const p = neufs[0]; if (x) for (let k = 0; k < 1500 && !fini && !gl.isContextLost() && !gl.getProgramParameter(p.program, x.COMPLETION_STATUS_KHR); k++) { await pause(8); t = performance.now(); } if (fini || gl.isContextLost()) return; if (!gl.getProgramParameter(p.program, gl.LINK_STATUS)) console.error('shader', p.name, gl.getProgramInfoLog(p.program)); neufs.shift(); lire(p); if (performance.now() - t > 8) { await attendre(); t = performance.now(); } }
+        if (typeof World !== "undefined" && World.log) console.warn("décor devancer", file.length, tirs.length, neufs.length, performance.now() | 0); for (let k = 0; cible && k < tirs.length && !fini && !gl.isContextLost(); k += 2) { tirer(tirs.slice(k, k + 2)); await attendre(); }
+        fini = true;
+      })(),
+    };
+  }
+
   /* ---------- instances : liaisons gardées d'une image à l'autre ----------
      three r128 relie de nouveau tous les attributs (une dizaine d'appels WebGL) à chaque dessin d'un InstancedMesh, même quand rien n'a changé, à cause du test
      `isInstancedMesh === true`. On répond 1 au lieu de true, à ce test-là seulement, quand le même objet a déjà été relié pour ce programme. */
@@ -764,5 +795,5 @@ const Appareil = (() => {
     while (Math.max(w, h) > 1024) { const W = w >> 1, H = h >> 1, e = new Uint8Array(W * H * k); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let j = 0; j < k; j++) { const o = (y * 2 * w + x * 2) * k + j; e[(y * W + x) * k + j] = (d[o] + d[o + k] + d[o + w * k] + d[o + w * k + k] + 2) >> 2; } d = e; w = W; h = H; }
     t.dispose(); t.image = { data: d, width: w, height: h }; t.needsUpdate = true;
   }
-  return { lire, mesurer, legerete, harmoniques, rythme, prechauffer, inventaire, liberer, instances };
+  return { lire, mesurer, legerete, harmoniques, rythme, prechauffer, devancer, inventaire, liberer, instances };
 })();

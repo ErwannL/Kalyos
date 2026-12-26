@@ -119,8 +119,9 @@ const Flotte = (() => {
 
   /* ---------- niveaux de détail d'un modèle ---------- */
   function* preparer(R, th, q) { // une seule fois par modèle : pièces triées, encore détaillées
-    Cars.net = true; const f = Cars.hd[th], d = f.etapes ? yield* f.etapes() : f(), verre = [], corps = [], tete = [];
-    Cars.net = false;
+    // Cars.net n'est levé que pendant une tranche : un chargement annulé ou mené en parallèle ne doit pas voir ce drapeau
+    const f = Cars.hd[th], pas = f.etapes ? f.etapes() : { next: () => ({ done: true, value: f() }) }, verre = [], corps = [], tete = []; let d, retour;
+    for (;;) { let e; Cars.net = true; try { e = pas.next(retour); } finally { Cars.net = false; } if (e.done) { d = e.value; break; } retour = yield e.value; }
     for (const [, m] of d.body) if (typeof m !== 'string' && !creer.livrees[th]) creer.livrees[th] = m.userData.livree ? { uDeco: m.userData.livree.uDeco } : { uPeau: { value: m.map }, uFini: { value: m.roughnessMap } };
     for (const q of d.body) { const [, m, o = {}] = q; if (m === 'lens') continue; if (souffle()) yield; if (/^glass/.test(m)) verre.push(lire(q, th, 0)); else (o.head ? tete : corps).push(lire(q, th, 0)); }
     if (souffle()) yield; const G = joindre([...corps, ...tete]); if (souffle()) yield; const V = verre.length ? yield* dehorsVers(joindre(verre)) : null, nG = tris(G), nTete = tete.reduce((s, g) => s + tris(g), 0), tout = V ? joindre([G, V]) : G, r = 2.55, C = [0, .62, 0], px = (TUILE / (2 * r)) ** 2;
@@ -423,7 +424,7 @@ const Flotte = (() => {
       if (gl4) { gl4.visible = nG > 0; gl4.count = Math.max(1, nG); if (nG) gl4.instanceMatrix.needsUpdate = true; }
       const p = R.properties.get(tOs); if (p.__webglTexture && p.__version === tOs.version && n) { R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(gl.TEXTURE_2D, p.__webglTexture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LARGEUR, n, gl.RGBA, gl.FLOAT, donnees); } else tOs.needsUpdate = true; // les lignes utiles seulement
     }
-    return { modele, dessiner, groupe, get bilan() { return ici && ici.bilan; }, get mesures() { return ici && ici.d; }, cacher() { groupe.visible = false; }, montrer() { groupe.visible = true; }, oublier() { tOs.needsUpdate = true; } };
+    return { modele, prete: (th, q) => { const p = prets[th + q]; return !!(p && p.N.loin && p.N.cabine); }, dessiner, groupe, get bilan() { return ici && ici.bilan; }, get mesures() { return ici && ici.d; }, cacher() { groupe.visible = false; }, montrer() { groupe.visible = true; }, oublier() { tOs.needsUpdate = true; } };
   }
   creer.livrees = {}; creer.BUDGET = BUDGET; return creer;
 })();

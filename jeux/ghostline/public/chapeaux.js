@@ -13,7 +13,7 @@ const Chapeaux = (() => {
     modeles = { bonhomme: haut, pneu, feuilles: couronne }; E = new T.Euler(); Q = new T.Quaternion(); V = new T.Vector3(); R = new T.Quaternion();
   }
   function poser(T, id, p) {
-    if (!W?.scene || typeof THREE === 'undefined') return; if (!modeles) construire(); if (!modeles[id]) return; const L = pile[id] ||= [], i = n[id] = (n[id] || 0) + 1; let g = L[i - 1]; if (!g) { g = L[i - 1] = modeles[id].clone(); W.scene.add(g); }
+    if (!W?.scene || typeof THREE === 'undefined') return; if (!modeles) construire(); if (!modeles[id]) return; const L = pile[id] ||= [], i = n[id] = (n[id] || 0) + 1; let g = L[i - 1]; if (!g) { g = L[i - 1] = modeles[id].clone(); } if (g.parent !== W.scene) W.scene.add(g); /* scène neuve après une toile neuve */
     const [av, h, s] = TOIT[T.theme] || TOIT.tokyo, co = Math.cos(p.h), si = Math.sin(p.h), z = (a, b) => Sim.zAt(T, a, b) || 0, pente = T.Z ? Math.atan2(z(p.x + co * 1.3, p.y + si * 1.3) - z(p.x - co * 1.3, p.y - si * 1.3), 2.6) : 0;
     Q.setFromEuler(E.set(0, p.h, pente + (p.tang || 0), 'YZX')); R.setFromEuler(E.set(p.roll || 0, 0, 0)); Q.multiply(R); V.set(av, h, 0).applyQuaternion(Q); g.position.set(p.x + V.x, z(p.x, p.y) + .03 + (p.alt || 0) + V.y, -p.y + V.z); g.quaternion.copy(Q); g.scale.setScalar(s); g.visible = true;
   }

@@ -26,7 +26,7 @@ const Pilotage = (() => {
      doseP, serreP : elle suit la courbe avec moins de coups de frein à main ; freinP : freiner en glisse ne casse pas la chaîne, sauf si la voiture va manquer le virage (rateP).
      traversF : à quel point le volant donne vite l'angle pris en freinant dans le virage (FORCE.travers). */
   const REGL = { bas: 7.5, haut: 5.5, saut: .2, lache: 20, frein: .8, nez: .35, nezG: .35, tient: 4, revient: 1.2, seuil: .55, angleP: .95, pauseP: -.3, repriseP: .2, pBas: 1, pHaut: 1.2, main: 30, avance: .3, sautG: .5, revientG: .15, tientS: 8, sortie: 2.6, predS: .15, lanceP: .3, doseP: .6, serreP: 2.8, freinP: .1, viseP: .8, rateP: .9, traversF: 2 };
-  const etat = () => ({ w: 0, st: 0, g: 0, hb: 0, sens: 0, avantHb: 0, pose: 0, limite: 0, sort: 0, glisse: 0, repos: 0, pause: 0, doses: 0, coup: 0, contre: 0, tenue: 0, tas: -1, envie: 0, refus: 0, tasN: 0, choc: 0 });
+  const etat = () => ({ w: 0, st: 0, g: 0, hb: 0, sens: 0, avantHb: 0, pose: 0, limite: 0, sort: 0, glisse: 0, repos: 0, pause: 0, doses: 0, coup: 0, contre: 0, tenue: 0, tas: -1, envie: 0, refus: 0, tasN: 0, choc: 0, coince: 0, recul: 0 });
   // Mêmes nombres que la simulation
   function voiture(T) { return T.phy || (T.drift ? { grip: 25, glisse: 22, eng: 17, frein: 32, vmax: 82, ks: 25 * T.ks } : { grip: 27, glisse: 27, eng: 17, frein: 32, vmax: 82, ks: 27 * 1.22 }); }
   const usage = a => Math.sqrt(1 - Math.min(.9, Math.abs(a) / 36) ** 2);
@@ -70,6 +70,7 @@ const Pilotage = (() => {
   function filtrer(brut, c, T, dt, R, e) {
     const F0 = FORCE[R?.aide || 'normale']; let [x, gaz, main] = brut; if (!F0 || !c || !e) return brut; if (main && !T.drift) { gaz = -1; main = 0; } // hors des circuits de glisse, le frein à main freine
     main = main ? 1 : 0; if (R.source !== 'tactile') choisirTas(x, c, T, e, dt); /* au doigt, mobile.js l'a déjà fait avec le geste brut */ const source = x ? e.source = R.source || 'manette' : e.source || R.source || 'manette', v = c.vf; c.pilote = e;
+    const sortir = degager(gaz, c, T, dt, e); if (sortir) return rendre(e, sortir[0], sortir[1], 0, x);
     const F = voiture(T), sens = R.sens || 1, w = volant(x, v, sens, source, e, dt, T.drift ? REGL.sautG : REGL.saut), appui = main && !e.avantHb; e.avantHb = main;
     if (v < 4 || c.air || c.done) { e.sens = 0; e.glisse = 0; e.limite = 0; return rendre(e, v < 4 ? w : w * .6, gaz, T.drift && !(v < 3 && gaz && !c.air && !c.done) ? main : 0, w); /* presque à l'arrêt, gaz ou marche arrière l'emportent sur le frein à main : on ressort d'un mur même en le tenant */ }
     const adh = c.sol ? c.sol.g : 1, gl = T.drift && v > 5 ? Math.atan2(c.vl, v) : 0, plein = v / (8.5 + v * v / F.ks); // plein : rotation à fond de volant
@@ -121,6 +122,16 @@ const Pilotage = (() => {
     }
     // Volant à donner pour obtenir cette rotation : on compense le retard de la voiture (un onzième de seconde)
     return rendre(e, borne((but + (but - c.r) * (e.choc ? REGL.avance * 1.8 : REGL.avance)) / (plein * facteur), -1, 1), g, hb, w);
+  }
+
+  /* Nez contre un obstacle ou un mur, gaz tenus, voiture à l'arrêt : elle recule quelques mètres en se tournant vers le passage, puis repart. Lâcher les gaz rend la main tout de suite.
+     coince : secondes passées contre l'obstacle ; recul : secondes de marche arrière qui restent. */
+  const COINCE = { apres: .6, recul: 1.15 };
+  function degager(gaz, c, T, dt, e) {
+    if (gaz <= 0 || c.air || c.done || c.t < 1.5) { e.coince = e.recul = 0; return null; }
+    if (!(e.recul > 0)) { e.coince = Math.abs(c.vf) < 2 ? e.coince + dt : 0; if (e.coince < COINCE.apres) return null; e.coince = 0; e.recul = COINCE.recul; }
+    e.recul -= dt; if (e.recul < COINCE.recul - .3 && c.vf < -2 && c.bump > 1) { e.recul = 0; return null; } // un mur derrière aussi
+    const i = (c.idx + 12) % T.N, o = T.voie ? T.voie[i] : 0, cap = Math.atan2(T.Y[i] + T.TX[i] * o - c.y, T.X[i] - T.TY[i] * o - c.x); return [borne(tourne(c.h - cap) * 2, -1, 1), -1];
   }
 
   // Rotation qui ramène le nez dans l'axe de la trajectoire, sans le dépasser malgré l'inertie

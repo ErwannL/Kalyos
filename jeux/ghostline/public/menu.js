@@ -51,12 +51,12 @@ const Menu = (() => {
       return `<nav class="pile grand">
         ${b('Course rapide', 'rapide', { s: `${esc(f.nom)}. Adversaires : ${Profil.NIVEAUX[Profil.niveauAdv(moi())].nom}`, d: 1, c: 'fort' })}
         ${b('Circuits', 'va:circuits', { s: 'Cinq mondes, des sauts, de la boue et du drift' })}
-        ${b('Championnat', 'va:championnat', { s: cp ? `${cp.nom} en cours, manche ${Math.min(c.res.length + 1, cp.circuits.length)} sur ${cp.circuits.length}` : 'Huit coupes contre cinq rivaux' })}
+        ${b('Championnat', 'va:championnat', { s: cp ? c.res.length < cp.circuits.length ? `${cp.nom} en cours, manche ${c.res.length + 1} sur ${cp.circuits.length}` : `${cp.nom} terminée : va voir le podium` : `${['Six', 'Sept', 'Huit', 'Neuf', 'Dix'][Profil.COUPES.length - 6] || Profil.COUPES.length} coupes contre cinq rivaux` })}
         ${b('Défi du jour', 'va:defi', { s: s.fait ? `Réussi. Série : ${J.pluriel(s.n, 'jour')}` : esc(d.fiche.nom) + (s.n ? `. Série à garder : ${J.pluriel(s.n, 'jour')}` : '') })}
         ${typeof Salon !== 'undefined' ? b('Jouer avec des amis', 'va:amis', { s: 'En direct, avec un code à partager' }) : ''}
         ${b('Écran partagé', 'va:multi', { s: Scores.online ? 'De 2 à 4 sur cet écran, fantômes du serveur' : 'De 2 à 4 sur cet écran' })}
         ${b('Laboratoire des IA', 'va:labo', { s: '60 pilotes apprennent à conduire' })}
-        <div class="rang">${b('Garage', 'va:garage')}${b('Profil', 'va:profil')}${b('Réglages', 'va:reglages')}${typeof Ecole !== 'undefined' ? b('École', 'va:ecole') : ''}</div></nav>${buts()}`;
+        <div class="rang">${b('Garage', 'va:garage')}${b('Profil', 'va:profil')}${b('Réglages', 'va:reglages')}${typeof Ecole !== 'undefined' ? b('École', 'va:ecole') : ''}</div></nav>${buts()}${typeof Version !== 'undefined' ? `<p class="version">Version ${Version.nom}</p>` : ''}`;
     },
   };
   // Part qui manque encore pour la médaille visée
@@ -66,6 +66,7 @@ const Menu = (() => {
     const id = moi(), L = [], proche = Circuits.TOUS.map(Circuits.connue).filter(Boolean).map(f => { const e = Scores.list(f.id, id)[0], r = Profil.medaille(id, f.id); return e && r < 3 ? { f, r: r + 1, d: e.t - f.medailles[Profil.NOMS[r + 1]] } : null; }).filter(Boolean).sort((a, b) => effort(a) - effort(b))[0];
     if (proche) L.push(`<button class="but" data-a="circuit:${proche.f.id}" data-k="but0">${medaille(proche.r)}<span><small>${esc(proche.f.nom)}</small><b>Encore ${Format.ecart(proche.f, proche.d)} pour ${NOMMED[proche.r]}</b></span></button>`);
     else L.push(`<button class="but" data-a="rapide" data-k="but0">${medaille(0)}<span><small>${esc(J.track.name)}</small><b>Gagne ta première médaille</b></span></button>`);
+    if (typeof Version !== 'undefined' && Version.neuve) L.unshift(`<button class="but" data-a="recharger" data-k="butV"><i class="pastille" style="background:var(--acc)"></i><span><small>${esc(Version.texte)}</small><b>Recharger la page</b></span></button>`);
     const p = Profil.prochain(id); if (p) L.push(`<button class="but" data-a="va:garage" data-k="but1"><i class="pastille" style="background:${p.hex || 'var(--acc)'}"></i><span><small>${esc(p.texte)}</small><b>${esc(p.nom)} à débloquer</b></span></button>`);
     return `<aside class="buts"><h2>À ta portée</h2>${L.join('')}</aside>`;
   }
@@ -105,10 +106,17 @@ const Menu = (() => {
     nom: 'Circuits', plateau: 'decor', parent: 'accueil', onglets: true, cadre: () => [0, deux() ? 9 * rem() : 0],
     entre(a) { if (!a.garder || !C.sel) { C.sel = a.id || J.track.id; C.monde = Circuits.fiche(C.sel, C.sel === J.track.id).monde; C.filtre = C.genre = 'tous'; } const g = C.sel.match(/^([rncb])(\d+)$/); if (g && !Circuits.TOUS.includes(C.sel)) C.hasard[g[1]] = +g[2]; monde(C.monde); },
     html: () => `${onglets(Circuits.MONDES.map(m => [m.id, m.nom]), parMonde() ? C.monde : '', 'monde')}<div class="filtre">${onglets(GENRES, C.genre, 'genre')}${cyc('Tracé', FILTRES[C.filtre][0], 'filtre')}</div><section class="detail">${detailC()}</section><div class="bande" data-defile>${listeC().map(carteC).join('') || '<p>Aucun circuit ne correspond à ces deux choix.</p>'}</div>`,
-    apres() { const s = document.querySelector(`.carte[data-id="${C.sel}"]`); s?.setAttribute('data-d', ''); const fc = $('fCode'); if (fc) fc.onsubmit = e => { e.preventDefault(); code($('iCode').value); }; },
+    apres() { const s = document.querySelector(`.carte[data-id="${C.sel}"]`); s?.setAttribute('data-d', ''); tasser(); const fc = $('fCode'); if (fc) fc.onsubmit = e => { e.preventDefault(); code($('iCode').value); }; },
     onglet(d) { const L = Circuits.MONDES.map(m => m.id); ACTIONS.monde(L[(L.indexOf(C.monde) + d + L.length) % L.length]); },
     sort() { clearTimeout(minuterie); },
   };
+  // Fenêtre basse : la fiche se resserre par étapes jusqu'à ce que « Courir ici » tienne au-dessus des cartes
+  function tasser() {
+    const D = document.querySelector('.e-circuits .detail'), B = document.querySelector('.e-circuits .bande'); if (!D || !B) return; D.className = 'detail';
+    if (getComputedStyle(D).position !== 'absolute') return; const haut = Math.min(B.getBoundingClientRect().top, ...[...B.children].map(e => e.offsetTop - B.scrollTop + B.getBoundingClientRect().top));
+    for (let k = 1; k < 5 && D.offsetTop + D.offsetHeight > haut - 4; k++) D.classList.add('t' + k);
+  }
+  addEventListener('resize', () => { if (ecran === 'circuits') tasser(); }); document.fonts?.ready.then(() => { if (ecran === 'circuits') tasser(); });
   function code(v) { v = v.trim().toLowerCase(); if (!/^[rncb][1-9]\d{0,3}$/.test(v)) { J.jouer('erreur'); $('eCode').textContent = 'Un code, c\'est r (stade), n (Tokyo), c (canyon) ou b (forêt), puis un numéro de 1 à 9999.'; return; } C.hasard[v[0]] = +v.slice(1); C.filtre = C.genre = 'tous'; C.monde = Circuits.fiche(v).monde; choisir(v, true); maj(true); }
   // Le décor 3D ne se charge que si le joueur s'arrête sur un circuit
   function choisir(id, force) {
@@ -156,16 +164,21 @@ const Menu = (() => {
     nom: 'Championnat', plateau: 'decor', parent: 'accueil', cadre: () => [0, 0],
     html() {
       const d = Profil.lire(moi());
-      return `<div class="page bas"><h1>Championnat</h1><p class="mot">Cinq rivaux, des points à chaque manche : ${Profil.POINTS.join(', ')}. Le total décide du trophée.</p><div class="coupes">${Profil.COUPES.map((c, i) => { const g = d.coupes[c.id], cours = d.coupe?.id === c.id; return `<button class="cp" data-a="coupe:${c.id}" data-k="coupe:${c.id}" data-m="${c.monde}" ${cours || !d.coupe && !i ? 'data-d' : ''}>${coupeSvg(g?.rang)}<b>${c.nom}</b><small>${c.mot}</small><em>${cours ? `En cours : manche ${Math.min(d.coupe.res.length + 1, c.circuits.length)} sur ${c.circuits.length}` : g ? `${rangE(g.rang)}, ${g.pts} points` : J.pluriel(c.circuits.length, 'manche')}</em></button>`; }).join('')}</div></div>`;
+      return `<div class="page bas"><h1>Championnat</h1><p class="mot">Cinq rivaux, des points à chaque manche : ${Profil.POINTS.join(', ')}. Le total décide du trophée.</p><div class="coupes">${Profil.COUPES.map((c, i) => { const g = d.coupes[c.id], cours = d.coupe?.id === c.id; return `<button class="cp" data-a="coupe:${c.id}" data-k="coupe:${c.id}" data-m="${c.monde}" ${cours || !d.coupe && !i ? 'data-d' : ''}>${coupeSvg(g?.rang)}<b>${c.nom}</b><small>${c.mot}</small><em>${cours ? d.coupe.res.length < c.circuits.length ? `En cours : manche ${d.coupe.res.length + 1} sur ${c.circuits.length}` : 'Terminée : va voir le podium' : g ? `${rangE(g.rang)}, ${g.pts} points` : J.pluriel(c.circuits.length, 'manche')}</em></button>`; }).join('')}</div></div>`;
     },
   };
   const tableCoupe = L => `<ol class="tab">${L.map((p, i) => `<li class="${p.moi ? 'moi' : ''}"><em>${i + 1}</em><i style="background:${p.moi ? J.PLACES[0] : p.c}"></i><span>${esc(p.nom)}</span>${p.dernier ? `<small>+${p.dernier}</small>` : ''}<b>${p.pts}</b></li>`).join('')}</ol>`;
+  // Toutes les manches sont courues : le trophée, même si l'on revient plus tard ou depuis la pause d'une manche rejouée
+  function podiumCoupe(c) {
+    const e = Profil.lire(moi()).coupe; if (e?.id !== c.id || e.res.length < c.circuits.length) return false; const classement = Profil.classement(moi(), c, e.res), rang = classement.findIndex(p => p.moi) + 1, gain = e.prime || 0;
+    J.quitter(); Profil.finirCoupe(moi()); aller('trophee', { coupe: c, classement, rang, gain }); J.jouer(rang <= 3 ? 'feuArtifice' : 'valider'); return true;
+  }
   const laCoupe = c => (/^Coupe/.test(c.nom) ? 'la ' : 'le ') + esc(c.nom);
   S.coupe = {
     nom: 'Coupe', plateau: 'decor', parent: 'championnat', cadre: () => [0, 0], titre: () => Profil.COUPES.find(c => c.id === arg.id).nom,
     html() {
-      const c = Profil.COUPES.find(x => x.id === arg.id), d = Profil.lire(moi()), e = d.coupe?.id === c.id ? d.coupe : { res: [] }, k = e.res.length, autre = d.coupe && d.coupe.id !== c.id && Profil.COUPES.find(x => x.id === d.coupe.id), g = d.coupes[c.id];
-      return `<section class="col g large"><h1>${c.nom}</h1><p class="mot">${c.mot}</p><ol class="manches">${c.circuits.map((id, i) => { const f = Circuits.fiche(id, id === J.track.id), t = e.res[i]?.[0]; return `<li class="${i === k ? 'la' : i < k ? 'fait' : ''}" data-m="${f.monde}"><em>${i + 1}</em>${trace(f)}<span><b>${esc(f.nom)}</b><small>${resume(f, 3)}</small></span><b>${t ? Format.valeur(f, t) : ''}</b></li>`; }).join('')}</ol>${b(k ? `Manche ${k + 1} : au départ` : 'Commencer la coupe', 'manche:' + c.id, { c: 'fort', d: 1 })}${k ? b('Abandonner cette coupe', 'abandon', { c: 'fin' }) : ''}${autre ? `<p class="mot fin">Commencer ici abandonne ${laCoupe(autre)} en cours.</p>` : ''}</section>
+      const c = Profil.COUPES.find(x => x.id === arg.id), d = Profil.lire(moi()), e = d.coupe?.id === c.id ? d.coupe : { res: [] }, k = e.res.length, autre = d.coupe && d.coupe.id !== c.id && Profil.COUPES.find(x => x.id === d.coupe.id && d.coupe.res.length && d.coupe.res.length < x.circuits.length), g = d.coupes[c.id];
+      return `<section class="col g large"><h1>${c.nom}</h1><p class="mot">${c.mot}</p><ol class="manches">${c.circuits.map((id, i) => { const f = Circuits.fiche(id, id === J.track.id), t = e.res[i]?.[0]; return `<li class="${i === k ? 'la' : i < k ? 'fait' : ''}" data-m="${f.monde}"><em>${i + 1}</em>${trace(f)}<span><b>${esc(f.nom)}</b><small>${resume(f, 3)}</small></span><b>${t ? Format.valeur(f, t) : ''}</b></li>`; }).join('')}</ol>${b(k >= c.circuits.length ? 'Voir le podium' : k ? `Manche ${k + 1} : au départ` : 'Commencer la coupe', 'manche:' + c.id, { c: 'fort', d: 1 })}${k && k < c.circuits.length ? b('Abandonner cette coupe', 'abandon', { c: 'fin' }) : ''}${autre ? `<p class="mot fin">Commencer ici abandonne ${laCoupe(autre)} en cours.</p>` : ''}</section>
       <section class="col d"><h2>${k ? 'Classement' : 'Tes rivaux'}</h2>${tableCoupe(Profil.classement(moi(), c, e.res))}<p class="mot fin">Les rivaux courent avec de vrais temps du classement quand il y en a. Sinon, un pilote d'essai tient leur rythme en piste.${c.circuits.some(id => Circuits.fiche(id, id === J.track.id).points) ? ' Au score, les plus gros résultats sont calculés.' : ''}</p>${g ? `<p class="mot">Meilleur résultat : ${rangE(g.rang)} avec ${g.pts} points.</p>` : ''}</section>`;
     },
   };
@@ -305,9 +318,11 @@ const Menu = (() => {
   /* ---------- actions ---------- */
   const tourne = (L, v, d) => L[(L.indexOf(v) + d + L.length) % L.length];
   const jouerCircuit = async id => { await J.charger(id); };
-  async function salon(id) { derniereMission = null; await jouerCircuit(id); J.openGrid(); }
+  // Un chargement dure : si le joueur est parti sur un autre écran, ou vers un autre circuit, la suite n'a plus lieu
+  const reste = id => { const e = ecran, a = arg; return () => ecran === e && arg === a && J.track.id === id; };
+  async function salon(id) { derniereMission = null; const la = reste(id); await jouerCircuit(id); if (la()) J.openGrid(); }
   // L'écran de chargement ne s'ouvre qu'une fois la course prête : on ne revoit jamais l'écran d'avant entre les deux
-  async function lancer(id, mission) { derniereMission = mission; const charge = J.track.id !== id; await J.charger(id, true); try { await J.startRace({ mission, intro: true }); } finally { if (charge) chargement(null); } }
+  async function lancer(id, mission) { const charge = J.track.id !== id, la = reste(id); await J.charger(id, true); try { if (la()) { derniereMission = mission; await J.startRace({ mission, intro: true }); } } finally { if (charge && !J.enCharge) chargement(null); } }
   // Choix qui efface une progression : le premier appui prévient, le second, dans les trois secondes, le fait
   function sur(el, texte) {
     if (!el || el.dataset.sur) return true; const t = el.querySelector('b'), avant = t.textContent; el.dataset.sur = 1; t.textContent = texte;
@@ -320,7 +335,7 @@ const Menu = (() => {
     monde(m) { C.filtre = C.genre = 'tous'; const L = Circuits.monde(m).ids; C.monde = m; choisir(L.includes(J.track.id) ? J.track.id : L[0], true); J.jouer('onglet'); maj(true); },
     filtre(_, d) { C.filtre = tourne(Object.keys(FILTRES), C.filtre, d); const L = listeC(); if (L.length && !L.includes(C.sel)) choisir(L[0], true); maj(); },
     carte(id) { if ((dev === 'souris' || dev === 'tactile') && avantSel !== id) return; ACTIONS.courir(); }, tirer() { const g = C.sel[0]; C.hasard[g] = 1 + Math.floor(Math.random() * 9999); choisir(g + C.hasard[g], true); maj(); },
-    async courir() { clearTimeout(minuterie); if (arg.but === 'amis') { Salon.choisirCircuit(C.sel); return; } if (arg.but === 'labo') { await J.charger(C.sel); aller('labo'); } else salon(C.sel); },
+    async courir() { clearTimeout(minuterie); if (arg.but === 'amis') { Salon.choisirCircuit(C.sel); return; } if (arg.but === 'labo') { const la = reste(C.sel); await J.charger(C.sel); if (la()) aller('labo'); } else salon(C.sel); },
     pret() { if (occupe) return; derniereMission = null; J.startRace({ mission: null, intro: true }); },
     premiere() { derniereMission = null; J.startRace({ mission: null, intro: false }); },
     niveau(_, d) { const L = [...Profil.ORDREN, 'aucun'], id = Scores.seats[0].id, n = tourne(L, J.picked.has('niveau') ? Profil.niveauAdv(id) : 'aucun', d); if (n === 'aucun') J.picked.delete('niveau'); else { J.picked.add('niveau'); Profil.changerNiveau(id, n); } maj(); },
@@ -329,14 +344,15 @@ const Menu = (() => {
     affronter(id) { J.openGrid(); J.picked = new Set([id]); maj(); },
     nommer(i) { J.askName(+i); }, retirer(i) { Scores.leave(+i); maj(); }, garage: i => aller('garage', { pilote: +i, de: ecran }),
     dev(i, d) { const L = ['auto', 'zqsd', 'fleches', 'pad0', 'pad1', 'pad2', 'pad3'], p = Scores.seats[i]; p.dev = tourne(L, p.dev || 'auto', d); Scores.saveSeats(); maj(); },
-    coupe: id => aller('coupe', { id }), manche(id, d, el) { const c = Profil.COUPES.find(x => x.id === id), av = Profil.lire(moi()).coupe; if (av && av.id !== id && av.res.length && !sur(el, 'Appuie encore : l\'autre sera perdue')) return; const e = Profil.ouvrirCoupe(moi(), c); lancer(c.circuits[e.res.length], { type: 'coupe', coupe: c, manche: e.res.length }); }, abandon(_, d, el) { if (!sur(el, 'Appuie encore pour abandonner')) return; Profil.finirCoupe(moi()); maj(); },
-    suiteCoupe() { const m = J.res.mission, r = J.res.joueurs[0].manche; J.quitter(); if (r.finie) { Profil.finirCoupe(J.res.joueurs[0].id); aller('trophee', { coupe: m.coupe, ...r }); J.jouer(r.rang <= 3 ? 'feuArtifice' : 'valider'); } else ACTIONS.manche(m.coupe.id); },
+    coupe: id => aller('coupe', { id }), manche(id, d, el) { const c = Profil.COUPES.find(x => x.id === id); if (podiumCoupe(c)) return; const av = Profil.lire(moi()).coupe; if (av && av.id !== id && av.res.length && av.res.length < Profil.COUPES.find(x => x.id === av.id).circuits.length && !sur(el, 'Appuie encore : l\'autre sera perdue')) return; const e = Profil.ouvrirCoupe(moi(), c); lancer(c.circuits[e.res.length], { type: 'coupe', coupe: c, manche: e.res.length }); }, abandon(_, d, el) { if (!sur(el, 'Appuie encore pour abandonner')) return; Profil.finirCoupe(moi()); maj(); },
+    suiteCoupe() { const c = (J.res?.mission || derniereMission).coupe; if (!podiumCoupe(c)) { J.quitter(); ACTIONS.manche(c.id); } },
     defi() { const d = Profil.defi(); lancer(d.circuit, { type: 'defi', defi: d }); },
     cat(c) { G.cat = c; apercu = null; J.jouer('onglet'); maj(true); }, opt(o) { const id = moi(), cat = G.cat === 'accent' ? 'palette' : G.cat, ac = Profil.acces(id, cat, o); if (!ac.ok) { J.jouer('erreur'); essayer(o); const e = document.querySelector(`[data-opt="${o}"]`); e?.classList.remove('non'); void e?.offsetWidth; e?.classList.add('non'); return; } Profil.changerStyle(id, J.track.theme, champ(G.cat), cat === 'palette' ? Profil.OPTIONS.palette.find(x => x.id === o).hex : o); apercu = null; maj(); },
     partout() { const id = moi(), s = Profil.style(id, J.track.theme); for (const k in s) Profil.changerStyle(id, null, k, s[k]); const i = $('gInfo'); if (i) i.textContent = 'C\'est fait : tes cinq voitures se ressemblent.'; },
     gpilote(_, d) { pilote = (pilote + d + Scores.seats.length) % Scores.seats.length; apercu = null; maj(); }, ppilote(_, d) { ACTIONS.gpilote(_, d); }, async gvoiture(_, d) { const L = Circuits.MONDES.map(m => m.id), m = tourne(L, J.track.theme, d); apercu = null; await J.charger(Circuits.monde(m).ids[0]); if (ecran === 'garage') { J.son('musique', 'garage'); maj(); } },
     pong(o) { P.ong = o; J.jouer('onglet'); maj(); },
     reg(k, d) { const R = J.REG; if (k === 'saison') { J.saison(tourne(Object.keys(SN), Saison.choix, d)); maj(); return; } if (k === 'q') { J.choisirQ(tourne(['auto', '3', '2', '1', '0'], J.qualite, d)); maj(); return; } else if (k === 'hud') R.hud = tourne([.85, 1, 1.2], R.hud, d); else if (k === 'plein') { J.plein.basculer(); return; } else if (k === 'volant') { Mobile.choisirDirection(tourne(Object.keys(VOLANT), R.volant, d)); maj(); return; } else if (k === 'niveau') Mobile.choisirNiveau(tourne(Object.keys(Mobile.PREREGLAGES), Mobile.niveau || 'pro', d)); else if (k === 'guidage') R.doigt.guidage = tourne([0, .4, .75], R.doigt.guidage, d); else if (k === 'frein') R.doigt.frein = tourne([0, 1, 2], R.doigt.frein, d); else if (k === 'sens') R.sens = tourne([.7, 1, 1.4], R.sens, d); else if (k === 'cam') R.cam = tourne(Object.keys(CN), R.cam, d); else R[k] = !R[k]; J.appliquer(); maj(); },
+    recharger: () => Version.recharger(),
     async rapport() { // rien ne part tout seul : le texte va dans le presse-papiers, ou se sélectionne à la main
       const t = Secours.rapport(), p = document.querySelector('.rapport'); if (p) p.textContent = t; let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch { if (p) { const s = getSelection(); s.removeAllRanges(); const r = document.createRange(); r.selectNodeContents(p); s.addRange(r); try { ok = document.execCommand('copy'); } catch { /* interdit ici */ } } }
       J.jouer(ok ? 'onglet' : 'erreur'); Mobile.dire(ok ? 'Rapport copié. Colle-le où tu veux.' : 'Copie refusée : le texte est sélectionné, copie-le à la main.', 3000);
@@ -384,7 +400,7 @@ const Menu = (() => {
   /* ---------- focus et navigation dans l'espace ---------- */
   const racines = () => !$('who').hidden ? [$('nForm')] : S[ecran]?.racine ? S[ecran].racine() : [$('ecran')];
   const focusables = () => racines().flatMap(r => [...r.querySelectorAll('button,input,summary,[tabindex="0"]')]).filter(e => !e.disabled && e.dataset.hors === undefined && e.offsetParent !== null && !e.closest('[hidden]'));
-  function viser(e, muet) { if (!e) return; const doux = !muet && !document.body.classList.contains('calme'); e.focus({ preventScroll: true }); const d = e.closest('[data-defile]') || $('ecran'); if (d && d.contains(e)) { const a = d.getBoundingClientRect(), r = e.getBoundingClientRect(), m = 12, y = r.top < a.top + m ? r.top - a.top - m : r.bottom > a.bottom - m ? r.bottom - a.bottom + m : 0, x = r.left < a.left + m ? r.left - a.left - m * 4 : r.right > a.right - m ? r.right - a.right + m * 4 : 0; if (x || y) d.scrollBy({ left: x, top: y, behavior: doux && ecran === 'circuits' ? 'smooth' : 'auto' }); } }
+  function viser(e, muet) { if (!e) return; const doux = !muet && !document.body.classList.contains('calme'); e.focus({ preventScroll: true }); const d = e.closest('[data-defile],#panel') || $('ecran'); if (d && d.contains(e)) { const a = d.getBoundingClientRect(), r = e.getBoundingClientRect(), m = 12, y = r.top < a.top + m ? r.top - a.top - m : r.bottom > a.bottom - m ? r.bottom - a.bottom + m : 0, x = r.left < a.left + m ? r.left - a.left - m * 4 : r.right > a.right - m ? r.right - a.right + m * 4 : 0; if (x || y) d.scrollBy({ left: x, top: y, behavior: doux && ecran === 'circuits' ? 'smooth' : 'auto' }); } }
   function bouger(dx, dy) {
     const a = document.activeElement, F = focusables(); if (!F.length) return; if (!F.includes(a)) { viser($('ecran').querySelector('[data-d]') || F[0]); return; }
     if (dx && a.dataset.cyc !== undefined) { agir(a, dx); return; }
@@ -403,7 +419,7 @@ const Menu = (() => {
     if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) nom ? J.fermerNom() : retour(); return true; } if (champ) return true; if (nom) return false;
     if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { e.preventDefault(); if (!e.repeat) valider(); return true; }
     if (/^(KeyQ|PageUp)$/.test(e.code)) { S[ecran].onglet?.(-1); return true; } if (/^(KeyE|PageDown)$/.test(e.code)) { S[ecran].onglet?.(1); return true; }
-    if (e.code === 'KeyR' && ecran === 'resultats' && !e.repeat) { ACTIONS.rejouer(); return true; } if (ecran === 'titre' && e.key.length === 1) { ACTIONS.entrer(); return true; } if (e.code === 'KeyP' && ecran === 'pause') { J.reprendre(); return true; }
+    if (e.code === 'KeyR' && ecran === 'resultats' && !e.repeat) { ACTIONS.rejouer(); return true; } if (ecran === 'titre' && e.key?.length === 1) { ACTIONS.entrer(); return true; } if (e.code === 'KeyP' && ecran === 'pause') { J.reprendre(); return true; }
     return e.code !== 'KeyC' && e.code !== 'Tab';
   }
   addEventListener('keyup', e => { bas[e.code] = false; retenues.delete(e.code); });
@@ -415,7 +431,7 @@ const Menu = (() => {
     let dir = ''; for (const p of Input.pads()) {
       const E = etat[p.index] ||= {}, x = p.axes[0] || 0, y = p.axes[1] || 0; p.buttons.forEach((bt, i) => { const on = bt.pressed || bt.value > .6; if (on && !E[i]) { E[i] = true; bouton(i); } else if (!on) E[i] = false; });
       if (ecran || !$('who').hidden) { if (p.buttons[12]?.pressed || y < -.55) dir = 'h'; else if (p.buttons[13]?.pressed || y > .55) dir = 'b'; else if (p.buttons[14]?.pressed || x < -.55) dir = 'g'; else if (p.buttons[15]?.pressed || x > .55) dir = 'd'; }
-      if (ecran === 'garage') { const a = p.axes[2] || 0, c = p.axes[3] || 0; if (Math.abs(a) > .15) { J.orbite.a += a * .04; J.orbite.main = 3; } if (Math.abs(c) > .15) { J.orbite.h = Math.max(.5, Math.min(3, J.orbite.h + c * .03)); J.orbite.main = 3; } }
+      if (ecran === 'garage' && p.mapping !== '') { const a = p.axes[2] || 0, c = p.axes[3] || 0; if (Math.abs(a) > .15) { J.orbite.a += a * .04; J.orbite.main = 3; } if (Math.abs(c) > .15) { J.orbite.h = Math.max(.5, Math.min(3, J.orbite.h + c * .03)); J.orbite.main = 3; } }
     }
     if (!dir) { dirAv = ''; return; } if (ecran && performance.now() - ouvert < 350 && ecran === 'resultats') return; if (dir !== dirAv || now > repete) { repete = now + (dir !== dirAv ? 380 : 110); dirAv = dir; appareil('manette'); bouger(...{ h: [0, -1], b: [0, 1], g: [-1, 0], d: [1, 0] }[dir]); }
   }
@@ -443,11 +459,12 @@ const Menu = (() => {
   // Avancement du chargement, de 0 à 1 ; sans nouvelles, la barre tourne en boucle
   function progres(p) { const b = document.querySelector('#load .lt i'); if (b) { b.classList.add('sait'); b.style.width = Math.round(p * 100) + '%'; } }
 
+  let vuJour = 0, leJour = Profil.jour();
   const api = {
     init(j) { J = j; document.body.dataset.dev = dev; if (typeof Salon !== 'undefined') Salon.init(j); if (typeof Ecole !== 'undefined') Ecole.init(j); }, aller,
     outils: { ecrans: S, actions: ACTIONS, b, cyc, onglets, trace, medaille, coupeSvg, longueur, deux, rem, esc }, fermer, maj, touche, retour, medaille, chargement, progres,
     occupe(t) { occupe = t; if (ecran === 'salon') maj(); }, fiche(id, xp) { if (xp && ecran && ecran !== 'resultats') tete(); if (ecran === 'accueil' && id === Circuits.TOUS[Circuits.TOUS.length - 1]) maj(); },
-    image(now, dt) { manettes(now); animer(dt); }, cadre() { return S[ecran]?.cadre?.() || [0, 0]; },
+    image(now, dt) { manettes(now); animer(dt); if (now - vuJour > 2000) { vuJour = now; const j = Profil.jour(); if (j !== leJour) { leJour = j; if (ecran === 'defi') aller('defi', arg); else if (ecran === 'accueil') maj(); } } }, /* minuit passé : le nouveau défi s'affiche */ cadre() { return S[ecran]?.cadre?.() || [0, 0]; },
     get ecran() { return ecran; }, get plateau() { return S[ecran]?.plateau || 'vitrine'; }, get pilote() { return pilote; }, get apercu() { return apercu; },
   };
   return api;

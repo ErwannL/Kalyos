@@ -376,9 +376,11 @@ const World = (canvas) => {
   }
 
   /* ---------- qualité : 3 maximum, 2 haute, 1 moyenne, 0 basse (rendu direct) ---------- */
+  let approche = 0, devance = null; // baisse de qualité en préparation : voir descendre
   let modeCam = 'suivre', level = profil.conseil, comp = null, W = 0, H = 0, clock = 0, rythme = null;
   // differe : si le décor doit être refait, l'appelant s'en charge (quality rend alors vrai) ; sinon il est refait ici, d'un bloc
   function quality(l, differe) {
+    approche++; if (devance) { devance.vider(); devance = null; }
     level = Math.max(0, Math.min(3, l)); const leger = level < 2, points = innerWidth * innerHeight, pr = Math.min(devicePixelRatio || 1, [1.15, profil.mobile ? 1.5 : 1.25, 2, 2][level], Math.max(1, Math.sqrt(4.6e6 / points))); // au-delà de 4,6 millions de points, le gain ne se voit plus
     R.setPixelRatio(pr); R.shadowMap.enabled = level > 0; R.shadowMap.autoUpdate = !leger; sun.castShadow = level > 0; W = 0; if (ctx && ctx.mirror) ctx.mirror.visible = level > 1; applyDetail(); ombreA = null;
     R.gammaFactor = leger ? 3 : 2; // sert d'interrupteur aux matières légères : voir Appareil.legerete
@@ -393,7 +395,7 @@ const World = (canvas) => {
   }
 
   /* ---------- caméras : une par joueur ---------- */
-  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, t = new THREE.Vector3();
+  const calmSys = matchMedia('(prefers-reduced-motion:reduce)').matches, calm = () => calmSys || document.body.classList.contains('calme') /* du système ou du jeu */, t = new THREE.Vector3();
   const mkView = () => ({ r: [0, 0, 1, 1], cam: new THREE.PerspectiveCamera(60, 1, .4, 4000), cp: V3(0, 50, 50), ct: V3(0, 0, 0), shake: 0, setup() {} }), pool4 = [mkView(), mkView(), mkView(), mkView()]; let views = [pool4[0]];
   function setViews(R) { views = R.map((q, i) => { pool4[i].r = q; return pool4[i]; }); W = 0; }
   /* Sauts, caméra de poursuite. Le vol se lit dans la hauteur au-dessus du sol et des tremplins. Rend { k, loin, bas } :
@@ -401,7 +403,7 @@ const World = (canvas) => {
   function sauter(v0, f, dt, snap) {
     const e = v0.saut || (v0.saut = { k: 0, y: 0, v: 0, alt: 0, vz: 0, air: false, loin: 7, sol: {} }), alt = f.alt || 0; if (!T.sauts || !T.sauts.length) { e.k = e.y = 0; e.loin = 7; return e; }
     const h = zT(f.x, f.y) + alt - solSous(e.sol, f.x, f.y), air = f.air !== undefined ? !!f.air : h > (e.air ? .04 : .16); if (snap || !(dt > 0)) { if (snap) Object.assign(e, { k: air ? 1 : 0, y: 0, v: 0, alt, vz: 0, air, loin: 7 }); return e; }
-    const pas = Math.min(dt, .05), vz = (alt - e.alt) / Math.max(dt, .004); if (e.air && !air) e.v -= calm ? 0 : Math.min(2.2, Math.max(0, -e.vz - 1.5) * .3); e.vz = air ? e.vz + (vz - e.vz) * Math.min(1, dt * 20) : 0; e.alt = alt; e.air = air;
+    const pas = Math.min(dt, .05), vz = (alt - e.alt) / Math.max(dt, .004); if (e.air && !air) e.v -= calm() ? 0 : Math.min(2.2, Math.max(0, -e.vz - 1.5) * .3); e.vz = air ? e.vz + (vz - e.vz) * Math.min(1, dt * 20) : 0; e.alt = alt; e.air = air;
     e.k += ((air ? Math.min(1, .25 + h * .5) : 0) - e.k) * (1 - Math.exp(-dt * (air ? 3.2 : 2.4))); // petite bosse : la caméra bouge à peine
     const t = air ? (e.vz + Math.sqrt(Math.max(0, e.vz * e.vz + 19.6 * h))) / 9.81 : 0, but = air ? Math.max(7, Math.min(20, Math.max(0, f.vf) * t * .6)) : 7; e.loin += (but - e.loin) * (1 - Math.exp(-dt * 3));
     for (let i = 0; i < 2; i++) { e.v += (-110 * e.y - 15 * e.v) * pas / 2; e.y += e.v * pas / 2; } return e;
@@ -410,7 +412,7 @@ const World = (canvas) => {
      voiture, donc le mouvement reste juste même en roulant. Rend faux si le but (point `vers`, facultatif) est trop loin : il faut alors un volet. */
   const Q0 = new THREE.Quaternion();
   function glisser(ms, vers) {
-    const v = views[0]; if (calm || views.length > 1 || !T || vers && Math.hypot(v.cam.position.x - vers.x, v.cam.position.z + vers.y) > 40) return false;
+    const v = views[0]; if (calm() || views.length > 1 || !T || vers && Math.hypot(v.cam.position.x - vers.x, v.cam.position.z + vers.y) > 40) return false;
     v.gl = { u: 0, d: ms / 1000, p: v.cam.position.clone(), q: v.cam.quaternion.clone(), fov: v.vu ?? v.cam.fov, f: null, dx: 0, dy: 0 }; return true;
   }
   function glissade(v, f, dt) {
@@ -448,7 +450,7 @@ const World = (canvas) => {
       }
       beam.intensity = TH.night && mode !== 'libre' && mode !== 'vitrine' ? 5 * (v0.gl ? v0.gl.u : 1) : 0; if (f && TH.night) { beam.position.set(f.x + co * 2.3, fz + .8, -f.y - si * 2.3); beam.target.position.set(f.x + co * 24, zT(f.x + co * 8, f.y + si * 8) * 2 - fz + .1, -f.y - si * 24); }
     };
-    if (vi === 0) { clock += dt; Decor.time.value = clock; for (const q of ticks) q(clock, dt); if (comp) comp.frame(TH, enVue && mode !== 'helico' && !calm && views.length === 1 ? Math.max(0, Math.min(1, (f.vf - 28) / 30)) : 0, views.length > 1, cam); }
+    if (vi === 0) { clock += dt; Decor.time.value = clock; for (const q of ticks) q(clock, dt); if (comp) comp.frame(TH, enVue && mode !== 'helico' && !calm() && views.length === 1 ? Math.max(0, Math.min(1, (f.vf - 28) / 30)) : 0, views.length > 1, cam); }
   }
   /* Budget de triangles (qualités 0 et 1) : quand une vue est trop chargée, tout s'allège d'un peu plus près. Baisse vite, remonte doucement. */
   let lots = null; // vues des lots : mises à jour l'image d'après celle du tri, pour étaler le travail (sauf quand la caméra saute)
@@ -473,7 +475,20 @@ const World = (canvas) => {
     const j = ++jeton, etapes = batir(t, true); chauffe = Decor.etat.souple = true; let fait = 0, t0 = Decor.etat.debut = performance.now(); const pause = () => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; /* port refermé aussitôt servi */ if (document.hidden) return c.port2.postMessage(0); requestAnimationFrame(() => c.port2.postMessage(0)); setTimeout(ok, 40); });
     try { for (let e; !(e = etapes.next(e)).done;) { Decor.etat.souple = false; Decor.etat.debut = 1e18; progres(.75 * (1 - Math.exp(-++fait / 30))); if (e.value && e.value.then) { e = await e.value; t0 = 0; } else e = undefined; if (performance.now() - t0 > 26) { await pause(); t0 = performance.now(); } if (j !== jeton) return false; Decor.etat.souple = true; Decor.etat.debut = t0; } // le chargement suivant prend le relais
     } catch (e) { Decor.etat.souple = false; if (j === jeton) chauffe = false; throw e; }
-    camera('circuit', null, 0, true); await pause(); await prechauffer(k => progres(.75 + k * .25)); if (j !== jeton) return false; Decor.etat.souple = false; await Promise.all(Decor.enCours); menage(); temoin.userData.reste = 3; scene.add(temoin); R.shadowMap.needsUpdate = true; progres(1); return j === jeton;
+    camera('circuit', null, 0, true); await pause(); if (j !== jeton) return false; await prechauffer(k => progres(.75 + k * .25)); if (j !== jeton) return false; Decor.etat.souple = false; await Promise.all(Decor.enCours); menage(); temoin.userData.reste = 3; scene.add(temoin); R.shadowMap.needsUpdate = true; progres(1); return j === jeton;
+  }
+  /* Baisse de qualité en pleine course, sans figer l'image : flotte légère et programmes préparés pendant que la course continue à la qualité actuelle, puis bascule
+     d'une image à l'autre. Un choix du joueur, un autre circuit ou un contexte perdu annule tout. Rend vrai si la qualité a changé ici. */
+  async function descendre(l) {
+    if (devance || l >= level || !T || chauffe || enModele) return false; const n = ++approche, j = jeton, ok = () => n === approche && j === jeton && !perdu && !chauffe; devance = { vider() {} }; let cible = null;
+    try {
+      if (l < 2 && level > 1 && flotte) { await Decor.mener(flotte.modele(th, l)); for (let k = 0; ok() && k < 80 && !flotte.prete(th, l); k++) await new Promise(r => setTimeout(r, 50)); if (!ok()) return false; }
+      const objets = []; scene.traverse(o => { if (o.material && (o.isMesh || o.isPoints || o.isLine || o.isSprite)) objets.push(o); });
+      cible = comp.essai(l); for (const [L, sc] of [[objets, scene], [comp.passes(l), null]]) {
+        const d = devance = Appareil.devancer(R, sc || { traverseVisible() {}, environment: null, fog: null }, L, v => { const q = v ? l : level; R.gammaFactor = q < 2 ? 3 : 2; R.shadowMap.enabled = q > 0; sun.castShadow = q > 0; }, cible); await d.fait; if (!ok()) return false;
+      }
+      devance = null; quality(l); return true;
+    } catch (e) { console.warn('baisse préparée', e.message); if (ok()) { quality(l); return true; } return false; } finally { if (cible) cible.dispose(); if (n === approche) devance = null; }
   }
   let perdu = false, mort = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); perdu = true; }); // mort : une toile neuve a pris la suite (secours.js)
   canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { // three a déjà refait son état : on refabrique tout ce qui vivait sur la carte graphique
@@ -482,6 +497,6 @@ const World = (canvas) => {
   quality(level);
   // Image noire sans perte du contexte : cibles, exposition, voiles et ombres refaits, chargement oublié débloqué
   function refaire() { chauffe = false; comp.oublier(); Rendu.actif?.fondu?.('#000000', 0, .02); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } ombreA = null; R.shadowMap.needsUpdate = true; W = 0; for (const v of pool4) { v.gl = null; if (!Number.isFinite(v.cp.x + v.cp.y + v.cp.z + v.ct.x + v.ct.y + v.ct.z)) { v.cp.set(0, 50, 50); v.ct.set(0, 0, 0); } } }
-  const api = { auRetour: null, refaire, mesurer: () => { if (innerWidth !== ecran.w || innerHeight !== ecran.h) mesurerEcran(); }, abandonner() { mort = perdu = true; jeton++; for (const k of ['resize', 'orientationchange', 'fullscreenchange', 'pageshow']) removeEventListener(k, mesurerEcran); }, get gl() { return R.getContext(); }, profil, adapter, saute, charger, prechauffer, get echelle() { return comp.echelle(); }, get perdu() { return perdu; }, setTrack, get allege() { return allege; }, setLine, showRays, put, slide: FX.slide, boost: FX.boost, fx: FX.fx, clearFx: FX.clear, choc: (x, y, z, k) => FX.choc(x, y, z, k), tas: (...a) => FX.tas?.(...a), fete: (x, y) => FX.fete(x, y, zT(x, y)), flush, camera, glisser, quality, get level() { return level; }, get budget() { return budget; }, bump: (v, i = 0) => { if (!calm) pool4[i].shake = Math.max(pool4[i].shake, Math.min(1.2, v) * Regard.o.secousses); }, views: setViews, at: (s, o) => at(s, o), render, get info() { return R.info; }, scene, get tri() { return tri; } };
+  const api = { auRetour: null, refaire, mesurer: () => { if (innerWidth !== ecran.w || innerHeight !== ecran.h) mesurerEcran(); }, abandonner() { mort = perdu = true; jeton++; for (const k of ['resize', 'orientationchange', 'fullscreenchange', 'pageshow']) removeEventListener(k, mesurerEcran); }, get gl() { return R.getContext(); }, profil, adapter, saute, charger, prechauffer, get echelle() { return comp.echelle(); }, get perdu() { return perdu; }, setTrack, get allege() { return allege; }, setLine, showRays, put, slide: FX.slide, boost: FX.boost, fx: FX.fx, clearFx: FX.clear, choc: (x, y, z, k) => FX.choc(x, y, z, k), tas: (...a) => FX.tas?.(...a), fete: (x, y) => FX.fete(x, y, zT(x, y)), flush, camera, glisser, quality, descendre, get level() { return level; }, get budget() { return budget; }, bump: (v, i = 0) => { if (!calm()) pool4[i].shake = Math.max(pool4[i].shake, Math.min(1.2, v) * Regard.o.secousses); }, views: setViews, at: (s, o) => at(s, o), render, get info() { return R.info; }, scene, get tri() { return tri; } };
   return api;
 };

@@ -133,7 +133,7 @@ body.lecon .vh :is(.hc,.hg,.hd,.drf,.obj,.keys,.vir),body.lecon :is(#map,#bVue){
   // Écran de l'école ; b : le bouton de menu.js
   function html(b, nouveau) {
     const n = LECONS.findIndex((_, i) => i < BASE && !fait(i)), tout = n < 0;
-    return `<section class="col g large"><h1>École de conduite</h1><p class="mot">${tout ? 'Les trois leçons sont réussies. À toi de jouer.' : 'Trois leçons courtes, une minute et demie en tout. Tu peux passer quand tu veux.'}</p><nav class="pile">${LECONS.map((l, i) => b(`${i < BASE ? i + 1 + '. ' : ''}${l.nom}${fait(i) ? ' ✓' : ''}`, 'lecon:' + i, { s: (i < BASE ? '' : 'En plus : ') + (i < BASE ? l.mot : l.mot.toLowerCase()), d: i === n, c: i === n ? 'fort' : '' })).join('')}</nav>${nouveau ? b('Ta première course', 'va:premiere', { c: tout ? 'fort' : 'fin', d: tout }) : b('Course rapide', 'rapide', { c: tout ? 'fort' : 'fin', d: tout })}</section>`;
+    return `<section class="col g large"><h1>École de conduite</h1><p class="mot">${tout ? 'Les trois leçons sont réussies. À toi de jouer.' : 'Trois leçons courtes, une minute et demie en tout. Tu peux passer quand tu veux.'}</p><nav class="pile">${LECONS.map((l, i) => b(`${i < BASE ? i + 1 + '. ' : ''}${l.nom}${fait(i) ? ' ✓' : ''}`, 'lecon:' + i, { s: i < BASE ? l.mot : 'Contourne, puis fonce', d: i === n, c: i === n ? 'fort' : '' })).join('')}</nav>${nouveau ? b('Ta première course', 'va:premiere', { c: tout ? 'fort' : 'fin', d: tout }) : b('Course rapide', 'rapide', { c: tout ? 'fort' : 'fin', d: tout })}</section>`;
   }
   return { init(j) { J = j; }, html, lancer, debut, pas, passer, fermer, rendre, dejaVue: () => LECONS.every((_, i) => i >= BASE || fait(i)), get actif() { return !!e; }, get etat() { return e; } };
 })();

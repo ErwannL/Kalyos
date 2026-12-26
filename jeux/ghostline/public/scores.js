@@ -5,7 +5,11 @@
 const RULES = 2;   // à augmenter si la physique change : les anciens replays ne seraient plus valables
 const Scores = (() => {
   const TOP = 10, SEATS = 4, online = typeof document !== 'undefined' && document.documentElement.dataset.server === '1';
-  const backend = { get(k) { try { return JSON.parse(localStorage.getItem('mcia:' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('mcia:' + k, JSON.stringify(v)); return true; } catch { return false; } } };
+  const backend = { get(k) { try { return JSON.parse(localStorage.getItem('mcia:' + k)); } catch { return null; } }, set(k, v) {
+    const cle = 'mcia:' + k, s = JSON.stringify(v), ecrire = () => { try { localStorage.setItem(cle, s); return true; } catch { return false; } }; if (ecrire()) return true;
+    // Stockage plein : un temps ou un profil vaut plus que l'entraînement gardé des IA, qui se refait
+    if (!k.startsWith('t:')) try { for (const x of Object.keys(localStorage)) if (x.startsWith('mcia:t:')) { localStorage.removeItem(x); if (ecrire()) return true; } } catch { /* stockage interdit */ } return false;
+  } };
   let n = 0; const uid = () => Date.now().toString(36) + (n++).toString(36) + Math.floor(Math.random() * 1296).toString(36);
 
   /* ---------- règles communes au navigateur et au serveur ---------- */
@@ -22,16 +26,19 @@ const Scores = (() => {
   }
 
   /* ---------- pilotes sur cet écran ---------- */
-  const names = backend.get('names') || {}, old = backend.get('players');
+  const objet = o => !!o && typeof o === 'object' && !Array.isArray(o), lireNoms = () => { const o = backend.get('names'); return objet(o) ? Object.fromEntries(Object.entries(o).filter(x => typeof x[1] === 'string')) : {}; }; // une sauvegarde abîmée est nettoyée à la lecture
+  const names = lireNoms(), old = backend.get('players');
   let seats = backend.get('seats');
   if (!Array.isArray(seats)) {   // reprise des Joueur 1 à 4 de la version précédente
     seats = []; if (Array.isArray(old)) for (const p of old) if (!/^Joueur \d$/.test(p.name) && !nameError(p.name)) { names[p.id] = clean(p.name); if (p.on) seats.push({ id: p.id, name: names[p.id], dev: p.dev }); }
   }
+  const pris = new Set(); seats = seats.filter(p => { if (!objet(p) || typeof p.name !== 'string' || nameError(p.name)) return false; if (typeof p.id !== 'string' || !p.id) p.id = key(p.name); if (!/^(zqsd|fleches|pad[0-3])$/.test(p.dev)) p.dev = 'auto'; return !pris.has(p.id) && pris.add(p.id); }).slice(0, SEATS);
   const saveSeats = () => { backend.set('seats', seats); backend.set('names', names); };
 
   /* ---------- tableaux ---------- */
-  const cache = {}; let onchange = () => {}, queue = online && backend.get('queue') || [], sending = false, state = online ? 'attente' : 'seul';
-  const board = tr => cache[tr] ||= (() => { if (online) return {}; const b = backend.get('lb:' + tr); if (b) return b; const o = {}, pb = backend.get('pb:' + tr); if (pb && pb.t && pb.p) o.p1 = [{ id: uid(), who: 'p1', t: pb.t, b: 0, date: 0, rules: RULES, p: pb.p }]; return o; })();
+  const cache = {}; let onchange = () => {}, queue = [online && backend.get('queue') || []].flat().filter(q => objet(q) && q.track && objet(q.e)), sending = false, state = online ? 'attente' : 'seul';
+  const propre = b => { const o = {}; for (const w in b) { const L = (Array.isArray(b[w]) ? b[w] : []).filter(e => objet(e) && Number.isFinite(e.t) && e.t > 0).map(e => ({ ...e, id: e.id || uid(), who: w })); if (L.length) o[w] = L.sort((a, c) => a.t - c.t); } return o; };
+  const board = tr => cache[tr] ||= (() => { if (online) return {}; const b = backend.get('lb:' + tr); if (objet(b)) return propre(b); const o = {}, pb = backend.get('pb:' + tr); if (pb && pb.t && pb.p) o.p1 = [{ id: uid(), who: 'p1', t: pb.t, b: 0, date: 0, rules: RULES, p: pb.p }]; return o; })();
   const list = (tr, who) => board(tr)[who] || [], all = tr => Object.values(board(tr)).flat().sort((a, b) => a.t - b.t);
 
   // Des temps faits avant les pseudos, sous « Joueur 1 » : ils reviennent au premier pseudo choisi
@@ -39,7 +46,7 @@ const Scores = (() => {
 
   async function api(path, body) {
     const r = await fetch('api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
-    const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || 'Le serveur ne répond pas.'), { status: r.status, code: d.code }); return d;
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || 'Le serveur ne répond pas.'), { status: r.status, code: d.code, jeu: !!d.error }); return d;
   }
   // Va chercher le classement du circuit ; les replays ne viennent qu'au moment de courir
   async function sync(tr) {
@@ -51,13 +58,17 @@ const Scores = (() => {
   // Envoie les temps en attente ; sans réseau ils restent ici et repartent plus tard
   async function flush() {
     if (!online || sending) return; sending = true; const seen = new Set();
-    while (queue.length) {
+    for (let n = queue.length; n > 0 && queue.length; n--) {
       const { track, e } = queue[0], seat = seats.find(s => s.id === (e.who === 'ia' ? e.by : e.who)) || backend.get('codes')?.[e.who === 'ia' ? e.by : e.who];
-      try { if (seat) await api('time', { track, who: e.who, by: e.by, code: seat.code, t: e.t, r: e.r, d: e.d || undefined, m: e.m, w: e.w, gen: e.gen, rules: e.rules }); } catch (x) { if (!x.status || x.status >= 500 || x.status === 429) { state = 'coupé'; break; } if (e.who !== 'ia') console.warn('Temps refusé par le serveur :', x.message); } /* une IA se rejoue parfois autrement ailleurs : son temps est simplement oublié */
+      try { if (seat) await api('time', { track, who: e.who, by: e.by, code: seat.code, t: e.t, r: e.r, d: e.d || undefined, m: e.m, w: e.w, gen: e.gen, rules: e.rules }); } catch (x) {
+        // réponse d'un proxy ou d'une page d'attente, pas du jeu : le temps reste ici. Refus du disque ou de l'arbitre : on passe au suivant, il repart plus tard
+        if (!x.status || !x.jeu && x.status !== 413 || x.status === 429 || x.status === 503) { state = 'coupé'; break; } if (x.status >= 500) { state = 'coupé'; const q = queue.shift(); if ((q.ratees = (q.ratees || 0) + 1) < 200) queue.push(q); backend.set('queue', queue); continue; } if (e.who !== 'ia') console.warn('Temps refusé par le serveur :', x.message); } /* une IA se rejoue parfois autrement ailleurs : son temps est simplement oublié */
       queue.shift(); backend.set('queue', queue); seen.add(track);
     } sending = false; for (const t of seen) await sync(t);
   }
   if (online) setInterval(flush, 20000);
+  // Un autre onglet a gardé un temps ou un pseudo : on relit au lieu de l'écraser à la prochaine sauvegarde
+  if (typeof document !== 'undefined') addEventListener('storage', e => { if (!online && e.key?.startsWith('mcia:lb:')) { delete cache[e.key.slice(8)]; onchange(e.key.slice(8)); } else if (e.key === 'mcia:names') Object.assign(names, lireNoms()); });
 
   return {
     TOP, SEATS, RULES, backend, online, names, seats, uid, clean, key, nameError, insert, list, all, sync, flush, saveSeats,
@@ -67,7 +78,7 @@ const Scores = (() => {
       const bad = nameError(name); if (bad) throw new Error(bad); name = clean(name); let id = key(name), s;
       if (seats.some((p, k) => k !== i && key(p.name) === id)) throw new Error('Ce pilote est déjà sur cet écran.');
       if (online) { const mine = Object.values(backend.get('codes') || {}).find(c => c.id === id); s = await api('join', { name, code: code || mine?.code }); const codes = backend.get('codes') || {}; codes[s.id] = { id: s.id, code: s.code }; backend.set('codes', codes); }
-      else { const known = Object.keys(names).find(k => key(names[k]) === id), legacy = !names.p1 && hasP1(); s = { id: known || (legacy ? 'p1' : id), name: known ? names[known] : name }; }
+      else { const known = Object.keys(names).find(k => key(names[k]) === id), legacy = !names.p1 && hasP1(); s = { id: known || (legacy ? 'p1' : id), name: known && known !== seats[i]?.id ? names[known] : name }; /* son propre pseudo peut changer d'accent ou de casse */ }
       names[s.id] = s.name; seats[i] = { id: s.id, name: s.name, dev: seats[i]?.dev || 'auto', code: s.code }; saveSeats(); return seats[i];
     },
     leave(i) { seats.splice(i, 1); saveSeats(); },
