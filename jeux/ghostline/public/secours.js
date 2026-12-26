@@ -12,7 +12,7 @@
      Secours.rapport()        fiche à copier ; nombre : incidents gardés */
 const Secours = (() => {
   const CLE = 'ghostline:incidents', MAXI = 20, ATTENTE = 6000, SOMBRE = 5, $ = id => document.getElementById(id);
-  let o = null, L = [], boite = null, perdu = false, vides = 0, depuis = 0, neuve = false, pertes = [], remise = 0, derniere = 0, voile = 0;
+  let o = null, L = [], boite = null, perdu = false, vides = 0, depuis = 0, neuve = false, pertes = [], remise = 0, derniere = 0, voile = 0, niveau = 0;
 
   /* ---------- journal, sur cet appareil seulement ---------- */
   try { const d = JSON.parse(localStorage.getItem(CLE)); if (Array.isArray(d)) L = d.slice(-MAXI); } catch { /* stockage fermé : le journal vit le temps de la page */ }
@@ -42,11 +42,11 @@ const Secours = (() => {
 
   /* ---------- 1. contexte perdu ---------- */
   function perte() {
-    if (perdu) return; perdu = true; depuis = performance.now(); neuve = false; lecture = null; tampon = null; suspect = 0; noter('Contexte graphique perdu', document.hidden ? 'page cachée' : ''); if (!document.hidden) pertes = pertes.filter(t => performance.now() - t < 180000).concat(performance.now());
+    if (perdu) return; perdu = true; niveau = o.world.level; depuis = performance.now(); neuve = false; lecture = null; tampon = null; suspect = 0; noter('Contexte graphique perdu', document.hidden ? 'page cachée' : ''); if (!document.hidden) pertes = pertes.filter(t => performance.now() - t < 180000).concat(performance.now());
     const e = o.etat(); afficher('L\'image revient', e.enCourse ? e.salon ? 'La carte graphique a décroché. Tu restes dans la course de tes amis.' : 'La carte graphique a décroché. Ta course est en pause, rien n\'est perdu.' : 'La carte graphique a décroché. Un instant.'); progres(0); o.pause();
   }
   async function retour(comment) {
-    const n = ++remise; perdu = false; derniere = performance.now(); const q = o.world.level, but = !pertes.length ? q : pertes.length > 2 ? 0 : Math.max(0, q - 1); // perdu page cachée : la qualité n'y est pour rien
+    const n = ++remise; perdu = false; derniere = performance.now(); const q = niveau, but = !pertes.length ? q : pertes.length > 2 ? 0 : Math.max(0, q - 1); // q : la qualité d'avant la perte, car une toile neuve repart de sa valeur par défaut ; perdu page cachée : la qualité n'y est pour rien
     try { await o.ranimer(but); } catch (e) { noter('Reprise ratée', e.message); } if (n !== remise || perdu) return;
     noter('Image revenue', `${comment}, qualité ${q} puis ${o.world.level}`); etape = 0; derniere = performance.now(); cacher(); o.dire(but < q ? 'Image retrouvée. La qualité a baissé d\'un cran.' : 'Image retrouvée.');
   }
