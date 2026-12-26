@@ -4,7 +4,7 @@ const World = (canvas) => {
   const profil = Appareil.lire(R.getContext()), small = profil.mobile || Math.min(innerWidth, innerHeight) < 600; Appareil.legerete(); Appareil.instances(R);
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
   // Carte d'ombre : seulement les tranches et les objets de la zone du soleil (voir Tranches dans tri.js)
-  { const S = R.shadowMap, rendre = S.render; S.render = function (L, sc, c) { const p = sc === scene && tri && tri.plus; if (!p || !L.length || !S.enabled || !S.autoUpdate && !S.needsUpdate) return rendre.call(S, L, sc, c); p.ombres(sun); rendre.call(S, L, sc, c); p.rendre(); }; }
+  const brancherOmbres = () => { const S = R.shadowMap, rendre = S.render; S.render = function (L, sc, c) { const p = sc === scene && tri && tri.plus; if (!p || !L.length || !S.enabled || !S.autoUpdate && !S.needsUpdate) return rendre.call(S, L, sc, c); p.ombres(sun); rendre.call(S, L, sc, c); p.rendre(); }; }; brancherOmbres(); // à refaire après une perte du contexte : three repart d'une carte d'ombre neuve
   const scene = new THREE.Scene(), _c = 0;
   const lin = h => new THREE.Color(h).convertSRGBToLinear(), JP = '"Dela Gothic One","Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif';
   const tex = (w, h, f, rep) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); f(g, w, h); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = profil.mobile ? 2 : 8; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.redraw = () => { g.clearRect(0, 0, w, h); f(g, w, h); t.needsUpdate = true; }; return t; };
@@ -101,9 +101,9 @@ const World = (canvas) => {
     m.attend = Decor.confier('moyen', [{ body, wheel, hub, steer, ponts, liens, roueMoyenne, cible: but }, cible]).then(d => ({ ...m.d, ...d }), () => Garage.moyen(m.d, cible)).then(poser);
   }
   // Générateur : la voiture se fabrique en plusieurs tranches. enModele : voiture en travaux, rien à dessiner
-  let enModele = false; const seul = f => f && (f.etapes ? f.etapes() : (function* () { return f(); })());
+  let enModele = false, modeleLeger = null; const seul = f => f && (f.etapes ? f.etapes() : (function* () { return f(); })());
   function* useModel(th, souple) {
-    enModele = true; yield* choisirModele(th, souple); enModele = false;
+    enModele = true; yield* choisirModele(th, souple); enModele = false; modeleLeger = !!leste();
   }
   function* choisirModele(th, souple) {
     for (const k in models) montrer(models[k], false); if (flotte) flotte.groupe.visible = leste();
@@ -325,7 +325,7 @@ const World = (canvas) => {
   /* Contexte donné à chaque morceau du décor (dossier decor/) */
   let ctx = null, ticks = [], sonde = null;
   function* batir(t, souple) { // chaque `yield` est un moment où l'on peut rendre la main à la page
-    T = t; th = t.theme; TH = Saison.themes(th, THEMES[th]); const HW = t.hw; if (ctx && ctx.mirror) ctx.mirror.getRenderTarget().dispose(); ancien = level < 2 ? Appareil.inventaire(scene, R) : null; allege = null; ombreA = null; construit = level;
+    T = t; th = t.theme; TH = Saison.themes(th, THEMES[th]); const HW = t.hw; if (ctx && ctx.mirror) ctx.mirror.getRenderTarget().dispose(); ancien = level < 2 || souple ? Appareil.inventaire(scene, R) : null; if (ancien && level > 1) ancien.M.clear(); /* qualités 2 et 3 : on rend les images du monde quitté (elles s'empilaient : 640 Mo après cinq mondes), les matières restent compilées */ allege = null; ombreA = null; construit = level;
     if (typeof Tas !== 'undefined') Tas.demonter(); if (grp) demolir(grp); grp = new THREE.Group(); scene.add(grp); budget = [.5, .75, 1, 1][level]; setLine(null); FX.clear(); if (souple) yield; yield* useModel(th, souple); if (souple) yield; extras = []; ticks = []; tri = null;
     [skyM.uniforms.a.value, skyM.uniforms.b.value, skyM.uniforms.c.value] = TH.sky.map(lin); if (souple) yield; scene.environment = env(th); if (souple) yield; probe.sh.coefficients = probes[th + Saison.actuelle]; if (level < 2) scene.add(probe); else scene.remove(probe);
     scene.fog = new THREE.Fog(lin(TH.fog[0]), TH.fog[1], TH.fog[2]); hemi.color.set(TH.hemi[0]); hemi.groundColor.set(TH.hemi[1]); hemi.intensity = TH.hemi[2]; sun.color.set(TH.sun[0]); sun.intensity = TH.sun[1]; beam.intensity = TH.night ? 5 : 0; FX.setTheme(TH); ground = () => 0;
@@ -388,6 +388,8 @@ const World = (canvas) => {
     if (leger) scene.add(probe); else scene.remove(probe); if (T && level > 1) detaille(true);
     R.outputEncoding = THREE.LinearEncoding; scene.traverse(o => { const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => x.needsUpdate = true); });
     if (T && level > construit && construit < 2) { if (differe) return true; setTrack(T); } // le décor allégé ne contient plus tout : on le refait
+    // Entre 2 et 1, les voitures changent de famille (détaillées, ou flotte légère). Sans ceci, la baisse automatique en course cherchait une flotte jamais préparée : erreur à chaque image, écran noir
+    if (T && !enModele && modeleLeger !== null && modeleLeger !== !!leste()) { const s = Decor.etat.souple; Decor.etat.souple = false; try { Decor.fini(useModel(th)); } finally { Decor.etat.souple = s; enModele = false; } }
   }
 
   /* ---------- caméras : une par joueur ---------- */
@@ -431,6 +433,7 @@ const World = (canvas) => {
       const j = bord ? { k: 0, y: 0, loin: 7 } : sauter(v0, f, dt, snap), sz = T.Z ? zT(f.x, f.y) : 0, pente = T.Z ? (zT(f.x + co * 3, f.y + si * 3) - sz) / 3 : 0;
       const q = Regard.suivre(v0, vi, mode, f, dt, snap, { T, sol: (x, y) => T.Z ? ground(x, y) : 0, z: fz, aspect: w / h, saut: j, oeil: fiche.eye, pente }); p.set(q.p[0], q.p[2], -q.p[1]); t.set(q.t[0], q.t[2], -q.t[1]); fov = q.fov; tasse = j.y * Regard.o.secousses; if (mode === 'capot') cockpits.push(f);
     }
+    if (!Number.isFinite(p.x + p.y + p.z + t.x + t.y + t.z)) { if (Number.isFinite(cp.x + ct.x)) { p.copy(cp); t.copy(ct); } else { p.set(0, 60, 60); t.set(0, 0, 0); } } if (!Number.isFinite(cp.x + cp.y + cp.z + ct.x + ct.y + ct.z)) { cp.copy(p); ct.copy(t); } if (!Number.isFinite(fov)) fov = 60; if (!Number.isFinite(cam.fov)) cam.fov = fov; if (!Number.isFinite(v0.shake)) v0.shake = 0; // un calcul raté ne doit jamais éteindre l'image pour de bon
     const e = snap || enVue || mode === 'libre' ? 1 : 1 - Math.exp(-dt * k); if (mode === 'vitrine' && f && !snap) { cp.x += f.dx || 0; cp.z -= f.dy || 0; ct.x += f.dx || 0; ct.z -= f.dy || 0; }
     cp.lerp(p, e); ct.lerp(t, e); cam.position.copy(cp); cam.position.y += tasse; v0.shake *= Math.exp(-dt * 7); if (v0.shake > .01) cam.position.y += Math.sin(performance.now() * .07) * v0.shake * .25; if (tasse) { ct.y += tasse * .6; cam.lookAt(ct); ct.y -= tasse * .6; } else cam.lookAt(ct); cam.fov += (fov - cam.fov) * e; const but = cam.fov; if (v0.gl) glissade(v0, f, dt);
     // le cadrage à côté des panneaux glisse aussi, sauf en conduite ou sur une coupe
@@ -454,7 +457,7 @@ const World = (canvas) => {
     let n = 0; for (const [m, t] of libres) if (m.visible && m.layers.mask) n += m.isInstancedMesh ? t * m.count : t * .3; return n;
   }; const doser = () => { const max = [220000, 440000][level], n = tri.total + (allege ? allege.total : 0) + autres(), vise = Math.max([.17, .17][level], Math.min(1, budget * (max / Math.max(1, n)) ** .8)); budget += (vise - budget) * (vise < budget ? .5 : .12); };
   function render() {
-    if (perdu || chauffe) return false; if (tri) { for (const v of views) v.cam.updateMatrixWorld(); const vues = tri.maj(views.map(v => v.cam), th === 'tokyo' && level > 1, level < 2 ? rythme.finesse * budget : 1); if (vues && allege) { const saut = !lots || lots.vues.length !== vues.length || vues.some((v, i) => v.p.distanceToSquared(lots.vues[i].p) > 60 || Math.abs(v.q.dot(lots.vues[i].q)) < .99); lots = { vues, faire: true, saut: saut || lots.faire }; } if (allege && lots && lots.faire && (lots.saut || !vues)) { allege.maj(lots.vues, rythme.finesse * budget); lots.faire = false; doser(); } if (allege && lots) allege.suivre(lots.vues, rythme.finesse * budget); }
+    if (perdu || chauffe || R.getContext().isContextLost()) return false; if (tri) { for (const v of views) v.cam.updateMatrixWorld(); const vues = tri.maj(views.map(v => v.cam), th === 'tokyo' && level > 1, level < 2 ? rythme.finesse * budget : 1); if (vues && allege) { const saut = !lots || lots.vues.length !== vues.length || vues.some((v, i) => v.p.distanceToSquared(lots.vues[i].p) > 60 || Math.abs(v.q.dot(lots.vues[i].q)) < .99); lots = { vues, faire: true, saut: saut || lots.faire }; } if (allege && lots && lots.faire && (lots.saut || !vues)) { allege.maj(lots.vues, rythme.finesse * budget); lots.faire = false; doser(); } if (allege && lots) allege.suivre(lots.vues, rythme.finesse * budget); }
     if (temoin.parent && --temoin.userData.reste < 0) scene.remove(temoin); comp.render(); return true;
   }
 
@@ -472,10 +475,13 @@ const World = (canvas) => {
     } catch (e) { Decor.etat.souple = false; if (j === jeton) chauffe = false; throw e; }
     camera('circuit', null, 0, true); await pause(); await prechauffer(k => progres(.75 + k * .25)); if (j !== jeton) return false; Decor.etat.souple = false; await Promise.all(Decor.enCours); menage(); temoin.userData.reste = 3; scene.add(temoin); R.shadowMap.needsUpdate = true; progres(1); return j === jeton;
   }
-  let perdu = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); perdu = true; });
+  let perdu = false, mort = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); perdu = true; }); // mort : une toile neuve a pris la suite (secours.js)
   canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { // three a déjà refait son état : on refabrique tout ce qui vivait sur la carte graphique
-    perdu = false; pm = new THREE.PMREMGenerator(R); envs = {}; if (sun.shadow.map) { sun.shadow.map = null; } comp.oublier(); quality(level); if (T) setTrack(T);
+    if (mort) return; perdu = false; pm = new THREE.PMREMGenerator(R); envs = {}; if (sun.shadow.map) { sun.shadow.map = null; } brancherOmbres(); comp.oublier(); if (api.auRetour) { chauffe = true; jeton++; api.auRetour(); /* le jeu refait le décor derrière un message, sans figer la page */ return; } quality(level); if (T) setTrack(T);
   }));
   quality(level);
-  return { profil, adapter, saute, charger, prechauffer, get echelle() { return comp.echelle(); }, get perdu() { return perdu; }, setTrack, get allege() { return allege; }, setLine, showRays, put, slide: FX.slide, boost: FX.boost, fx: FX.fx, clearFx: FX.clear, choc: (x, y, z, k) => FX.choc(x, y, z, k), tas: (...a) => FX.tas?.(...a), fete: (x, y) => FX.fete(x, y, zT(x, y)), flush, camera, glisser, quality, get level() { return level; }, get budget() { return budget; }, bump: (v, i = 0) => { if (!calm) pool4[i].shake = Math.max(pool4[i].shake, Math.min(1.2, v) * Regard.o.secousses); }, views: setViews, at: (s, o) => at(s, o), render, info: R.info, scene, get tri() { return tri; } };
+  // Image noire sans perte du contexte : cibles, exposition, voiles et ombres refaits, chargement oublié débloqué
+  function refaire() { chauffe = false; comp.oublier(); Rendu.actif?.fondu?.('#000000', 0, .02); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } ombreA = null; R.shadowMap.needsUpdate = true; W = 0; for (const v of pool4) { v.gl = null; if (!Number.isFinite(v.cp.x + v.cp.y + v.cp.z + v.ct.x + v.ct.y + v.ct.z)) { v.cp.set(0, 50, 50); v.ct.set(0, 0, 0); } } }
+  const api = { auRetour: null, refaire, mesurer: () => { if (innerWidth !== ecran.w || innerHeight !== ecran.h) mesurerEcran(); }, abandonner() { mort = perdu = true; jeton++; for (const k of ['resize', 'orientationchange', 'fullscreenchange', 'pageshow']) removeEventListener(k, mesurerEcran); }, get gl() { return R.getContext(); }, profil, adapter, saute, charger, prechauffer, get echelle() { return comp.echelle(); }, get perdu() { return perdu; }, setTrack, get allege() { return allege; }, setLine, showRays, put, slide: FX.slide, boost: FX.boost, fx: FX.fx, clearFx: FX.clear, choc: (x, y, z, k) => FX.choc(x, y, z, k), tas: (...a) => FX.tas?.(...a), fete: (x, y) => FX.fete(x, y, zT(x, y)), flush, camera, glisser, quality, get level() { return level; }, get budget() { return budget; }, bump: (v, i = 0) => { if (!calm) pool4[i].shake = Math.max(pool4[i].shake, Math.min(1.2, v) * Regard.o.secousses); }, views: setViews, at: (s, o) => at(s, o), render, get info() { return R.info; }, scene, get tri() { return tri; } };
+  return api;
 };

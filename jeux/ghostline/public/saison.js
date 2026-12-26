@@ -57,7 +57,7 @@ const Saison = (() => {
       totalEmissiveRadiance=mix(totalEmissiveRadiance,nK*uLueur*(.55+.45*nV.y),nS);
       // scintillement : quelques cristaux tout près, qui s'allument selon l'angle
       if(nD<22.&&nS>.5){vec2 nQ=floor(nP.xz*70.);vec3 nX=fract(sin(vec3(dot(nQ,vec2(12.98,78.23)),dot(nQ,vec2(39.34,11.13)),dot(nQ,vec2(73.15,52.23))))*43758.5);
-        vec3 nW=normalize(vViewPosition);totalEmissiveRadiance+=vec3(.75,.88,1.)*step(.972,nX.x)*pow(.5+.5*sin(nX.y*40.+(nW.x+nW.y)*(30.+40.*nX.z)),18.)*smoothstep(22.,5.,nD)*(uLueur*1.6+.35);}
+        vec3 nW=normalize(vViewPosition);totalEmissiveRadiance+=vec3(.75,.88,1.)*step(.972,nX.x)*pow(max(0.,.5+.5*sin(nX.y*40.+(nW.x+nW.y)*(30.+40.*nX.z))),18.)*smoothstep(22.,5.,nD)*(uLueur*1.6+.35);}
     }\n`;
   // Végétation en automne (verts qui virent à l'ocre) et au printemps (vert tendre)
   const VERT = { automne: 'float nVe=clamp((diffuseColor.g-max(diffuseColor.r*.98,diffuseColor.b*1.1))/max(diffuseColor.g,.004)*4.,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(1.62,.98,.34),nVe*.85);\n', printemps: 'float nVe=clamp((diffuseColor.g-max(diffuseColor.r,diffuseColor.b))/max(diffuseColor.g,.004)*3.,0.,1.);diffuseColor.rgb*=mix(vec3(1.),vec3(1.08,1.06,.8),nVe);\n' };
@@ -166,8 +166,8 @@ const Saison = (() => {
           p+=s*q.x*r+mix(h,t,smoothstep(.0,.05,L))*q.y*(r+L*.5);vS=r/(r+L*.5);c=vec4(k,a*mix(1.,max(.16,sqrt(vS)*.8),step(.05,L)));`}
           if(a>.004&&abri(p)>.4)a=0.;gl_Position=a>.004?projectionMatrix*viewMatrix*vec4(p,1.):vec4(2.,2.,2.,1.);}`,
       fragmentShader: `varying vec2 q;varying vec4 c;varying float vS;void main(){float a;vec3 k=c.rgb;
-        ${sorte === 'petale' ? 'float y=q.y*.5+.5,w=.78*sqrt(max(0.,y))*sqrt(max(0.,1.-pow(y,5.)))+.02;a=1.-smoothstep(w-.12,w,abs(q.x));a*=1.-smoothstep(.0,.1,.12-abs(q.x)-(1.-y)*1.4)*.9;k*=vS*mix(.8,1.08,y);'
-        : sorte === 'feuille' ? 'float x=q.x*.5+.5,w=.95*sin(3.1416*pow(x,.72))*(.86+.14*abs(sin(x*26.)));a=1.-smoothstep(w-.14,w,abs(q.y));k*=vS*(1.-.45*smoothstep(.1,.0,abs(q.y)));'
+        ${sorte === 'petale' ? 'float y=q.y*.5+.5,w=.78*sqrt(max(0.,y))*sqrt(max(0.,1.-pow(max(y,0.),5.)))+.02;a=1.-smoothstep(w-.12,w,abs(q.x));a*=1.-smoothstep(.0,.1,.12-abs(q.x)-(1.-y)*1.4)*.9;k*=vS*mix(.8,1.08,y);'
+        : sorte === 'feuille' ? 'float x=q.x*.5+.5,w=.95*sin(3.1416*pow(max(x,0.),.72))*(.86+.14*abs(sin(x*26.)));a=1.-smoothstep(w-.14,w,abs(q.y));k*=vS*(1.-.45*smoothstep(.1,.0,abs(q.y)));'
         : sorte === 'pluie' ? 'a=(1.-q.x*q.x)*(1.-q.y*q.y);' : 'a=1.-smoothstep(.15,1.,length(q));a*=1.3;'}
         a=min(1.,a)*c.a;if(a<.01)discard;gl_FragColor=vec4(k,a);
         #include <encodings_fragment>

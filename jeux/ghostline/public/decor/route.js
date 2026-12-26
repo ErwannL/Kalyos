@@ -118,7 +118,7 @@ const RouteKit = (() => {
         #ifdef USE_INSTANCING
           q=instanceMatrix*q; nq=mat3(instanceMatrix)*nq;
         #endif
-          vW=(modelMatrix*q).xyz; vNW=normalize(mat3(modelMatrix)*nq); }\n` + vert.corps);
+          vW=(modelMatrix*q).xyz; vNW=mat3(modelMatrix)*nq; vNW/=max(length(vNW),1e-6); }\n` + vert.corps);
       s.fragmentShader = DEFS[th] + SAISON[sais] + 'uniform sampler2D tGrain,tMacro;uniform float uT;varying vec3 vW;varying vec3 vNW;\n' + frag.tete + s.fragmentShader
         .replace('#include <map_fragment>', frag.couleur)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(rugo,.03,1.);')
@@ -184,7 +184,7 @@ const RouteKit = (() => {
       #endif
       float toit=abri(POSM); fonte+=.62*toit; // sous un tunnel ou un pont : il ne reste que la neige apportée par les pneus
       float nz=mc3.r*.45+mc2.g*.35+g2.b*.2, ond=(texture2D(tMacro,vec2(s*.0052,.37)).r-.5)*1.7, rive=smoothstep(uHW-1.9,uHW-.25,ao+(mc3.g-.5)*.9);
-      float dv=abs(abs(off+ond)-uHW*.46), vieux=exp(-pow((dv-.78)/.27,2.))*(.55+.6*mc2.b), crete=exp(-pow(dv/.34,2.))+exp(-pow((dv-1.42)/.30,2.)); // deux voies déjà roulées, petits bourrelets entre les roues
+      float dv=abs(abs(off+ond)-uHW*.46), e1=(dv-.78)/.27, e2=dv/.34, e3=(dv-1.42)/.30, vieux=exp(-e1*e1)*(.55+.6*mc2.b), crete=exp(-e2*e2)+exp(-e3*e3); /* pas de pow() : la base peut être négative, donc indéfinie */ // deux voies déjà roulées, petits bourrelets entre les roues
       vec4 gv=texture2D(tMacro,P*1.27+.13),tr=vec4(0.);float dt0=trBord(P);vec2 gr=vec2(0.),P1=P+(gv.rg-.5)*.11+(mc3.gb-.5)*.12; // bords irréguliers
       if(dt0>0.){
         tr=trLire(P1)*dt0;
@@ -271,7 +271,7 @@ const RouteKit = (() => {
                   if(h.w>PROF(u)+.05){float d0=av,d1=t;
                     for(int k=0;k<5;k++){float dm=(d0+d1)*.5;vec4 hm=eVP*vec4(vW+re*dm,1.);if(hm.w>PROF(hm.xy/hm.w*.5+.5)+.05)d1=dm;else d0=dm;}
                     h=eVP*vec4(vW+re*d1,1.);u=h.xy/h.w*.5+.5;float pr=(h.w-PROF(u))/(.5+d1*.12);
-                    if(pr<1.){vec3 v=texture2D(eC,u).rgb;if(v.r+v.g+v.b>=0.){vec2 m=smoothstep(vec2(0.),vec2(.08),min(u,1.-u));ci=mix(ci,min(v,vec3(3.)),m.x*m.y*smoothstep(90.,60.,loin)*(1.-smoothstep(.4,1.,pr)));}break;}}
+                    if(pr<1.){vec3 v=juste(texture2D(eC,u).rgb);{vec2 m=smoothstep(vec2(0.),vec2(.08),min(u,1.-u));ci=mix(ci,min(v,vec3(3.)),m.x*m.y*smoothstep(90.,60.,loin)*(1.-smoothstep(.4,1.,pr)));}break;}}
                   av=t;}}
               lueur+=ci*fr*(eau*.95+(1.-eau)*film*.16); }
           #endif
@@ -296,7 +296,8 @@ const RouteKit = (() => {
     const uni = { ...Traces.u, ...Rendu.ecran, uCielH: { value: new THREE.Color() }, uCielB: { value: new THREE.Color() }, tFiss: { value: texFissures() }, tMir: { value: null }, uMir: { value: new THREE.Matrix4() }, uMirOn: { value: 0 }, uHW: { value: 7.5 } };
     const m = monde(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: .3, }), th, 'bitume', uni,
       { tete: 'attribute vec4 va,vb;varying vec4 vA,vB;\n', corps: 'vA=va;vB=vb;\n' }, {
-      tete: `#define ECLAT vec3(${th === 'stade' ? '2.6' : '.7'})\n#define SILLAGE 1.7\n` + (sais ? Traces.LIRE : '') + (sais === 'N' ? NEIGE_TETE : '') + `uniform vec3 uCielH,uCielB;
+      tete: `#define ECLAT vec3(${th === 'stade' ? '2.6' : '.7'})\n#define SILLAGE 1.7\n` + (sais ? Traces.LIRE : '') + (sais === 'N' ? NEIGE_TETE : '') + `#include <sain_pars>
+        uniform vec3 uCielH,uCielB;
         varying vec4 vA,vB;uniform sampler2D tFiss,tMir;uniform mat4 uMir;uniform sampler2D eC,eZ;uniform mat4 eVP;uniform vec3 eNF;uniform float uMirOn,uHW;
         float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
         // bande de demi-largeur l, lissée sur la largeur w d'un pixel
@@ -321,7 +322,7 @@ const RouteKit = (() => {
         col*=mix(.72,1.24,g1.b*.5+g1.a*.5)*mix(.9,1.1,g2.a*.6+g2.b*.4);
         // granulat clair mis à nu par plaques, liant plus sombre ailleurs ; bandes de roulement polies, nuance à l'échelle de la file
         float nu=smoothstep(.45,.75,mc2.a*.6+mc1.g*.5); col*=mix(.92,1.12,nu)*(1.+.5*nu*(step(.72,g1.a)-.25)*smoothstep(30.,8.,loin));
-        float voieU=exp(-pow((abs(abs(off)-uHW*.42)-.8)/.34,2.)); col*=1.-.10*voieU*(.5+mc2.b); rugo-=.13*voieU+.08*(1.-nu);
+        float voieD=(abs(abs(off)-uHW*.42)-.8)/.34,voieU=exp(-voieD*voieD); col*=1.-.10*voieU*(.5+mc2.b); rugo-=.13*voieU+.08*(1.-nu);
         col*=(.74+.52*mc1.r)*(.86+.28*mc2.g)*(.95+.1*step(0.,off)*step(.4,mc1.a));
         // rapiéçages : rectangles d'enrobé plus récent, bordés de goudron
         float ca=floor(s/19.),h1=hs(vec2(ca,1.)),d1=max(abs(off-(hs(vec2(ca,2.))-.5)*(uHW*1.3))-.8-h1,abs(s-(ca+.5)*19.)-1.5-5.*hs(vec2(ca,3.)));

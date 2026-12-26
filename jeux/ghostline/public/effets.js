@@ -92,7 +92,7 @@ const Effets = env => {
   const BROUILLARD = 'uniform vec3 uFogC;uniform vec2 uFog;\nfloat brume(float d){return smoothstep(uFog.x,uFog.y,d);}\n';
   const VOL = `
     vec3 vol(vec3 p,vec3 v,float t,float k,float g,out vec3 w){
-      float e=exp(-k*t);vec3 b=vec3(0.,g/k,0.);w=(v+b)*e-b;return p+(v+b)*(1.-e)/k-b*t;
+      k=max(k,.01);float e=exp(-k*t);vec3 b=vec3(0.,g/k,0.);w=(v+b)*e-b;return p+(v+b)*(1.-e)/k-b*t;
     }
     // chute avec 4 rebonds sur le sol gz ; rot : tours accumulés, ralentis à chaque rebond
     vec3 rebond(vec3 p,vec3 v,float t,float e,float gz,out vec3 w,out float rot){
@@ -109,7 +109,7 @@ const Effets = env => {
   const PLEIN = `
     vec3 eclaire(vec3 P,vec3 N,vec3 V,vec3 c,float metal){
       vec3 s=mix(uBas,uHaut,N.y*.5+.5)*c,l,k;
-      for(int i=0;i<${NL};i++){lampe(i,P,l,k);float d=dot(N,l);s+=k*(c*(max(d,0.)+.25*max(-d,0.))+metal*pow(max(dot(N,normalize(l+V)),0.),40.)*1.6);}
+      for(int i=0;i<${NL};i++){lampe(i,P,l,k);float d=dot(N,l);s+=k*(c*(max(d,0.)+.25*max(-d,0.))+metal*pow(max(dot(N,normalize(l+V+1e-6)),0.),40.)*1.6);}
       return s;
     }`;
 
@@ -117,6 +117,7 @@ const Effets = env => {
   const PREMUL = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
   // Qualité basse (rendu direct en sRGB) : la couleur est convertie avant d'être multipliée par l'opacité, et un peu assombrie faute de correction des tons
   const FIN = `
+    #include <sortie_saine>
     if(linearToOutputTexel(vec4(.5)).r>.6){
       float op=max(max(gl_FragColor.a,1e-4),max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b)));gl_FragColor.rgb=linearToOutputTexel(vec4(min(gl_FragColor.rgb/op*.66,vec3(1.)),1.)).rgb*op;
     }
@@ -166,9 +167,9 @@ const Effets = env => {
     uniform vec4 uDa,uDb;
     float degage(vec3 C,float R,float l){
       if(uDa.w<.01)return 1.;vec3 q=C-cameraPosition,a=uDa.xyz-cameraPosition,b=uDb.xyz-cameraPosition;
-      float e=min(length(q-a*clamp(dot(q,a)/dot(a,a),0.,1.)),length(q-b*clamp(dot(q,b)/dot(b,b),0.,1.)));
+      float e=min(length(q-a*clamp(dot(q,a)/max(dot(a,a),.01),0.,1.)),length(q-b*clamp(dot(q,b)/max(dot(b,b),.01),0.,1.)));
       // vu de dessus : tout ce qui flotte sur la chaussée, de la caméra jusqu'au virage à venir
-      vec2 s=b.xz-a.xz;float o=min(length(q.xz-a.xz*clamp(dot(q.xz,a.xz)/dot(a.xz,a.xz),0.,1.)),length(q.xz-a.xz-s*clamp(dot(q.xz-a.xz,s)/max(dot(s,s),.01),0.,1.)));
+      vec2 s=b.xz-a.xz;float o=min(length(q.xz-a.xz*clamp(dot(q.xz,a.xz)/max(dot(a.xz,a.xz),.01),0.,1.)),length(q.xz-a.xz-s*clamp(dot(q.xz-a.xz,s)/max(dot(s,s),.01),0.,1.)));
       float w=max(max(1.-smoothstep(R*.5,R*1.15+1.6,e),.92*(1.-smoothstep(R*.4+2.5,R*.7+6.,o))),1.-smoothstep(5.,13.,l));bool mienne=abs(iC.w-uDb.w)<.5;
       return mix(1.,mienne?mix(1.,.26,w):mix(.7,.05,w),uDa.w);
     }`;
@@ -217,7 +218,7 @@ const Effets = env => {
   // Ombre douce de la fumée au sol (le jour seulement)
   const matOmbre = matiere(ATTR + LUM + VOL + `varying vec3 v;
     void main(){${VIE_VOLUTE}
-      if(iG.y>.5||al<.01){${MORT}return;}float h=C.y-iG.x;vec3 G=vec3(C.x-uSol.x/uSol.y*h,iG.x+.05,C.z-uSol.z/uSol.y*h);
+      if(iG.y>.5||al<.01){${MORT}return;}float h=C.y-iG.x;vec3 G=vec3(C.x-uSol.x/max(uSol.y,.05)*h,iG.x+.05,C.z-uSol.z/max(uSol.y,.05)*h);
       v=vec3(position.xy,al*.5);G.xz+=position.xy*R*1.15;gl_Position=projectionMatrix*viewMatrix*vec4(G,1.);
     }`, 'varying vec3 v;void main(){float g=max(0.,1.-dot(v.xy,v.xy));gl_FragColor=vec4(.01,.013,.02,g*g*v.z);}',
     { transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -236,7 +237,7 @@ const Effets = env => {
       vec3 k=iC.rgb*iS.w;if(iS.w<=0.){vec3 li,ci;k=(uHaut+uBas)*.6;for(int i=0;i<${NL};i++){lampe(i,P,li,ci);k+=ci*.55;}k*=iC.rgb;}
       vC=vec4(k*mix(1.,.55,u*step(.001,iS.w)),iC.a)*f;vK=vec2(s,position.y);vD=d;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`, BROUILLARD + `varying vec4 vC;varying vec2 vK;varying float vD;
-    void main(){float b=max(0.,1.-vK.y*vK.y);b=b*(.45+.9*b*b)*pow(1.-vK.x,1.4)*smoothstep(-.02,.06,vK.x)*(1.-.8*brume(vD));gl_FragColor=vec4(vC.rgb*b,vC.a*min(1.,b));}`, { ...PREMUL, side: THREE.DoubleSide })], [7]);
+    void main(){float b=max(0.,1.-vK.y*vK.y);b=b*(.45+.9*b*b)*pow(max(0.,1.-vK.x),1.4)*smoothstep(-.02,.06,vK.x)*(1.-.8*brume(vD));gl_FragColor=vec4(vC.rgb*b,vC.a*min(1.,b));}`, { ...PREMUL, side: THREE.DoubleSide })], [7]);
 
   /* ---------- feuilles : confettis, feuilles mortes, brins d'herbe, pétales ----------
      iS : taille, graine, vitesse de rotation, tourbillon. iG : sol, freinage, poids, forme (0 confetti, 1 feuille, 2 brin, 3 pétale). */
@@ -263,7 +264,7 @@ const Effets = env => {
     void main(){
       float t=uT-iP.w,u=t/max(iV.w,.001),r;if(t<0.||u>=1.||iV.w<=0.){${MORT}return;}
       vec3 w,C=rebond(iP.xyz,iV.xyz,t,iG.y,iG.x+iS.x*.22,w,r);float sd=iS.y*6.283;
-      vec3 e=vec3(iS.w,iG.z,1.),q=position*e;q.y+=.22*iG.z*q.x*q.x;vec3 n=normalize(normal/e),ax=normalize(vec3(sin(sd*3.),.3*sin(sd*7.),cos(sd*3.)));
+      vec3 e=max(vec3(iS.w,iG.z,1.),.001),q=position*e;q.y+=.22*iG.z*q.x*q.x;vec3 n=normalize(normal/e),ax=normalize(vec3(sin(sd*3.),.3*sin(sd*7.),cos(sd*3.)));
       float a=r*iS.z+sin(sd)*.25;q=tourne(q,ax,a);n=tourne(n,ax,a);float ca=cos(sd),sa=sin(sd);mat2 m=mat2(ca,sa,-sa,ca);q.xz=m*q.xz;n.xz=m*n.xz;
       vP=C+q*iS.x*(1.-smoothstep(.85,1.,u))*smoothstep(1.,4.5,distance(C,cameraPosition));vN=n;vC=iC;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
     }`, BROUILLARD + LUM + PLEIN + `varying vec3 vN,vP;varying vec4 vC;
@@ -331,7 +332,7 @@ const Effets = env => {
   fg.index = cone.index; fg.setAttribute('position', cone.attributes.position); ['iP', 'iD', 'iS'].forEach((k, i) => fg.setAttribute(k, new THREE.InterleavedBufferAttribute(fbuf, 4, i * 4))); fg.instanceCount = 0;
   const flamme = new THREE.Mesh(fg, matiere(`attribute vec4 iP,iD,iS;uniform float uT;varying vec3 vN,vE;varying vec3 vI;
     void main(){ // iP : bouche, longueur ; iD : sens, rayon ; iS : graine, force, coeur
-      float x=position.x,a=position.y,s=iS.x*40.;vec3 f=iD.xyz,c=normalize(cross(f,vec3(0.,1.,0.))),b=cross(c,f);
+      float x=position.x,a=position.y,s=iS.x*40.;vec3 f=iD.xyz,c=normalize(cross(f,vec3(0.,1.,0.))+vec3(1e-6,0.,0.)),b=cross(c,f);
       float r=iD.w*(.55+1.5*sqrt(x)*(1.-x*.55))*sqrt(max(0.,1.-x*x*x));
       r*=1.+x*.55*sin(a*3.+x*9.-uT*60.+s)+x*.35*sin(a*5.-x*14.+uT*83.+s*2.);vec3 n=c*cos(a)+b*sin(a);
       vec3 P=iP.xyz+f*x*iP.w*(1.+.18*sin(a*2.+uT*71.+s))+n*r+(c*sin(x*6.-uT*50.+s)+b*cos(x*5.-uT*44.))*x*x*iD.w*.8;P.y+=x*x*iP.w*.14;

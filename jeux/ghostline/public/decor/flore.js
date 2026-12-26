@@ -60,7 +60,7 @@ const Flore = (() => {
             float hr=relief(vLoc,vFl.w),pres=1.-smoothstep(12.,45.,length(vViewPosition));
             vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),ra=cross(py,normal),rb=cross(normal,px);float dt=dot(px,ra);
             vec3 pente=sign(dt)*(dFdx(hr)*ra+dFdy(hr)*rb);
-            normal=normalize(abs(dt)*normal-pente*.05*pres);
+            normal=normalize((abs(dt)+1e-12)*normal-pente*.05*pres);
             diffuseColor.rgb*=mix(.92,.45+hr*1.1,.35+.65*pres);
             if(vFl.w>1.5){float haut=inverseTransformDirection(normal,viewMatrix).y,mousse=smoothstep(.3,.75,haut+(bF(vLoc*2.3)-.5)*1.1);
               diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.055,.1,.018)*(.6+bF(vLoc*24.)*.9),mousse*.9);}

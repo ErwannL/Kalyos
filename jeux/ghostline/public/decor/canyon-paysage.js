@@ -70,7 +70,7 @@
   /* ---------- morceaux de shader communs ---------- */
   const TETE = Saison.GLSL_GOUT + 'uniform float uNeige_,uPrintemps;'+'uniform sampler2D uBruit,uRoche,uSable,uStrate,uOmbre;uniform float uT;uniform vec3 uSol;uniform vec4 uBoite;\n' + PLI + `
     // Perspective aérienne : poussière dorée face au soleil, mauve de l'autre côté
-    vec3 teinteAir(vec3 v){float m=max(0.,dot(normalize(v.xz),normalize(uSol.xz)));return gout(mix(mix(vec3(.43,.35,.40),vec3(.79,.53,.39),smoothstep(-.1,.75,m)),vec3(1.02,.64,.37),pow(m,5.)));}
+    vec3 teinteAir(vec3 v){float m=max(0.,dot(v.xz/max(length(v.xz),1e-5),normalize(uSol.xz)));return gout(mix(mix(vec3(.43,.35,.40),vec3(.79,.53,.39),smoothstep(-.1,.75,m)),vec3(1.02,.64,.37),pow(m,5.)));}
     vec3 brume(vec3 c,vec3 w){vec3 e=w-cameraPosition;float d=length(e);float a=1.-exp(-max(0.,d-40.)/1500.);a*=mix(1.,.75,smoothstep(0.,260.,w.y));return mix(c,teinteAir(e),a);}
     // ombre portée des falaises, calculée une fois pour tout le paysage ; y = occlusion du fond des gorges
     vec2 ombreSol(vec3 p,vec3 n){vec2 uv=(p.xz+n.xz*5.-uBoite.xy)*uBoite.zw;if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.)return vec2(1.);
@@ -100,7 +100,7 @@
         vMonde=(modelMatrix*wq).xyz;`);
       s.fragmentShader = 'varying vec3 vMonde,vNorm;varying float vCreux;vec3 NM;\n' + TETE + ECLAIRAGE(s.fragmentShader
         .replace('#include <map_fragment>', `
-          vec3 P=vMonde,N0=normalize(vNorm);NM=N0;float dCam=length(P-cameraPosition),pres=smoothstep(75.,8.,dCam),loin=smoothstep(60.,420.,dCam);
+          vec3 P=vMonde,N0=length(vNorm)>1e-6?normalize(vNorm):vec3(0.,1.,0.);NM=N0;float dCam=length(P-cameraPosition),pres=smoothstep(75.,8.,dCam),loin=smoothstep(60.,420.,dCam);
           vec3 cote=abs(N0);float axe=smoothstep(.38,.62,cote.x/(cote.x+cote.z+1e-4));vec2 uvc=axe>.5?P.zy:P.xy;
           vec4 grand=texture2D(uBruit,P.xz*.0043),moyen=texture2D(uBruit,P.xz*.031),fin=texture2D(uBruit,P.xz*.19);
           vec4 rc=mix(texture2D(uRoche,P.xy*.105),texture2D(uRoche,P.zy*.105),axe),rf=mix(texture2D(uRoche,P.xy*.47+.3),texture2D(uRoche,P.zy*.47+.3),axe),rg=mix(texture2D(uRoche,P.xy*.027+.6),texture2D(uRoche,P.zy*.027+.6),axe);
@@ -481,6 +481,7 @@
     accotements(ctx, R.C); if (Decor.souffle()) yield; bouts(ctx, F, R.C); aiguilles(ctx, F, R, W); arches(ctx, F, W, plan); if (Decor.souffle()) yield; R.C.livre(ctx, mat, {}); if (Decor.souffle()) yield; W.C.livre(ctx, mat, {}); if (Decor.souffle()) yield; W.D.livre(ctx, mat, { cast: true });
     const om = ctx.add(geometrie({ position: [new Float32Array(W.rideau.P), 3] }, Uint32Array.from(W.rideau.I)), matiere('rideau', () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })), { cast: true, noRecv: 1 }); om.frustumCulled = false; om.renderOrder = -8; om.userData.reflet = false; W.rideau.P = W.rideau.I = null; // les fonctions du décor gardent W : rien de lourd ne doit y rester
    
+    if (typeof Regard !== 'undefined' && Regard.parois) Regard.parois.set(T, (x, y) => lirePres(F, W.pres, x, y));
     S.canyon = { zones: plan.zones, zone: (s, c) => { const i = ((Math.round(s) % T.N) + T.N) % T.N, v = (c > 0 ? plan.G : plan.D)[i]; return v > .5 ? 1 : v < -.5 ? -1 : 0; }, falaise: (x, y) => lirePres(F, W.pres, x, y), gorge: (x, y) => { F.etages(x, y); return F.A.f3 > -4; }, eau: F.eau, ombre, F, R, pieds: W.pieds, plan, arches: W.arches };
     rochers(ctx, F, W, sol, mat); if (Decor.souffle()) yield; bordures(ctx, plan);
   });
@@ -600,26 +601,26 @@
         float tours(vec2 q){float base=texture2D(uBruit,vec2(q.x*.34+.17,.31)).r*.62+texture2D(uBruit,vec2(q.x*1.05,.77)).a*.30;float h=q.y/.30;
           float d=texture2D(uBruit,vec2(q.x*.75,q.y*1.9)+vec2(uT*.0009,0.)).a*.5+texture2D(uBruit,vec2(q.x*2.1,q.y*5.2)+.3).r*.34+texture2D(uBruit,vec2(q.x*6.,q.y*14.)+.6).g*.17;
           return (d-.36+(base-.52)*1.5-h*.55)*smoothstep(.02,.055,q.y+.02*d)-smoothstep(.22,.40,q.y)*.5;}
-        void main(){vec3 d=normalize(vD);float h=max(d.y,-.05),m=max(0.,dot(d,uSol)),mh=max(0.,dot(normalize(d.xz),normalize(uSol.xz)));
+        void main(){vec3 d=normalize(vD);float h=max(d.y,-.05),m=max(0.,dot(d,uSol)),mh=max(0.,dot(d.xz/max(length(d.xz),1e-5),normalize(uSol.xz))),venus=(h-.16)/.07; // jamais pow() d'un nombre négatif : indéfini sur beaucoup de cartes
           vec3 c=mix(vec3(.43,.34,.40),vec3(.93,.53,.33),smoothstep(-.3,.8,mh+.2));c=mix(c,vec3(1.25,.72,.36),pow(mh,5.)*.85);
           vec3 mi=mix(vec3(.25,.27,.40),vec3(.60,.38,.33),smoothstep(0.,.9,mh));
           c=mix(c,mi,smoothstep(.03,.24,h));c=mix(c,vec3(.075,.135,.26),smoothstep(.13,.52,h));c=mix(c,vec3(.028,.056,.13),smoothstep(.55,1.,h));
           // ceinture de Vénus à l'opposé du soleil
-          c+=vec3(.15,.06,.07)*exp(-pow((h-.16)/.07,2.))*smoothstep(.3,0.,mh);
+          c+=vec3(.15,.06,.07)*exp(-venus*venus)*smoothstep(.3,0.,mh);
           c+=vec3(1.1,.48,.18)*pow(m,10.)*.35+vec3(1.4,.85,.40)*pow(m,60.)*.45;
           // disque du soleil, énorme, aplati et rayé par la brume
           vec3 ux=normalize(cross(vec3(0.,1.,0.),uSol)),uy=cross(uSol,ux);vec2 so=vec2(dot(d,ux),dot(d,uy)*1.08);float ds=length(so),dis=smoothstep(.0545,.0520,ds)*step(0.,dot(d,uSol));
           float raie=.82+.18*smoothstep(-.03,.03,so.y+.006*sin(so.y*420.));vec3 cs=mix(vec3(2.6,.80,.20),vec3(3.6,2.0,.80),smoothstep(-.05,.04,so.y))*raie;
           float voile=1.,occ=0.;
           // rayons : les nuages placés près du soleil découpent la lumière
-          float an=atan(so.y,so.x),ra=texture2D(uBruit,vec2(an*.42,uT*.0025+.2)).r*.6+texture2D(uBruit,vec2(an*1.3,.7-uT*.003)).a*.4;c+=vec3(1.3,.70,.32)*smoothstep(.46,.86,ra)*exp(-ds*3.1)*smoothstep(.03,.12,ds)*.62*step(0.,dot(d,uSol));
+          float an=atan(so.y,so.x+1e-7),ra=texture2D(uBruit,vec2(an*.42,uT*.0025+.2)).r*.6+texture2D(uBruit,vec2(an*1.3,.7-uT*.003)).a*.4;c+=vec3(1.3,.70,.32)*smoothstep(.46,.86,ra)*exp(-ds*3.1)*smoothstep(.03,.12,ds)*.62*step(0.,dot(d,uSol));
           c=mix(c,cs,dis);
           // nappe haute : bancs moutonnés, dorés du côté du soleil, gris mauve au coeur
           if(d.y>.012){vec2 p=d.xz/(d.y+.10)*1.6,vs=normalize(uSol.xz);float n=nappe(p),av=nappe(p+vs*.35)*.6+nappe(p+vs*.9)*.4,ep=smoothstep(.50,.80,n),lum=smoothstep(-.10,.16,n-av);
             vec3 dore=mix(vec3(.80,.27,.17),vec3(1.7,.76,.28),pow(mh,2.)),gris=mix(vec3(.13,.10,.19),vec3(.34,.16,.17),mh);
             vec3 cn=mix(gris,dore,clamp(lum*.85+.35*(1.-ep),0.,1.));cn+=dore*pow(m,5.)*(1.-ep)*.5;c=mix(c,cn,ep*smoothstep(.012,.12,d.y)*(.95-.4*smoothstep(.6,1.,d.y))*(1.-dis*.55));}
           // cumulus : bourgeons éclairés de côté et par dessous
-          {vec2 q=vec2(atan(d.z,d.x)*1.2,d.y);float n=tours(q),f=smoothstep(0.,.16,n);if(f>0.){vec2 vs=vec2(sign(sin(atan(uSol.z,uSol.x)-atan(d.z,d.x)))*.028,-.014);float lum=smoothstep(-.10,.20,(n-tours(q+vs))*.6+(n-tours(q+vs*2.6))*.4+.02);
+          {vec2 q=vec2(atan(d.z,d.x+1e-7)*1.2,d.y);float n=tours(q),f=smoothstep(0.,.16,n);if(f>0.){vec2 vs=vec2(sign(sin(atan(uSol.z,uSol.x)-atan(d.z,d.x+1e-7)))*.028,-.014);float lum=smoothstep(-.10,.20,(n-tours(q+vs))*.6+(n-tours(q+vs*2.6))*.4+.02);
             vec3 cl=mix(vec3(.90,.45,.38),vec3(1.8,.95,.45),pow(mh,2.)),bas=mix(vec3(.20,.17,.31),vec3(.42,.22,.25),mh),cn=mix(bas,cl,lum);cn+=cl*(1.-f)*pow(m,4.)*.8;cn=mix(cn,c,.15+.5*smoothstep(.13,.0,d.y));c=mix(c,cn,f*(1.-.75*dis));}}
           c=mix(gout(c),teinteAir(d)*1.02,smoothstep(.075,-.01,d.y)*.9);gl_FragColor=vec4(c,1.);${FIN}}`,
     })), { noRecv: 1 }); voute.renderOrder = -9; voute.frustumCulled = false; voute.userData.reflet = false;

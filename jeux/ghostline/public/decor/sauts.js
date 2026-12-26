@@ -144,13 +144,13 @@ const Sauts = (() => {
     fragmentShader: `varying vec2 q;varying vec3 k;varying float f;uniform float uT;uniform sampler2D uBr;
       void main(){float y=q.y*.5+.5,x=q.x,s=k.b*17.;vec4 r;
         if(k.g<.5){float n=texture2D(uBr,vec2(x*.10+s,y*.16-uT*.55+s)).r*.6+texture2D(uBr,vec2(x*.25+s*2.,y*.4-uT*1.1)).r*.4;x+=(n-.5)*1.1*y;
-          float w=(.52*sqrt(max(0.,y*3.))*step(y,.12)+.33*step(.12,y))*0.+mix(.34,.5,smoothstep(0.,.2,y))*(1.-pow(y,1.4)),d=1.-smoothstep(w*.35,w,abs(x));d*=smoothstep(.25,.62,n+.62*(1.-y));
+          float w=(.52*sqrt(max(0.,y*3.))*step(y,.12)+.33*step(.12,y))*0.+mix(.34,.5,smoothstep(0.,.2,y))*(1.-pow(max(y,0.),1.4)),d=1.-smoothstep(w*.35,w,abs(x));d*=smoothstep(.25,.62,n+.62*(1.-y));
           vec3 c=mix(vec3(1.,.13,.01),vec3(1.,.62,.12),smoothstep(.15,.7,d));c=mix(c,vec3(1.,.93,.6),smoothstep(.7,1.,d)*(1.-y));r=vec4(c*d*2.1,d*.8);}
         else if(k.g<1.5){vec3 c=vec3(0.);for(int i=0;i<4;i++){float z=float(i)*1.7+s,a=(q.x)/(y*.85+.10),col=floor(a*19.+z*3.),h=fract(sin(col*91.7+z*13.)*4375.5),ph=fract(uT*(.9+h*.8)+h*7.);
             float v=ph*(1.35-.4*ph)*(1.-.35*abs(a)),b=(1.-smoothstep(0.,.5,abs(fract(a*19.+z*3.)-.5)*2.2))*(1.-smoothstep(.0,.035+.05*h,abs(y-v)))*(1.-ph)*step(abs(a),.98);c+=mix(vec3(1.,.45,.10),vec3(1.,.9,.7),h)*b;}
           float base=exp(-dot(vec2(q.x*3.,y*7.),vec2(q.x*3.,y*7.)));r=vec4(c*3.2+vec3(1.,.6,.25)*base*1.6,0.);}
         else{float n=texture2D(uBr,vec2(x*.09+s,y*.13-uT*.10+s)).r*.6+texture2D(uBr,vec2(x*.23+s*2.,y*.3-uT*.21)).r*.4;x+=-.45*y*y+(n-.5)*.9*y;
-          float w=mix(.05,.62,pow(y,.7)),d=(1.-smoothstep(w*.2,w,abs(x)))*smoothstep(.24,.62,n+.22*(1.-y))*smoothstep(1.,.45,y)*.72;vec3 c=mix(vec3(1.,.28,.05),vec3(.95,.42,.18),n)*(.62+.5*n);
+          float w=mix(.05,.62,pow(max(y,0.),.7)),d=(1.-smoothstep(w*.2,w,abs(x)))*smoothstep(.24,.62,n+.22*(1.-y))*smoothstep(1.,.45,y)*.72;vec3 c=mix(vec3(1.,.28,.05),vec3(.95,.42,.18),n)*(.62+.5*n);
           float e=exp(-(q.x*q.x*70.+y*y*420.));r=vec4(c*d+vec3(1.,.35,.12)*e*3.,d);}
         r*=f;if(max(r.a,max(r.r,r.g))<.004)discard;gl_FragColor=r;
         #include <encodings_fragment>

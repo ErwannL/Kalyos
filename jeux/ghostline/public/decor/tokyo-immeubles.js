@@ -149,7 +149,7 @@ const Immeubles = (() => {
       s.fragmentShader = 'uniform float uT;varying vec3 vPos;\n' + s.fragmentShader.replace('#include <map_fragment>', `
         vec2 q=vUv*vec2(4.,2.),c=floor(q),e=q-c;float ph=uT/11.+fract(c.x*.377),n=floor(ph),pas=fract(ph);
         float bal=smoothstep(.0,.05,pas)*1.2-.1;float k=c.x+c.y*4.+n-step(bal,e.x);k=mod(k*3.,8.);vec2 r=(vec2(mod(k,4.),floor(k/4.))+clamp(e,.004,.996))/vec2(4.,2.);
-        diffuseColor.rgb*=mapTexelToLinear(texture2DGradEXT(map,r,dFdx(vUv),dFdy(vUv))).rgb*(1.25+.5*exp(-pow((e.x-bal)*30.,2.)))*(.95+.05*sin(vPos.y*3.-uT*7.));`);
+        diffuseColor.rgb*=mapTexelToLinear(texture2DGradEXT(map,r,dFdx(vUv),dFdy(vUv))).rgb*(1.25+.5*exp(-900.*(e.x-bal)*(e.x-bal)))*(.95+.05*sin(vPos.y*3.-uT*7.));`);
     };
     matPub.extensions = { derivatives: true, shaderTextureLOD: true }; matPub.customProgramCacheKey = () => 'pub-tokyo';
 

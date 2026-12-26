@@ -46,6 +46,47 @@ const Air = { sol: new Float32Array(4), teinte: new Float32Array(3), nappe: new 
       cBrume+=airTeinte*(pow(mu,5.)*.7+mu*mu*.18)*airSol.w;
       float n=1.-exp(-l*airNappe.x*exp(-max(0.,y-airNappe.y)*airNappe.z)); fogFactor=1.-(1.-fogFactor)*(1.-n);}
     gl_FragColor.rgb = mix( gl_FragColor.rgb, cBrume, fogFactor );`);
+  /* ---------- garde-fou : aucune valeur indéfinie (NaN), infinie ou négative dans l'image ----------
+     Un seul point invalide suffit à noircir tout l'écran : le halo l'étale, l'exposition s'en souvient. Le tri se fait sur les bits du nombre, en
+     entiers : une carte qui calcule « vite » a le droit de supprimer x == x, min ou max sur un NaN, mais pas une comparaison d'entiers.
+     Vu comme un entier, un nombre positif valide va de 0 à 0x7f800000 (l'infini) ; au-dessus : NaN ou négatif.
+     sain(c, m) : NaN et négatif donnent 0, le reste est plafonné à m. juste(c) : pareil, mais une valeur démesurée (plus de 30000, donc une panne) donne 0.
+     fini(x) : vrai si le nombre est utilisable. Sans WebGL2 : comparaisons ordinaires, écrites pour qu'un NaN échoue. */
+  K.sain_pars = `
+    #if __VERSION__ >= 300
+    vec3 sain(vec3 c,float m){uvec3 b=floatBitsToUint(c);return uintBitsToFloat(min(b*uvec3(lessThanEqual(b,uvec3(0x7f800000u))),uvec3(floatBitsToUint(m))));}
+    vec3 juste(vec3 c){uvec3 b=floatBitsToUint(c);return uintBitsToFloat(b*uvec3(lessThanEqual(b,uvec3(0x46ea6000u))));}
+    bool fini(float x){return (floatBitsToUint(x)&0x7f800000u)!=0x7f800000u;}
+    #else
+    float sain1(float x,float m){return x>0.?(x<m?x:m):0.;}
+    vec3 sain(vec3 c,float m){return vec3(sain1(c.r,m),sain1(c.g,m),sain1(c.b,m));}
+    float juste1(float x){return x>0.&&x<30000.?x:0.;}
+    vec3 juste(vec3 c){return vec3(juste1(c.r),juste1(c.g),juste1(c.b));}
+    bool fini(float x){return x>-1e30&&x<1e30;}
+    #endif\n`;
+  // Sortie de toutes les matières : 0 à 1000 (très au-dessus de ce que l'image utilise, très au-dessous du débordement). Un point indéfini prend la couleur de la brume
+  K.sortie_saine = `
+    #if __VERSION__ >= 300
+    {uvec4 gb=floatBitsToUint(gl_FragColor),gs=uvec4(lessThanEqual(gb,uvec4(0x7f800000u)));
+      #ifdef USE_FOG
+      bvec3 gn=greaterThan(gb.rgb&0x7fffffffu,uvec3(0x7f800000u));
+      #endif
+      gl_FragColor=uintBitsToFloat(min(gb*gs,uvec4(0x447a0000u)));
+      #ifdef USE_FOG
+      if(any(gn))gl_FragColor.rgb=fogColor;
+      #endif
+    }
+    #else
+    gl_FragColor=vec4(gl_FragColor.r>0.?min(gl_FragColor.r,1000.):0.,gl_FragColor.g>0.?min(gl_FragColor.g,1000.):0.,gl_FragColor.b>0.?min(gl_FragColor.b,1000.):0.,gl_FragColor.a>0.?min(gl_FragColor.a,1000.):0.);
+    #endif\n`;
+  K.encodings_fragment = K.sortie_saine + K.encodings_fragment;
+  // Instances réduites à zéro dans une direction (fondus du décor) : three divise par le carré de l'échelle, donc 0 / 0
+  change('defaultnormal_vertex', 'transformedNormal /= vec3( dot( m[ 0 ], m[ 0 ] ), dot( m[ 1 ], m[ 1 ] ), dot( m[ 2 ], m[ 2 ] ) );', 'transformedNormal /= max( vec3( dot( m[ 0 ], m[ 0 ] ), dot( m[ 1 ], m[ 1 ] ), dot( m[ 2 ], m[ 2 ] ) ), vec3( 1e-12 ) );');
+  // Sommet à normale nulle (triangles aplatis par l'allègement ou la fusion) : normalize(0) rendrait NaN, et avec lui toute la facette
+  for (const n of ['standard', 'physical', 'phong', 'toon', 'matcap']) if (THREE.ShaderLib[n]) THREE.ShaderLib[n].vertexShader = THREE.ShaderLib[n].vertexShader.replace('vNormal = normalize( transformedNormal );', 'vNormal = transformedNormal / max( length( transformedNormal ), 1e-12 );');
+  // Normale nulle ou indéfinie : on prend la face qui regarde la caméra
+  change('normal_fragment_begin', 'vec3 normal = normalize( vNormal );', 'vec3 normal = vNormal; { float nl = dot( normal, normal ); normal = nl > 1e-16 ? normal * inversesqrt( nl ) : vec3( 0., 0., 1. ); }');
+  change('normal_fragment_begin', 'vec3 normal = normalize( cross( fdx, fdy ) );', 'vec3 normal = cross( fdx, fdy ); { float nl = length( normal ); normal = nl > 1e-18 ? normal / nl : vec3( 0., 0., 1. ); }');
   for (const n of ['standard', 'physical', 'basic', 'lambert', 'phong', 'points', 'sprite']) if (THREE.ShaderLib[n]) Object.assign(THREE.ShaderLib[n].uniforms, { airSol: { value: Air.sol }, airTeinte: { value: Air.teinte }, airNappe: { value: Air.nappe } });
 })();
 
@@ -87,8 +128,10 @@ const Rendu = env => {
   function dessiner(mat, rt, r) { const a = R.autoClear; if (rt) { if (r) cadrer(rt, r); else { rt.viewport.set(0, 0, rt.width, rt.height); rt.scissorTest = false; } } R.setRenderTarget(rt); R.autoClear = false; plein.material = mat; R.render(plein, camP); R.autoClear = a; }
 
   /* ---------- morceaux de shaders partagés ---------- */
+  const SAIN = THREE.ShaderChunk.sain_pars;
   const PROF = `
-    uniform sampler2D tZ;uniform vec4 rc,pj;uniform vec2 nf;
+    uniform highp sampler2D tZ; // la profondeur ne supporte pas la précision réduite que les téléphones donnent par défaut
+    uniform vec4 rc,pj;uniform vec2 nf;
     float prof(vec2 s){s=clamp(s,.0005,.9995);return nf.x*nf.y/(nf.y-(nf.y-nf.x)*texture2D(tZ,rc.xy+s*rc.zw).r);}
     vec3 lieu(vec2 s){float z=prof(s);return vec3((s*2.-1.+pj.zw)*pj.xy*z,-z);}`;
   const BRUIT = 'float bruit(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}';
@@ -105,21 +148,21 @@ const Rendu = env => {
   /* En une passe : creux assombris, lumière colorée renvoyée par les surfaces proches (prise dans l'image précédente),
      ombre de contact en marchant de quelques centimètres vers l'astre. Résultat : un facteur par couleur, peut dépasser 1. */
   const uAO = { ...uProf(), pas: { value: V2() }, ray: { value: 1.5 }, force: { value: 1 }, teinte: { value: new THREE.Vector3() }, tC: { value: null }, mAv: { value: new THREE.Matrix4() }, reb: { value: 0 }, cont: { value: 0 }, dirV: { value: new THREE.Vector3() } };
-  const matAO = (n, plus) => passe(uAO, `varying vec2 q;uniform vec2 pas;uniform float ray,force,reb,cont;uniform vec3 teinte,dirV;uniform sampler2D tC;uniform mat4 mAv;${PROF}${BRUIT}
+  const matAO = (n, plus) => passe(uAO, `varying vec2 q;uniform vec2 pas;uniform float ray,force,reb,cont;uniform vec3 teinte,dirV;uniform sampler2D tC;uniform mat4 mAv;${PROF}${BRUIT}${SAIN}
     void main(){
       vec2 s=q+pas*.25;vec3 p=lieu(s);float z=-p.z;if(z>120.){gl_FragColor=vec4(1.,1.,1.,min(z,5000.));return;}
       // normale : de chaque côté, le voisin le plus proche en profondeur
       vec2 dx=vec2(pas.x,0.),dy=vec2(0.,pas.y);vec3 a=lieu(s+dx)-p,b=p-lieu(s-dx),c=lieu(s+dy)-p,d=p-lieu(s-dy);
-      vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(d.z)?c:d));
+      vec3 n=cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(d.z)?c:d);n/=max(length(n),1e-12);
       vec2 e=min(vec2(ray*.5)/(pj.xy*z),vec2(.22)*vec2(pas.x/pas.y,1.));float o=0.,g=bruit(gl_FragCoord.xy),h=g*6.2832,r2=ray*ray,biais=.012+z*.0025;vec3 E=vec3(0.);
-      ${plus ? 'vec4 av=mAv*vec4(p,1.);vec2 de=av.xy/av.w*.5+.5-s;' : ''}
+      ${plus ? 'vec4 av=mAv*vec4(p,1.);vec2 de=av.xy/max(av.w,.01)*.5+.5-s;' : ''}
       for(int i=0;i<${n};i++){float k=(float(i)+.5)/${n}.,t=h+float(i)*2.39996;vec2 u=s+vec2(cos(t),sin(t))*e*k;vec3 v=lieu(u)-p;float l=dot(v,v),f=max(0.,1.-l/r2),m=max(0.,dot(v,n)-biais);
         o+=f*f*m/(l*.8+.06)*(.35+k);
-        ${plus ? 'if(f>0.&&reb>0.){vec3 y=texture2D(tC,clamp(u+de,.002,.998)).rgb;y=y.r+y.g+y.b>=0.?min(y,vec3(2.5)):vec3(0.);E+=y*f*m/(sqrt(l)+.08);}' : ''}}
+        ${plus ? 'if(f>0.&&reb>0.){vec3 y=min(juste(texture2D(tC,clamp(u+de,.002,.998)).rgb),vec3(2.5));E+=y*f*m/(sqrt(l)+.08);}' : ''}}
       float occ=clamp(1.-o*force*1.1/${n}.,0.,1.),loin=smoothstep(60.,115.,z);
       ${plus ? `if(cont>0.&&z<45.&&dot(n,dirV)>.02){float L=min(.35+z*.02,.9),mur=0.;for(int i=0;i<7;i++){float k=(float(i)+g)/7.;vec3 w=p+n*(.01+z*.0012)+dirV*L*(.04+k*k);vec2 u=(-w.xy/w.z/pj.xy-pj.zw)*.5+.5;float ec=-w.z-prof(u);if(ec>.012+z*.001&&ec<.22+z*.01)mur=max(mur,1.-k*.8);}
         occ*=1.-cont*mur*(1.-smoothstep(25.,45.,z));}` : ''}
-      gl_FragColor=vec4(mix(mix(teinte,vec3(1.),occ)+min(E*reb/${n}.,vec3(.5)),vec3(1.),loin),z);}`);
+      gl_FragColor=vec4(sain(mix(mix(teinte,vec3(1.),occ)+min(E*reb/${n}.,vec3(.5)),vec3(1.),loin),8.),z);}`);
   const flouZ = passe({ t: { value: null }, dir: { value: V2() }, rc: { value: V4() } }, `varying vec2 q;uniform sampler2D t;uniform vec2 dir;uniform vec4 rc;
     void main(){vec4 c=texture2D(t,rc.xy+q*rc.zw);vec3 s=c.rgb*.28;float w=.28;
       for(int i=1;i<5;i++){float k=exp(-float(i*i)*.12)*.28;for(int j=0;j<2;j++){vec2 u=q+dir*float(i)*(j==0?1.:-1.);if(u.x<0.||u.y<0.||u.x>1.||u.y>1.)continue;
@@ -144,13 +187,13 @@ const Rendu = env => {
   /* ---------- lumière dans l'air (soleil ou lune) ---------- */
   const uAir = { ...uProf(), tO: { value: null }, mO: { value: new THREE.Matrix4() }, mC: { value: new THREE.Matrix4() }, dirS: { value: new THREE.Vector3() } };
   const matAir = passe(uAir, `#include <packing>
-    varying vec2 q;uniform sampler2D tO;uniform mat4 mO,mC;uniform vec3 dirS;${PROF}${BRUIT}
+    varying vec2 q;uniform sampler2D tO;uniform mat4 mO,mC;uniform vec3 dirS;${PROF}${BRUIT}${SAIN}
     void main(){
       vec3 p=lieu(q);float l=length(p);vec3 o=mC[3].xyz,d=normalize((mC*vec4(p,0.)).xyz);float fin=min(l,64.),pasM=fin/16.,j=bruit(gl_FragCoord.xy),s=0.;
       for(int i=0;i<16;i++){float t=(float(i)+j)*pasM;vec4 h=mO*vec4(o+d*t,1.);vec3 c=h.xyz/h.w;vec2 m=abs(c.xy-.5);float bord=1.-smoothstep(.4,.49,max(m.x,m.y));
         if(bord>0.)s+=bord*step(c.z-.0015,unpackRGBAToDepth(texture2D(tO,c.xy)))*exp(-t*.02);}
       // diffusion vers l'avant : l'air brille surtout en regardant vers l'astre
-      float a=dot(d,dirS),g=.62,ph=(1.-g*g)/pow(1.+g*g-2.*g*a,1.5)*.25+.05;gl_FragColor=vec4(vec3(s*pasM*.02*ph),-p.z);}`);
+      float a=dot(d,dirS),g=.62,ph=(1.-g*g)/pow(max(1.+g*g-2.*g*a,.01),1.5)*.25+.05;gl_FragColor=vec4(sain(vec3(s*pasM*.02*ph),100.),-p.z);}`);
   let soleil = null, hemi = null, phare = null; const GRIS = new THREE.Color(); const S1 = new THREE.Vector3(), S2 = new THREE.Vector3(), S3 = new THREE.Vector3(), S4 = new THREE.Vector3();
   const PORTEE = 82; // demi-largeur de la zone ombrée (m) en qualités 2 et 3
   function regler() { // une fois par image : réglages du soleil et du ciel selon l'ambiance
@@ -184,8 +227,8 @@ const Rendu = env => {
 
   /* ---------- halo ---------- */
   const uTri = { t: { value: null }, px: { value: V2() }, seuil: { value: 1 }, ec: { value: 1 } }; // ec : part utile de l'image source (résolution variable)
-  const REDUIRE = f => `varying vec2 q;uniform sampler2D t;uniform vec2 px;uniform float seuil;
-    vec3 lit(float x,float y){return min(texture2D(t,q+vec2(x,y)*px).rgb,vec3(24.));}
+  const REDUIRE = f => `varying vec2 q;uniform sampler2D t;uniform vec2 px;uniform float seuil;${SAIN}
+    vec3 lit(float x,float y){return min(juste(texture2D(t,q+vec2(x,y)*px).rgb),vec3(24.));}
     vec4 poids(vec3 c){${f ? 'float m=max(c.r,max(c.g,c.b));c*=smoothstep(seuil*.75,seuil*1.35,m)*max(0.,m-seuil*.7)/max(m,.001);return vec4(c,1.)/(1.+m*.6);' : 'return vec4(c,1.);'}}
     void main(){vec4 s=poids(lit(0.,0.))*.5+(poids(lit(-1.,-1.))+poids(lit(1.,-1.))+poids(lit(-1.,1.))+poids(lit(1.,1.)))*.5
         +(poids(lit(-2.,0.))+poids(lit(2.,0.))+poids(lit(0.,-2.))+poids(lit(0.,2.)))*.25+(poids(lit(-2.,-2.))+poids(lit(2.,-2.))+poids(lit(-2.,2.))+poids(lit(2.,2.)))*.125;
@@ -194,8 +237,8 @@ const Rendu = env => {
   const agrandir = passe(uAg, `varying vec2 q;uniform sampler2D t;uniform vec2 px;uniform float k;vec3 l(float x,float y){return texture2D(t,q+vec2(x,y)*px).rgb;}
     void main(){vec3 c=l(0.,0.)*4.+(l(-1.,0.)+l(1.,0.)+l(0.,-1.)+l(0.,1.))*2.+l(-1.,-1.)+l(1.,-1.)+l(-1.,1.)+l(1.,1.);gl_FragColor=vec4(c*k/16.,1.);}`, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
   // Version légère (qualités 1 et 2) : on part directement au quart ; 4 lectures bien placées couvrent les 16 points
-  const LEGER = f => `varying vec2 q;uniform sampler2D t;uniform vec2 px;uniform float seuil,ec;
-    vec4 lit(float x,float y){vec3 c=min(texture2D(t,min(q*ec+vec2(x,y)*px,vec2(ec)-px*.5)).rgb,vec3(24.));${f ? 'float m=max(c.r,max(c.g,c.b));c*=smoothstep(seuil*.75,seuil*1.35,m)*max(0.,m-seuil*.7)/max(m,.001);return vec4(c,1.)/(1.+m*.6);' : 'return vec4(c,1.);'}}
+  const LEGER = f => `varying vec2 q;uniform sampler2D t;uniform vec2 px;uniform float seuil,ec;${SAIN}
+    vec4 lit(float x,float y){vec3 c=min(juste(texture2D(t,min(q*ec+vec2(x,y)*px,vec2(ec)-px*.5)).rgb),vec3(24.));${f ? 'float m=max(c.r,max(c.g,c.b));c*=smoothstep(seuil*.75,seuil*1.35,m)*max(0.,m-seuil*.7)/max(m,.001);return vec4(c,1.)/(1.+m*.6);' : 'return vec4(c,1.);'}}
     void main(){vec4 s=lit(-1.,-1.)+lit(1.,-1.)+lit(-1.,1.)+lit(1.,1.);gl_FragColor=vec4(s.rgb/s.a,1.);}`;
   const extraireL = passe(uTri, LEGER(true)), reduireL = passe(uTri, LEGER(false));
   const agrandirL = passe(uAg, 'varying vec2 q;uniform sampler2D t;uniform vec2 px;uniform float k;void main(){vec2 p=px*.75;gl_FragColor=vec4((texture2D(t,q+p).rgb+texture2D(t,q-p).rgb+texture2D(t,q+vec2(p.x,-p.y)).rgb+texture2D(t,q+vec2(-p.x,p.y)).rgb)*k*.25,1.);}', { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
@@ -207,8 +250,11 @@ const Rendu = env => {
 
   /* ---------- exposition : moyenne de 64 points, adoucie dans le temps (un seul pixel, sans relecture) ---------- */
   const uMes = { t: { value: null }, av: { value: null }, k: { value: 1 } };
-  const mesurer = passe(uMes, `uniform sampler2D t,av;uniform float k;void main(){float s=0.;for(int i=0;i<8;i++)for(int j=0;j<8;j++){vec3 c=texture2D(t,(vec2(float(i),float(j))+.5)/8.).rgb;s+=log(clamp(dot(c,vec3(.25,.65,.1)),.002,4.));}
-    gl_FragColor=vec4(mix(texture2D(av,vec2(.5)).r,s/64.,k),0.,0.,1.);}`);
+  // Un point invalide ne compte pas ; une mémoire invalide est oubliée ; sans aucun point valide, la mémoire est gardée
+  const mesurer = passe(uMes, `uniform sampler2D t,av;uniform float k;${SAIN}
+    void main(){float s=0.,n=0.;for(int i=0;i<8;i++)for(int j=0;j<8;j++){vec3 c=texture2D(t,(vec2(float(i),float(j))+.5)/8.).rgb;
+        if(fini(c.r)&&fini(c.g)&&fini(c.b)&&max(c.r,max(c.g,c.b))<30000.){s+=log(clamp(dot(c,vec3(.25,.65,.1)),.002,4.));n+=1.;}}
+      float a=texture2D(av,vec2(.5)).r;bool ok=fini(a)&&a>-6.5&&a<1.5;float v=n>0.?s/n:ok?a:-1.2;gl_FragColor=vec4(ok&&k<1.?mix(a,v,clamp(k,0.,1.)):v,0.,0.,1.);}`);
 
   /* ---------- passe finale ---------- */
   const uF = {
@@ -222,13 +268,13 @@ const Rendu = env => {
   /* Calculs faits une seule fois par vue, dans les trois sommets du triangle plein écran : visibilité du soleil,
      distance de mise au point, exposition. La passe finale n'a plus qu'à les relire. */
   const SOMMET_FIN = D => `${D}
-    varying vec2 q;varying float vS,vF,vE;uniform sampler2D tL;uniform vec3 sol;uniform vec2 foc;uniform float ex,cle;
+    varying vec2 q;varying float vS,vF,vE;uniform sampler2D tL;uniform vec3 sol;uniform vec2 foc;uniform float ex,cle;${SAIN}
     #ifdef PROFONDEUR
     ${PROF}
     #endif
     void main(){q=uv;gl_Position=vec4(position.xy,0.,1.);vS=0.;vF=10.;vE=ex;
       #ifdef EXPO
-      vE*=clamp(exp((cle-texture2D(tL,vec2(.5)).r)*.3),.8,1.35);
+      float me=texture2D(tL,vec2(.5)).r;if(fini(me))vE*=clamp(exp((cle-clamp(me,-7.,2.))*.3),.8,1.35);
       #endif
       #ifdef PROFONDEUR
       if(sol.z>.5){for(int i=0;i<16;i++){float r=sqrt((float(i)+.5)/16.)*.02,a=float(i)*2.39996;vec2 u=sol.xy+vec2(cos(a)*.6,sin(a))*r;if(u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.)vS+=step(2300.,prof(u))/16.;}}
@@ -244,9 +290,9 @@ const Rendu = env => {
     #else
     uniform vec4 rc;
     #endif
-    ${BRUIT}
+    ${BRUIT}${SAIN}
     float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
-    vec3 lire(vec2 s){vec3 c=texture2D(t,rc.xy+clamp(s,.001,.999)*rc.zw).rgb;return c.r+c.g+c.b>=0.?min(c,vec3(60.)):vec3(0.);}
+    vec3 lire(vec2 s){return sain(texture2D(t,rc.xy+clamp(s,.001,.999)*rc.zw).rgb,60.);}
     // Pellicule douce : les lumières fortes perdent leur couleur peu à peu, comme sur une photo
     vec3 pellicule(vec3 c){
       c=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104)*c;
@@ -380,6 +426,7 @@ const Rendu = env => {
       if(sale>0.){vec2 p=vec2(q.x*asp,q.y);float m=0.;for(int k=0;k<2;k++){float n=k==0?7.:17.;vec2 i=floor(p*n),f=fract(p*n)-.5;float h=hash(i+float(k)*31.),u=hash(i+5.7),r=.08+.3*u*u;m+=step(h,.4)*smoothstep(r,r*.35,length(f-(vec2(hash(i+1.3),hash(i+2.9))-.5)*.5))*(.35+.65*h);}
         c+=m*sale*(min(lum,vec3(2.))*.05+solC*vS*.075*exp(-length((q-sol.xy)*vec2(asp,1.))*1.6));}
       // tons : exposition, contraste autour du gris moyen, courbe filmique, teintes d'ombres et de lumières
+      if(!fini(c.r+c.g+c.b))c=lire(q); // un effet a déraillé : l'image nue plutôt que du noir
       c=max(c*vE*(1.-r2*(vign+coup*.9)),0.);c=.18*pow(c/.18+1e-5,vec3(cs.x));
       float m=max(c.r,max(c.g,c.b))+1e-5;vec3 vive=c/m*aces(vec3(m)).r,doux=film>0.?pellicule(c):vec3(0.);doux=mix(doux,c/m*max(doux.r,max(doux.g,doux.b)),.85*(1.-smoothstep(1.8,7.,m))); /* la teinte d'origine est gardée : l'orange ne vire pas au saumon */ c=mix(mix(aces(c),vive,cs.w*(1.-smoothstep(1.5,7.,m))),doux,film);
       float l=dot(c,vec3(.2126,.7152,.0722));c*=mix(ombre,clair,smoothstep(0.,.55,l));{float v=max(0.,c.g-max(c.r,c.b))*vert;c.r+=v*.55;c.g-=v*.3;} // herbe et feuillage : vert plus terreux
@@ -390,7 +437,7 @@ const Rendu = env => {
       #else
       c+=(grain-.5)/255.;
       #endif
-      gl_FragColor=vec4(c,1.);}`;
+      gl_FragColor=vec4(sain(c,1.),1.);}`;
   const finales = {}; // une version par combinaison d'effets
   function finale(d) {
     const k = JSON.stringify(d); if (finales[k]) return finales[k];
@@ -437,8 +484,8 @@ const Rendu = env => {
     for (const c of [0, 1]) dessiner(mats[c] = version(c), H[H.length - 1] || rtS); }
   // Place du soleil et de l'horizon dans la vue de la caméra
   function astre(cam) {
-    const u = uF.sol.value, d = TH0 && TH0.dir; cam.getWorldDirection(P3); const x = P3.x, z = P3.z, l = Math.hypot(x, z) || 1; P3.set(cam.position.x + x / l * 900, cam.position.y, cam.position.z + z / l * 900).project(cam); uF.hz.value = P3.y * .5 + .5;
-    if (!d || !amb.soleil[1]) { u.set(0, 0, 0); return; } P3.set(d[0], d[1], d[2]).normalize().multiplyScalar(1000).add(cam.position).project(cam); u.set(P3.x * .5 + .5, P3.y * .5 + .5, P3.z < 1 ? 1 : 0);
+    const u = uF.sol.value, d = TH0 && TH0.dir; cam.getWorldDirection(P3); const x = P3.x, z = P3.z, l = Math.hypot(x, z) || 1; P3.set(cam.position.x + x / l * 900, cam.position.y, cam.position.z + z / l * 900).project(cam); uF.hz.value = Number.isFinite(P3.y) ? P3.y * .5 + .5 : .5;
+    if (!d || !amb.soleil[1]) { u.set(0, 0, 0); return; } P3.set(d[0], d[1], d[2]).normalize().multiplyScalar(1000).add(cam.position).project(cam); u.set(P3.x * .5 + .5, P3.y * .5 + .5, P3.z < 1 ? 1 : 0); if (!Number.isFinite(u.x + u.y)) u.set(0, 0, 0);
   }
 
   /* ---------- mémoire de l'image précédente ---------- */
@@ -458,8 +505,8 @@ const Rendu = env => {
      Au premier passage, les carrosseries reflètent l'image d'ambiance ; après un saut de caméra, elles gardent l'ancien décor. Dans les deux cas,
      les faces sont prises une image sur deux, puis fondues : jamais six d'un coup en course. Au garage et dans les outils photo, tout est pris tout de suite. */
   const sonde = { cam: null, rt: null, pm: null, vieux: null, neuf: null, mix: null, face: -1, pos: new THREE.Vector3(1e9, 0, 0), pause: 0, k: 1, ici: new THREE.Vector3(1e9, 0, 0), vite: false };
-  const melange = passe({ a: { value: null }, b: { value: null }, k: { value: 1 } }, `varying vec2 q;uniform sampler2D a,b;uniform float k;
-    vec3 d(vec4 v){return v.rgb*exp2(v.a*255.-128.);}
+  const melange = passe({ a: { value: null }, b: { value: null }, k: { value: 1 } }, `varying vec2 q;uniform sampler2D a,b;uniform float k;${SAIN}
+    vec3 d(vec4 v){return juste(v.rgb*exp2(v.a*255.-128.));}
     void main(){vec3 c=mix(d(texture2D(a,q)),d(texture2D(b,q)),k);float m=max(max(c.r,c.g),c.b),f=clamp(ceil(log2(max(m,1e-6)))+128.,0.,255.);gl_FragColor=vec4(c/exp2(f-128.),f/255.);}`);
   function habillerAutos(t) { scene.children.forEach(g => { if (g.isGroup) g.children.forEach(m => { if (m.geometry && m.geometry.attributes.iSty && m.material.isMeshStandardMaterial && m.material.envMap !== t) { m.material.envMap = t; m.material.needsUpdate = true; } }); }); }
   function photographier(faces) {
@@ -494,10 +541,19 @@ const Rendu = env => {
     if (!chercher) habillerAutos(S.mix.texture);
   }
 
+  /* Caméra indéfinie (position, orientation ou champ NaN) : rien ne serait dessiné, l'écran resterait noir. On garde la dernière vue valable. */
+  const sures = new WeakMap(), somme = a => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
+  function assurer(cam) {
+    const p = cam.position, q = cam.quaternion, bon = Number.isFinite(p.x + p.y + p.z + q.x + q.y + q.z + q.w + somme(cam.projectionMatrix.elements)); let m = sures.get(cam);
+    if (bon) { if (!m) sures.set(cam, m = { p: p.clone(), q: q.clone(), P: cam.projectionMatrix.clone() }); else { m.p.copy(p); m.q.copy(q); m.P.copy(cam.projectionMatrix); } }
+    else { if (m) { p.copy(m.p); q.copy(m.q); cam.projectionMatrix.copy(m.P); } else { p.set(0, 60, 0); q.set(-.7071, 0, 0, .7071); cam.fov = 60; cam.clearViewOffset(); cam.updateProjectionMatrix(); } cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(true); }
+  }
+  const nombre = (v, d) => Number.isFinite(v) ? v : d; // une force ou une durée indéfinie resterait dans l'image pour toujours
+
   const api = {
     ambiance: () => amb, // réglages en cours, modifiables pour les essais
     render() {
-      const vues = env.views(), auto = R.autoClear, fin = !!rtAO, maintenant = performance.now(), dt = Math.min(.2, (maintenant - avant) / 1000); avant = maintenant; let air = false; preparer(); regler(); const seule = vues.length === 1 && vues[0].cam;
+      const vues = env.views(), auto = R.autoClear, fin = !!rtAO, maintenant = performance.now(), dt = Math.min(.2, (maintenant - avant) / 1000); avant = maintenant; let air = false; preparer(); regler(); const seule = vues.length === 1 && vues[0].cam; for (const v of vues) assurer(v.cam);
       memo.dt += (Math.max(.004, Math.min(.05, dt)) - memo.dt) * .15; if (!seule || neuf || memo.pos.distanceToSquared(seule.position) > 100) memo.ok = false;
       actualiserSonde(dt, seule);
       for (const v of vues) {
@@ -528,20 +584,20 @@ const Rendu = env => {
     oublier() { corriger(); compactOK = null; Object.assign(sonde, { cam: null, rt: null, pm: null, vieux: null, neuf: null, mix: null, neuve: true }); for (const k in finales) delete finales[k]; if (rtS) creer(); }, // après une perte du contexte WebGL
     // appelé une fois par image : TH = ambiance, speed 0..1, multi = écran partagé, cam = première caméra
     frame(TH, speed, multi, cam) {
-      if (TH !== TH0) { TH0 = TH; amb = AMBIANCES[nomAmbiance(TH)]; neuf = true; sonde.neuve = true; } mode = env.mode ? env.mode() : 'suivre'; vitesse = calme ? 0 : Math.pow(speed, 1.25);
+      if (TH !== TH0) { TH0 = TH; amb = AMBIANCES[nomAmbiance(TH)]; neuf = true; sonde.neuve = true; } mode = env.mode ? env.mode() : 'suivre'; vitesse = calme ? 0 : Math.pow(Math.max(0, nombre(speed, 0)), 1.25);
       const flou = mode === 'libre' ? (env.flou ? env.flou() : Rendu.flou) : 0; champ = mode === 'vitrine' || flou ? 1 : 0; uF.foc.value.set(typeof flou === 'number' && mode === 'libre' ? flou : 0, mode === 'vitrine' ? 7 : 80);
-      const V = (u, a) => u.value.set(a[0], a[1], a[2]), q = niveau > 2; uF.ex.value = TH.expo * amb.expo; uF.film.value = amb.film; uF.vert.value = amb.vert;
+      const V = (u, a) => u.value.set(a[0], a[1], a[2]), q = niveau > 2; uF.ex.value = nombre(TH.expo, 1) * nombre(amb.expo, 1); uF.film.value = amb.film; uF.vert.value = amb.vert;
       { const d = TH.dir, l = Math.hypot(...d), v = amb.voile; Air.sol.set([d[0] / l, d[1] / l, d[2] / l, 1]); Air.teinte.set(v[0]); Air.nappe.set([v[1], v[2], v[3]]); } uF.vit.value = vitesse; uF.capot.value = mode === 'capot' ? 1 : 0; uF.habit.value = mode === 'capot' ? (amb.habitacle || 1) - 1 : 0; uF.cle.value = Math.log(amb.cle); uF.vign.value = amb.vign * (multi ? .6 : 1); uF.reflet.value = amb.reflet; uF.hal.value = TH.bloom[0] * amb.halo * (q ? 1 : 1.22); uTri.seuil.value = hdr ? TH.bloom[2] : Math.min(.85, TH.bloom[2]);
       V(uF.ombre, amb.ombre); V(uF.clair, amb.clair); uF.cs.value.set(amb.contraste, amb.sat, amb.noir, amb.vif); uF.air.value.set(...amb.air[0]).multiplyScalar(amb.air[1]); uF.solC.value.set(...amb.soleil[0]).multiplyScalar(amb.soleil[1]);
       uF.chaleur.value = calme ? 0 : amb.chaleur; uF.sale.value = q ? amb.sale : 0; uF.etoile.value = amb.etoile;
       uAO.ray.value = amb.ao[1]; uAO.force.value = amb.ao[0]; V(uAO.teinte, amb.aoT);
     },
     // Éblouissement : la couleur couvre l'image puis s'efface en `duree` secondes (adouci si le système demande moins d'animations)
-    flash(couleur = '#ffffff', duree = .5) { const c = new THREE.Color(couleur); uF.fla.value.set(c.r, c.g, c.b, 0); Object.assign(voileF, { a: calme ? .3 : .85, b: 0, t: 0, d: Math.max(.05, duree), carre: true }); },
+    flash(couleur = '#ffffff', duree = .5) { const c = new THREE.Color(couleur); uF.fla.value.set(c.r, c.g, c.b, 0); Object.assign(voileF, { a: calme ? .3 : .85, b: 0, t: 0, d: Math.max(.05, nombre(duree, .5)), carre: true }); },
     // Fondu : vers = 1 couvre l'image, vers = 0 la découvre
-    fondu(couleur = '#000000', vers = 1, duree = .5) { const c = new THREE.Color(couleur), a = uF.fla.value.w; uF.fla.value.set(c.r, c.g, c.b, vers ? a : 1); Object.assign(voileF, { a: vers ? a : 1, b: vers, t: 0, d: Math.max(.02, duree), carre: false }); },
-    secousse(k = 1) { if (!calme) coup = Math.min(1.3, Math.max(coup, k)); },
-    elan(k = 1) { if (!calme) elan = Math.min(1.3, Math.max(elan, k)); },
+    fondu(couleur = '#000000', vers = 1, duree = .5) { const c = new THREE.Color(couleur), a = uF.fla.value.w; uF.fla.value.set(c.r, c.g, c.b, vers ? a : 1); Object.assign(voileF, { a: vers ? a : 1, b: vers, t: 0, d: Math.max(.02, nombre(duree, .5)), carre: false }); },
+    secousse(k = 1) { if (!calme) coup = Math.min(1.3, Math.max(coup, nombre(k, 0))); },
+    elan(k = 1) { if (!calme) elan = Math.min(1.3, Math.max(elan, nombre(k, 0))); },
   };
   return Rendu.actif = api;
 };
