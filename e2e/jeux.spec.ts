@@ -20,7 +20,8 @@ test("navigation vers « Tous les jeux », puis la fiche d'un jeu et retour au d
   for (const slug of SLUGS) await expect(main(page).locator(`a[href="/jeux/${slug}"]`)).toBeVisible();
   const cars = page.locator("section#jeux-de-voitures");
   await expect(cars.getByRole("heading", { level: 2, name: /Jeux de voitures/ })).toBeVisible();
-  await expect(cars.locator("a.game-card")).toHaveCount(2);
+  // D'autres specs rangent leur jeu de test dans ce dossier : on vérifie la présence des deux jeux, pas le nombre.
+  for (const slug of ["ghostline", "nordlys"]) await expect(cars.locator(`a[href="/jeux/${slug}"]`)).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /Hors dossier/ })).toBeVisible();
 
   await cars.getByRole("link", { name: /Ghostline/ }).click();

@@ -35,14 +35,16 @@ test.describe.configure({ mode: "serial" });
 
 const tag = Date.now().toString(36);
 
-test("un editor crée un jeu : visible dans le cube avec le lien de son site, sa fiche mène à ce site", async ({ page, request }) => {
+test("un editor crée un jeu : visible dans la liste et dans son dossier, sa fiche mène à son site", async ({ page, request }) => {
   const slug = `e2e-jeu-${tag}`;
   const site = `https://${slug}.exemple.test/`;
   await login(page, "editor@e2e.test");
   await createGame(page, slug, `Jeu E2E ${tag}`, site);
 
-  await page.goto("/?render=lite");
-  await expect(page.getByRole("link", { name: new RegExp(`Jeu E2E ${tag}`) })).toHaveAttribute("href", site);
+  for (const path of ["/jeux", "/?render=lite&dossier=jeux-de-voitures"]) {
+    await page.goto(path);
+    await expect(page.getByRole("link", { name: new RegExp(`Jeu E2E ${tag}`) })).toHaveAttribute("href", `/jeux/${slug}`);
+  }
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
   await page.goto(`/jeux/${slug}`);
   // Jeu non décrit et pas encore sorti : son adresse n'est présentée que comme son site. La description est échappée.
@@ -55,7 +57,7 @@ test("un editor crée un jeu : visible dans le cube avec le lien de son site, sa
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: `Dépublier Jeu E2E ${tag}` }).click();
   await expect(page.getByRole("button", { name: `Publier Jeu E2E ${tag}` })).toBeVisible();
-  await page.goto("/?render=lite");
+  await page.goto("/jeux");
   await expect(page.getByText(`Jeu E2E ${tag}`)).toHaveCount(0);
   expect((await request.get(`/jeux/${slug}`, { maxRedirects: 0 })).headers()["location"]).toBe("/jeux");
 });

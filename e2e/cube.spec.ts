@@ -142,7 +142,7 @@ test.describe("Cube Kalyos en 3D (WebGL logiciel)", () => {
       await page.mouse.click(x, y);
       await expect(page).toHaveURL(/dossier=jeux-de-voitures/);
       await expect(title).toHaveText("Jeux de voitures");
-      await expect(canvas).toHaveAttribute("data-items", "ghostline nordlys");
+      await expect(canvas).toHaveAttribute("data-items", /^ghostline nordlys/);
       await expect(page.locator("canvas")).toHaveAttribute("data-scene", "initiale"); // la scène n'est pas recréée
       await expect(home).toHaveAttribute("data-cube-inside", "true");
 
@@ -165,7 +165,7 @@ test.describe("Cube Kalyos en 3D (WebGL logiciel)", () => {
       const { page, home } = await open3d(browser, "/?render=3d&dossier=jeux-de-voitures");
       test.skip((await home.getAttribute("data-render-mode")) !== "3d", "WebGL indisponible dans ce navigateur");
       await expect(home).toHaveAttribute("data-cube-inside", "true");
-      await expect(page.locator(".cube-canvas")).toHaveAttribute("data-items", "ghostline nordlys");
+      await expect(page.locator(".cube-canvas")).toHaveAttribute("data-items", /^ghostline nordlys/);
       await page.locator(".cube-level").getByRole("link", { name: "Retour" }).click();
       await expect(page).toHaveURL(/\/\?render=3d$/);
       await expect(page.locator(".cube-level .level-title")).toBeFocused();

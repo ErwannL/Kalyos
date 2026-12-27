@@ -149,11 +149,11 @@ test("sans WebGL et avec prefers-reduced-motion : le site reste utilisable", asy
     await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toBeVisible();
     expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
 
-    // Parcours : navigation, lien direct vers le site d'un jeu, formulaire de newsletter utilisable.
+    // Parcours : navigation, fiche d'un jeu, formulaire de newsletter utilisable.
     await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Studio" }).click();
     await expect(page).toHaveURL(/\/studio$/);
     await page.goto("/");
-    await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toHaveAttribute("href", "https://ascendrya.com/");
+    await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toHaveAttribute("href", "/jeux/ascendrya");
     const email = page.getByRole("textbox", { name: "Adresse e-mail" });
     await email.fill("recette@exemple.test");
     await expect(email).toHaveValue("recette@exemple.test");

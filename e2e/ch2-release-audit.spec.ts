@@ -52,7 +52,7 @@ test("release avec un faux secret : le lien GitHub est désactivé automatiqueme
   await page.getByRole("button", { name: "Créer le jeu" }).click();
   await expect(page).toHaveURL(/\/admin\/jeux$/);
 
-  await page.goto("/?render=lite");
+  await page.goto(`/jeux/${SLUG}`);
   await expect(page.getByRole("link", { name: new RegExp(`Voir le code de ${NAME}`) })).toHaveAttribute("href", `https://github.com/${REPO}`);
 
   // Webhook de release signé pour ce repo : l'audit automatique tourne après la réponse.
@@ -70,17 +70,17 @@ test("release avec un faux secret : le lien GitHub est désactivé automatiqueme
   });
   expect(res.status()).toBe(200);
 
-  // Le bouton disparaît de l'accueil.
+  // Le bouton disparaît de la fiche.
   await expect
     .poll(
       async () => {
-        await page.goto("/?render=lite");
+        await page.goto(`/jeux/${SLUG}`);
         return page.getByRole("link", { name: new RegExp(`Voir le code de ${NAME}`) }).count();
       },
       { timeout: 30_000, intervals: [500, 1000, 2000] },
     )
     .toBe(0);
-  await expect(page.getByText(NAME)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: NAME })).toBeVisible();
 
   // L'admin montre le refus avec le motif « secret », et la case du jeu est décochée.
   await page.goto("/admin/liens-github");
