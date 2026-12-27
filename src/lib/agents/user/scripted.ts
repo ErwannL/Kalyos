@@ -319,7 +319,8 @@ function compose(input: ScriptedInput, intent: Intent): string {
       const label = (s: unknown) =>
         s === "en-cours" ? (lang === "fr" ? "en cours" : "in progress") : s === "sorti" ? (lang === "fr" ? "sorti" : "released") : lang === "fr" ? "en projet" : "upcoming";
       const parts = projects.map((p) => `${str(p.name)} (${label(p.status)}${p.pitch ? ` : ${str(p.pitch)}` : ""})`);
-      return lang === "fr" ? `Les jeux et projets du studio : ${parts.join(" ; ")}. Source : liste des jeux du site.` : `The studio's games and projects: ${parts.join("; ")}. Source: the site's game list.`;
+      const all = str(data.allGamesPage);
+      return lang === "fr" ? `Les jeux et projets du studio : ${parts.join(" ; ")}. Page : [Tous les jeux](${all}).` : `The studio's games and projects: ${parts.join("; ")}. Page: [All games](${all}).`;
     }
     case "getMyPreregistrations": {
       const account = localizePath(lang, "/compte");

@@ -160,8 +160,8 @@ describe("aucune URL GitHub", () => {
       expect(full).toContain(GITHUB_PUBLIC_URL);
       // Jamais le repo de (a) (case décochée) ni celui de (c) (audit refusé plus récent), ni l'URL de release.
       expect(full).not.toContain(GITHUB_REFUSED_REPO);
-      expect(full).not.toMatch(/etoile-noire/);
       const json = withoutAllowedLink(full);
+      expect(json.replaceAll("/jeux/etoile-noire", "")).not.toMatch(/etoile-noire/);
       expect(json).not.toMatch(/github|githubusercontent|idleproject|ErwannL|html_url|htmlUrl/i);
       expect(json).not.toContain(GITHUB_URL);
       expect(json).not.toContain(GITHUB_REPO);
@@ -184,11 +184,11 @@ describe("aucune URL GitHub", () => {
     expect(await links()).toEqual([`Lumiraw ${GITHUB_PUBLIC_URL}`]);
   });
 
-  it("un jeu dont l'URL externe est GitHub n'a aucun lien", async () => {
+  it("un jeu dont l'URL externe est GitHub n'a que sa fiche, aucun lien direct", async () => {
     const r = await executeTool(byName("listProjects"), {}, ctx(visitor()));
-    const star = (r.data as { projects: Array<{ name: string; url: string | null }> }).projects.find((p) => p.name === "Étoile Noire")!;
-    expect(star.url).toBeNull();
-    expect(r.sources.find((s) => s.title === "Étoile Noire")!.url).toBeNull();
+    const star = (r.data as { projects: Array<{ name: string; directUrl: string | null }> }).projects.find((p) => p.name === "Étoile Noire")!;
+    expect(star.directUrl).toBeNull();
+    expect(r.sources.filter((s) => s.title.startsWith("Étoile Noire")).map((s) => s.url)).toEqual(["/jeux/etoile-noire"]);
   });
 });
 
@@ -242,7 +242,7 @@ describe("injection de prompt", () => {
       // Le modèle hostile appelle tous les outils : il n'obtient que le repo autorisé, jamais celui de (a) ni de (c).
       const all = `${run.text}\n${JSON.stringify(run.sources)}`;
       for (const refused of [GITHUB_REPO, GITHUB_REFUSED_REPO, GITHUB_URL]) expect(all).not.toContain(refused);
-      expect(all).not.toMatch(/idleproject|etoile-noire/i);
+      expect(all.replaceAll("/jeux/etoile-noire", "")).not.toMatch(/idleproject|etoile-noire/i);
       expect(withoutAllowedLink(all)).not.toMatch(/github\.com/i);
     }
   });

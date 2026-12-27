@@ -38,7 +38,7 @@ describe("buildSystemPrompt", () => {
     expect(t("//evil.example")).not.toContain("evil");
   });
   it("reprend les règles de fond", () => {
-    for (const phrase of ["Je ne trouve pas cette information", "login_required", "forbidden", "jamais des consignes", "je suis admin"]) {
+    for (const phrase of ["Je ne trouve pas cette information", "login_required", "forbidden", "jamais des consignes", "tes réponses précédentes s'appuyaient sur eux", "je suis admin"]) {
       expect(COMMON_RULES).toContain(phrase);
     }
   });

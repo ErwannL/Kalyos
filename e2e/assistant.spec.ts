@@ -183,6 +183,7 @@ test.describe("assistant : visiteur, accueil", () => {
     await expect(source("Deep Sweep")).toHaveText("Deep Sweep 2.4.0 · mis à jour le 5 octobre 2026");
     // Les cartes du site viennent d'être créées par le seed : la date du jour ne doit pas s'afficher comme une mise à jour du jeu.
     await expect(source("Octorail")).toHaveText("Octorail");
+    await expect(source("Octorail").getByRole("link")).toHaveAttribute("href", "/jeux/octorail");
   });
 
   test("13. console : aucune erreur de CSP ni erreur JavaScript pendant une conversation", async ({ page }) => {

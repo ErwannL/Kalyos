@@ -100,9 +100,9 @@ describe("pertinence", () => {
     expect(r.every((p) => p.excerpt.length <= MAX_EXCERPT_CHARS)).toBe(true);
   });
 
-  it("une question sur un jeu renvoie sa fiche avec son URL publique externe", async () => {
+  it("une question sur un jeu renvoie l'adresse de sa fiche", async () => {
     const r = await searchKnowledge(db, "Ascendrya", { lang: "fr" });
-    expect(r[0]).toMatchObject({ kind: "game", title: "Ascendrya", url: "https://ascendrya.com/" });
+    expect(r[0]).toMatchObject({ kind: "game", title: "Ascendrya", url: "/jeux/ascendrya" });
   });
 });
 
@@ -123,7 +123,7 @@ describe("contenu non public", () => {
       expect(all(r), q).not.toMatch(/github|idleproject|ErwannL/i);
     }
     const star = await searchKnowledge(db, "Étoile Noire exploration spatiale", { lang: "fr" });
-    expect(star[0]).toMatchObject({ kind: "game", url: null });
+    expect(star[0]).toMatchObject({ kind: "game", url: "/jeux/etoile-noire" });
   });
 
   it("un projet provisoire n'expose pas son accroche", async () => {
@@ -183,7 +183,7 @@ describe("mise à jour sans redéploiement", () => {
     await add(101, {});
     const r = await searchKnowledge(db, "grimoire des anciens Ascendrya", { lang: "fr" });
     expect(r[0]).toMatchObject({ kind: "release", title: "Ascendrya v1.4.0" });
-    expect(r[0]!.url).toBe("https://ascendrya.com/");
+    expect(r[0]!.url).toBe("/jeux/ascendrya");
   });
 
   it("dépublier un jeu retire sa fiche et ses releases", async () => {

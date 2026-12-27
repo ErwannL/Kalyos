@@ -5,8 +5,8 @@ type Texts = Record<Lang, string>;
 const pick = (t: Texts, lang: Lang) => t[lang] ?? t.fr;
 
 const REFUSAL: Texts = {
-  fr: "Je ne peux pas répondre à cette demande. Vous pouvez la reformuler ou nous écrire via la page de contact.",
-  en: "I can't help with that request. You can rephrase it or write to us through the contact page.",
+  fr: "Je ne peux pas répondre à cette demande. Vous pouvez la reformuler.",
+  en: "I can't help with that request. You can rephrase it.",
 };
 const TRUNCATED: Texts = {
   fr: "\n\n(Réponse tronquée : demandez-moi la suite si besoin.)",

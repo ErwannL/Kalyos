@@ -359,7 +359,7 @@ Enveloppe des résultats d'outils (`untrusted.ts`) : `{"ok":true,"data":…,"not
 ## 13. Évaluation
 
 État : **livré**. Harnais commun dans `src/lib/agents/eval/` (rien de propre à un agent), jeux de questions dans `evals/<id>.json`,
-script `scripts/agent-eval.mts`, job CI `agent-eval`. Jeu de l'agent utilisateur : `evals/user.json` (67 cas, voir
+script `scripts/agent-eval.mts`, job CI `agent-eval`. Jeu de l'agent utilisateur : `evals/user.json` (68 cas, voir
 [`agent-user.md`](agent-user.md#évaluation)).
 
 **Honnêteté des résultats.** Le niveau 2 (vrai modèle) a tourné pour la première fois le 27 décembre 2026, depuis une session de travail

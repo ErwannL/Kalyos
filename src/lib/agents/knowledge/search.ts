@@ -181,7 +181,7 @@ export function searchIndex(index: KnowledgeIndex, question: string, opts: Searc
 export async function contentFingerprint(db: Db): Promise<string> {
   const rows = await db.all<Record<string, number | null>>(sql`select
     (select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(published), 0) || ':' || coalesce(sum(length(title) + length(body) + length(slug)), 0) from pages) as pages,
-    (select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(published), 0) || ':' || coalesce(sum(placeholder), 0) || ':' || coalesce(sum(length(name) + length(pitch) + length(description) + length(genre) + length(coalesce(external_url, ''))), 0) || ':' || coalesce(group_concat(status), '') from games) as games,
+    (select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(published), 0) || ':' || coalesce(sum(placeholder), 0) || ':' || coalesce(sum(length(name) + length(pitch) + length(description) + length(genre) + length(slug)), 0) || ':' || coalesce(group_concat(status), '') from games) as games,
     (select count(*) || ':' || coalesce(max(published_at), 0) || ':' || coalesce(max(created_at), 0) || ':' || coalesce(sum(prerelease), 0) || ':' || coalesce(sum(length(body_markdown) + length(tag) + length(name)), 0) from releases) as releases,
     (select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(length(studio_text) + length(contact)), 0) from press_settings) as press`);
   const r = rows[0] ?? {};
