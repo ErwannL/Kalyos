@@ -18,7 +18,13 @@ G=games.unicorn-geological.ts.net
 export JEUX_PUBLIC_IP=127.0.0.1 JEUX_PUBLIC_TRIES=1 JEUX_RENAME_TRIES=2
 F=/run/faux-tailscale.json
 step() { echo; echo "== $*"; }
-die() { echo "ÉCHEC : $*"; journalctl -u caddy -u tailscale-jeux -n 40 -o cat --no-pager || true; exit 1; }
+die() {
+  echo "ÉCHEC : $*"
+  journalctl -u caddy -u tailscale-jeux -n 40 -o cat --no-pager || true
+  # Le décor d'essai à part, avec les ports tenus : un frontal qui ne démarre pas ne disait pas pourquoi.
+  journalctl -u 'essai-*' -n 40 --no-pager || true; ss -ltnp || true
+  exit 1
+}
 refuse() { bash "$HERE/install.sh" "$@" && die "install.sh aurait dû refuser"; [ "$(funnel)" = "$AVANT" ] || die "ancienne adresse changée : $(funnel)"; [ "$(liens)" = "$LIENS" ] || die "liens changés"; }
 funnel() { node -p 'const h = JSON.parse(require("fs").readFileSync(process.argv[1])).games; Object.keys(h).sort().map((k) => k + " " + h[k]).join(", ")' $F; }
 liens() { runuser -u kalyos -- node --disable-warning=ExperimentalWarning -p 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).prepare("SELECT slug || char(32) || external_url AS c FROM games WHERE slug IN (\x27ghostline\x27, \x27deep-sweep\x27, \x27octorail\x27, \x27tuer-hier\x27, \x27lumiraw\x27) ORDER BY sort_order").all().map((r) => r.c).join("\n")' /srv/kalyos/data/kalyos.db; }
