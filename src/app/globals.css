@@ -774,6 +774,91 @@ a.game-card:hover .game-card-status::before {
   }
 }
 
+/* Carte d'un dossier : mêmes colonnes qu'un jeu, onglet et bord os. */
+.folder-card {
+  --card-accent: var(--bone);
+  border-left: 4px solid var(--bone);
+}
+
+.folder-card .game-card-status {
+  justify-self: start;
+  padding: 0.1rem 0.9rem 0.1rem 0.5rem;
+  background: var(--bone);
+  color: var(--ink);
+  clip-path: polygon(0 0, calc(100% - 0.6rem) 0, 100% 100%, 0 100%);
+}
+
+.folder-card .game-card-status::before {
+  content: none;
+}
+
+/* En-tête d'un niveau : retour, chemin, nom et nombre de jeux. */
+.level-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  font-family: var(--f-mono);
+  font-size: 0.85rem;
+}
+
+.level-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--bone);
+  background: var(--ink);
+  color: var(--bone);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.level-back:hover {
+  background: var(--bone);
+  color: var(--ink);
+}
+
+.level-trail {
+  color: var(--bone-3);
+}
+
+.level-title {
+  margin: 0;
+  font-family: var(--f-display);
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1.05;
+}
+
+h2.level-title {
+  margin: 0;
+}
+
+/* À l'accueil, « Nos jeux » sort de la colonne comme les autres titres de section. */
+@media (min-width: 80rem) {
+  .section h2.level-title:first-child {
+    margin-left: -3.5rem;
+  }
+}
+
+.level-count {
+  color: var(--phosphor);
+  white-space: nowrap;
+}
+
+/* Grand titre (version légère) : le nombre de jeux s'aligne sur son pied. */
+h2.level-title ~ .level-count {
+  align-self: flex-end;
+  padding-bottom: 0.35rem;
+}
+
+/* Dans un dossier, le numéro de section se glisserait entre le retour et le nom. */
+.numbered .level-back ~ h2.level-title::before {
+  content: none;
+}
+
 /* Fiche d'un jeu : étiquette de statut façon fiche technique */
 article.section > .game-card-status {
   display: inline-block;
@@ -1755,24 +1840,7 @@ button,
   text-decoration: underline;
 }
 
-/* ch2 liens : bouton « Voir sur GitHub » et état d'audit dans l'admin */
-.game-card-github {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin: 0.5rem 0 1rem;
-  padding: 0 1rem;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.game-card-github:hover,
-.game-card-github:focus-visible {
-  text-decoration: underline;
-}
-
+/* ch2 liens : état d'audit dans l'admin */
 .admin-audit-status,
 .admin-hint {
   margin: 0.25rem 0 0.75rem;

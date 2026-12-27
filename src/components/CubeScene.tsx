@@ -15,17 +15,20 @@ import {
 import { layoutPanels, panelCenter, type Box, type HudBoxes } from "@/lib/cube/layout";
 import {
   drawBlankFace,
+  drawCompactFolderPanel,
   drawCompactPanel,
   drawFace,
+  drawFolderPanel,
   drawGrid,
   drawPanel,
   type FaceSpec,
+  type FolderPanelSpec,
   type PanelSpec,
 } from "@/lib/cube/textures";
 import { loadCubeFonts, readPaletteFromDocument, type CubeFonts } from "@/lib/cube/theme";
 
-/** `href` : site du projet ; `null` pour un projet provisoire (panneau affiché, non cliquable). */
-export type CubePanel = { slug: string; href: string | null; spec: PanelSpec };
+/** Panneau du niveau ouvert : un jeu ou un dossier. */
+export type CubePanel = { kind: "game"; slug: string; spec: PanelSpec } | { kind: "folder"; slug: string; spec: FolderPanelSpec };
 
 type Props = {
   trackRef: RefObject<HTMLElement | null>;
@@ -38,6 +41,7 @@ type Props = {
   onState: (s: { face: number; inside: boolean }) => void;
   onProgress: (p: number) => void;
   onOpenGame: (slug: string) => void;
+  onOpenFolder: (slug: string) => void;
   /** Clic sur la face posée devant la caméra (0 à 4) : son appel à l'action est peint dans la texture. */
   onFaceClick: (face: number) => void;
   onLowFps: () => void;
@@ -67,17 +71,19 @@ function readHud(host: HTMLElement, hud: HTMLElement | null): HudBoxes {
   // Bouton flottant de l'assistant : hors du bandeau et fixe à l'écran, dont la scène occupe le bas une fois collée.
   const launcher = hud ? toBox(document.querySelector(".agent-launcher")?.getBoundingClientRect(), 0, window.innerHeight - host.clientHeight) : null;
   return {
-    top: Math.max(0, ...boxes(".cube-wordmark", ".cube-counter").map((b) => b.bottom)),
+    top: Math.max(0, ...boxes(".cube-wordmark", ".cube-counter", ".cube-level").map((b) => b.bottom)),
     bottom: box(".cube-caption--inside")?.top ?? host.clientHeight,
     sides: [...boxes(".cube-dots", ".cube-bar"), ...(launcher ? [launcher] : [])],
   };
 }
 
 type SceneInput = Pick<Props, "faces" | "panels" | "watchFps"> & {
-  cb: { current: Pick<Props, "onState" | "onProgress" | "onOpenGame" | "onFaceClick" | "onLowFps"> };
+  cb: { current: Pick<Props, "onState" | "onProgress" | "onOpenGame" | "onOpenFolder" | "onFaceClick" | "onLowFps"> };
 };
 
-function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | null, fonts: CubeFonts, { faces, panels, watchFps, cb }: SceneInput): () => void {
+type Scene = { dispose: () => void; show: (panels: CubePanel[]) => void };
+
+function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | null, fonts: CubeFonts, { faces, panels, watchFps, cb }: SceneInput): Scene {
   // Mode capture (vidéos) : pas de boucle temps réel ni d'aimantation, une image est dessinée à chaque setTime(t).
   const capture = isCaptureActive();
   const palette = readPaletteFromDocument();
@@ -172,19 +178,43 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
   // Plan unité, mis à la taille de la carte ; la texture est dessinée par `layout`, qui connaît la taille de l'écran.
   const panelGeo = new THREE.PlaneGeometry(1, 1);
   disposables.push(panelGeo);
-  const panelMeshes: THREE.Mesh[] = [];
-  const panelMats: THREE.MeshBasicMaterial[] = [];
-  const panelCanvases: HTMLCanvasElement[] = [];
-  panels.forEach(() => {
-    const canvas = document.createElement("canvas");
-    const mat = new THREE.MeshBasicMaterial({ map: makeTexture(canvas) });
-    disposables.push(mat);
-    const mesh = new THREE.Mesh(panelGeo, mat);
-    interior.add(mesh);
-    panelMeshes.push(mesh);
-    panelMats.push(mat);
-    panelCanvases.push(canvas);
-  });
+  // Panneaux du niveau ouvert : remplacés, avec leurs textures, à chaque changement de dossier.
+  let items: CubePanel[] = [];
+  let panelMeshes: THREE.Mesh[] = [];
+  let panelMats: THREE.MeshBasicMaterial[] = [];
+  let panelCanvases: HTMLCanvasElement[] = [];
+  /** Apparition des panneaux d'un nouveau niveau, de 0 à 1. */
+  let intro = 1;
+  let hovered = -1;
+  /** Taille de carte courante, en pixels ; `drawn` : format et taille des textures déjà dessinées. */
+  const panelSize = { w: 1, h: 1, drawn: "" };
+  const clearLevel = () => {
+    interior.clear();
+    panelMats.forEach((m) => {
+      m.map?.dispose();
+      m.dispose();
+    });
+  };
+  const setLevel = (next: CubePanel[]) => {
+    clearLevel();
+    items = next;
+    panelCanvases = next.map(() => document.createElement("canvas"));
+    panelMats = panelCanvases.map((canvas) => {
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = maxAniso;
+      // Transparent : l'onglet d'un dossier laisse voir la pièce, et le niveau apparaît en fondu.
+      return new THREE.MeshBasicMaterial({ map, transparent: true });
+    });
+    panelMeshes = panelMats.map((mat) => {
+      const mesh = new THREE.Mesh(panelGeo, mat);
+      interior.add(mesh);
+      return mesh;
+    });
+    hovered = -1;
+    panelSize.drawn = "";
+    host.dataset.items = next.map((p) => p.slug).join(" ");
+  };
 
   // --- Orientations cibles de chaque face (face -> devant la caméra).
   const Q: THREE.Quaternion[] = [];
@@ -202,7 +232,6 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const hits: THREE.Intersection[] = [];
-  let hovered = -1;
   let faceHovered = false;
   let camZ0 = 8;
   let trackTop = 0;
@@ -211,13 +240,12 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
   let lastFace = -1;
   let lastInside = false;
 
-  /** Taille de carte courante, en pixels ; `drawn` : format et taille des textures déjà dessinées. */
-  const panelSize = { w: 1, h: 1, drawn: "" };
   const scalePanels = () => {
-    panelMeshes.forEach((m, i) => {
-      const k = i === hovered ? 1.07 : 1;
-      m.scale.set(panelSize.w * k, panelSize.h * k, 1);
-    });
+    for (let i = 0; i < panelMeshes.length; i++) {
+      const k = (i === hovered ? 1.07 : 1) * (0.92 + 0.08 * intro);
+      panelMeshes[i]!.scale.set(panelSize.w * k, panelSize.h * k, 1);
+      panelMats[i]!.opacity = intro;
+    }
   };
   const placePanels = (width: number, height: number) => {
     const n = panelMeshes.length;
@@ -241,11 +269,15 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
     const drawn = l.format === "portrait" ? "portrait" : `${l.w}x${l.h}x${l.textScale}`;
     if (drawn === panelSize.drawn) return;
     panelSize.drawn = drawn;
-    panels.forEach((pn, i) => {
+    items.forEach((pn, i) => {
       const canvas = panelCanvases[i]!;
       const map = panelMats[i]!.map!;
-      if (l.format === "portrait") drawPanel(canvas, pn.spec, palette, fonts);
-      else drawCompactPanel(canvas, pn.spec, palette, fonts, { w: l.w, h: l.h, textScale: l.textScale, dpr: 2 });
+      const size = { w: l.w, h: l.h, textScale: l.textScale, dpr: 2 };
+      if (pn.kind === "game") {
+        if (l.format === "portrait") drawPanel(canvas, pn.spec, palette, fonts);
+        else drawCompactPanel(canvas, pn.spec, palette, fonts, size);
+      } else if (l.format === "portrait") drawFolderPanel(canvas, pn.spec, palette, fonts);
+      else drawCompactFolderPanel(canvas, pn.spec, palette, fonts, size);
       // Une carte compacte est affichée à peu près à sa taille : les réductions successives (mipmaps) la rendraient floue.
       map.generateMipmaps = l.format === "portrait";
       map.minFilter = l.format === "portrait" ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
@@ -284,8 +316,10 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
     cur.zoom += (tgt.zoom - cur.zoom) * k;
     cur.mx += (tgt.mx - cur.mx) * k;
     cur.my += (tgt.my - cur.my) * k;
+    intro = Math.min(1, intro + dt / 0.22);
   };
   const settled = () =>
+    intro >= 1 &&
     Math.abs(tgt.pos - cur.pos) < 0.0006 &&
     Math.abs(tgt.zoom - cur.zoom) < 0.0006 &&
     Math.abs(tgt.mx - cur.mx) < 0.0006 &&
@@ -308,6 +342,7 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
     edgeMat.opacity = 1 - smooth(z, 0.1, 0.35);
     room.visible = z > 0.2;
     interior.visible = z > 0.2;
+    scalePanels();
   };
 
   const frame = (now: number) => {
@@ -373,14 +408,14 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
     const r = host.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
   };
-  /** Panneau cliquable (projet avec site) sous le pointeur, ou -1. */
+  /** Panneau sous le pointeur, ou -1. */
   const pick = (): number => {
     raycaster.setFromCamera(ndc, camera);
     hits.length = 0;
     raycaster.intersectObjects(panelMeshes, false, hits);
     const hit = hits[0];
     const idx = hit ? panelMeshes.indexOf(hit.object as THREE.Mesh) : -1;
-    return idx >= 0 && panels[idx]?.href ? idx : -1;
+    return idx;
   };
   /**
    * Face posée devant la caméra et sous le pointeur, ou -1. Seulement cube fermé et au repos sur une face : le texte
@@ -428,19 +463,33 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
   const onClick = (e: MouseEvent) => {
     setNdc(e);
     if (cur.zoom >= 0.95) {
-      const pn = panels[pick()];
-      if (pn) cb.current.onOpenGame(pn.slug);
+      // Pendant l'apparition d'un niveau, le second clic d'un double-clic n'ouvre rien.
+      if (intro < 1) return;
+      const pn = items[pick()];
+      if (pn?.kind === "game") cb.current.onOpenGame(pn.slug);
+      else if (pn) cb.current.onOpenFolder(pn.slug);
       return;
     }
     const face = pickFace();
     if (face >= 0) cb.current.onFaceClick(face);
   };
 
+  setLevel(panels);
+  const show = (next: CubePanel[]) => {
+    if (next === items) return;
+    setLevel(next);
+    intro = capture ? 1 : 0;
+    placePanels(host.clientWidth || 1, host.clientHeight || 1);
+    apply();
+    host.style.cursor = "";
+    if (capture) renderer.render(scene, camera);
+    else invalidate();
+  };
+
   const ro = new ResizeObserver(resize);
   ro.observe(host);
   ro.observe(track);
-  const caption = hud?.querySelector(".cube-caption--inside");
-  if (caption) ro.observe(caption);
+  for (const el of hud?.querySelectorAll(".cube-level, .cube-caption--inside") ?? []) ro.observe(el);
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   host.addEventListener("click", onClick);
@@ -474,7 +523,7 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
       })
     : null;
 
-  return () => {
+  const dispose = () => {
     unregisterCapture?.();
     running = false;
     cancelAnimationFrame(raf);
@@ -484,11 +533,13 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
     window.removeEventListener("pointermove", onPointerMove);
     host.removeEventListener("click", onClick);
     document.removeEventListener("visibilitychange", onVisibility);
+    clearLevel();
     disposables.forEach((d) => d.dispose());
     renderer.dispose();
     renderer.forceContextLoss();
     renderer.domElement.remove();
   };
+  return { dispose, show };
 }
 
 /**
@@ -496,12 +547,20 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
  * une boucle d'images ne tourne que tant que l'animation n'a pas rejoint sa cible.
  * Aucune allocation dans la boucle (vecteurs, quaternions et tableaux préalloués).
  */
-export default function CubeScene({ trackRef, hudRef, faces, panels, watchFps, onState, onProgress, onOpenGame, onFaceClick, onLowFps }: Props) {
+export default function CubeScene({ trackRef, hudRef, faces, panels, watchFps, onState, onProgress, onOpenGame, onOpenFolder, onFaceClick, onLowFps }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const cb = useRef({ onState, onProgress, onOpenGame, onFaceClick, onLowFps });
+  const cb = useRef({ onState, onProgress, onOpenGame, onOpenFolder, onFaceClick, onLowFps });
   useEffect(() => {
-    cb.current = { onState, onProgress, onOpenGame, onFaceClick, onLowFps };
+    cb.current = { onState, onProgress, onOpenGame, onOpenFolder, onFaceClick, onLowFps };
   });
+
+  // Changement de dossier : la scène reste, seuls ses panneaux changent. La référence sert si la scène n'est pas encore prête.
+  const sceneRef = useRef<Scene | null>(null);
+  const panelsRef = useRef(panels);
+  useEffect(() => {
+    panelsRef.current = panels;
+    sceneRef.current?.show(panels);
+  }, [panels]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -509,21 +568,21 @@ export default function CubeScene({ trackRef, hudRef, faces, panels, watchFps, o
     if (!host || !track) return;
     // Les textures sont dessinées avec Fraunces / JetBrains Mono : on attend leur chargement avant le premier rendu.
     let cancelled = false;
-    let dispose: (() => void) | undefined;
     // Recette #285 : si le contexte WebGL ne peut finalement pas être créé (pilote, limite de contextes) ou si la scène
     // échoue à l'initialisation, on bascule en version légère au lieu de laisser un fond vide.
     void loadCubeFonts()
       .then((fonts) => {
-        if (!cancelled) dispose = initScene(host, track, hudRef.current, fonts, { faces, panels, watchFps, cb });
+        if (!cancelled) sceneRef.current = initScene(host, track, hudRef.current, fonts, { faces, panels: panelsRef.current, watchFps, cb });
       })
       .catch(() => {
         if (!cancelled) cb.current.onLowFps();
       });
     return () => {
       cancelled = true;
-      dispose?.();
+      sceneRef.current?.dispose();
+      sceneRef.current = null;
     };
-    // Les props de contenu sont stables pendant la vie de la scène (elle est remontée si le mode change).
+    // Les faces sont stables pendant la vie de la scène (remontée si le mode change) ; les panneaux passent par `show`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

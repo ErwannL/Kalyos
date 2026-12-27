@@ -1,22 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { PANEL_MARGIN, PORTRAIT_MIN_W, ROOM_HALF_W, freeAreas, layoutPanels, panelCenter, type Box, type HudBoxes, type PanelLayout } from "./layout";
 
-/** Bandeaux relevés dans le navigateur (pixels), légende avec trois liens GitHub comprise. */
+/** Bandeaux relevés dans le navigateur (pixels) : en-tête du niveau en haut, bouton « Voir les jeux » en bas. */
 const SCREENS: Record<string, { w: number; h: number; hud: HudBoxes }> = {
   "téléphone 320 × 568": {
     w: 320,
     h: 568,
-    hud: { top: 32, bottom: 372, sides: [{ left: 84, top: 32, right: 304, bottom: 83 }, { left: 84, top: 78, right: 304, bottom: 80 }] },
+    hud: { top: 136, bottom: 506, sides: [{ left: 84, top: 35, right: 304, bottom: 89 }, { left: 84, top: 79, right: 304, bottom: 81 }] },
   },
   "téléphone 390 × 664": {
     w: 390,
     h: 664,
-    hud: { top: 33, bottom: 536, sides: [{ left: 154, top: 33, right: 374, bottom: 84 }, { left: 154, top: 81, right: 374, bottom: 83 }] },
+    hud: { top: 136, bottom: 602, sides: [{ left: 154, top: 38, right: 374, bottom: 91 }, { left: 154, top: 82, right: 374, bottom: 84 }] },
   },
   "téléphone couché 740 × 360": {
     w: 740,
     h: 360,
-    hud: { top: 40, bottom: 295, sides: [{ left: 666, top: 43, right: 710, bottom: 259 }] },
+    hud: { top: 52, bottom: 300, sides: [{ left: 666, top: 47, right: 710, bottom: 263 }] },
   },
   "téléphone couché, sans lien GitHub, bouton de l'assistant plus haut que la légende": {
     w: 740,
@@ -31,7 +31,7 @@ const SCREENS: Record<string, { w: number; h: number; hud: HudBoxes }> = {
   "ordinateur 1280 × 760": {
     w: 1280,
     h: 760,
-    hud: { top: 48, bottom: 622, sides: [{ left: 1012, top: 58, right: 1232, bottom: 102 }, { left: 1008, top: 125, right: 1232, bottom: 127 }] },
+    hud: { top: 120, bottom: 690, sides: [{ left: 1012, top: 63, right: 1232, bottom: 117 }, { left: 1008, top: 127, right: 1232, bottom: 129 }] },
   },
 };
 

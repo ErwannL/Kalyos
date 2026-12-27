@@ -69,12 +69,21 @@ export const fr = {
     pressTitle: "Presse",
     pressIntro: "Présentation du studio, fiches des jeux, kit de presse et contact.",
     pressMore: "Ouvrir l'espace presse",
+    level: {
+      /** Début du chemin d'un dossier. */
+      root: "Jeux",
+      back: "Retour",
+      folder: "Dossier",
+      games: (n: number) => `${n} ${n > 1 ? "jeux" : "jeu"}`,
+      seeAll: (n: number) => (n > 1 ? `Voir les ${n} jeux` : "Voir le jeu"),
+      open: (name: string, count: number) => `Ouvrir le dossier ${name}, ${count} ${count > 1 ? "jeux" : "jeu"}`,
+    },
     cube: {
       region: "Cube Kalyos : navigation par sections",
       progress: "Progression dans le cube",
       scrollHint: "Faites défiler",
       insideTitle: "À l'intérieur",
-      insideHint: "Cliquez sur un projet pour ouvrir son site",
+      insideHint: "Ouvrez un jeu ou un dossier",
       previous: "Face précédente",
       next: "Face suivante",
       goTo: (name: string) => `Aller à la face : ${name}`,

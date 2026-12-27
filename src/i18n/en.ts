@@ -64,12 +64,21 @@ export const en: Dictionary = {
     pressTitle: "Press",
     pressIntro: "Studio presentation, game fact sheets, press kit and contact.",
     pressMore: "Open the press area",
+    level: {
+      /** Début du chemin d'un dossier. */
+      root: "Games",
+      back: "Back",
+      folder: "Folder",
+      games: (n: number) => `${n} ${n > 1 ? "games" : "game"}`,
+      seeAll: (n: number) => (n > 1 ? `See all ${n} games` : "See the game"),
+      open: (name: string, count: number) => `Open the folder ${name}, ${count} ${count > 1 ? "games" : "game"}`,
+    },
     cube: {
       region: "Kalyos cube: section navigation",
       progress: "Progress through the cube",
       scrollHint: "Scroll",
       insideTitle: "Inside",
-      insideHint: "Click a project to open its website",
+      insideHint: "Open a game or a folder",
       previous: "Previous face",
       next: "Next face",
       goTo: (name: string) => `Go to face: ${name}`,

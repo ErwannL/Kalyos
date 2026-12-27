@@ -2,7 +2,7 @@ import { chromium, expect, test } from "@playwright/test";
 import { existsSync } from "node:fs";
 
 const localChromium = "/opt/pw-browsers/chromium";
-const BASE = "http://localhost:3100";
+const BASE = `http://localhost:${process.env.E2E_PORT ?? 3100}`;
 const GL_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 
 // Mode capture (vidéos, src/lib/capture.ts) : actif seulement avec E2E_TEST_ROUTES=1 (ce serveur e2e) ET ?capture=1.

@@ -1,34 +1,30 @@
 import Link from "next/link";
 import FrenchOnlyNotice from "@/components/FrenchOnlyNotice";
-import GameGrid from "@/components/GameGrid";
 import CubeHome from "@/components/CubeHome";
 import SubscribeForm from "@/components/SubscribeForm";
 import Reveal from "@/components/Reveal";
 import { localizePath } from "@/i18n/config";
 import { getT } from "@/i18n/server";
-import { externalGameUrl } from "@/lib/content/game-links";
-import { firstParagraph, getGames, getPage } from "@/lib/content/public";
-import { getPublicRepoLinks } from "@/lib/github-audit/public";
+import { firstParagraph, getGameTree, getPage } from "@/lib/content/public";
+import { mapGames } from "@/lib/content/tree";
 
 
 export default async function Home() {
   const { lang, t } = await getT();
-  const [games, studio] = await Promise.all([getGames(), getPage("studio")]);
+  const [tree, studio] = await Promise.all([getGameTree(), getPage("studio")]);
   const studioText = studio ? firstParagraph(studio.body) : "";
-  const githubUrls = await getPublicRepoLinks(games);
   return (
     <CubeHome
       lang={lang}
       studioText={studioText}
-      games={games.map((g) => ({
+      // Seulement ce que l'accueil affiche : le reste de la ligne du jeu ne part pas au navigateur.
+      tree={mapGames(tree, (g) => ({
         slug: g.slug,
         name: g.name,
         genre: g.genre,
         pitch: g.pitch,
         status: g.status,
         accentColor: g.accentColor,
-        href: externalGameUrl(g.externalUrl),
-        githubUrl: githubUrls[g.slug],
       }))}
       sections={{
         studio: (
@@ -49,14 +45,6 @@ export default async function Home() {
                 </Link>
               </p>
             </Reveal>
-          </section>
-        ),
-        games: (
-          <section className="section numbered" aria-labelledby="jeux-titre">
-            <Reveal>
-              <h2 id="jeux-titre">{t.home.gamesTitle}</h2>
-            </Reveal>
-            <GameGrid games={games} lang={lang} githubUrls={githubUrls} />
           </section>
         ),
         press: (

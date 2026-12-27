@@ -2,7 +2,7 @@ import { chromium, devices, expect, test, type Browser, type BrowserContext, typ
 import { existsSync } from "node:fs";
 
 const localChromium = "/opt/pw-browsers/chromium";
-const BASE = "http://localhost:3100";
+const BASE = `http://localhost:${process.env.E2E_PORT ?? 3100}`;
 /** Rendu WebGL logiciel : disponible dans Chromium headless sans GPU. */
 const GL_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 
@@ -84,13 +84,13 @@ test.describe("accueil 3D sur téléphone : aucun texte par-dessus un autre", ()
     });
     await expect(page.locator(".cube-home")).toHaveAttribute("data-cube-inside", "true");
   }
-  async function expectClear(page: Page, viewport: { width: number; height: number }) {
+  async function expectClear(page: Page, viewport: { width: number; height: number }, minWidth = 0.5) {
     const panels = await grid(page);
-    expect(panels.width).toBeGreaterThan(viewport.width * 0.5);
+    expect(panels.width).toBeGreaterThan(viewport.width * minWidth);
     expect(panels.x).toBeGreaterThanOrEqual(0);
     expect(panels.x + panels.width).toBeLessThanOrEqual(viewport.width);
     const caption = (await page.locator(".cube-caption--inside").boundingBox())!;
-    for (const selector of [".cube-wordmark", ".cube-counter", ".cube-dots", ".cube-bar", ".cube-caption--inside", ".agent-launcher"]) {
+    for (const selector of [".cube-wordmark", ".cube-counter", ".cube-level", ".cube-dots", ".cube-bar", ".cube-caption--inside", ".agent-launcher"]) {
       const target = page.locator(selector);
       if ((await target.count()) === 0) continue;
       const box = await target.first().boundingBox();
@@ -100,27 +100,30 @@ test.describe("accueil 3D sur téléphone : aucun texte par-dessus un autre", ()
     }
   }
 
-  for (const viewport of [
-    { width: 320, height: 568 },
-    { width: 390, height: 664 },
-    { width: 740, height: 360 },
-  ]) {
-    test(`${viewport.width} × ${viewport.height}`, async () => {
+  for (const [viewport, query] of [
+    [{ width: 320, height: 568 }, ""],
+    [{ width: 390, height: 664 }, ""],
+    [{ width: 390, height: 844 }, "&dossier=jeux-de-voitures"],
+    [{ width: 320, height: 568 }, "&dossier=jeux-de-voitures"],
+    [{ width: 740, height: 360 }, ""],
+  ] as const) {
+    test(`${viewport.width} × ${viewport.height}${query ? ", dans un dossier" : ""}`, async () => {
       ctx = await browser.newContext({ viewport, isMobile: true, hasTouch: true });
       const page = await ctx.newPage();
-      await page.goto(`${BASE}/?render=3d`);
+      await page.goto(`${BASE}/?render=3d${query}`);
       await expect(page.locator("[data-render-mode]")).toHaveAttribute("data-render-ready", "true");
       test.skip((await page.locator(".cube-canvas canvas").count()) === 0 && (await page.locator(".cube-track").count()) === 0, "WebGL indisponible");
       await expect(page.locator(".cube-canvas")).toHaveAttribute("data-panels", /\d/);
       await inside(page);
-      await expectClear(page, viewport);
+      // Deux cartes empilées dans un dossier : la grille est plus étroite.
+      await expectClear(page, viewport, query ? 0.4 : 0.5);
     });
   }
 
-  test("téléphone tourné : la grille se refait, et toucher une carte ouvre son projet", async () => {
+  test("téléphone tourné : la grille se refait, et toucher une carte ouvre sa fiche", async () => {
     ctx = await browser.newContext({ viewport: { width: 740, height: 360 }, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();
-    await page.route("https://ascendrya.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Ascendrya</title>" }));
+    await page.route("**/jeux/ascendrya**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Fiche</title>" }));
     await page.goto(`${BASE}/?render=3d`);
     await expect(page.locator("[data-render-mode]")).toHaveAttribute("data-render-ready", "true");
     test.skip((await page.locator(".cube-track").count()) === 0, "WebGL indisponible");
@@ -131,11 +134,11 @@ test.describe("accueil 3D sur téléphone : aucun texte par-dessus un autre", ()
     await expect.poll(async () => (await grid(page)).width).toBeLessThan(lying.width);
     await inside(page);
     await expectClear(page, viewport);
-    // Le zoom doit être terminé pour que les cartes répondent : on touche la première jusqu'à l'ouverture du site.
+    // Le zoom doit être terminé pour que les cartes répondent : on touche la première jusqu'à l'ouverture de sa fiche.
     const panels = await grid(page);
     await expect(async () => {
       await page.touchscreen.tap(panels.x + 30, panels.y + 30);
-      await page.waitForURL("https://ascendrya.com/**", { timeout: 1000 });
+      await page.waitForURL("**/jeux/ascendrya", { timeout: 1000 });
     }).toPass({ timeout: 20_000 });
   });
 });

@@ -148,7 +148,9 @@
 
 .cube-dot:focus-visible,
 .cube-cta:focus-visible,
-.cube-github a:focus-visible,
+.cube-all:focus-visible,
+.cube-level a:focus-visible,
+.cube-level .level-title:focus-visible,
 .cube-close:focus-visible {
   outline: 3px solid var(--cube-phosphor);
   outline-offset: 2px;
@@ -178,30 +180,78 @@
   max-width: 24rem;
 }
 
-/* Légende de la scène intérieure : hors flux et toujours présente (inerte), pour que la scène place les projets au-dessus. */
+/* En-tête et pied de la scène intérieure : hors flux et toujours présents (inertes), pour que la scène place les panneaux
+   entre les deux. Alignés sur la même colonne centrée, et pas plus larges que leur texte (les pastilles sont à droite). */
+.cube-level,
 .cube-caption--inside {
+  --cube-column: max(clamp(1rem, 4vw, 3rem), calc(50% - 29.375rem));
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(clamp(1rem, 3vw, 2rem) - 0.5rem);
+  left: var(--cube-column);
   width: fit-content;
-  /* Centrée, sans passer sous le bouton de l'assistant (en bas à droite). */
-  max-width: calc(100% - 21rem);
-  margin: 0 auto;
-  justify-items: center;
-  text-align: center;
 }
 
+.cube-level {
+  top: calc(clamp(1rem, 3vw, 2rem) + 2.5rem);
+  max-width: calc(100% - 2 * var(--cube-column));
+}
+
+.cube-level[inert],
 .cube-caption--inside[inert] {
   visibility: hidden;
 }
 
-.cube-caption-title {
-  margin: 0;
-  font-size: clamp(1.4rem, 4vw, 2.2rem);
-  font-weight: 800;
-  letter-spacing: 0.04em;
+.cube-level .level-head {
+  min-height: 48px;
+  /* Fond de la pièce : les repères des murs ne passent pas sur le texte. */
+  margin-left: -0.5rem;
+  padding: 0 0.5rem;
+  background: var(--cube-ink);
+}
+
+.cube-level .level-title {
+  font-size: clamp(1.5rem, 3vw, 2.1rem);
+}
+
+.cube-caption--inside {
+  bottom: calc(clamp(1rem, 3vw, 2rem) - 0.5rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  /* Sans passer sous le bouton de l'assistant (en bas à droite). */
+  max-width: calc(100% - var(--cube-column) - 12rem);
+}
+
+.cube-all {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 1.3rem;
+  background: var(--cube-accent);
+  color: var(--cube-ink);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-decoration: none;
   text-transform: uppercase;
+  clip-path: polygon(0 0, calc(100% - 0.8rem) 0, 100% 0.8rem, 100% 100%, 0 100%);
+}
+
+.cube-all:hover {
+  background: var(--cube-bone);
+  color: var(--cube-ink);
+}
+
+/* La découpe en biseau masquerait un contour extérieur. */
+.cube-all:focus-visible {
+  outline-offset: -5px;
+  outline-color: var(--cube-ink);
+}
+
+.cube-caption--inside .cube-caption-hint {
+  padding: 0 0.5rem;
+  background: var(--cube-ink);
 }
 
 .cube-caption-hint {
@@ -212,54 +262,38 @@
   color: var(--cube-muted);
 }
 
-/* Liens « Voir sur GitHub » de la scène intérieure (jeux dont le lien public est autorisé). */
-.cube-github {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0 0.9rem;
-  /* Compense la hauteur tactile des liens : le titre ne remonte pas sur les projets. */
-  margin: -0.6rem 0;
-  font-size: 0.85rem;
-}
-
-.cube-github a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--cube-phosphor);
-  font-weight: 700;
-  text-decoration-color: currentColor;
-}
-
-/* Petits écrans : la place va aux projets (le compteur en haut dit déjà « À l'intérieur »). */
-@media (max-width: 40rem), (max-height: 30rem) {
-  .cube-caption--inside .cube-caption-title {
-    display: none;
-  }
-
+/* Téléphone : le bouton s'aligne sur celui de l'assistant ; la consigne prendrait la place des projets. */
+@media (max-width: 40rem) {
   .cube-caption--inside {
-    gap: 0.4rem;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    max-width: none;
   }
 
   .cube-caption--inside .cube-caption-hint {
-    font-size: 0.7rem;
+    display: none;
+  }
+
+  .cube-all {
+    padding: 0 0.9rem;
+    font-size: 0.75rem;
     letter-spacing: 0.02em;
-    text-wrap: balance;
   }
 
-  .cube-github {
-    gap: 0 0.6rem;
-    font-size: 0.7rem;
+  .cube-level {
+    top: calc(clamp(1rem, 3vw, 2rem) + 4.5rem);
   }
-}
 
-/* Téléphone tenu droit : la légende reste au-dessus du bouton de l'assistant, et la barre se rapproche des pastilles. */
-@media (max-width: 40rem) {
-  .cube-caption--inside {
-    bottom: calc(clamp(1rem, 3vw, 2rem) + 4rem);
-    max-width: calc(100% - 2rem);
+  .cube-level .level-head {
+    flex-wrap: nowrap;
+  }
+
+  .cube-level .level-title {
+    font-size: 1.4rem;
+  }
+
+  .cube-level .level-trail,
+  .cube-level .level-back ~ .level-count {
+    display: none;
   }
 
   .cube-progress {
@@ -268,6 +302,42 @@
 
   .cube-bar {
     margin-top: -0.6rem;
+  }
+}
+
+/* Très petit écran : le bouton tient à côté de celui de l'assistant. */
+@media (max-width: 22.5rem) {
+  .cube-all {
+    padding: 0 0.6rem;
+    font-size: 0.7rem;
+    letter-spacing: 0;
+  }
+}
+
+/* Téléphone couché : l'en-tête du niveau passe sur la ligne du titre, entre lui et le compteur. */
+@media (max-height: 30rem) and (min-aspect-ratio: 1/1) {
+  .cube-level {
+    top: 0.25rem;
+    left: 9rem;
+    max-width: calc(100% - 26rem);
+  }
+
+  .cube-level .level-head {
+    flex-wrap: nowrap;
+  }
+
+  .cube-level .level-title {
+    font-size: 1.2rem;
+  }
+
+  .cube-level .level-trail,
+  .cube-level .level-count {
+    display: none;
+  }
+
+  .cube-caption--inside .cube-caption-hint {
+    font-size: 0.7rem;
+    letter-spacing: 0.02em;
   }
 }
 
@@ -349,7 +419,8 @@
   color: var(--cube-muted);
 }
 
-@media (max-width: 40rem), (pointer: coarse) {
+/* Écran bas : l'aide clavier passerait sur les panneaux. */
+@media (max-width: 40rem), (max-height: 30rem), (pointer: coarse) {
   .cube-keys {
     display: none;
   }

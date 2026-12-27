@@ -2,12 +2,14 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { localizePath, type Lang } from "@/i18n/config";
 import { getDictionary } from "@/i18n";
 import { useRenderState } from "@/hooks/useRenderMode";
+import { findFolder, flattenGames, type LevelItem } from "@/lib/content/tree";
 import {
+  CUBE_STOP_KEY,
   LAST_STOP,
   WHEEL_CONFIG,
   initialWheelState,
@@ -24,28 +26,15 @@ import { CUBE_FACES, faceLabel, progressToScroll, trackProgress } from "@/lib/cu
 import { plainText } from "@/lib/cube/text";
 import type { FaceKind, FaceSpec } from "@/lib/cube/textures";
 import type { CubePanel } from "./CubeScene";
-import type { GameStatus } from "@/db/schema";
+import type { GameCardData } from "./GameCard";
+import GameGrid, { LevelHead, pushLevel, useLevel } from "./GameGrid";
 import "./cube.css";
 
 // three n'est chargé que dans ce chunk, uniquement en mode 3D.
 const CubeScene = dynamic(() => import("./CubeScene"), { ssr: false });
 
-export type CubeGame = {
-  slug: string;
-  name: string;
-  genre: string;
-  pitch: string;
-  status: GameStatus;
-  accentColor: string;
-  /** Site du projet (Kalyos n'a plus de page par jeu) ; `null` : projet provisoire, non cliquable. */
-  href: string | null;
-  /** Lien « Voir sur GitHub » autorisé (case cochée ET dernier audit accepté), sinon absent. Voir getPublicRepoLinks. */
-  githubUrl?: string;
-};
-
 export type CubeSections = {
   studio: ReactNode;
-  games: ReactNode;
   press: ReactNode;
   newsletter: ReactNode;
 };
@@ -77,18 +66,16 @@ function scrollsInside(target: EventTarget | null, area: Element, dir: number): 
   return false;
 }
 
-/** Clé de l'arrêt du cube dans `history.state` : chaque entrée d'historique garde le sien (retour depuis un jeu, rechargement). */
-const HISTORY_KEY = "kalyosCubeStop";
-
 export default function CubeHome({
   lang,
   studioText,
-  games,
+  tree,
   sections,
 }: {
   lang: Lang;
   studioText: string;
-  games: CubeGame[];
+  /** Jeux publiés, rangés en dossiers. */
+  tree: LevelItem<GameCardData>[];
   sections: CubeSections;
 }) {
   const render = useRenderState();
@@ -97,6 +84,25 @@ export default function CubeHome({
   const t = getDictionary(lang);
   const c = t.home.cube;
   const router = useRouter();
+
+  // Le dossier ouvert vient de l'adresse : Retour du navigateur, retour depuis une fiche et lien partagé le retrouvent.
+  const searchParams = useSearchParams();
+  const openSlug = searchParams.get("dossier");
+  const trail = useMemo(() => (openSlug ? (findFolder(tree, (f) => f.slug === openSlug) ?? []) : []), [tree, openSlug]);
+  const folder = trail.at(-1);
+  const levelItems = folder ? folder.items : tree;
+  const total = useMemo(() => flattenGames(tree).length, [tree]);
+  const levelHref = useCallback(
+    (slug: string | undefined) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (slug) params.set("dossier", slug);
+      else params.delete("dossier");
+      const query = params.toString();
+      return `${localizePath(lang, "/")}${query ? `?${query}` : ""}`;
+    },
+    [searchParams, lang],
+  );
+  const hudLevel = useLevel(folder?.slug);
 
   const [face, setFace] = useState(0);
   const [inside, setInside] = useState(false);
@@ -120,29 +126,39 @@ export default function CubeHome({
         ...base(2, "games"),
         title: t.home.gamesTitle,
         body: "",
-        items: games.map((g) => g.name),
+        items: tree.map((i) => (i.kind === "game" ? i.game.name : `${i.name} (${i.count})`)),
         cta: `→ ${t.home.discoverGames}`,
       },
       { ...base(3, "press"), title: t.home.pressTitle, body: t.home.pressIntro, items: [], cta: `→ ${t.home.pressMore}` },
       { ...base(4, "newsletter"), title: t.home.newsletterTitle, body: t.home.newsletterIntro, items: [], cta: `→ ${c.subscribe}` },
     ];
-  }, [c, t, studioText, games]);
+  }, [c, t, studioText, tree]);
 
   const panels = useMemo<CubePanel[]>(
     () =>
-      games.map((g, i) => ({
-        slug: g.slug,
-        href: g.href,
-        spec: {
-          name: g.name,
-          genre: g.genre,
-          pitch: g.pitch,
-          status: t.status[g.status],
-          accent: g.accentColor,
-          index: String(i + 1).padStart(2, "0"),
-        },
-      })),
-    [games, t],
+      levelItems.map((item, i) => {
+        const index = String(i + 1).padStart(2, "0");
+        if (item.kind === "folder") {
+          return {
+            kind: "folder",
+            slug: item.slug,
+            spec: {
+              name: item.name,
+              tab: t.home.level.folder,
+              count: t.home.level.games(item.count),
+              index,
+              items: item.items.map((c) => (c.kind === "game" ? { name: c.game.name, color: c.game.accentColor } : { name: `${c.name} (${c.count})`, color: null })),
+            },
+          };
+        }
+        const g = item.game;
+        return {
+          kind: "game",
+          slug: g.slug,
+          spec: { name: g.name, genre: g.genre, pitch: g.pitch, status: t.status[g.status], accent: g.accentColor, index },
+        };
+      }),
+    [levelItems, t],
   );
 
   const scrollToProgress = useCallback((p: number) => {
@@ -173,14 +189,17 @@ export default function CubeHome({
     return progressToStop(trackProgress(window.scrollY, top, track.offsetHeight, window.innerHeight));
   }, []);
 
-  // La 3D remplace la version légère après coup : on se pose sur l'arrêt quitté (ou le plus proche), jamais entre deux.
+  // La 3D remplace la version légère après coup : on se pose sur l'arrêt quitté (ou le plus proche), jamais entre deux. Un dossier
+  // ouvert par son lien (aucun arrêt noté) commence à l'intérieur, sans descendre depuis le haut.
+  const linkedFolder = useRef(trail.length > 0);
   useLayoutEffect(() => {
     if (mode !== "3d") return;
     const track = trackRef.current;
     if (!track) return;
     const top = track.getBoundingClientRect().top + window.scrollY;
     const progress = trackProgress(window.scrollY, top, track.offsetHeight, window.innerHeight);
-    const stop = stopToRestore((window.history.state as Record<string, unknown> | null)?.[HISTORY_KEY], progress);
+    const saved = (window.history.state as Record<string, unknown> | null)?.[CUBE_STOP_KEY];
+    const stop = stopToRestore(saved ?? (linkedFolder.current ? LAST_STOP : undefined), progress);
     if (stop === null) return;
     window.scrollTo({ top: progressToScroll(stopToProgress(stop), top, track.offsetHeight, window.innerHeight), behavior: "instant" });
   }, [mode]);
@@ -320,17 +339,10 @@ export default function CubeHome({
     (document.activeElement as HTMLElement | null)?.blur();
   };
 
-  // Panneau de la scène intérieure : le site du projet (pas de page de jeu sur Kalyos).
-  const openGame = useCallback(
-    (slug: string) => {
-      const href = games.find((g) => g.slug === slug)?.href;
-      if (href) window.location.assign(href);
-    },
-    [games],
-  );
+  // Panneaux de la scène intérieure : un jeu ouvre sa fiche, un dossier remplace les panneaux sur place.
+  const openGame = useCallback((slug: string) => router.push(localizePath(lang, `/jeux/${slug}`)), [router, lang]);
+  const openFolder = useCallback((slug: string) => pushLevel(levelHref(slug)), [levelHref]);
   const focusNewsletter = useCallback(() => a11yRef.current?.querySelector<HTMLInputElement>("input[type=email]")?.focus(), []);
-  // Les panneaux sont peints dans la scène 3D : les liens GitHub sont donc de vrais liens, sous la grille des projets.
-  const githubGames = games.filter((g) => g.githubUrl);
   const enterGames = useCallback(() => goToStop(LAST_STOP), [goToStop]);
 
   // Clic sur une face du cube : même action que son appel à l'action (peint dans la texture, donc sans lien DOM).
@@ -354,21 +366,41 @@ export default function CubeHome({
     setInside(s.inside);
     const stop = s.inside ? LAST_STOP : s.face;
     const state = window.history.state as Record<string, unknown> | null;
-    if (state?.[HISTORY_KEY] === stop) return;
+    if (state?.[CUBE_STOP_KEY] === stop) return;
     try {
-      window.history.replaceState({ ...state, [HISTORY_KEY]: stop }, "");
+      window.history.replaceState({ ...state, [CUBE_STOP_KEY]: stop }, "");
     } catch {
       // Safari limite le nombre d'écritures : au retour, le cube se posera sur l'arrêt le plus proche.
     }
   }, []);
   const onLowFps = useCallback(() => setDegraded(true), []);
 
+  // Échap remonte d'un niveau, sauf si un champ, un panneau ou une boîte de dialogue a le focus.
+  const { open: openFromHud } = hudLevel;
+  const parentSlug = trail.at(-2)?.slug;
+  useEffect(() => {
+    if (mode !== "3d" || !inside || !folder) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || isTyping(e.target) || ignoredArea(e.target)) return;
+      if ((e.target as Element | null)?.closest?.('[role="dialog"]')) return;
+      openFromHud(levelHref(parentSlug));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mode, inside, folder, parentSlug, levelHref, openFromHud]);
+
   // Appels à l'action du bandeau : liens réels vers les pages qui restent sur Kalyos (studio, presse).
   const faceHref = [null, "/studio", null, "/presse", null] as const;
   const cta = faceHref[face];
   const ctaLabels = [null, t.home.studioMore, null, t.home.pressMore, null];
 
-  const contents = SECTION_KEYS.map((key, i) => ({ key, index: i + 1, node: sections[key] }));
+  const games = (
+    <section className="section numbered" aria-labelledby="jeux-titre">
+      <GameGrid tree={tree} trail={trail} total={total} lang={lang} levelHref={levelHref} />
+    </section>
+  );
+  const nodes = { ...sections, games };
+  const contents = SECTION_KEYS.map((key, i) => ({ key, index: i + 1, node: nodes[key] }));
 
   if (mode !== "3d") {
     return (
@@ -422,6 +454,7 @@ export default function CubeHome({
             onState={onState}
             onProgress={onProgress}
             onOpenGame={openGame}
+            onOpenFolder={openFolder}
             onFaceClick={onFaceClick}
             onLowFps={onLowFps}
           />
@@ -470,21 +503,18 @@ export default function CubeHome({
                 )}
               </div>
             )}
-            {/* Toujours présente (inerte et invisible hors de la scène intérieure) : la scène mesure sa hauteur pour placer les projets
-                au-dessus avant d'y entrer. */}
+            {/* En-tête et pied de la scène intérieure : toujours présents (inertes et invisibles hors de la scène), la scène les
+                mesure pour placer les panneaux entre les deux avant d'y entrer. */}
+            <div className="cube-level" inert={!inside}>
+              <LevelHead lang={lang} trail={trail} total={total} levelHref={levelHref} open={openFromHud} titleRef={hudLevel.titleRef} as="p" />
+            </div>
             <div className="cube-caption cube-caption--inside" inert={!inside}>
-              <p className="cube-caption-title">{c.insideTitle}</p>
-              <p className="cube-caption-hint">{c.insideHint}</p>
-              {githubGames.length > 0 ? (
-                <p className="cube-github">
-                  <span aria-hidden="true">{t.gameGithub.view}</span>
-                  {githubGames.map((g) => (
-                    <a key={g.slug} href={g.githubUrl} rel="noopener noreferrer" aria-label={t.gameGithub.label(g.name)}>
-                      {g.name}
-                    </a>
-                  ))}
-                </p>
+              {total > 0 ? (
+                <Link className="cube-all" href={localizePath(lang, "/jeux")}>
+                  {t.home.level.seeAll(total)}
+                </Link>
               ) : null}
+              <p className="cube-caption-hint">{c.insideHint}</p>
             </div>
             <p className="cube-keys" aria-hidden="true">
               {c.keyboardHint}
