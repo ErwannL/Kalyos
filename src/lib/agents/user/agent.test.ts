@@ -48,7 +48,7 @@ describe("userAgent", () => {
     expect(a).toBe(USER_AGENT_INSTRUCTIONS);
     expect(a).not.toMatch(/Alice|\d{4}-\d{2}-\d{2}|2026/);
     expect(a.startsWith("Tu es l'assistant du site de Kalyos, un studio de jeux vidéo indépendant.")).toBe(true);
-    expect(a.endsWith("Ton : simple, chaleureux, direct, sans jargon. Vouvoiement en français.")).toBe(true);
+    expect(a.endsWith("Ton : simple, chaleureux, direct, sans jargon. Vouvoiement en français, toujours, dans les étapes aussi (« cliquez », jamais « clique »).")).toBe(true);
     for (const tool of userAgent.tools) expect(a).toContain(tool.name);
     const [stable] = buildSystemPrompt(userAgent, { lang: "fr", principal: visitor(), now: NOW });
     expect(stable!.text).toContain(USER_AGENT_INSTRUCTIONS);

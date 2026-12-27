@@ -3,12 +3,13 @@ import { GAME_FACTS } from "@/content/game-facts";
 import { GAME_STATUSES } from "@/db/schema";
 import { listPublishedGames } from "@/lib/content/games";
 import { getPressSettings, isContactToComplete } from "@/lib/content/press";
-import { publicGameUrl } from "../../knowledge/documents";
+import { gamePath, GAMES_PATH } from "../../knowledge/documents";
 import { searchKnowledge as searchPassages } from "../../knowledge/search";
 import { markdownToPlain, truncateText } from "../../knowledge/text";
+import { localizePath } from "@/i18n/config";
 import { defineTool } from "../../core/tool";
 import type { ToolSource } from "../../core/types";
-import { gameSource, githubSource, ifCited, internalSource, listVersions, parisDay, publicRepoUrl } from "./shared";
+import { directGameUrl, gameSource, githubSource, ifCited, internalSource, listVersions, parisDay, publicRepoUrl } from "./shared";
 
 const CONTACT_CHARS = 600;
 
@@ -38,7 +39,9 @@ function practicalFacts(slug: string) {
 export const listProjects = defineTool({
   name: "listProjects",
   description:
-    `Jeux et projets publiés du studio, avec nom, accroche, genre, statut (${GAME_STATUSES.map((s) => `« ${s} »`).join(", ")}) et lien public éventuel. ` +
+    `Jeux et projets publiés du studio, avec nom, accroche, genre, statut (${GAME_STATUSES.map((s) => `« ${s} »`).join(", ")}) et adresse de sa page sur le site (page), où se trouve le bouton pour jouer, télécharger ou se préinscrire. ` +
+    "`directUrl` est l'adresse du jeu lui-même ou son site officiel, à donner seulement si la personne demande un lien direct ou le site officiel. " +
+    "`allGamesPage` est la page qui présente tous les jeux, avec des filtres. " +
     "Donne aussi, quand c'est connu, les infos pratiques (`facts` : prix, plateformes, nombre de joueurs, compte nécessaire ou non) et la dernière mise à jour. " +
     "Donne aussi le lien GitHub public du projet (githubUrl) quand le studio l'affiche ; sinon githubUrl vaut null et tu ne donnes aucun lien GitHub. " +
     "À appeler quand la personne demande quels jeux existent ou sont en développement, cherche un jeu qui lui convient (gratuit, sur téléphone, sur Mac, à plusieurs, en ligne…) ou pose une question pratique sur un jeu. " +
@@ -58,17 +61,21 @@ export const listProjects = defineTool({
       announced: !g.placeholder,
       pitch: g.placeholder ? null : g.pitch,
       genre: g.placeholder ? null : g.genre,
-      url: publicGameUrl(g.externalUrl),
+      page: localizePath(ctx.lang, gamePath(g.slug)),
+      directUrl: directGameUrl(g),
       githubUrl: githubUrls[i]!,
       facts: g.placeholder ? null : practicalFacts(g.slug),
       lastUpdate: latest[i] ? { version: latest[i]!.version, publishedAt: parisDay(latest[i]!.publishedAt!) } : null,
     }));
-    const sources: ToolSource[] = rows.map((g, i) => ifCited(gameSource(g, latest[i]), g.name));
+    const sources: ToolSource[] = rows.map((g, i) => ifCited(gameSource(ctx.lang, g, latest[i]), g.name));
     rows.forEach((g, i) => {
+      // Un lien externe n'est cliquable dans la réponse que s'il est dans les sources.
+      const direct = directGameUrl(g);
+      if (direct) sources.push(ifCited({ kind: "site", title: ctx.lang === "fr" ? `${g.name} : lien direct` : `${g.name}: direct link`, url: direct }, direct));
       const url = githubUrls[i];
       if (url) sources.push(ifCited(githubSource(ctx.lang, g.name, url), url));
     });
-    return { data: { count: projects.length, projects }, sources };
+    return { data: { count: projects.length, allGamesPage: localizePath(ctx.lang, GAMES_PATH), projects }, sources };
   },
 });
 

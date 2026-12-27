@@ -33,7 +33,7 @@ export const getLatestRelease = defineTool({
         .sort((a, b) => (b.latest?.publishedAt?.getTime() ?? 0) - (a.latest?.publishedAt?.getTime() ?? 0));
       return {
         data: { games: rows.map((r) => ({ game: r.game.name, latest: r.latest ? heading(r.latest) : null })) },
-        sources: rows.map((r) => ifCited(r.latest ? versionSource(r.game, r.latest) : gameSource(r.game), r.game.name)),
+        sources: rows.map((r) => ifCited(r.latest ? versionSource(ctx.lang, r.game, r.latest) : gameSource(ctx.lang, r.game), r.game.name)),
       };
     }
     const resolved = await resolveGame(ctx.db, input.game);
@@ -42,7 +42,7 @@ export const getLatestRelease = defineTool({
     const { latest } = await gameVersions(ctx.db, game);
     return {
       data: { found: true, game: game.name, latest: latestData(latest) },
-      sources: [latest ? versionSource(game, latest) : gameSource(game)],
+      sources: [latest ? versionSource(ctx.lang, game, latest) : gameSource(ctx.lang, game)],
     };
   },
 });
@@ -75,7 +75,7 @@ export const getChangelog = defineTool({
           latest: latest ? heading(latest) : null,
           ...(wanted ? { versionFound: false, availableVersions: all.slice(0, 10).map((v) => v.version) } : {}),
         },
-        sources: [latest ? versionSource(game, latest) : gameSource(game)],
+        sources: [latest ? versionSource(ctx.lang, game, latest) : gameSource(ctx.lang, game)],
       };
     }
     return {
@@ -87,7 +87,7 @@ export const getChangelog = defineTool({
           return { ...heading(v), notes: notes.text, truncated: notes.truncated };
         }),
       },
-      sources: chosen.map((v) => versionSource(game, v)),
+      sources: chosen.map((v) => versionSource(ctx.lang, game, v)),
     };
   },
 });

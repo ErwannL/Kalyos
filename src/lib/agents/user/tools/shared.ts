@@ -8,6 +8,7 @@ import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { releases } from "@/db/schema";
 import { localizePath, type Lang } from "@/i18n/config";
+import { externalGameUrl } from "@/lib/content/game-links";
 import { listPublishedGames, type GameWithCover } from "@/lib/content/games";
 import { canShowRepoLink, repoUrl } from "@/lib/github-audit/link";
 import { latestAudit } from "@/lib/github-audit/store";
@@ -15,8 +16,8 @@ import { isValidRepo } from "@/lib/github/repo";
 import { getGameUpdates, sameVersion } from "@/lib/game-updates";
 import type { Source } from "../../core/protocol";
 import type { ToolSource } from "../../core/types";
-import { publicGameUrl } from "../../knowledge/documents";
-import { foldText, markdownToPlain, truncateNotes } from "../../knowledge/text";
+import { gamePath } from "../../knowledge/documents";
+import { foldText, isGithubUrl, markdownToPlain, truncateNotes } from "../../knowledge/text";
 
 export type PublishedGame = GameWithCover;
 
@@ -47,11 +48,17 @@ export async function resolveGame(db: Db, text: string): Promise<ResolvedGame> {
 export const GAME_NOT_FOUND = (candidates: string[]) => ({ data: { found: false, candidates } });
 
 /**
- * Source « jeu ». `updatedAt` : date de la dernière version du JEU si elle est connue, jamais `games.updated_at`, qui est celle de sa
+ * Source « jeu » : sa fiche sur le site. `updatedAt` : date de la dernière version du JEU si elle est connue, jamais `games.updated_at`, qui est celle de sa
  * carte sur le site (elle change avec un texte ou une adresse).
  */
-export function gameSource(game: Pick<PublishedGame, "name" | "externalUrl">, latest?: KnownVersion | null): Source {
-  return { kind: "game", title: game.name, url: publicGameUrl(game.externalUrl), ...(latest ? { updatedAt: latest.publishedAt!.toISOString() } : {}) };
+export function gameSource(lang: Lang, game: Pick<PublishedGame, "name" | "slug">, latest?: KnownVersion | null): Source {
+  return { kind: "game", title: game.name, url: localizePath(lang, gamePath(game.slug)), ...(latest ? { updatedAt: latest.publishedAt!.toISOString() } : {}) };
+}
+
+/** Adresse du jeu lui-même (y jouer, le télécharger, son site officiel) : http(s) valide, jamais GitHub, rien pour un jeu provisoire. */
+export function directGameUrl(game: Pick<PublishedGame, "externalUrl" | "placeholder">): string | null {
+  const url = game.placeholder ? null : externalGameUrl(game.externalUrl);
+  return url && !isGithubUrl(url) ? url : null;
 }
 
 /** Source affichée seulement si la réponse nomme le jeu : pour un outil qui rend tous les jeux d'un coup. */
@@ -149,12 +156,12 @@ export async function gameVersions(db: Db, game: PublishedGame): Promise<GameVer
 /** Jour d'une date à Paris (AAAA-MM-JJ) : une mise à jour de fin de soirée ne doit pas changer de jour. */
 export const parisDay = (date: Date): string => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(date);
 
-export function versionSource(game: Pick<PublishedGame, "name" | "externalUrl">, v: KnownVersion): Source {
-  if (!v.version) return gameSource(game, v);
+export function versionSource(lang: Lang, game: Pick<PublishedGame, "name" | "slug">, v: KnownVersion): Source {
+  if (!v.version) return gameSource(lang, game, v);
   return {
     kind: "release",
     title: `${game.name} ${v.version}`,
-    url: publicGameUrl(game.externalUrl),
+    url: localizePath(lang, gamePath(game.slug)),
     ref: v.version,
     ...(v.publishedAt ? { updatedAt: v.publishedAt.toISOString() } : {}),
   };

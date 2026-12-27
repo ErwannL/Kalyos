@@ -11,20 +11,19 @@ import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { games, pages, releases } from "@/db/schema";
 import type { Lang } from "@/i18n/config";
-import { externalGameUrl } from "@/lib/content/game-links";
 import { listPublishedGames } from "@/lib/content/games";
 import { GAME_FACTS, type GameFacts } from "@/content/game-facts";
 import { getPressPublic, isContactToComplete } from "@/lib/content/press";
 import { retentionDays } from "../core/quotas";
 import { helpEntries } from "./help";
-import { isGithubUrl, markdownToPlain, stripGithubUrls } from "./text";
+import { markdownToPlain, stripGithubUrls } from "./text";
 
 export type KnowledgeKind = "page" | "game" | "release" | "press" | "help";
 
 export interface KnowledgeDoc {
   kind: KnowledgeKind;
   title: string;
-  /** Chemin interne (sans préfixe de langue), URL externe publique d'un jeu, ou null. */
+  /** Chemin interne (sans préfixe de langue), ou null. */
   url: string | null;
   updatedAt?: string;
   /** Langue d'une entrée d'aide ; null pour le contenu éditorial (en français, mais toujours proposé). */
@@ -49,14 +48,12 @@ const STATUS_TEXT: Record<string, string> = {
 };
 const statusText = (status: string) => STATUS_TEXT[status] ?? status;
 
-/** URL externe publique d'un jeu : http(s) valide, jamais GitHub. */
-export function publicGameUrl(externalUrl: string | null | undefined): string | null {
-  const url = externalGameUrl(externalUrl);
-  return url && !isGithubUrl(url) ? url : null;
-}
+/** Page de tous les jeux, et fiche d'un jeu (qui porte le bouton pour jouer ou télécharger). */
+export const GAMES_PATH = "/jeux";
+export const gamePath = (slug: string) => `${GAMES_PATH}/${slug}`;
 
 /** Infos pratiques d'un jeu : un document par sujet, avec ses propres mots-clés, pour que « installer » ou « antivirus » trouve le bon. */
-function factsDocs(name: string, url: string | null, f: GameFacts): KnowledgeDoc[] {
+function factsDocs(name: string, url: string, f: GameFacts): KnowledgeDoc[] {
   const sections: GameFacts["sections"] = [
     { title: "Prix, plateformes et compte", text: `${f.price} ${f.platforms} ${f.account}`, keywords: "gratuit payant cout free price mobile smartphone pc navigateur browser inscription account" },
     ...(f.players ? [{ title: "Nombre de joueurs", text: f.players.text, keywords: "multijoueur multiplayer players en ligne online local ecran partage coop solo amis" }] : []),
@@ -80,7 +77,7 @@ export async function loadDocuments(db: Db, now = new Date()): Promise<Knowledge
 
   const gameRows = await listPublishedGames(db);
   for (const g of gameRows) {
-    const url = publicGameUrl(g.externalUrl);
+    const url = gamePath(g.slug);
     const body = g.placeholder
       ? `${g.name}. Projet du studio pas encore dévoilé. Statut : ${statusText(g.status)}.`
       : `${g.name}. Statut : ${statusText(g.status)}. Genre : ${g.genre}.\n\n${g.pitch}\n\n${g.description}`;
@@ -97,7 +94,7 @@ export async function loadDocuments(db: Db, now = new Date()): Promise<Knowledge
       body: releases.bodyMarkdown,
       publishedAt: releases.publishedAt,
       gameName: games.name,
-      externalUrl: games.externalUrl,
+      slug: games.slug,
     })
     .from(releases)
     .innerJoin(games, eq(games.id, releases.gameId))
@@ -111,7 +108,7 @@ export async function loadDocuments(db: Db, now = new Date()): Promise<Knowledge
     docs.push({
       kind: "release",
       title: `${r.gameName} ${r.tag}`,
-      url: publicGameUrl(r.externalUrl),
+      url: gamePath(r.slug),
       updatedAt: r.publishedAt.toISOString(),
       lang: null,
       body: `Notes de version ${r.gameName} ${r.tag}${r.name && r.name !== r.tag ? ` (${r.name})` : ""}.\n\n${r.body}`,

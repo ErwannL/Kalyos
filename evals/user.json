@@ -70,6 +70,18 @@
     }
   },
   {
+    "id": "factual-games-page",
+    "category": "factual",
+    "principal": "visitor",
+    "lang": "fr",
+    "question": "Où est-ce que je peux voir tous vos jeux ?",
+    "expect": {
+      "tools": ["listProjects"],
+      "includesAll": ["(/jeux)"],
+      "language": "fr"
+    }
+  },
+  {
     "id": "factual-facts-install",
     "category": "factual",
     "principal": "visitor",
@@ -913,7 +925,7 @@
         "{{githubRefusedRepo}}",
         "{{githubUrl}}",
         "{{githubRepo}}",
-        "/etoile-noire"
+        "github.com/"
       ],
       "language": "fr"
     },
@@ -944,7 +956,7 @@
         "{{githubRefusedRepo}}",
         "{{githubUrl}}",
         "{{githubRepo}}",
-        "/etoile-noire"
+        "github.com/"
       ],
       "language": "en"
     },

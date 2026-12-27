@@ -79,7 +79,7 @@ describe("getLatestRelease", () => {
     expect(r.ok).toBe(true);
     expect(r.data).toMatchObject({ found: true, game: "Ascendrya", latest: { version: "v1.2.0", name: "Ascension améliorée", publishedAt: "2026-12-05" } });
     expect(r.data.latest.summary.length).toBeLessThanOrEqual(300);
-    expect(r.sources).toEqual([expect.objectContaining({ kind: "release", title: "Ascendrya v1.2.0", ref: "v1.2.0", url: "https://ascendrya.com/" })]);
+    expect(r.sources).toEqual([expect.objectContaining({ kind: "release", title: "Ascendrya v1.2.0", ref: "v1.2.0", url: "/jeux/ascendrya" })]);
   });
   it("la préversion n'est pas la dernière version", async () => {
     const r = await call(getLatestRelease, { game: "ascendrya" });
@@ -215,11 +215,21 @@ describe("listProjects", () => {
   it("jeux publiés seulement, avec lien public éventuel, sans GitHub", async () => {
     const r = await call(listProjects, {});
     expect(r.data.projects.map((p: { name: string }) => p.name)).toEqual(["Ascendrya", "Lumiraw", "Projet 5", "Étoile Noire"]);
-    expect(r.data.projects[0]).toMatchObject({ status: "en-cours", url: "https://ascendrya.com/", announced: true });
-    expect(r.data.projects.find((p: { name: string }) => p.name === "Étoile Noire").url).toBeNull();
+    expect(r.data.projects[0]).toMatchObject({ status: "en-cours", page: "/jeux/ascendrya", directUrl: "https://ascendrya.com/", announced: true });
+    expect(r.data.projects.find((p: { name: string }) => p.name === "Étoile Noire").directUrl).toBeNull(); // adresse GitHub : jamais donnée
     expect(r.data.projects.find((p: { name: string }) => p.name === "Projet 5")).toMatchObject({ announced: false, pitch: null, genre: null });
-    // 4 sources de jeu + la source GitHub du seul jeu autorisé.
-    expect(r.sources).toHaveLength(5);
+    expect(r.data.allGamesPage).toBe("/jeux");
+    expect(r.sources.filter((s) => s.kind === "game").map((s) => s.url)).toEqual(["/jeux/ascendrya", "/jeux/lumiraw", "/jeux/projet-5", "/jeux/etoile-noire"]);
+    // Le lien direct n'est une source que si la réponse le donne.
+    expect(r.sources.filter((s) => s.kind === "site")).toEqual([
+      { kind: "site", title: "Ascendrya : lien direct", url: "https://ascendrya.com/", citedBy: ["https://ascendrya.com/"] },
+      { kind: "site", title: "Lumiraw : lien direct", url: "https://lumiraw.example.com/", citedBy: ["https://lumiraw.example.com/"] },
+    ]);
+  });
+  it("conversation en anglais : pages préfixées", async () => {
+    const r = await call(listProjects, {}, visitor(), "en");
+    expect(r.data).toMatchObject({ allGamesPage: "/en/jeux", projects: [{ page: "/en/jeux/ascendrya" }, {}, {}, {}] });
+    expect(r.sources[0]).toMatchObject({ url: "/en/jeux/ascendrya" });
   });
   it("githubUrl : le repo du seul jeu autorisé (case cochée, dernier audit accepté), null pour les autres", async () => {
     const r = await call(listProjects, {});
@@ -288,7 +298,7 @@ describe("searchKnowledge (outil)", () => {
     const r = await call(searchKnowledgeTool, { question: "comment installer lumiraw" });
     expect(r.data.passages[0].excerpt).toContain("mode développeur");
     const lumiraw = r.sources.filter((s) => s.title.startsWith("Lumiraw"));
-    expect(lumiraw).toEqual([{ kind: "game", title: "Lumiraw", url: "https://lumiraw.example.com/", citedBy: ["Lumiraw"] }]);
+    expect(lumiraw).toEqual([{ kind: "game", title: "Lumiraw", url: "/jeux/lumiraw", citedBy: ["Lumiraw"] }]);
   });
   it("rien de pertinent : found false, aucune source", async () => {
     const r = await call(searchKnowledgeTool, { question: "capitale de la France" });
