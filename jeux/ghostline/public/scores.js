@@ -1,7 +1,7 @@
 /* Pilotes (pseudos) et classements. Deux modes, choisis tout seuls :
    - seul : tout reste dans le navigateur ;
    - serveur : la page est servie par server.js, qui garde les pseudos et les temps de tout le monde.
-   Une entrée : { id, who, t, b, date, rules, gen?, by? (IA : pseudo de la machine), w? (cerveau IA), r? (touches), d? (qualité du départ, -1 à 2 ; absent : départ normal), m? (1 : calculs identiques partout, voir Sim.fixer), p? (ancien tracé v2) } */
+   Une entrée : { id, who, t, b, date, rules, gen?, by? (IA : pseudo de la machine), w? (cerveau IA), r? (touches), d? (qualité du départ, -1 à 2 ; absent : départ normal), m? (1 : calculs identiques partout, voir Sim.fixer), l? (semaine de la ligue où il compte, voir ligue.js), p? (ancien tracé v2) } */
 const RULES = 2;   // à augmenter si la physique change : les anciens replays ne seraient plus valables
 const Scores = (() => {
   const TOP = 10, SEATS = 4, online = typeof document !== 'undefined' && document.documentElement.dataset.server === '1';
@@ -55,23 +55,26 @@ const Scores = (() => {
       Object.assign(names, d.names); for (const e of d.times) { const h = had.get(e.id); (o[e.who] ||= []).push(h ? { ...h, ...e } : e); } for (const q of queue) if (q.track === tr) insert(o[q.e.who] ||= [], q.e); cache[tr] = o; state = 'ok';
     } catch { state = 'coupé'; } onchange(tr);
   }
+  // Range une piste de joueur sur le serveur. e : un tour terminé dessus, que le serveur rejoue avant d'accepter
+  async function piste(id, e, seat) { const r = await api('piste', { d: Pistes.donnee(id) || e.donnee, who: seat.id, code: seat.code, t: e.t, r: e.r, dep: e.d || undefined, m: e.m, rules: e.rules || RULES }); Pistes.noter(id, { srv: 1 }); return r; }
   // Envoie les temps en attente ; sans réseau ils restent ici et repartent plus tard
   async function flush() {
     if (!online || sending) return; sending = true; const seen = new Set();
     for (let n = queue.length; n > 0 && queue.length; n--) {
       const { track, e } = queue[0], seat = seats.find(s => s.id === (e.who === 'ia' ? e.by : e.who)) || backend.get('codes')?.[e.who === 'ia' ? e.by : e.who];
-      try { if (seat) await api('time', { track, who: e.who, by: e.by, code: seat.code, t: e.t, r: e.r, d: e.d || undefined, m: e.m, w: e.w, gen: e.gen, rules: e.rules }); } catch (x) {
+      try { if (seat && typeof Pistes !== 'undefined' && Pistes.est(track) && !Pistes.infos(track)?.srv) { if (e.who === 'ia') { queue.shift(); backend.set('queue', queue); continue; } await piste(track, e, seat); } // piste venue d'un code : le serveur la reçoit avec le premier tour
+        if (seat) await api('time', { track, who: e.who, by: e.by, code: seat.code, t: e.t, r: e.r, d: e.d || undefined, m: e.m, w: e.w, gen: e.gen, rules: e.rules, ligue: e.l }); } catch (x) {
         // réponse d'un proxy ou d'une page d'attente, pas du jeu : le temps reste ici. Refus du disque ou de l'arbitre : on passe au suivant, il repart plus tard
         if (!x.status || !x.jeu && x.status !== 413 || x.status === 429 || x.status === 503) { state = 'coupé'; break; } if (x.status >= 500) { state = 'coupé'; const q = queue.shift(); if ((q.ratees = (q.ratees || 0) + 1) < 200) queue.push(q); backend.set('queue', queue); continue; } if (e.who !== 'ia') console.warn('Temps refusé par le serveur :', x.message); } /* une IA se rejoue parfois autrement ailleurs : son temps est simplement oublié */
       queue.shift(); backend.set('queue', queue); seen.add(track);
-    } sending = false; for (const t of seen) await sync(t);
+    } sending = false; for (const t of seen) await sync(t); if (seen.size && typeof Ligue !== 'undefined') Ligue.sync();
   }
   if (online) setInterval(flush, 20000);
   // Un autre onglet a gardé un temps ou un pseudo : on relit au lieu de l'écraser à la prochaine sauvegarde
   if (typeof document !== 'undefined') addEventListener('storage', e => { if (!online && e.key?.startsWith('mcia:lb:')) { delete cache[e.key.slice(8)]; onchange(e.key.slice(8)); } else if (e.key === 'mcia:names') Object.assign(names, lireNoms()); });
 
   return {
-    TOP, SEATS, RULES, backend, online, names, seats, uid, clean, key, nameError, insert, list, all, sync, flush, saveSeats,
+    TOP, SEATS, RULES, backend, api, piste, online, names, seats, uid, clean, key, nameError, insert, list, all, sync, flush, saveSeats,
     get state() { return state; }, set onchange(f) { onchange = f; }, get pending() { return queue.length; },
     // Installe un pilote sur une place. code : seulement pour reprendre un pseudo déjà créé ailleurs (mode serveur)
     async claim(i, name, code) {
@@ -88,7 +91,7 @@ const Scores = (() => {
     async need(tr, L) { await Promise.all(L.filter(e => e && !e.r && !e.w && !e.p && !e.brain).map(async e => { try { Object.assign(e, await api(`replay?track=${encodeURIComponent(tr)}&id=${encodeURIComponent(e.id)}`)); } catch { e.missing = true; } })); },
     add(tr, who, e) {
       const B = board(tr); e = { id: uid(), who, date: Date.now(), rules: RULES, ...e }; if (who === 'ia' && online) e.by = seats[0]?.id;
-      const rank = insert(B[who] ||= [], e); let saved = true; if (rank) { if (!online) saved = backend.set('lb:' + tr, B); else if (who !== 'ia' || e.by) { queue.push({ track: tr, e }); saved = backend.set('queue', queue); flush(); } } return { rank, entry: e, saved };
+      const rank = insert(B[who] ||= [], e); let saved = true; if (rank || online && e.l) { if (!online) saved = backend.set('lb:' + tr, B); else if (who !== 'ia' || e.by) { queue.push({ track: tr, e }); saved = backend.set('queue', queue); flush(); } } return { rank, entry: e, saved };
     },
   };
 })();

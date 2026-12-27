@@ -17,6 +17,9 @@ const url = new URL(base.endsWith("/") ? base : `${base}/`);
 const require = createRequire(import.meta.url);
 const Sim = require(path.resolve(dir, "public/sim.js"));
 const { RULES } = require(path.resolve(dir, "public/scores.js"));
+globalThis.Sim = Sim; // pistes.js et ligue.js s'en servent comme dans la page
+const Pistes = require(path.resolve(dir, "public/pistes.js"));
+const { regles: Ligue } = require(path.resolve(dir, "public/ligue.js"));
 
 const get = (p) => fetch(new URL(p, url));
 async function api(p, body) {
@@ -146,7 +149,75 @@ assert.ok(!after.times.some((e) => e.who === other.id) && !(other.id in after.na
 assert.ok(after.times.some((e) => e.who === pilot.id), "les autres pilotes restent");
 assert.equal((await api("export", theirs)).status, 403);
 
-// 7. Un salon en direct : entrer avec le code, recevoir les nouvelles des autres, retrouver sa place après une coupure, sortir.
+// 7. Une piste dessinée par un joueur : refusée si elle enfreint les règles ou sans vrai tour, puis visible, avec son classement.
+const ring = (cx, r) => Array.from({ length: 12 }, (_, i) => [Math.round(cx + r * Math.sin((i * Math.PI) / 6)), Math.round(-r * Math.cos((i * Math.PI) / 6)), 0]);
+const oval = [[0, 0, 0], [30, 0, 0], [60, 0, 0], [90, 0, 0], [112, 10, 0], [122, 32, 0], [112, 54, 0], [90, 64, 0], [30, 64, 0], [-30, 64, 0], [-52, 54, 0], [-62, 32, 0], [-52, 10, 0], [-30, 0, 0]];
+const drawn = Pistes.coder({ nom: `Piste <b>${pseudo}</b>`, monde: 0, tours: 1, pts: oval, poses: [] });
+assert.ok(Pistes.juger(drawn), `piste d'essai jouable : ${JSON.stringify(Pistes.verifier(Pistes.lire(drawn)))}`);
+const pid = Pistes.ranger(drawn);
+const first = drive(pid, cruise(18));
+const publish = { d: drawn, who: pilot.id, code: pilot.code, rules: RULES, t: first.time, r: first.keys, m: 1 };
+assert.deepEqual((await api(`board?track=${pid}`)).data.times, [], "piste pas encore publiée : classement vide");
+assert.equal((await api("time", first.lap)).status, 400, "aucun temps sur une piste inconnue du serveur");
+assert.equal((await api("piste", { ...publish, d: Pistes.coder({ nom: "Trop serrée", monde: 0, tours: 1, pts: ring(0, 12), poses: [] }) })).status, 400, "piste contraire aux règles refusée");
+assert.equal((await api("piste", { ...publish, d: `${drawn}A` })).status, 400, "code de piste abîmé refusé");
+assert.equal((await api("piste", { ...publish, t: first.time - 3 })).status, 422, "piste sans vrai tour refusée");
+assert.equal((await api("piste", { ...publish, code: "AAAA-AAAA" })).status, 403);
+assert.equal((await api(`piste?id=${pid}`)).status, 404, "rien n'est gardé d'une piste refusée");
+const published = await api("piste", publish);
+assert.deepEqual([published.status, published.data.id, published.data.rank], [200, pid, 1], JSON.stringify(published.data));
+assert.equal((await api("piste", publish)).data.rank, 0, "publier deux fois la même piste ne change rien");
+const shown = (await api(`piste?id=${pid}`)).data;
+assert.deepEqual([shown.d, shown.a, shown.n], [drawn, pseudo, 1]);
+assert.ok((await api("pistes")).data.pistes.some((x) => x.id === pid));
+assert.doesNotMatch(Pistes.lire(shown.d).nom, /[<>]/);
+assert.equal((await api(`board?track=${pid}`)).data.times.length, 1);
+// Un autre pilote la court plus vite, et l'auteur l'apprend.
+const rival = (await api("join", { name: `${pseudo} 3` })).data;
+const faster = drive(pid, cruise(23));
+assert.ok(faster.time < first.time);
+assert.equal((await api("time", { ...faster.lap, who: rival.id, code: rival.code })).data.rank, 1);
+const hunt = (await api(`chasse?who=${pilot.id}`)).data;
+assert.deepEqual([hunt.proies[0]?.c, hunt.proies[0]?.who, hunt.names[rival.id]], [pid, rival.id, rival.name]);
+assert.ok(hunt.proies[0].d > 0, "doublé, avec la date");
+
+// 8. La ligue de la semaine : un tour y compte pour la semaine en cours seulement.
+const now = (await api(`ligue?who=${rival.id}`)).data;
+assert.equal(now.semaine, Ligue.semaine(now.maintenant));
+assert.deepEqual(now.pilotes, {}, "personne n'a encore couru pour la ligue");
+const cup = Ligue.circuits(now.semaine)[0]; // le circuit de vitesse
+const theRival = { who: rival.id, code: rival.code };
+const run = drive(cup, cruise(22));
+assert.equal((await api("time", { ...run.lap, ...theRival, ligue: Ligue.decaler(now.semaine, -1) })).status, 200, "semaine passée : le temps reste, pas la ligue");
+assert.deepEqual((await api("ligue")).data.pilotes, {});
+const cupLap = drive(cup, cruise(22.5));
+assert.equal((await api("time", { ...cupLap.lap, ...theRival, ligue: now.semaine })).status, 200);
+const league = (await api(`ligue?who=${rival.id}`)).data.pilotes[rival.id];
+assert.deepEqual([league.nom, league.div, league.temps[cup]?.t], [rival.name, 0, cupLap.time]);
+assert.deepEqual((await api(`replay?track=${cup}&id=${league.temps[cup].id}`)).data.r, cupLap.keys, "fantôme de la ligue");
+assert.deepEqual((await api("export", { name: pseudo, code: pilot.code })).data.pistes.map((x) => x.id), [pid], "copie des données : piste");
+assert.deepEqual(Object.keys((await api("export", { name: rival.name, code: rival.code })).data.ligue.semaines[now.semaine]), [cup], "copie des données : ligue");
+
+// 9. Un auteur s'efface : sa piste reste pour celui qui a couru dessus, sans son nom ; sinon elle disparaît. Sa ligue s'efface aussi.
+const author = (await api("join", { name: `${pseudo} 4` })).data;
+const own = { who: author.id, code: author.code };
+const pair = [2, 3].map((laps) => Pistes.coder({ nom: `Ovale ${laps}`, monde: 0, tours: laps, pts: oval, poses: [] }));
+const [shared, alone] = pair.map((d) => Pistes.ranger(d));
+for (const [i, id] of [shared, alone].entries()) {
+  const solo = drive(id, cruise(20));
+  assert.equal((await api("piste", { ...publish, ...own, d: pair[i], t: solo.time, r: solo.keys })).status, 200);
+  if (id === shared) assert.equal((await api("time", { ...solo.lap, ...theRival })).data.rank, 1);
+}
+assert.equal((await api("time", { ...run.lap, ...own, ligue: now.semaine })).status, 200);
+assert.equal(Object.keys((await api("ligue")).data.pilotes).length, 2);
+assert.equal((await api("supprimer", { name: author.name, code: author.code })).status, 200);
+assert.equal((await api(`piste?id=${alone}`)).status, 404, "piste courue par personne d'autre : effacée avec son auteur");
+assert.deepEqual([(await api(`piste?id=${shared}`)).data.a, (await api(`board?track=${shared}`)).data.times.map((e) => e.who)], ["", [rival.id]], "piste gardée sans auteur");
+assert.deepEqual(Object.keys((await api("ligue")).data.pilotes), [rival.id], "effacé de la ligue");
+assert.equal((await api("supprimer", { name: rival.name, code: rival.code })).status, 200); // test-install.sh ne veut retrouver que le premier pilote et ses temps
+assert.deepEqual((await api("pistes")).data.pistes.map((x) => x.id), [pid], "une piste sans auteur ni temps disparaît");
+
+// 10. Un salon en direct : entrer avec le code, recevoir les nouvelles des autres, retrouver sa place après une coupure, sortir.
 const direct = new URL("ws", url);
 direct.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 async function player(hello) {
@@ -227,5 +298,5 @@ assert.equal(await new Promise((done) => ((foreign.onopen = () => done("ouvert")
 const odd = (path, headers) => fetch(new URL(path, url), { headers }).then((r) => r.status);
 assert.equal(await odd("ws", {}), 404, "/ws sans WebSocket");
 
-console.log(`smoke : ${url} répond, ${assets.length} fichiers, ${ids.length} circuits, tour de ${time.toFixed(2)} s accepté (vérifié en ${ms} ms), ${longest} en ${slow.time.toFixed(0)} s accepté, ${scored} à ${points} points accepté, salon ${code} en direct.`);
+console.log(`smoke : ${url} répond, ${assets.length} fichiers, ${ids.length} circuits, tour de ${time.toFixed(2)} s accepté (vérifié en ${ms} ms), ${longest} en ${slow.time.toFixed(0)} s accepté, ${scored} à ${points} points accepté, piste ${pid} publiée, ligue du ${now.semaine}, salon ${code} en direct.`);
 process.exit(0); // les liens d'essai encore ouverts retiendraient Node

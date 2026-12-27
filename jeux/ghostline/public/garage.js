@@ -573,6 +573,6 @@ const Garage = (() => {
   function ambiance(th, T, HW) { T.sky.forEach((h, i) => uni.gCiel.value[i].copy(lin(h))); uni.gSolC.value.copy(lin(SOLS[th] || SOLS.stade)); uni.gGen.value.set(Math.max(0, THEMES.indexOf(th)), T.night, HW, 0);
     const [c, g] = th !== 'boue' && typeof Saison !== 'undefined' && Saison.actuelle === 'hiver' ? SALISSURES.hiver : SALISSURES[th] || SALISSURES.defaut, k = lin(c); uni.gBoue.value.set(k.r, k.g, k.b, g); }
 
-  const api = { paliers: false, simples, etager, options, choix, defaut, style, arc, paquet, uni, habiller, matieres, peau, orienterMiroirs, ailerons, alleger, fondre, moyen, ambiance, tris, GLSL: { AMORCE, FINITION, REFLET, VS_TETE, VS_CORPS, FS_TETE, FINITION_NUE, SALIR, SALIR_PIECE, PIECES, CADRANS, AILE_MOBILE, SALETE, FOND } }; // paliers : vrai quand la carte sait compiler sans bloquer (World)
+  const api = { paliers: false, simples, etager, JANTES, NEONS, options, choix, defaut, style, arc, paquet, uni, habiller, matieres, peau, orienterMiroirs, ailerons, alleger, fondre, moyen, ambiance, tris, GLSL: { AMORCE, FINITION, REFLET, VS_TETE, VS_CORPS, FS_TETE, FINITION_NUE, SALIR, SALIR_PIECE, PIECES, CADRANS, AILE_MOBILE, SALETE, FOND } }; // paliers : vrai quand la carte sait compiler sans bloquer (World)
   return api;
 })();

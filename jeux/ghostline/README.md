@@ -42,10 +42,18 @@ Un pseudo appartient au premier qui le prend. Le jeu affiche alors un code à 8 
     node server.js pilotes                 liste des pseudos
     node server.js nouveau-code PSEUDO     si quelqu'un a perdu son code
     node server.js supprimer PSEUDO        efface le pseudo et ses temps
+    node server.js pistes                  liste des pistes dessinées par les joueurs, avec leur code
+    node server.js retirer-piste CODE      retire une piste et tous ses temps
 
-Chaque joueur peut aussi récupérer ou effacer ses données lui-même, avec son code, sur la page `confidentialite.html` du jeu. Les IA entraînées chez lui restent au classement, sans son nom.
+Chaque joueur peut aussi récupérer ou effacer ses données lui-même, avec son code, sur la page `confidentialite.html` du jeu. Les IA entraînées chez lui restent au classement, sans son nom ; ses pistes aussi, si d'autres ont couru dessus.
 
-Redémarre le serveur après les deux dernières commandes. Avec Docker : `docker compose exec jeu node server.js pilotes`. Avec l'installation systemd : `sudo -u ghostline env DATA=/var/lib/ghostline node /opt/ghostline/server.js pilotes`.
+Redémarre le serveur après `nouveau-code`, `supprimer` et `retirer-piste`. Avec Docker : `docker compose exec jeu node server.js pilotes`. Avec l'installation systemd : `sudo -u ghostline env DATA=/var/lib/ghostline node /opt/ghostline/server.js pilotes`.
+
+## Pistes des joueurs et ligue
+
+Un joueur publie une piste avec un tour terminé dessus : le serveur vérifie le tracé (`public/pistes.js`) et rejoue ce tour avant de l'accepter. Une piste publiée ne change plus. Au plus 100 pistes par pilote et 3000 en tout ; la page montre les 60 dernières.
+
+La ligue de la semaine (`public/ligue.js`) repart chaque lundi à minuit, heure de Paris. Le serveur recalcule les divisions à la première demande de la semaine et garde les tours de la semaine en cours et des 4 précédentes.
 
 ## Sauvegarder
 

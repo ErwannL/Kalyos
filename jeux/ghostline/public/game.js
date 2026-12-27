@@ -9,7 +9,7 @@
   const { sec, nombre } = Format, val = (t, d) => Format.valeur(track, t, d), signe = (d, n) => Format.signe(track, d, n);
   const de = n => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(n) ? 'd\'' : 'de ') + n;
   // Modules facultatifs : le jeu tourne aussi sans eux
-  const SON = typeof Son !== 'undefined' ? Son : null, CINE = typeof Cinema !== 'undefined' ? Cinema : null, GAR = typeof Garage !== 'undefined' ? Garage : null, AMIS = typeof Salon !== 'undefined' ? Salon : null, DEP = typeof Depart !== 'undefined' ? Depart : null, ECOLE = typeof Ecole !== 'undefined' ? Ecole : null, COUP = typeof Coups !== 'undefined' ? Coups : null, CHAP = typeof Chapeaux !== 'undefined' ? Chapeaux : null, SEC = typeof Secours !== 'undefined' ? Secours : null;
+  const SON = typeof Son !== 'undefined' ? Son : null, CINE = typeof Cinema !== 'undefined' ? Cinema : null, GAR = typeof Garage !== 'undefined' ? Garage : null, AMIS = typeof Salon !== 'undefined' ? Salon : null, DEP = typeof Depart !== 'undefined' ? Depart : null, ECOLE = typeof Ecole !== 'undefined' ? Ecole : null, COUP = typeof Coups !== 'undefined' ? Coups : null, CHAP = typeof Chapeaux !== 'undefined' ? Chapeaux : null, SEC = typeof Secours !== 'undefined' ? Secours : null, LIGUE = typeof Ligue !== 'undefined' ? Ligue : null;
   const son = (f, ...a) => { try { SON?.[f]?.(...a); } catch (e) { console.warn('son', e.message); } }, jouer = (nom, o) => son('jouer', nom, o);
 
   let world;
@@ -59,8 +59,10 @@
   let phase = 'menu', race = null, views = [], mission = null, replay = null, res = null;   // phase : menu, labo, intro, course, pause, fin, revoir
   let speed = 3, showLine = true, showRays = true, lineAt = 0;
 
+  // Piste de l'éditeur pas encore publiée : on la court, mais rien n'est gardé (ni temps, ni IA, ni dernier circuit)
+  const brouillon = () => typeof Pistes !== 'undefined' && Pistes.brouillon(track.id);
   function pack() {
-    if (!T) return; const all = new Float32Array(T.n * T.nw); T.pop.forEach((w, i) => all.set(w, i * T.nw));
+    if (!T || brouillon()) return; const all = new Float32Array(T.n * T.nw); T.pop.forEach((w, i) => all.set(w, i * T.nw));
     const R = T.records, keep = R.length < 3 ? R : [R[0], R[R.length >> 1], R[R.length - 1]];
     store.set('t:' + track.id, { gen: T.gen, hist: T.hist, fit: T.champFit, hor: T.hor, rap: T.rap, champ: T.champ && b64(T.champ), pop: b64(all), rec: keep.map(r => ({ gen: r.gen, time: r.time, w: b64(r.w) })) });
   }
@@ -81,7 +83,7 @@
     bases = 0; if (!fresh) { const B = experience(); if (!o.pop) { o.bases = B; bases = B.length; } o.equipe = B; }
     kept = null; picked = null; race = replay = null; T = new Sim.Trainer(track, o); Equipe.suivre(T, o.equipe || []); lineFor = undefined; follow = demo = null; snap = true;
     if (!fresh) { theme(); if (!sansMonde) world.setTrack(track); virages(); } else world.clearFx(); COUP?.nouveau(track);
-    store.set('last', track.id); drawMapBase(); chartGen = -1;
+    if (!brouillon()) store.set('last', track.id); drawMapBase(); chartGen = -1;
     for (const p of Scores.seats) Profil.rattraper(p.id, Circuits.fiche(track.id, true));
     if (phase === 'labo') ui();
   }
@@ -160,7 +162,7 @@
   }
   const label = e => e.who === 'ia' ? `${e.by ? 'IA ' + de(Scores.name(e.by)) : 'IA'}, génération ${e.gen}` : Scores.name(e.who);
   // Chaque record de l'IA en cours d'entraînement entre dans le top 10 des IA
-  function keep() { const r = T.record; if (!r || r === kept) return; kept = r; Scores.add(track.id, 'ia', { t: r.time, b: Sim.lap(track, r.w).bonus, gen: r.gen, w: b64(r.w) }); if (Menu.ecran === 'salon') Menu.maj(); }
+  function keep() { const r = T.record; if (!r || r === kept || brouillon()) return; kept = r; Scores.add(track.id, 'ia', { t: r.time, b: Sim.lap(track, r.w).bonus, gen: r.gen, w: b64(r.w) }); if (Menu.ecran === 'salon') Menu.maj(); }
   const deBase = () => new Set(['but', 'niveau']);
   // Un repère montre un temps (médaille visée, ancien record) : il roule en piste mais ne compte pas dans le classement
   const repere = o => o.tag === 'but' || o.tag === 'moi', courent = L => L.filter(o => !repere(o));
@@ -231,20 +233,22 @@
     const R = conduite(i), v = Input.read(d, R.aide !== 'aucune'); if (d === 'tout' && Input.Tactile.o.actif && v.source === 'tactile') { const w = Mobile.piloter(v, c, track); return track.drift ? w : [w[0], w[2] ? -1 : w[1], 0]; }
     return Pilotage.filtrer(track.drift ? v : [v[0], v[2] ? -1 : v[1], 0], c, track, DT, { ...R, source: v.source }, c.conduite ||= Pilotage.etat());
   };
-  // o : { mission, intro, vite }. mission : null (course libre), { type: 'coupe', coupe, manche } ou { type: 'defi', defi }
+  // o : { mission, intro, vite }. mission : null (course libre), { type: 'coupe', coupe, manche }, { type: 'defi', defi }, ou une mission écrite ailleurs, avec ces champs facultatifs :
+  // ecran (où l'on revient), retour (bouton de la pause), bouton (bouton des résultats), titre (surtitre de la présentation), adversaires(piste) -> [{ name, color, entry, tag }]
   async function startRace(o = {}) {
     if (race?.salon && !o.salon) return; if (loading) return; if (!Scores.seats.length) { askName(0, () => startRace(o)); return; } if (!o.salon && AMIS) AMIS.quitter(); if (o.salon) mission = null;
     if (enCharge && !o.salon) { const ici = Menu.ecran; await enCharge.p; if (enCharge || Menu.ecran !== ici) return; } // un circuit se charge encore : partir maintenant laisserait une course sans voitures quand il arrive
     if (o.mission !== undefined) mission = o.mission; keep();
-    const coupe = mission?.type === 'coupe', lecon = mission?.type === 'ecole', act = coupe || lecon || o.salon ? [Scores.seats[0]] : [...Scores.seats], dev = Input.assign(act), best = Scores.best(track.id), tr = track, f = Circuits.fiche(track.id, true);
+    const coupe = mission?.type === 'coupe', lecon = mission?.type === 'ecole', essai = mission?.type === 'piste', carriere = mission?.type === 'carriere', act = coupe || lecon || essai || carriere || mission?.solo || o.salon ? [Scores.seats[0]] : [...Scores.seats], dev = Input.assign(act), best = Scores.best(track.id), tr = track, f = Circuits.fiche(track.id, true);
     if (coupe) mission.rivaux = Profil.rivauxManche(mission.coupe, mission.manche, f, act[0].id, track);
-    const riv = coupe ? mission.rivaux.filter(r => r.entree).map(r => ({ name: r.nom, color: r.c, entry: r.entree, tag: 'rival' })) : o.salon ? o.salon.rivaux : lecon ? [] : rivals();
+    const riv = coupe ? mission.rivaux.filter(r => r.entree).map(r => ({ name: r.nom, color: r.c, entry: r.entree, tag: 'rival' })) : o.salon ? o.salon.rivaux : lecon || essai ? [] : carriere ? [Carriere.adversaire(mission, track)].filter(Boolean) : mission?.adversaires ? mission.adversaires(track) : rivals();
+    if (Circuits.perso(tr.id) && !essai && typeof Pistes !== 'undefined') Pistes.recevoir(Pistes.donnee(tr.id)); // courue, même reçue au salon : elle reste dans « Mes pistes »
     if (Scores.online && !o.salon) { const ici = Menu.ecran; loading = true; Menu.occupe('Chargement des adversaires'); await Promise.race([Scores.need(tr.id, [best, ...riv.map(x => x.entry)]), new Promise(ok => setTimeout(ok, 6000))]).catch(() => {}); /* serveur muet : on part sans les traces manquantes */ loading = false; Menu.occupe(''); if (track !== tr || race?.salon || Menu.ecran !== ici) return; /* il est reparti pendant l'attente */ }
     const ok = e => e.r || e.w || e.p || e.brain; Passage.volet({ ms: o.vite ? 340 : 420 }); // l'ancienne image s'en va, la grille est déjà là
     race = new Race.Session(track, act.map((p, i) => ({ id: p.id, name: p.name, color: o.salon ? o.salon.couleur : peinture(i), dot: o.salon ? o.salon.dot : PLACES[i], dev: dev[i], read() { return race?.salon ? document.hidden || acc > 1.5 ? [0, this.c.vf > 1 ? -.6 : 0, 0] /* page cachée, ou retard à rattraper : personne ne conduit, la voiture freine */ : phase === 'pause' ? [0, 0, 0] : lire(dev[i], this.c, i) : lire(dev[i], this.c, i); } })), riv.filter(x => x.reseau || ok(x.entry)), best && ok(best) ? Race.run(track, best) : null);
     race.salon = o.salon || null; COUP?.nouveau(track); if (race.salon) race.salon.lu = race.salon.t0; race.boss = best; race.pas = o.vite ? .5 : .9; race.wait = race.pas * 3 - DT; DEP?.debut(race, track, !!o.vite); res = replay = null; tPodium = tFin = 0; surPodium = false;
     for (const h of race.humans) { const e = Scores.list(track.id, h.id)[0], m = Profil.medaille(h.id, track.id); h.rec0 = e && ok(e) ? e.id === best?.id ? race.ref : Race.run(track, e) : null; h.st = { proches: new Map(), froles: 0, volRec: Profil.lire(h.id).vol || 0, vol: 0, sauts: 0, boue: 0, envol: 0, air: false, chaine: 0, avantCh: 0, mot: 0, cumul: 0, drift: 0, combo: 0, vmax: 0, k: 0, debut: 0, secs: [], etats: [], tour: 0, tourA: 0, pos: 0, sp: [], but: m < 3 ? m + 1 : 3 }; }
-    for (const r of race.rivals) r.st = { sp: [] }; if (track.tas) contournants(); for (const h of race.humans) h.vise = lecon ? null : repereDe(h); ECOLE?.debut(race, mission);
+    for (const r of race.rivals) r.st = { sp: [] }; if (track.tas) contournants(); for (const h of race.humans) h.vise = lecon || essai ? null : repereDe(h); ECOLE?.debut(race, mission);
     document.activeElement?.blur?.(); Input.clear(); $('hud').hidden = false; monterVues(); world.clearFx(); snap = true; prevF = null; dernierCompte = 4;
     phase = 'course'; intro = null; Menu.fermer(); son('pause', false); son('musique', track.theme); if (!SON && REG.vol.musique && reveille) Music.set(true);
     if (o.intro && REG.intro && CINE?.intro && !calme()) { phase = 'intro'; intro = { t: 0 }; $('hud').hidden = true; Menu.aller('intro'); } else if (!o.vite) hudArrive();
@@ -271,7 +275,7 @@
     $('vhs').innerHTML = ''; views = race.humans.map(h => {
       const el = $('vh').content.firstElementChild.cloneNode(true); $('vhs').append(el); const q = {}; for (const n of el.querySelectorAll('[data-e]')) q[n.dataset.e] = n;
       q.who.textContent = race.humans.length > 1 ? h.name : ''; el.style.setProperty('--c', h.dot); el.classList.toggle('sansdrift', !track.drift || track.points); el.classList.toggle('aupoint', !!track.points); el.style.setProperty('--lim', track.limite || 0); el.classList.toggle('seul', courent(race.all).length < 2); el.classList.toggle('sansref', !h.vise);
-      const but = Circuits.fiche(track.id, true).medailles[Profil.NOMS[h.st.but]]; q.but.innerHTML = Menu.medaille(h.st.but) + `<b>${val(but)}</b>`; q.obj.innerHTML = `<span>${Menu.medaille(h.st.but)}<b>${Profil.medaille(h.id, track.id) >= 3 ? 'Bats ton record' : 'Vise ' + ['le bronze', 'l\'argent', 'l\'or', 'le platine'][h.st.but]} : ${val(Profil.medaille(h.id, track.id) >= 3 && h.rec0?.time || but)}</b></span><small>${race.humans.length > 1 ? '' : esc(Circuits.fiche(track.id, true).objectif || '')}</small>`; q.keys.textContent = h.dev.startsWith('pad') || h.dev === 'tout' && Input.pads().length ? `${h.dev === 'tout' ? 'Manette' : Input.NAMES[h.dev]} : RT accélère, LT freine${track.drift ? ', B pour le drift' : ''}, Select recommence, Y change la vue, Start pause` : `${h.dev === 'tout' ? 'Flèches ou ZQSD' : Input.NAMES[h.dev]}${track.drift && h.dev === 'tout' ? ', Espace pour le drift' : ''}, R recommence, C change la vue, Échap pause`;
+      const but = Circuits.fiche(track.id, true).medailles[Profil.NOMS[h.st.but]]; q.but.innerHTML = Menu.medaille(h.st.but) + `<b>${val(but)}</b>`; q.obj.innerHTML = !race.salon && mission?.consigne ? `<span><b>${esc(mission.consigne)}</b></span>` : `<span>${Menu.medaille(h.st.but)}<b>${Profil.medaille(h.id, track.id) >= 3 ? 'Bats ton record' : 'Vise ' + ['le bronze', 'l\'argent', 'l\'or', 'le platine'][h.st.but]} : ${val(Profil.medaille(h.id, track.id) >= 3 && h.rec0?.time || but)}</b></span><small>${race.humans.length > 1 ? '' : esc(Circuits.fiche(track.id, true).objectif || '')}</small>`; q.keys.textContent = h.dev.startsWith('pad') || h.dev === 'tout' && Input.pads().length ? `${h.dev === 'tout' ? 'Manette' : Input.NAMES[h.dev]} : RT accélère, LT freine${track.drift ? ', B pour le drift' : ''}, Select recommence, Y change la vue, Start pause` : `${h.dev === 'tout' ? 'Flèches ou ZQSD' : Input.NAMES[h.dev]}${track.drift && h.dev === 'tout' ? ', Espace pour le drift' : ''}, R recommence, C change la vue, Échap pause`;
       return { h, el, q, last: 0, pop: 0, f: null, ann: [], annT: 0, rangs: new Map(), dernierDrift: 0 };
     });
   }
@@ -362,10 +366,11 @@
   const acclamer = (nom, c, force) => { if (typeof Decor !== 'undefined') Decor.foule?.(nom, { x: c.x, y: c.y, force }); };
   // Un joueur vient de passer la ligne : son temps entre au classement s'il est dans son top 10
   function arrived(h) {
-    if (!h.human) return; const old = Scores.list(track.id, h.id)[0], boss = Scores.best(track.id), e = { t: h.res, b: h.bonus, r: h.rec.a, m: 1, ...(h.d ? { d: h.d } : {}) }; // m : calculs identiques partout (Sim.fixer)
+    if (!h.human) return; if (mission?.type === 'piste') return Editeur.arrivee(h, track, { t: h.res, b: h.bonus, r: h.rec.a, m: 1, ...(h.d ? { d: h.d } : {}) }, () => { world.fete(h.c.x, h.c.y); annoncer(views[0], 'Arrivée', val(h.res), 'fin'); jouer('arrivee'); });
+    const old = Scores.list(track.id, h.id)[0], boss = Scores.best(track.id), e = { t: h.res, b: h.bonus, r: h.rec.a, m: 1, ...(h.d ? { d: h.d } : {}) }; // m : calculs identiques partout (Sim.fixer)
     h.propre = h.c.hits === 0; if (h.st.k < 3) while (h.st.k < 3) secteur(h, null);
     h.valid = !!h.auto || (!track.points || h.c.pts > 0) && Race.verify(track, e); h.seul = h.dev === 'tout' && Input.Tactile.o.actif && !h.auto && !Mobile.merite(h.c); if (h.seul) { h.valid = false; Mobile.dire('Temps non classé : la voiture t\'a trop attendu. Dirige avec le pouce pour entrer au classement.', 7000); } else if (!h.valid && h.c.t >= track.max) Mobile.dire(`Temps non classé : la course a duré plus de ${Math.round(track.max / 60)} minutes.`, 7000); h.old = old && old.t; h.beat = !boss || h.res < boss.t; h.trone = !!boss && h.valid && h.beat && boss.who !== h.id;
-    world.fete(h.c.x, h.c.y); acclamer('arrivee', h.c, 1.3); h.add = h.valid ? Scores.add(track.id, h.id, e) : { rank: 0, saved: true }; h.recordPerso = h.valid && (!old || h.res < old.t);
+    world.fete(h.c.x, h.c.y); acclamer('arrivee', h.c, 1.3); h.ligue = h.valid && LIGUE ? LIGUE.arrivee(track.id, h.id, e) : null; h.add = h.valid ? Scores.add(track.id, h.id, e) : { rank: 0, saved: true }; h.recordPerso = h.valid && (!old || h.res < old.t);
     const v = views[race.humans.indexOf(h)]; if (v) { v.ann.length = 0; v.annT = 0; annoncer(v, track.points && h.c.s < track.LR ? 'Temps écoulé' : 'Arrivée', val(h.res), 'fin'); } jouer('arrivee'); if (h.recordPerso) jouer('record'); if (h.trone) jouer('feuArtifice'); vibrer(.8, 400, race.humans.indexOf(h));
   }
   // Depuis l'ouverture du jeu : essais sur chaque circuit et victoires de suite, pour montrer le progrès d'une course à l'autre
@@ -376,6 +381,7 @@
   }
   function finish() {
     if (mission?.type === 'ecole') return; if (race.salon) { AMIS.arrivee(race); return; }
+    if (mission?.type === 'piste') { const R = race; res = null; phase = 'fin'; tFin = 0; setTimeout(() => versPodium(R), 1300); return; }
     const f = Circuits.fiche(track.id, true), coupe = mission?.type === 'coupe', hs = race.humans;
     let rows = race.all.map(o => ({ name: o.name, color: o.dot || o.color, human: o.human, tag: o.tag, o, ...(o.res ? { t: o.res, b: o.bonus } : o.human ? { t: 0 } /* a abandonné */ : o.entry.t ? { t: o.entry.t, b: o.entry.b } : (l => ({ t: l.time || (track.points ? Sim.cleDe(l.pts) : 0), b: l.bonus }))(Race.run(track, o.entry))) }));
     if (coupe) for (const r of mission.rivaux) if (!rows.some(x => x.name === r.nom)) rows.push({ name: r.nom, color: r.c, t: r.t, ref: true });
@@ -386,9 +392,10 @@
       const place = reels.findIndex(x => x.o === h) + 1, suivant = reels[place], devant = reels[place - 2]; let plus = null, manche = null, defi = null;
       if (coupe) { manche = Profil.mancheCoupe(h.id, mission.coupe, mission.manche, [h.res, ...mission.rivaux.map(r => r.t)]); if (manche.gain) plus = [`${mission.coupe.nom} : ${manche.rang}${manche.rang > 1 ? 'e' : 're'} place`, manche.gain]; }
       if (mission?.type === 'defi') { const ok = !h.seul && !h.abandon && Profil.reussi(mission.defi, { t: h.res, bonus: h.bonus, propre: h.propre }), x = ok ? Profil.validerDefi(h.id, mission.defi.jour) : 0; defi = { ok, xp: x }; if (x) plus = ['Défi du jour', x]; }
-      if (h.d === 2) plus = plus ? [plus[0] + ' et départ parfait', plus[1] + 40] : ['Départ parfait', 40];
+      const duel = mission?.type === 'carriere' ? res.duel = Carriere.finir(h.id, mission, place === 1 && !h.abandon, !h.seul) : null; if (duel?.plus) plus = duel.plus; // carrière : avant Profil.course, qui compte alors les succès
+      { const x = !coupe && mission?.prime?.(h); if (x) plus = plus ? [plus[0] + ' et ' + x[0].toLowerCase(), plus[1] + x[1]] : x; } if (h.d === 2) plus = plus ? [plus[0] + ' et départ parfait', plus[1] + 40] : ['Départ parfait', 40];
       const p = Profil.course(h.id, { circuit: f, t: h.seul || h.abandon ? track.points ? Sim.cleDe(0) : 1e9 : h.res /* sans médaille */, propre: h.propre, drift: h.st.drift, combo: h.st.combo, vmax: h.st.vmax, tas: h.st.tas?.n || 0, tasPlein: h.st.tas?.centre || 0, tasGain: h.st.tas ? COUP.bilan(h.st).gain : 0, abandon: !!h.abandon, rivaux: h.abandon ? 0 : reels.length - 1, place, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, boue: h.st.boue, chaine: Math.round(h.st.chaine), avance: !track.points && place === 1 && suivant?.t ? suivant.t - h.res : 0, bossBattu: h.trone, record: h.recordPerso, secteurs: h.valid ? h.st.secs : [] /* un tour refusé ne pose pas de record */, pilotes: hs.length, temps: h.c.t, plus });
-      res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res || 1e9, seul: h.seul, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, chaine: h.st.chaine, tas: track.tas ? COUP?.bilan(h.st) : null, place, sur: reels.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi });
+      res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res || 1e9, seul: h.seul, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, chaine: h.st.chaine, tas: track.tas ? COUP?.bilan(h.st) : null, place, sur: reels.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi, ligue: h.ligue }); if (duel) p.deblocages.unshift(...duel.gains);
     }
     compterEssais(hs);
     if (!mission && hs.length === 1 && hs[0].valid) propose = Profil.ajuster(hs[0].id, f, hs[0].res, rows.filter(x => x.tag === 'niveau').map(x => x.t)); res.propose = propose;
@@ -398,7 +405,7 @@
   // Après la ligne : la voiture finit son élan au ralenti, puis la caméra s'enroule autour d'elle pendant que les résultats s'installent. Entrée ou Échap y va tout de suite.
   function versPodium(R) {
     if (race !== R || phase !== 'fin' || surPodium) return; if (race.humans.length > 1 || !glisser(1100)) Passage.volet({ ms: 420 });
-    commandes(false); Input.clear(); surPodium = true; layout(); Menu.aller('resultats');
+    commandes(false); Input.clear(); surPodium = true; layout(); Menu.aller(mission?.type === 'piste' ? 'edFin' : 'resultats');
   }
   // Vitesse du temps après l'arrivée : l'image seulement, la course est jugée et enregistrée. Jamais en salon, où les autres courent encore.
   function elanFin(dt) { if (phase !== 'fin' || !race || race.salon) return 1; tFin += dt; if (calme()) return 1; const u = tFin < .22 ? borne(tFin / .22, 0, 1) : borne((1.75 - tFin) / .75, 0, 1); return 1 - .62 * u * u * (3 - 2 * u); }
@@ -611,6 +618,7 @@
     const t0 = performance.now();
     if (world.saute?.(now - last)) return; const raw = now - last, dt = Math.min(.1, Math.max(0, raw / 1000)); last = now; horloge += dt;
     if (chantier) { Menu.image(now, dt); planAvant = null; return; }
+    if (Menu.plateau === 'plan') { Equipe.pause(true); Menu.image(now, dt); planAvant = null; snap = true; slow = frame = 0; return; } // l'éditeur couvre tout l'écran : rien à dessiner en 3D
     if (world.adapter) { const q = bride() ? world.level : world.adapter(raw - simMs); if (auto === 'auto' && q < world.level) baisser(q); }
     if (auto === 'auto' && raw > 0 && raw < 400) { if (!frame) depuisQ = 0; depuisQ += raw; const k = borne(raw / 550, 0, .1); slow += (Math.min(100, raw - simMs) - slow) * k; tard = slow > 25 ? tard + raw : 0; if (world.level > 1 && tard > (slow > 45 ? 700 : 1500) && depuisQ > (slow > 45 ? 1300 : 2500) && !bride()) { baisser(slow > 60 ? 1 : world.level - 1); slow = 0; frame = -1; } } simMs = 0; frame++; if (COUP) COUP.rythme = replay ? replay.vite * (replay.mem?.ralenti ?? 1) : phase === 'pause' && !race?.salon ? 0 : lenteur; menager(raw);
     if (conduit()) for (let i = 0; i < Math.max(1, views.length); i++) Regard.lire(i, views[i]?.h.dev || 'tout', dt, Input.manette); else if (phase !== 'pause') Regard.remettre();
@@ -685,7 +693,7 @@
     }
     apercuCam = false;
     if (!AMIS?.actif()) crunch(Equipe.nombre ? 2 : tactile ? 3 : 6); acc = 0; const pl = Menu.plateau, amis = pl === 'amis' && AMIS?.voitures(), n = amis ? Math.max(1, amis.length) : pl === 'grille' ? Math.max(1, Scores.seats.length) : 1, seul = pl === 'garage' ? Menu.pilote : 0; let f = null, z = 0;
-    for (let i = 0; i < n; i++) { let coul; const q = world.at(6 - i * 5.2, n > 1 ? (i % 2 ? -1.7 : 1.7) : 0); world.put({ x: q.x, y: q.y, h: q.h, steer: .28, spin: 0 }, coul = pl === 'garage' ? Menu.apercu || peinture(seul) : amis ? amis[i] || peinture(0) : peinture(i)); if (coul?.chapeau) CHAP?.poser(track, coul.chapeau, { x: q.x, y: q.y, h: q.h }); if (!i) { f = { x: q.x, y: q.y, h: q.h }; z = q.z; } }
+    for (let i = 0; i < n; i++) { let coul; const q = world.at(6 - i * 5.2, n > 1 ? (i % 2 ? -1.7 : 1.7) : 0); world.put({ x: q.x, y: q.y, h: q.h, steer: .28, spin: 0 }, coul = pl === 'garage' || Menu.ecran === 'carriere' ? Menu.apercu || peinture(seul) : amis ? amis[i] || peinture(0) : peinture(i)); if (coul?.chapeau) CHAP?.poser(track, coul.chapeau, { x: q.x, y: q.y, h: q.h }); if (!i) { f = { x: q.x, y: q.y, h: q.h }; z = q.z; } }
     prevF = null; prevCar = null; if (pl === 'decor') return { f, cam: camDecor(horloge) }; if (n > 1) { const q = world.at(6 - (n - 1) * 2.6, 0); f = { x: q.x, y: q.y, h: q.h }; z = q.z; } return { f, cam: camVitrine(f, z, dt, (pl === 'grille' || amis ? 8 : 7) + (track.theme === 'stade' ? .8 : 0) + (n - 1) * 1.9 + (innerWidth < 760 ? 2.4 : 0), n > 1) };
   }
 

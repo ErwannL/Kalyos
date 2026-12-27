@@ -30,7 +30,8 @@ const Circuits = (() => {
   const TAS = ['casse', 'marche', 'scierie', 'bonshommes', 'convoi'].filter(id => Sim.TRACKS[id]); // circuits à tas, « à double tranchant » (8.5)
   const NIVEAU = { stade: 1, vitesse: 2, epingles: 3, ligne: 2, prix: 3, traversee: 4, tokyo: 3, neons: 4, port: 4, touge: 4, montee: 4, descente: 5, canyon: 4, mesa: 3, desert: 3, chicanes: 2, tremplins: 2, barrages: 3, cascade: 4, derive: 3, derivecol: 4, derivemesa: 3, fondrieres: 2, foret: 4, carriere: 3, casse: 2, marche: 3, scierie: 3, bonshommes: 4, convoi: 3 };
   const TOUS = MONDES.flatMap(m => m.ids), fiches = {};
-  const valable = id => TOUS.includes(id) || /^[rncb][1-9]\d{0,3}$/.test(id);
+  const perso = id => /^u[0-9a-z]{10}$/.test(id); // piste dessinée par un joueur (pistes.js)
+  const valable = id => TOUS.includes(id) || /^[rncb][1-9]\d{0,3}$/.test(id) || perso(id) && typeof Pistes !== 'undefined' && Pistes.connue(id);
   /* Médailles et rivaux des circuits à obstacles, à sauts, de boue et de drift au score : la référence de sim.js y est trop lente ou trop forte.
      Vitesse, ligne, port et prix : les meilleurs tours connus étaient à moins de 3 % du platine, on desserre un peu.
      Réglé pour que le platine soit entre 7 et 21 % du meilleur tour propre connu (IA entraînées, ou pilote d'essai bien réglé), comme sur les premiers circuits ; au score, à environ 75 % de leur score. */
@@ -63,7 +64,7 @@ const Circuits = (() => {
     return fiches[id] = f;
   }
   const rang = (f, t) => { const m = f.medailles; return !t ? -1 : t <= m.platine ? 3 : t <= m.or ? 2 : t <= m.argent ? 1 : t <= m.bronze ? 0 : -1; };
-  return { MONDES, TOUS, TAS, fiches, valable, fiche, connue: id => fiches[id] || null, rang, monde: id => MONDES.find(m => m.id === id) };
+  return { MONDES, TOUS, TAS, fiches, perso, valable, fiche, connue: id => fiches[id] || null, rang, monde: id => MONDES.find(m => m.id === id) };
 })();
 
 const Profil = (() => {
@@ -95,17 +96,18 @@ const Profil = (() => {
   function rattraper(id, f) {
     const d = lire(id), e = Scores.list(f.id, id)[0], r = e ? Circuits.rang(f, e.t) : -1, avant = d.med[f.id] ?? -1;
     if (r <= avant) return 0;
-    let xp = 0; for (let k = avant + 1; k <= r; k++) xp += XPMED[k];
+    let xp = 0; if (!Circuits.perso(f.id)) for (let k = avant + 1; k <= r; k++) xp += XPMED[k]; // une piste de joueur donne des médailles, mais ni XP ni succès : on pourrait en dessiner une exprès
     d.med[f.id] = r; d.xp += xp; garder(id); return xp;
   }
   const medaille = (id, circuit) => lire(id).med[circuit] ?? -1;
   function bilan(id) {
-    const d = lire(id), R = Object.values(d.med), n = k => R.filter(r => r >= k).length;
+    const d = lire(id), R = Object.entries(d.med).filter(x => !Circuits.perso(x[0])).map(x => x[1]), n = k => R.filter(r => r >= k).length;
     return { niveau: niveau(d.xp).n, bronze: n(0), argent: n(1), or: n(2), platine: n(3), detail: [0, 1, 2, 3].map(k => R.filter(r => r === k).length), coupes: Object.values(d.coupes).filter(c => c.rang === 1).length, podiums: Object.values(d.coupes).filter(c => c.rang <= 3).length, tas: d.tas || 0, tranchant: d.coupes.tranchant?.rang === 1 ? 1 : 0, succes: SUCCES.filter(s => d.succes[s.id]).length };
   }
 
   /* ---------- succès ---------- */
   // f(d, b, c) : d = profil, b = bilan, c = course qui vient de finir (ou {})
+  const rivaux = (d, e) => Object.values(d.carriere?.r || {}).filter(r => r?.e >= e).length; // rivaux de la carrière battus avec au moins e étoiles
   const fixes = d => Circuits.TOUS.map(t => d.med[t] ?? -1);
   const SUCCES = [
     ['depart', 'Premier départ', 'Termine une course', d => d.courses >= 1],
@@ -160,6 +162,10 @@ const Profil = (() => {
     ['defi1', 'Rendez-vous', 'Réussis un défi du jour', d => d.defi.total >= 1],
     ['defi3', 'Régulier', 'Réussis le défi 3 jours de suite', d => d.defi.max >= 3],
     ['defi7', 'Une semaine parfaite', 'Réussis le défi 7 jours de suite', d => d.defi.max >= 7],
+    ['rival1', 'Première cible', 'Bats un rival de la carrière', d => rivaux(d, 1) >= 1],
+    ['chefs', 'Cinq chefs', 'Bats les cinq chefs de bande', d => ['volt', 'nova', 'kaze', 'sable', 'brume'].every(r => d.carriere?.r?.[r]?.e >= 1)],
+    ['zero', 'Plus personne devant', 'Bats Zéro', d => d.carriere?.r?.zero?.e >= 1],
+    ['etoiles', 'Leur meilleur jour', 'Bats les seize rivaux en Sérieux', d => rivaux(d, 3) >= 16],
     ['n10', 'Niveau 10', 'Atteins le niveau 10', (d, b) => b.niveau >= 10],
     ['n25', 'Niveau 25', 'Atteins le niveau 25', (d, b) => b.niveau >= 25],
   ].map(([id, nom, texte, f]) => ({ id, nom, texte, f }));
@@ -193,7 +199,7 @@ const Profil = (() => {
   const TEXTE = { n: v => 'Niveau ' + v, m: v => v + ' médailles', o: v => v > 1 ? v + ' médailles d\'or' : 'Une médaille d\'or', p: v => v + ' médailles de platine', c: v => v > 1 ? v + ' coupes gagnées' : 'Gagne une coupe', s: v => v + ' succès', t: v => v + ' tas traversés', x: () => 'Gagne la Coupe Double Tranchant' };
   const COURT = { n: v => 'Niv. ' + v, m: v => v + ' méd.', o: v => v + ' or', p: v => v + ' plat.', c: v => v + (v > 1 ? ' coupes' : ' coupe'), s: v => v + ' succ.', t: v => v + ' tas', x: () => 'Coupe' };
   const CHAMP = { n: 'niveau', m: 'bronze', o: 'or', p: 'platine', c: 'coupes', s: 'succes', t: 'tas', x: 'tranchant' };
-  function acces(id, cat, opt, b = bilan(id)) { const c = CONDS[cat]?.[opt]; if (!c) return { ok: true, texte: '' }; const v = +c.slice(1), a = b[CHAMP[c[0]]]; return { ok: a >= v, texte: TEXTE[c[0]](v), court: COURT[c[0]](v), reste: v - a, part: Math.min(1, a / v), type: c[0] }; }
+  function acces(id, cat, opt, b = bilan(id)) { const r = typeof Carriere !== 'undefined' && Carriere.acces(id, cat, opt); if (r) return r; /* pièce ou peinture d'un rival */ const c = CONDS[cat]?.[opt]; if (!c) return { ok: true, texte: '' }; const v = +c.slice(1), a = b[CHAMP[c[0]]]; return { ok: a >= v, texte: TEXTE[c[0]](v), court: COURT[c[0]](v), reste: v - a, part: Math.min(1, a / v), type: c[0] }; }
   const ouverts = id => { const b = bilan(id), S = new Set(); for (const c of CATS) for (const o of OPTIONS[c]) if (acces(id, c, o.id, b).ok) S.add(c + ':' + o.id); return S; };
   const NOMCAT = { palette: 'Peinture', finition: 'Finition', motif: 'Motif', jantes: 'Jantes', neon: 'Néon', aileron: 'Aileron', chapeau: 'Chapeau' };
   const nouveaux = (id, avant) => CATS.flatMap(c => OPTIONS[c].filter(o => !avant.has(c + ':' + o.id) && acces(id, c, o.id).ok).map(o => ({ cat: c, id: o.id, nom: o.nom, hex: o.hex, texte: NOMCAT[c] + ' : ' + o.nom })));
@@ -218,9 +224,9 @@ const Profil = (() => {
     let battus = 0; const S = d.secteurs[f.id] ||= []; (c.secteurs || []).forEach((s, i) => { if (s && (!S[i] || s < S[i])) { if (S[i]) battus++; S[i] = s; } }); if (battus) dit(battus > 1 ? battus + ' secteurs records' : 'Secteur record', battus * 30);
     if (c.rivaux) dit(c.rivaux + 1 - c.place > 1 ? 'Adversaires battus' : 'Adversaire battu', (c.rivaux + 1 - c.place) * 25); if (c.rivaux && c.place === 1) d.victoires++;
     if (c.bossBattu) { d.boss++; d.bossMondes[f.monde] = 1; dit('Boss battu', 250); }
-    if (rang > m0) { let xp = 0; for (let k = m0 + 1; k <= rang; k++) xp += XPMED[k]; d.med[f.id] = rang; dit('Médaille ' + ["de bronze", "d'argent", "d'or", 'de platine'][rang], xp); }
+    if (rang > m0) { let xp = 0; if (!Circuits.perso(f.id)) for (let k = m0 + 1; k <= rang; k++) xp += XPMED[k]; d.med[f.id] = rang; dit('Médaille ' + ["de bronze", "d'argent", "d'or", 'de platine'][rang], xp); }
     if (c.plus) dit(...c.plus);
-    const ctx = { ...c, rang, secteursBattus: battus }; let succes = verifier(id, ctx); if (succes.length) { dit(succes.length > 1 ? succes.length + ' succès' : 'Succès', succes.length * 100); succes = succes.concat(verifier(id, ctx)); }
+    const ctx = { ...c, rang: Circuits.perso(f.id) ? -1 : rang, secteursBattus: battus }; let succes = verifier(id, ctx); if (succes.length) { dit(succes.length > 1 ? succes.length + ' succès' : 'Succès', succes.length * 100); succes = succes.concat(verifier(id, ctx)); }
     const fin = { rang, nouvelle: rang > m0, avant, apres: { xp: d.xp, niveau: niveau(d.xp) }, gains, succes, deblocages: nouveaux(id, libres), battus, stocke: garder(id) }; return fin;
   }
 
