@@ -12,9 +12,9 @@ export type Box = { left: number; top: number; right: number; bottom: number };
 
 /** Place prise par le bandeau, en pixels, dans le repère de la scène. */
 export type HudBoxes = {
-  /** Bas de la ligne du haut (titre et compteur) : aucun panneau au-dessus. */
+  /** Bas du haut du bandeau (titre, compteur et en-tête du niveau) : aucun panneau au-dessus. */
   top: number;
-  /** Haut de la légende (consigne et liens GitHub) : aucun panneau en dessous. */
+  /** Haut de la légende (bouton « Voir les jeux » et consigne) : aucun panneau en dessous. */
   bottom: number;
   /** Éléments posés sur un côté (pastilles, barre de progression, bouton de l'assistant) : on passe à côté, au-dessus ou en dessous. */
   sides: Box[];

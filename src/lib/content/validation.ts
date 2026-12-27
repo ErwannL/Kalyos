@@ -64,8 +64,18 @@ export const gameSchema = z.object({
   coverMediaId: optionalId.default(null),
   placeholder: checkbox,
   published: checkbox,
+  // Vide : à l'accueil.
+  folderId: optionalId.default(null),
 });
 export type GameInput = z.infer<typeof gameSchema>;
+
+export const folderSchema = z.object({
+  id: optionalId.optional().transform((v) => v ?? null),
+  name: z.string().trim().min(1, "Nom requis.").max(60, "Nom trop long."),
+  parentId: optionalId.default(null),
+  gameId: optionalId.default(null),
+});
+export type FolderInput = z.infer<typeof folderSchema>;
 
 export const pageSchema = z.object({
   id: optionalId.optional().transform((v) => v ?? null),

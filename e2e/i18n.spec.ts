@@ -26,6 +26,8 @@ const EN_PAGES = [
   "/en",
   "/en/studio",
   "/en/presse",
+  "/en/jeux",
+  "/en/jeux/ghostline",
   "/en/mentions-legales",
   "/en/confidentialite",
   "/en/compte/connexion",
@@ -42,7 +44,7 @@ test.describe("/en : site public en anglais", () => {
     await expect(page.getByText("Independent video game studio.")).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Main navigation" });
     await expect(nav.getByRole("link", { name: "Press" })).toHaveAttribute("href", "/en/presse");
-    await expect(nav.getByRole("link", { name: "Games" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Games" })).toHaveAttribute("href", "/en/jeux");
     await expect(nav.getByRole("link", { name: "My account" })).toHaveAttribute("href", "/en/compte");
     await expect(page.getByRole("heading", { name: "The studio newsletter" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Skip to main content" })).toHaveCount(1);
@@ -224,7 +226,7 @@ test.describe("accessibilité et CSP sur /en", () => {
     await context.close();
   });
 
-  for (const path of ["/en", "/en/presse", "/en/studio", "/en/compte/inscription"]) {
+  for (const path of ["/en", "/en/jeux", "/en/jeux/ghostline", "/en/presse", "/en/studio", "/en/compte/inscription"]) {
     test(`0 violation CSP sur ${path}`, async ({ page }) => {
       const v = await watchCsp(page);
       await page.goto(path);

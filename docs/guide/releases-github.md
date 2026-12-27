@@ -26,9 +26,9 @@ GitHub envoie un `ping` : la livraison doit être verte (200). Sans `GITHUB_WEBH
 - Brouillons, autres événements, repo non relié : ignorés (réponse 202).
 - Une release stable publiée déclenche aussi l'annonce Discord (voir [Discord](discord.md)).
 
-## 4. Sur la page du jeu
+## 4. Ce que devient une release
 
-`/jeux/<slug>` affiche le **Changelog** (les 10 releases les plus récentes, notes en Markdown, lien vers GitHub) et un bandeau **Mise à jour disponible : vX.Y.Z** pour la dernière release stable (pas une pré-release) publiée il y a moins de 30 jours. Le tableau de bord montre la dernière release de chaque jeu (« Stable » ou « Pré-release »). Le jeu lui-même peut lire la dernière version sur `/api/jeux/<slug>/derniere-version`.
+La fiche d'un jeu (`/jeux/<slug>`) ne liste pas ces releases : sa version et ses nouveautés sont lues dans le dépôt du jeu (`src/lib/game-updates/sources.ts`). Le tableau de bord montre la dernière release de chaque jeu (« Stable » ou « Pré-release »). Le jeu lui-même peut lire la dernière version sur `/api/jeux/<slug>/derniere-version`.
 
 ## Rattraper l'historique
 

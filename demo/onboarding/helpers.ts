@@ -116,6 +116,7 @@ export async function seedReleasedGame(browser: Browser, baseURL: string) {
   await page.getByLabel(a.games.form.genre).fill("Exploration");
   await page.getByLabel(a.common.status, { exact: true }).selectOption("sorti");
   await page.getByLabel(/^Repo GitHub/).fill(GAME.repo);
+  await page.getByLabel(a.games.form.folder, { exact: true }).selectOption({ label: "Jeux de voitures" }); // l'accueil est plein (6 éléments)
   await page.getByLabel(a.games.form.published, { exact: true }).check();
   await page.getByRole("button", { name: a.games.form.create }).click();
   await expect(page).toHaveURL(/\/admin\/jeux$/);

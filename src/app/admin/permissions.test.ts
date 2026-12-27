@@ -50,7 +50,7 @@ describe("permissions de suppression", () => {
       db,
       gameSchema.parse({ slug: "a", name: "A", pitch: "p", status: "en-cours", genre: "g", accentColor: "#112233" }),
     );
-    await togglePublishedAction(fd({ id: game.id, published: "true" }));
+    await togglePublishedAction({}, fd({ id: game.id, published: "true" }));
     expect((await db.select().from(games))[0]?.published).toBe(true);
     await expect(deleteGameAction(fd({ id: game.id }))).rejects.toBe(FORBIDDEN);
     expect(await db.select().from(games)).toHaveLength(1);

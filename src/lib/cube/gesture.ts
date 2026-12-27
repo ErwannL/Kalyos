@@ -136,6 +136,9 @@ export function nextStop(stop: number, step: -1 | 0 | 1, faces = CUBE_FACES): nu
   return n < 0 || n > faces ? null : n;
 }
 
+/** Clé de l'arrêt du cube dans `history.state` : chaque entrée d'historique garde le sien (retour depuis un jeu, rechargement). */
+export const CUBE_STOP_KEY = "kalyosCubeStop";
+
 /**
  * Arrêt à rétablir quand la scène 3D remplace la version légère sur une page déjà défilée (retour depuis un jeu, rechargement).
  * Les deux versions n'ont pas la même hauteur : la position rendue par le navigateur tombe n'importe où, souvent en plein zoom.

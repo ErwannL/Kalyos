@@ -61,9 +61,8 @@ test("l'admin crée puis modifie l'espace presse ; la page publique le reflète 
   await expect(page.getByText(`Présentation ${tag}`)).toBeVisible();
   await expect(page.getByRole("region", { name: "Contact presse" })).toContainText(`presse-${tag}@exemple.test`);
   const games = page.getByRole("region", { name: "Les jeux" });
-  await expect(games.getByRole("link")).toHaveCount(1);
-  // Fiche du jeu : son propre site, pas de page sur Kalyos.
-  await expect(games.getByRole("link", { name: "Ascendrya" })).toHaveAttribute("href", "https://ascendrya.com/");
+  await expect(games.getByRole("link")).toHaveCount(1); // seul Ascendrya est coché
+  await expect(games.getByRole("link", { name: "Ascendrya" })).toHaveAttribute("href", "/jeux/ascendrya");
   const download = page.getByRole("link", { name: `Télécharger logo-${tag}.png` });
   await expect(download).toBeVisible();
   const img = page.getByRole("img", { name: `Logo ${tag}` });

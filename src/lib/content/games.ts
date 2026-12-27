@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { games, media, type Game } from "@/db/schema";
 import { latestAudit } from "@/lib/github-audit/store";
 import { parseReasons } from "@/lib/github-audit/schemas";
+import { assertRoom, LAST, moveInLevel, readShelf, renumber } from "./arrange";
 import { GithubLinkRefusedError, NotFoundError, SlugTakenError, isUniqueViolation } from "./errors";
 import type { GameInput } from "./validation";
 
@@ -75,22 +76,24 @@ export async function saveGame(
     coverMediaId: input.coverMediaId,
     placeholder: input.placeholder,
     published: input.published,
+    folderId: input.folderId,
     updatedAt: now,
   };
   try {
-    if (input.id) {
-      const previous = await getGameById(db, input.id);
-      if (!previous) throw new NotFoundError("Jeu");
-      const [game] = await db.update(games).set(values).where(eq(games.id, input.id)).returning();
-      return { game: game!, previousSlug: previous.slug };
-    }
-    const [top] = await db.select({ max: sql<number | null>`max(${games.sortOrder})` }).from(games);
-    const max = top?.max ?? null;
-    const [game] = await db
-      .insert(games)
-      .values({ id: randomUUID(), ...values, sortOrder: (max ?? 0) + 1 })
-      .returning();
-    return { game: game!, previousSlug: null };
+    return await db.transaction(async (tx) => {
+      const shelf = await readShelf(tx);
+      const previous = input.id ? shelf.games.find((g) => g.id === input.id) : undefined;
+      if (input.id && !previous) throw new NotFoundError("Jeu");
+      if (input.folderId && !shelf.folders.some((f) => f.id === input.folderId)) throw new NotFoundError("Dossier");
+      const moved = !previous || previous.folderId !== input.folderId;
+      const next: Game = { ...values, id: previous?.id ?? randomUUID(), sortOrder: moved ? LAST : previous.sortOrder };
+      const others = previous ? shelf.games.filter((g) => g.id !== previous.id) : shelf.games;
+      assertRoom(shelf, { folders: shelf.folders, games: [...others, next] });
+      await tx.insert(games).values(next).onConflictDoUpdate({ target: games.id, set: next });
+      if (moved) await renumber(tx);
+      const [game] = await tx.select().from(games).where(eq(games.id, next.id));
+      return { game: game!, previousSlug: previous?.slug ?? null };
+    });
   } catch (e) {
     if (isUniqueViolation(e)) throw new SlugTakenError();
     throw e;
@@ -98,22 +101,18 @@ export async function saveGame(
 }
 
 export async function setGamePublished(db: Db, id: string, published: boolean, now = new Date()): Promise<Game> {
-  const [game] = await db.update(games).set({ published, updatedAt: now }).where(eq(games.id, id)).returning();
-  if (!game) throw new NotFoundError("Jeu");
-  return game;
+  return db.transaction(async (tx) => {
+    const shelf = await readShelf(tx);
+    assertRoom(shelf, { folders: shelf.folders, games: shelf.games.map((g) => (g.id === id ? { ...g, published } : g)) });
+    const [game] = await tx.update(games).set({ published, updatedAt: now }).where(eq(games.id, id)).returning();
+    if (!game) throw new NotFoundError("Jeu");
+    return game;
+  });
 }
 
-/** Échange le jeu avec son voisin puis renumérote toute la liste (ordres contigus). */
+/** Échange le jeu avec son voisin dans son niveau (jeu ou dossier). */
 export async function moveGame(db: Db, id: string, direction: "up" | "down"): Promise<void> {
-  const all = await listAllGames(db);
-  const i = all.findIndex((g) => g.id === id);
-  if (i < 0) throw new NotFoundError("Jeu");
-  const j = direction === "up" ? i - 1 : i + 1;
-  if (j < 0 || j >= all.length) return;
-  [all[i], all[j]] = [all[j]!, all[i]!];
-  for (const [index, g] of all.entries()) {
-    if (g.sortOrder !== index) await db.update(games).set({ sortOrder: index }).where(eq(games.id, g.id));
-  }
+  await db.transaction((tx) => moveInLevel(tx, "game", id, direction));
 }
 
 export async function deleteGame(db: Db, id: string): Promise<Game> {

@@ -21,3 +21,22 @@ export class GithubLinkRefusedError extends Error {
     super("Lien refusé : aucun audit accepté pour ce repo.");
   }
 }
+
+/** Niveau qui dépasserait la limite : `folder` est le nom du dossier, `null` pour l'accueil. */
+export class LevelFullError extends Error {
+  constructor(readonly folder: string | null) {
+    super("Ce niveau est plein.");
+  }
+}
+
+export class FolderNotEmptyError extends Error {
+  constructor() {
+    super("Ce dossier n'est pas vide.");
+  }
+}
+
+export class FolderParentError extends Error {
+  constructor() {
+    super("Un dossier ne peut pas être rangé dans lui-même ni dans l'un de ses sous-dossiers.");
+  }
+}

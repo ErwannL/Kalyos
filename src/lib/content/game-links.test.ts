@@ -1,12 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { externalGameUrl, gameShortcut, legacyGameRedirect } from "./game-links";
-
-const SITES: Record<string, string | null> = {
-  ascendrya: "https://ascendrya.com",
-  lumiraw: "https://kalyos.unicorn-geological.ts.net/lumiraw/",
-  "projet-3": null,
-};
-const find = async (slug: string) => SITES[slug];
+import { describe, expect, it } from "vitest";
+import { externalGameUrl, gameShortcut, playAction } from "./game-links";
 
 describe("externalGameUrl", () => {
   it("garde une URL http(s) valide", () => {
@@ -39,27 +32,16 @@ describe("gameShortcut (/<slug>)", () => {
   });
 });
 
-describe("legacyGameRedirect (anciennes URL /jeux)", () => {
-  it("/jeux/<slug> renvoie vers le site du projet, dans les deux langues", async () => {
-    expect(await legacyGameRedirect("fr", ["ascendrya"], find)).toBe("https://ascendrya.com/");
-    expect(await legacyGameRedirect("en", ["lumiraw"], find)).toBe("https://kalyos.unicorn-geological.ts.net/lumiraw/");
+describe("playAction (bouton d'une fiche)", () => {
+  it("suit le mode connu : le navigateur passe avant le téléchargement", () => {
+    expect(playAction(["navigateur", "telechargement"], "en-cours")).toBe("play");
+    expect(playAction(["telechargement"], "sorti")).toBe("download");
+    expect(playAction([], "sorti")).toBe("site");
   });
 
-  it("sans site, slug inconnu ou liste /jeux : accueil de la langue", async () => {
-    for (const lang of ["fr", "en"] as const) {
-      const home = lang === "fr" ? "/" : "/en";
-      expect(await legacyGameRedirect(lang, undefined, find)).toBe(home);
-      expect(await legacyGameRedirect(lang, [], find)).toBe(home);
-      expect(await legacyGameRedirect(lang, ["projet-3"], find)).toBe(home);
-      expect(await legacyGameRedirect(lang, ["inconnu"], find)).toBe(home);
-      expect(await legacyGameRedirect(lang, ["ascendrya", "x"], find)).toBe(home);
-    }
-  });
-
-  it("slug invalide : pas de lecture en base ; erreur de lecture : accueil", async () => {
-    const spy = vi.fn(find);
-    expect(await legacyGameRedirect("fr", ["../admin"], spy)).toBe("/");
-    expect(spy).not.toHaveBeenCalled();
-    expect(await legacyGameRedirect("fr", ["ascendrya"], () => Promise.reject(new Error("base")))).toBe("/");
+  it("jeu non décrit : « Jouer » seulement s'il est sorti", () => {
+    expect(playAction(undefined, "sorti")).toBe("play");
+    expect(playAction(undefined, "en-cours")).toBe("site");
+    expect(playAction(undefined, "en-projet")).toBe("site");
   });
 });

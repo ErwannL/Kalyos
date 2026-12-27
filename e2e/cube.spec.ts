@@ -2,7 +2,7 @@ import { chromium, expect, test, type Browser, type Page } from "@playwright/tes
 import { existsSync } from "node:fs";
 
 const localChromium = "/opt/pw-browsers/chromium";
-const BASE = "http://localhost:3100";
+const BASE = `http://localhost:${process.env.E2E_PORT ?? 3100}`;
 /** Rendu WebGL logiciel : disponible dans Chromium headless sans GPU. */
 const GL_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 /** Total de segments de la piste : 5 faces + 0,6 de pause (voir src/lib/cube/scroll.ts). */
@@ -22,6 +22,14 @@ async function scrollToSegment(page: Page, segment: number) {
     },
     [segment, SEGMENTS] as const,
   );
+}
+
+/** Centre de la case (colonne, rangée) de la grille 3 x 2 des panneaux, dans la page. */
+async function panelPoint(page: Page, col: number, row: number) {
+  const canvas = page.locator(".cube-canvas");
+  const box = (await canvas.boundingBox())!;
+  const [x = 0, y = 0, w = 0, h = 0] = ((await canvas.getAttribute("data-panels")) ?? "").split(" ").map(Number);
+  return { x: box.x + x + (w * (2 * col + 1)) / 6, y: box.y + y + (h * (2 * row + 1)) / 4 };
 }
 
 async function open3d(browser: Browser, path = "/?render=3d") {
@@ -99,21 +107,69 @@ test.describe("Cube Kalyos en 3D (WebGL logiciel)", () => {
     }
   });
 
-  test("clic sur un jeu de la scène intérieure : ouvre directement le site du projet", async () => {
+  test("clic sur un jeu de la scène intérieure : ouvre sa fiche", async () => {
     const browser = await launch(GL_ARGS);
     try {
       const { page, home } = await open3d(browser);
       test.skip((await home.getAttribute("data-render-mode")) !== "3d", "WebGL indisponible dans ce navigateur");
-      // Site externe simulé : le test ne dépend pas du réseau.
-      await page.route("https://ascendrya.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<h1>Ascendrya</h1>" }));
+      // Seule l'adresse est vérifiée : la fiche a ses propres essais.
+      await page.route("**/jeux/ascendrya**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<h1>Fiche</h1>" }));
       await scrollToSegment(page, 5);
       await expect(home).toHaveAttribute("data-cube-inside", "true");
       await page.waitForTimeout(1500); // laisse la caméra se poser
-      // Le premier panneau (Ascendrya) est en haut à gauche de la grille 3 x 2.
-      const box = (await page.locator(".cube-canvas").boundingBox())!;
-      await page.mouse.move(box.x + box.width * 0.32, box.y + box.height * 0.28);
-      await page.mouse.click(box.x + box.width * 0.32, box.y + box.height * 0.28);
-      await expect(page).toHaveURL("https://ascendrya.com/");
+      const { x, y } = await panelPoint(page, 0, 0);
+      await page.mouse.click(x, y);
+      await expect(page).toHaveURL(/\/jeux\/ascendrya$/);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test("clic sur un dossier : Ghostline et NORDLYS sur place ; Retour du navigateur et Échap remontent", async () => {
+    const browser = await launch(GL_ARGS);
+    try {
+      const { page, home } = await open3d(browser);
+      test.skip((await home.getAttribute("data-render-mode")) !== "3d", "WebGL indisponible dans ce navigateur");
+      const canvas = page.locator(".cube-canvas");
+      const title = page.locator(".cube-level .level-title");
+      await scrollToSegment(page, 5);
+      await expect(home).toHaveAttribute("data-cube-inside", "true");
+      await page.waitForTimeout(1500);
+      await expect(title).toHaveText("Nos jeux");
+      await page.locator("canvas").evaluate((el) => (el.dataset.scene = "initiale"));
+      // Le dossier est le troisième élément : en haut à droite.
+      const { x, y } = await panelPoint(page, 2, 0);
+      await page.mouse.click(x, y);
+      await expect(page).toHaveURL(/dossier=jeux-de-voitures/);
+      await expect(title).toHaveText("Jeux de voitures");
+      await expect(canvas).toHaveAttribute("data-items", /^ghostline nordlys/);
+      await expect(page.locator("canvas")).toHaveAttribute("data-scene", "initiale"); // la scène n'est pas recréée
+      await expect(home).toHaveAttribute("data-cube-inside", "true");
+
+      await page.goBack();
+      await expect(title).toHaveText("Nos jeux");
+      await expect(canvas).toHaveAttribute("data-items", /jeux-de-voitures/);
+      await page.goForward();
+      await expect(title).toHaveText("Jeux de voitures");
+      await page.keyboard.press("Escape");
+      await expect(page).not.toHaveURL(/dossier=/);
+      await expect(title).toHaveText("Nos jeux");
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test("lien direct vers un dossier : la scène commence à l'intérieur ; « Retour » remonte", async () => {
+    const browser = await launch(GL_ARGS);
+    try {
+      const { page, home } = await open3d(browser, "/?render=3d&dossier=jeux-de-voitures");
+      test.skip((await home.getAttribute("data-render-mode")) !== "3d", "WebGL indisponible dans ce navigateur");
+      await expect(home).toHaveAttribute("data-cube-inside", "true");
+      await expect(page.locator(".cube-canvas")).toHaveAttribute("data-items", /^ghostline nordlys/);
+      await page.locator(".cube-level").getByRole("link", { name: "Retour" }).click();
+      await expect(page).toHaveURL(/\/\?render=3d$/);
+      await expect(page.locator(".cube-level .level-title")).toBeFocused();
+      await expect(home).toHaveAttribute("data-cube-inside", "true");
     } finally {
       await browser.close();
     }

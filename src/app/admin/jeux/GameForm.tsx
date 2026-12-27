@@ -15,11 +15,13 @@ export default function GameForm({
   medias,
   lang,
   audit = null,
+  folders,
 }: {
   game?: Game;
   medias: Media[];
   lang: Lang;
   audit?: RepoAuditStatus;
+  folders: { id: string; label: string }[];
 }) {
   const t = adminT(lang);
   const f = t.games.form;
@@ -40,6 +42,16 @@ export default function GameForm({
       <input id="pitch" name="pitch" required maxLength={300} defaultValue={val("pitch", game?.pitch ?? "")} />
       <label htmlFor="description">{f.description}</label>
       <textarea id="description" name="description" defaultValue={val("description", game?.description ?? "")} />
+      <label htmlFor="folderId">{f.folder}</label>
+      {/* La clé remonte la liste après un refus : React remettrait sinon son ancienne valeur. */}
+      <select key={val("folderId", "")} id="folderId" name="folderId" defaultValue={val("folderId", game?.folderId ?? "")}>
+        <option value="">{t.games.home}</option>
+        {folders.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
       <label htmlFor="status">{t.common.status}</label>
       <select id="status" name="status" defaultValue={val("status", game?.status ?? "en-projet")}>
         <option value="en-cours">{t.games.statuses["en-cours"]}</option>

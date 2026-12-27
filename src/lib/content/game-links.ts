@@ -1,8 +1,9 @@
 /**
- * Liens vers les jeux. Kalyos n'est plus que le cube de présentation : la page d'un jeu ou d'un projet vit sur le site du
- * projet (`games.external_url`), jamais sur Kalyos. Logique pure, testée dans game-links.test.ts.
+ * Liens vers les jeux. La fiche d'un jeu (`/jeux/<slug>`) mène à son site (`games.external_url`), seule adresse connue pour y
+ * jouer ; `/<slug>` y va directement. Logique pure, testée dans game-links.test.ts.
  */
-import { localizePath, type Lang } from "@/i18n/config";
+import type { PlayMode } from "@/content/game-facts";
+import type { GameStatus } from "@/db/schema";
 
 /** URL du site du projet si elle est utilisable comme lien (http ou https, hôte présent), sinon `null`. */
 export function externalGameUrl(raw: string | null | undefined): string | null {
@@ -28,21 +29,11 @@ export function gameShortcut(slug: string, externalUrl: string | null | undefine
 }
 
 /**
- * Cible de la redirection 302 d'une ancienne URL `/jeux`, `/jeux/<slug>` (ou `/en/...`) : le site du jeu s'il est connu et
- * publié, sinon l'accueil dans la langue demandée. Ne renvoie jamais d'erreur (une base inaccessible mène à l'accueil).
+ * Ce que propose le bouton principal d'une fiche. `play` vient de `GAME_FACTS` (absent : jeu non décrit) ; un jeu décrit sans
+ * mode n'est pas encore jouable, son adresse n'est que celle de son site.
  */
-export async function legacyGameRedirect(
-  lang: Lang,
-  segments: readonly string[] | undefined,
-  findExternalUrl: (slug: string) => Promise<string | null | undefined>,
-): Promise<string> {
-  const home = localizePath(lang, "/");
-  if (!segments || segments.length !== 1) return home;
-  const slug = segments[0]!;
-  if (!/^[a-z0-9-]{1,64}$/.test(slug)) return home;
-  try {
-    return externalGameUrl(await findExternalUrl(slug)) ?? home;
-  } catch {
-    return home;
-  }
+export function playAction(play: readonly PlayMode[] | undefined, status: GameStatus): "play" | "download" | "site" {
+  if (!play) return status === "sorti" ? "play" : "site";
+  if (play.includes("navigateur")) return "play";
+  return play.includes("telechargement") ? "download" : "site";
 }

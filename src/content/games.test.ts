@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GAMES } from "./games";
+import { GAME_FOLDERS, GAMES } from "./games";
 
 const getGame = (slug: string) => GAMES.find((g) => g.slug === slug);
 
@@ -63,12 +63,28 @@ describe("games", () => {
     expect(g?.lien).toBe("https://kalyos.unicorn-geological.ts.net/tuer-hier/");
   });
 
-  it("compte 6 jeux : 3 sortis, 3 en cours, plus aucun en projet ni provisoire", () => {
-    expect(GAMES).toHaveLength(6);
+  it("contient NORDLYS en projet 7, en cours et lié à sa page sur Kalyos", () => {
+    expect(GAMES[6]?.slug).toBe("nordlys");
+    const g = getGame("nordlys");
+    expect(g?.nom).toBe("NORDLYS");
+    expect(g?.statut).toBe("en-cours");
+    expect(g?.genre).toBe("Rallye de nuit, solo et multijoueur");
+    expect(g?.placeholder).toBeUndefined();
+    expect(g?.lien).toBe("https://kalyos.unicorn-geological.ts.net/nordlys");
+  });
+
+  it("compte 7 jeux : 3 sortis, 4 en cours, plus aucun en projet ni provisoire", () => {
+    expect(GAMES).toHaveLength(7);
     expect(GAMES.filter((g) => g.statut === "sorti")).toHaveLength(3);
-    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(3);
+    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(4);
     expect(GAMES.filter((g) => g.statut === "en-projet")).toHaveLength(0);
     expect(GAMES.filter((g) => g.placeholder)).toHaveLength(0);
+  });
+
+  it("range Ghostline et NORDLYS dans « Jeux de voitures » : l'accueil tient en 6 éléments", () => {
+    expect(GAME_FOLDERS.map((f) => f.nom)).toEqual(["Jeux de voitures"]);
+    expect(GAMES.filter((g) => g.dossier === "jeux-de-voitures").map((g) => g.slug)).toEqual(["ghostline", "nordlys"]);
+    expect(GAMES.filter((g) => !g.dossier).length + GAME_FOLDERS.length).toBeLessThanOrEqual(6);
   });
 
   it("renvoie undefined pour un slug inconnu", () => {

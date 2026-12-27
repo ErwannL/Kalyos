@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "./client";
 import { and, eq, inArray } from "drizzle-orm";
-import { games, pages, pressSettings } from "./schema";
-import { GAMES } from "@/content/games";
+import { gameFolders, games, pages, pressSettings } from "./schema";
+import { GAME_FOLDERS, GAMES, type Game } from "@/content/games";
 import { SEED_PAGES } from "@/content/seed-pages";
 
 /**
@@ -11,7 +11,32 @@ import { SEED_PAGES } from "@/content/seed-pages";
  */
 export async function seedContent(db: Db, now = new Date()): Promise<{ games: number; pages: number }> {
   let g = 0;
-  for (const [i, game] of GAMES.entries()) {
+  const present = new Set((await db.select({ slug: games.slug }).from(games)).map((r) => r.slug));
+  const folderIds = new Map<string, string>();
+  // Même numérotation que l'admin : le dossier à la place de son premier jeu, suivi de son contenu.
+  const ordered: (Game & { rank: number })[] = [];
+  let rank = 0;
+  for (const game of GAMES) {
+    if (ordered.some((o) => o.slug === game.slug)) continue;
+    const folder = GAME_FOLDERS.find((f) => f.slug === game.dossier);
+    if (!folder) {
+      ordered.push({ ...game, rank: rank++ });
+      continue;
+    }
+    const content = GAMES.filter((x) => x.dossier === folder.slug);
+    // Un dossier n'est créé que s'il reçoit un jeu : relancé, le seed ne ressuscite pas un dossier supprimé depuis l'admin.
+    if (content.some((x) => !present.has(x.slug))) {
+      await db
+        .insert(gameFolders)
+        .values({ id: randomUUID(), slug: folder.slug, name: folder.nom, sortOrder: rank, updatedAt: now })
+        .onConflictDoNothing({ target: gameFolders.slug });
+      const [row] = await db.select({ id: gameFolders.id }).from(gameFolders).where(eq(gameFolders.slug, folder.slug));
+      folderIds.set(folder.slug, row!.id);
+    }
+    rank++;
+    for (const x of content) ordered.push({ ...x, rank: rank++ });
+  }
+  for (const game of ordered) {
     const res = await db
       .insert(games)
       .values({
@@ -26,7 +51,8 @@ export async function seedContent(db: Db, now = new Date()): Promise<{ games: nu
         externalUrl: game.lien ?? null,
         placeholder: Boolean(game.placeholder),
         published: true,
-        sortOrder: i,
+        folderId: game.dossier ? (folderIds.get(game.dossier) ?? null) : null,
+        sortOrder: game.rank,
         updatedAt: now,
       })
       .onConflictDoNothing({ target: games.slug })

@@ -3,8 +3,8 @@
  *
  * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. Projets réels : Ascendrya (projet 1), Lumiraw (projet 2,
  * dépôt ErwannL/Manga), Ghostline (projet 3, code dans jeux/ghostline), Deep Sweep (projet 4, dépôt ErwannL/deep-sweep),
- * Octorail (projet 5, à télécharger pour Windows) et Tuer Hier (projet 6). Plus aucune entrée n'est provisoire : `placeholder`
- * reste disponible pour annoncer un prochain projet avant son contenu.
+ * Octorail (projet 5, à télécharger pour Windows), Tuer Hier (projet 6) et NORDLYS (projet 7, le jeu d'Akan). Plus aucune entrée
+ * n'est provisoire : `placeholder` reste disponible pour annoncer un prochain projet avant son contenu.
  * En production, le seed n'est pas relancé : les cartes Ghostline, Deep Sweep, Octorail et Tuer Hier y sont posées par
  * deploy/games/kalyos-card.mjs, avec les mêmes textes (vérifié par kalyos-card.test.ts).
  */
@@ -23,7 +23,12 @@ export type Game = {
   placeholder?: boolean;
   /** Lien externe (préinscription, etc.). */
   lien?: string;
+  /** Dossier de l'accueil où le seed range le jeu (voir `GAME_FOLDERS`). */
+  dossier?: (typeof GAME_FOLDERS)[number]["slug"];
 };
+
+/** L'accueil montre 6 éléments au plus : au-delà, les jeux se rangent en dossiers. */
+export const GAME_FOLDERS = [{ slug: "jeux-de-voitures", nom: "Jeux de voitures" }] as const;
 
 export const STUDIO_TEXTE =
   "Kalyos est un studio indépendant de jeux vidéo formé par Erwann, Pierre et Akan. " +
@@ -57,6 +62,7 @@ export const GAMES: Game[] = [
     genre: "Jeu de course",
     couleur: "#ff6a3d",
     lien: "https://kalyos.unicorn-geological.ts.net/ghostline/",
+    dossier: "jeux-de-voitures",
   },
   {
     slug: "deep-sweep",
@@ -84,5 +90,16 @@ export const GAMES: Game[] = [
     genre: "Action 3D contre la montre",
     couleur: "#ff4b1f",
     lien: "https://kalyos.unicorn-geological.ts.net/tuer-hier/",
+  },
+  {
+    slug: "nordlys",
+    nom: "NORDLYS",
+    pitch: "Seul la nuit sur une route enneigée sans fin, ou jusqu'à quatre dans une forêt immense. Balade ou course. Gratuit, pour Windows et Mac.",
+    statut: "en-cours",
+    genre: "Rallye de nuit, solo et multijoueur",
+    couleur: "#ff5a1c",
+    // Sa page de téléchargement est servie par Kalyos, sans barre finale.
+    lien: "https://kalyos.unicorn-geological.ts.net/nordlys",
+    dossier: "jeux-de-voitures",
   },
 ];

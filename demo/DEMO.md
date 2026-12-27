@@ -71,8 +71,8 @@ Test dédié : `demo/ch2-github.demo.spec.ts` (une seule vidéo, ses propres cap
 | `ch2-admin-rapport-audit` | Import d'un rapport fictif de refus (motifs `secret` et `licence_absente`) et détail du rapport |
 | `ch2-admin-lien-refuse` | Case « Afficher le lien public » cochée sur le jeu au repo refusé : « Lien refusé : … » |
 | `ch2-admin-liens-github` | Page Liens GitHub avec les motifs de refus |
-| `ch2-accueil-voir-sur-github` | Jeu dont le repo `kalyos-e2e/demo-secret` a un rapport accepté : bouton « Voir sur GitHub » sur l'accueil (`/?render=lite`) |
-| `ch2-accueil-lien-desactive` | Après le webhook de release signé dont le diff contient un faux secret : le bouton a disparu |
+| `ch2-fiche-voir-sur-github` | Jeu dont le repo `kalyos-e2e/demo-secret` a un rapport accepté : bouton « Voir sur GitHub » sur la fiche du jeu |
+| `ch2-fiche-lien-desactive` | Après le webhook de release signé dont le diff contient un faux secret : le bouton a disparu |
 | `ch2-admin-audit-auto-refus` | Liens GitHub : refus automatique avec le motif « Secret détecté » |
 
 ### Ce qui ne marche pas encore (chapitre 2)

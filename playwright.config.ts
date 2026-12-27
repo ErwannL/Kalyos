@@ -3,9 +3,10 @@ import { existsSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
 
 const localChromium = "/opt/pw-browsers/chromium";
-const PORT = 3100;
-const ASCENDRYA_PORT = 3199;
-const GITHUB_PORT = 3198;
+// E2E_PORT : pour lancer les essais de deux copies du dépôt en même temps (les faux serveurs suivent).
+const PORT = Number(process.env.E2E_PORT ?? 3100);
+const ASCENDRYA_PORT = PORT + 99;
+const GITHUB_PORT = PORT + 98;
 
 // Base dédiée aux e2e, recréée à chaque lancement. Mot de passe de test uniquement ici.
 export const E2E_PASSWORD = "e2e-password-not-secret";

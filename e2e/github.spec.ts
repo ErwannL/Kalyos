@@ -49,7 +49,7 @@ test("liaison GitHub : repo relié, webhook signé -> dernière version en JSON 
   expect((await request.post("/api/webhooks/github", { data: ping, headers: { ...headers(ping), "X-GitHub-Event": "ping" } })).status()).toBe(200);
   expect((await request.post("/api/webhooks/github", { data: body, headers: headers(body) })).status()).toBe(200);
 
-  // Kalyos n'a plus de page publique par jeu : la release se lit par l'API (le site du projet affiche le changelog).
+  // La release reçue se lit par l'API (la fiche, elle, lit la version dans le dépôt).
   const json = await request.get("/api/jeux/ascendrya/derniere-version");
   expect(json.status()).toBe(200);
   expect(json.headers()["cache-control"]).toContain("max-age");

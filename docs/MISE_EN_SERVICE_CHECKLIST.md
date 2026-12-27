@@ -68,8 +68,8 @@ Dans les commandes, remplacez `$URL` par cette adresse. Les commandes `npm run �
    export DATABASE_URL='libsql://…' DATABASE_AUTH_TOKEN='…'
    npm ci && npm run db:migrate && npm run db:seed
    ```
-   - **CONTRÔLE** : `Migrations appliquées.` puis `Seed : 6 jeu(x) et 3 page(s) ajouté(s).` (relancer `db:migrate` est sans danger ; relancer `db:seed` affiche 0 ajout).
-     Dans Turso : `turso db shell kalyos "select slug from games"` liste `ascendrya`, `lumiraw`, `ghostline`, `deep-sweep`, `octorail` et `tuer-hier`.
+   - **CONTRÔLE** : `Migrations appliquées.` puis `Seed : 7 jeu(x) et 3 page(s) ajouté(s).` (relancer `db:migrate` est sans danger ; relancer `db:seed` affiche 0 ajout).
+     Dans Turso : `turso db shell kalyos "select slug from games"` liste `ascendrya`, `lumiraw`, `ghostline`, `deep-sweep`, `octorail`, `tuer-hier` et `nordlys`.
 
 7. [ ] **Compte owner (puis Pierre et Akan).** Avec les mêmes `DATABASE_URL` et `DATABASE_AUTH_TOKEN` exportés :
    ```bash

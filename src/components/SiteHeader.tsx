@@ -21,6 +21,9 @@ export default async function SiteHeader() {
             <Link href={l("/")} aria-current={cur("/")}>{t.common.home}</Link>
           </li>
           <li>
+            <Link href={l("/jeux")} aria-current={cur("/jeux")}>{t.common.games}</Link>
+          </li>
+          <li>
             <Link href={l("/studio")} aria-current={cur("/studio")}>{t.common.studio}</Link>
           </li>
           <li>

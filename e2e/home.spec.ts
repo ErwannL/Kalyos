@@ -23,7 +23,7 @@ test("sans WebGL : mode lite, aucun canvas, aucune requête three", async ({ bas
     });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(baseURL ?? "http://localhost:3100");
+    await page.goto(baseURL ?? `http://localhost:${process.env.E2E_PORT ?? 3100}`);
     const hero = page.locator("[data-render-mode]");
     await expect(hero).toHaveAttribute("data-render-ready", "true");
     await expect(hero).toHaveAttribute("data-render-mode", "lite");
@@ -46,17 +46,16 @@ test("sans WebGL : mode lite, aucun canvas, aucune requête three", async ({ bas
   }
 });
 
-test("navigation accueil -> studio ; les jeux renvoient à leur propre site", async ({ page }) => {
+test("navigation accueil -> studio ; les jeux de l'accueil et des dossiers mènent à leur fiche", async ({ page }) => {
   await page.goto("/?render=lite");
   const nav = page.getByRole("navigation", { name: "Navigation principale" });
-  // Kalyos n'est plus que le cube : plus d'entrée « Jeux » dans la navigation.
-  await expect(nav.getByRole("link", { name: "Jeux" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toHaveAttribute("href", "https://ascendrya.com/");
-  await expect(page.getByRole("link", { name: /Lumiraw/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/lumiraw/");
-  await expect(page.getByRole("link", { name: /Ghostline/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/ghostline/");
-  await expect(page.getByRole("link", { name: /Deep Sweep/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/deep-sweep/");
-  await expect(page.getByRole("link", { name: /Octorail/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/octorail/");
-  await expect(page.getByRole("link", { name: /Tuer Hier/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/tuer-hier/");
+  await expect(nav.getByRole("link", { name: "Jeux" })).toHaveAttribute("href", "/jeux");
+  for (const [name, slug] of [["Ascendrya", "ascendrya"], ["Lumiraw", "lumiraw"], ["Deep Sweep", "deep-sweep"], ["Octorail", "octorail"], ["Tuer Hier", "tuer-hier"]]) {
+    await expect(page.getByRole("link", { name: new RegExp(name!) })).toHaveAttribute("href", `/jeux/${slug}`);
+  }
+  await expect(page.getByRole("link", { name: /Ghostline/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Voir les \d+ jeux$/ })).toHaveAttribute("href", "/jeux");
+  await expect(page.getByRole("link", { name: /GitHub/ })).toHaveCount(0);
   // Plus de carte provisoire dans le catalogue.
   await expect(page.getByText(/Projet \d|Bientôt dévoilé/)).toHaveCount(0);
   await nav.getByRole("link", { name: "Studio" }).click();
@@ -71,31 +70,6 @@ test("adresse courte d'un jeu : /ascendrya mène à son site, un nom inconnu res
     expect(res.headers().location, path).toBe("https://ascendrya.com/");
   }
   expect((await request.get("/inconnu", { maxRedirects: 0 })).status()).toBe(404);
-});
-
-test.describe("anciennes URL /jeux : redirection 302, jamais de 404", () => {
-  const cases: [string, string][] = [
-    ["/jeux/ascendrya", "https://ascendrya.com/"],
-    ["/jeux/lumiraw", "https://kalyos.unicorn-geological.ts.net/lumiraw/"],
-    ["/en/jeux/ascendrya", "https://ascendrya.com/"],
-    ["/jeux", "/"],
-    ["/jeux/ghostline", "https://kalyos.unicorn-geological.ts.net/ghostline/"],
-    ["/jeux/deep-sweep", "https://kalyos.unicorn-geological.ts.net/deep-sweep/"],
-    ["/jeux/octorail", "https://kalyos.unicorn-geological.ts.net/octorail/"],
-    ["/jeux/tuer-hier", "https://kalyos.unicorn-geological.ts.net/tuer-hier/"],
-    ["/jeux/projet-6", "/"], // ancienne carte provisoire
-    ["/jeux/inconnu", "/"],
-    ["/en/jeux", "/en"],
-    ["/en/jeux/projet-6", "/en"],
-    ["/en/jeux/inconnu", "/en"],
-  ];
-  for (const [path, target] of cases) {
-    test(`${path} -> ${target}`, async ({ request }) => {
-      const res = await request.get(path, { maxRedirects: 0 });
-      expect(res.status()).toBe(302);
-      expect(res.headers()["location"]).toBe(target);
-    });
-  }
 });
 
 test("pages légales accessibles depuis le pied de page", async ({ page }) => {
@@ -116,4 +90,48 @@ test("navigation clavier : lien d'évitement puis navigation", async ({ page }) 
   await expect(
     page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Accueil" }),
   ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Jeux" })).toBeFocused();
+});
+
+test.describe("accueil léger à 390 px : dossiers", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("ouvrir un dossier sur place, sans saut de page, puis revenir", async ({ page }) => {
+    await page.goto("/?render=lite");
+    await expect(page.locator("[data-render-mode]")).toHaveAttribute("data-render-ready", "true");
+    const card = page.getByRole("link", { name: /^Ouvrir le dossier Jeux de voitures/ });
+    await card.scrollIntoViewIfNeeded();
+    await card.click();
+    await expect(page).toHaveURL(/\?render=lite&dossier=jeux-de-voitures$/);
+    const title = page.getByRole("heading", { level: 2, name: "Jeux de voitures" });
+    await expect(title).toBeFocused();
+    await expect(title).toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(page.getByRole("link", { name: /Ghostline/ })).toHaveAttribute("href", "/jeux/ghostline");
+    await expect(page.getByRole("link", { name: /NORDLYS/ })).toHaveAttribute("href", "/jeux/nordlys");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await page.goBack();
+    await expect(card).toBeAttached();
+    await page.goForward();
+    await page.getByRole("link", { name: "Retour" }).click();
+    await expect(page).toHaveURL(/\?render=lite$/);
+    await expect(page.getByRole("heading", { level: 2, name: "Nos jeux" })).toBeFocused();
+  });
+
+  test("lien partagé, même sans JavaScript ; en anglais, pas de transition de page", async ({ page, browser }) => {
+    const ctx = await browser.newContext({ javaScriptEnabled: false });
+    const nojs = await ctx.newPage();
+    await nojs.goto(`http://localhost:${process.env.E2E_PORT ?? 3100}/?dossier=jeux-de-voitures`);
+    await expect(nojs.getByRole("link", { name: /NORDLYS/ })).toHaveAttribute("href", "/jeux/nordlys");
+    await ctx.close();
+
+    await page.goto("/en?render=lite");
+    await expect(page.locator("[data-render-mode]")).toHaveAttribute("data-render-ready", "true");
+    await page.getByRole("link", { name: /^Open the folder/ }).click();
+    await expect(page).toHaveURL(/\/en\?render=lite&dossier=jeux-de-voitures$/);
+    await expect(page.getByRole("link", { name: /Ghostline/ })).toHaveAttribute("href", "/en/jeux/ghostline");
+    expect(await page.evaluate(() => document.documentElement.dataset.cubeTransitions ?? null)).toBeNull();
+  });
 });

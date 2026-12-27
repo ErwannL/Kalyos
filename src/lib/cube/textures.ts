@@ -26,6 +26,17 @@ export type PanelSpec = {
   index: string;
 };
 
+export type FolderPanelSpec = {
+  name: string;
+  /** Mot de l'onglet (« Dossier »). */
+  tab: string;
+  /** « 2 jeux » */
+  count: string;
+  index: string;
+  /** Contenu du dossier ; `color` à `null` pour un sous-dossier. */
+  items: { name: string; color: string | null }[];
+};
+
 export const FACE_TEXTURE_SIZE = 1024;
 export const PANEL_TEXTURE_W = 512;
 export const PANEL_TEXTURE_H = 672;
@@ -284,4 +295,145 @@ export function drawCompactPanel(
   c.font = `700 ${16 * k}px ${f.mono}`;
   c.textAlign = "right";
   c.fillText("→", w - pad, h - 10 * k);
+}
+
+/** Onglet et feuille de derrière d'un dossier ; renvoie le haut de la carte de devant. Le reste du canvas reste transparent. */
+function folderShell(
+  c: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  k: number,
+  tab: string,
+  p: CubePalette,
+  f: CubeFonts,
+): { top: number; width: number } {
+  const off = 10 * k;
+  const tabH = 20 * k;
+  const top = tabH - 2 * k;
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = p.ink;
+  c.fillRect(off, top / 2 + 4 * k, w - off, h - top / 2 - 12 * k);
+  c.strokeStyle = p.muted;
+  c.lineWidth = 1.5 * k;
+  c.strokeRect(off, top / 2 + 4 * k, w - off - k, h - top / 2 - 12 * k);
+  c.font = `700 ${10 * k}px ${f.mono}`;
+  c.textBaseline = "alphabetic";
+  const label = tab.toUpperCase();
+  const tabW = c.measureText(label).width + 30 * k;
+  c.fillStyle = p.bone;
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.lineTo(tabW - 12 * k, 0);
+  c.lineTo(tabW, tabH);
+  c.lineTo(0, tabH);
+  c.closePath();
+  c.fill();
+  c.fillStyle = p.ink;
+  c.fillText(label, 10 * k, 14 * k);
+  const width = w - off;
+  c.fillStyle = p.inkAlt;
+  c.fillRect(0, top, width, h - top);
+  c.strokeStyle = p.bone;
+  c.lineWidth = 2 * k;
+  c.strokeRect(k, top + k, width - 2 * k, h - top - 2 * k);
+  return { top, width };
+}
+
+/** Carré de couleur d'un jeu ; contour pour un sous-dossier. */
+function swatch(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string | null, p: CubePalette) {
+  if (color) {
+    c.fillStyle = color;
+    c.fillRect(x, y, w, h);
+  } else {
+    c.strokeStyle = p.bone;
+    c.lineWidth = 2;
+    c.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  }
+}
+
+export function drawFolderPanel(canvas: HTMLCanvasElement, spec: FolderPanelSpec, p: CubePalette, f: CubeFonts): void {
+  const W = PANEL_TEXTURE_W;
+  const H = PANEL_TEXTURE_H;
+  canvas.width = W;
+  canvas.height = H;
+  const c = ctx2d(canvas);
+  const { top, width } = folderShell(c, W, H, 2.4, spec.tab, p, f);
+  const pad = 36;
+  const max = width - pad * 2;
+  const measure = (t: string) => c.measureText(t).width;
+  c.fillStyle = p.phosphor;
+  c.font = `700 28px ${f.mono}`;
+  c.fillText(spec.index, pad, top + 58);
+  const indexW = measure(`${spec.index}  `);
+  c.fillStyle = p.muted;
+  c.font = `400 28px ${f.mono}`;
+  c.fillText(spec.count.toUpperCase(), pad + indexW, top + 58);
+  c.fillStyle = p.bone;
+  const nameFont = (px: number) => `italic 900 ${px}px ${f.display}`;
+  c.font = nameFont(72);
+  fitFont(c, nameFont, widestWord(c, spec.name), 72, 40, max);
+  const name = wrapLines(measure, spec.name, max, 3);
+  name.forEach((l, i) => c.fillText(l, pad, top + 158 + i * 70));
+  // Liste du contenu calée en bas, au-dessus de la flèche.
+  const rows = spec.items.slice(0, 6);
+  const y0 = H - 92 - (rows.length - 1) * 38;
+  c.font = `400 28px ${f.mono}`;
+  rows.forEach((it, i) => {
+    const y = y0 + i * 38;
+    swatch(c, pad, y - 20, 26, 20, it.color, p);
+    c.fillStyle = p.bone;
+    c.fillText(wrapLines(measure, it.name, max - 44, 1)[0] ?? "", pad + 44, y);
+  });
+  c.fillStyle = p.phosphor;
+  c.font = `700 44px ${f.mono}`;
+  c.fillText("→", width - pad - 30, H - 34);
+}
+
+/** Carte compacte d'un dossier : ses jeux en six cases, les noms seraient illisibles à cette taille. */
+export function drawCompactFolderPanel(
+  canvas: HTMLCanvasElement,
+  spec: FolderPanelSpec,
+  p: CubePalette,
+  f: CubeFonts,
+  { w, h, textScale: k, dpr }: { w: number; h: number; textScale: number; dpr: number },
+): void {
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const c = ctx2d(canvas);
+  c.scale(canvas.width / w, canvas.height / h);
+  const { top, width } = folderShell(c, w, h, k, spec.tab, p, f);
+  const pad = 10 * k;
+  const max = width - pad * 2;
+  const measure = (t: string) => c.measureText(t).width;
+  c.font = `700 ${10 * k}px ${f.mono}`;
+  c.fillStyle = p.phosphor;
+  c.fillText(spec.index, pad, top + 13 * k);
+  const indexW = measure(`${spec.index} `);
+  c.fillStyle = p.muted;
+  c.font = `400 ${10 * k}px ${f.mono}`;
+  c.fillText(spec.count.toUpperCase(), pad + indexW, top + 13 * k);
+  c.fillStyle = p.bone;
+  const nameFont = (px: number) => `italic 900 ${px}px ${f.display}`;
+  // Un nom long passe sur deux lignes : il reste la place au-dessus des cases.
+  fitFont(c, nameFont, spec.name, 20 * k, 14 * k, max);
+  wrapLines(measure, spec.name, max, 2).forEach((l, i) => c.fillText(l, pad, top + (32 + i * 14) * k));
+  const cellW = 20 * k;
+  const cellH = 9 * k;
+  for (let i = 0; i < 6; i++) {
+    const x = pad + (i % 3) * (cellW + 4 * k);
+    const y = h - 6 * k - (2 - Math.floor(i / 3)) * cellH - (1 - Math.floor(i / 3)) * 3 * k;
+    const it = spec.items[i];
+    if (it) swatch(c, x, y, cellW, cellH, it.color, p);
+    else {
+      c.strokeStyle = p.muted;
+      c.lineWidth = 1;
+      c.setLineDash([3, 2]);
+      c.strokeRect(x, y, cellW, cellH);
+      c.setLineDash([]);
+    }
+  }
+  c.fillStyle = p.phosphor;
+  c.font = `700 ${16 * k}px ${f.mono}`;
+  c.textAlign = "right";
+  c.fillText("→", width - pad, h - 10 * k);
 }

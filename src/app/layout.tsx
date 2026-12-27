@@ -5,6 +5,8 @@ import AgentMount from "@/components/agent/AgentMount";
 import CaptureBridge from "@/components/CaptureBridge";
 import { userAssistantEnabled } from "@/lib/agents/user/enabled";
 import { captureEnabled } from "@/lib/capture";
+import { getGameTree } from "@/lib/content/public";
+import { OG_SIZE, buildPreview, previewDescription, previewImagePath } from "@/lib/share/preview";
 import PageTransitions from "@/components/PageTransitions";
 import LanguageSuggestion from "@/components/LanguageSuggestion";
 import Onboarding from "@/components/onboarding/Onboarding";
@@ -48,12 +50,15 @@ const mono = localFont({
 export async function generateMetadata(): Promise<Metadata> {
   const { lang, t } = await getT();
   const path = await getRequestPath();
-  const image = { url: "/og-image.png", width: 1200, height: 630, type: "image/png", alt: t.meta.ogImageAlt };
+  // Mêmes éléments que l'accueil : la description et l'image suivent le rangement des jeux.
+  const preview = buildPreview(await getGameTree(), lang, siteUrl());
+  const description = previewDescription(preview);
+  const image = { url: previewImagePath(preview), ...OG_SIZE, type: "image/png", alt: t.meta.ogImageAlt(description) };
   const base = {
     metadataBase: new URL(siteUrl()),
     title: { default: "Kalyos", template: "%s | Kalyos" },
-    description: t.meta.siteDescription,
-    // Fichiers de public/ (favicon.ico, icon.svg, favicon-32x32.png, apple-touch-icon.png, og-image.png).
+    description,
+    // Fichiers de public/ (favicon.ico, icon.svg, favicon-32x32.png, apple-touch-icon.png).
     icons: {
       icon: [
         { url: "/favicon.ico", sizes: "any" },
@@ -67,13 +72,13 @@ export async function generateMetadata(): Promise<Metadata> {
       type: "website",
       siteName: "Kalyos",
       title: t.meta.ogTitle,
-      description: t.meta.siteDescription,
+      description,
       url: localizePath(lang, path),
       locale: lang === "en" ? "en_US" : "fr_FR",
       alternateLocale: lang === "en" ? ["fr_FR"] : ["en_US"],
       images: [image],
     },
-    twitter: { card: "summary_large_image", title: t.meta.ogTitle, description: t.meta.siteDescription, images: [image] },
+    twitter: { card: "summary_large_image", title: t.meta.ogTitle, description, images: [image] },
   } satisfies Metadata;
   // Admin : la langue vient de la préférence de l'utilisateur, pas de l'URL (pas de hreflang ni de canonical).
   if (isFrOnlyPath(path)) return base;

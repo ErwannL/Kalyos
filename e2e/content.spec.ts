@@ -25,6 +25,7 @@ async function createGame(page: Page, slug: string, name: string, externalUrl?: 
   await page.getByLabel("Description").fill("## Détails\n\nUne **description** <script>window.__xss=1</script>");
   await page.getByLabel("Genre").fill("Aventure");
   if (externalUrl) await page.getByLabel(/^Lien externe/).fill(externalUrl);
+  await page.getByLabel("Dossier").selectOption({ label: "Jeux de voitures" }); // l'accueil est plein
   await page.getByLabel("Publié").check();
   await page.getByRole("button", { name: "Créer le jeu" }).click();
   await expect(page).toHaveURL(/\/admin\/jeux$/);
@@ -34,27 +35,31 @@ test.describe.configure({ mode: "serial" });
 
 const tag = Date.now().toString(36);
 
-test("un editor crée un jeu : visible dans le cube avec le lien de son site, /jeux/<slug> redirige vers ce site", async ({ page, request }) => {
+test("un editor crée un jeu : visible dans la liste et dans son dossier, sa fiche mène à son site", async ({ page, request }) => {
   const slug = `e2e-jeu-${tag}`;
   const site = `https://${slug}.exemple.test/`;
   await login(page, "editor@e2e.test");
   await createGame(page, slug, `Jeu E2E ${tag}`, site);
 
-  await page.goto("/?render=lite");
-  await expect(page.getByRole("link", { name: new RegExp(`Jeu E2E ${tag}`) })).toHaveAttribute("href", site);
+  for (const path of ["/jeux", "/?render=lite&dossier=jeux-de-voitures"]) {
+    await page.goto(path);
+    await expect(page.getByRole("link", { name: new RegExp(`Jeu E2E ${tag}`) })).toHaveAttribute("href", `/jeux/${slug}`);
+  }
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
-  const res = await request.get(`/jeux/${slug}`, { maxRedirects: 0 });
-  expect(res.status()).toBe(302);
-  expect(res.headers()["location"]).toBe(site);
+  await page.goto(`/jeux/${slug}`);
+  // Jeu non décrit et pas encore sorti : son adresse n'est présentée que comme son site. La description est échappée.
+  await expect(page.getByRole("link", { name: "Voir le site du jeu" })).toHaveAttribute("href", site);
+  await expect(page.getByRole("heading", { level: 2, name: "Détails" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
 
-  // Dépublier : le jeu disparaît de la vitrine, son ancienne URL renvoie à l'accueil.
+  // Dépublier : le jeu disparaît de la vitrine, l'adresse de sa fiche renvoie à la liste.
   await page.goto("/admin/jeux");
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: `Dépublier Jeu E2E ${tag}` }).click();
   await expect(page.getByRole("button", { name: `Publier Jeu E2E ${tag}` })).toBeVisible();
-  await page.goto("/?render=lite");
+  await page.goto("/jeux");
   await expect(page.getByText(`Jeu E2E ${tag}`)).toHaveCount(0);
-  expect((await request.get(`/jeux/${slug}`, { maxRedirects: 0 })).headers()["location"]).toBe("/");
+  expect((await request.get(`/jeux/${slug}`, { maxRedirects: 0 })).headers()["location"]).toBe("/jeux");
 });
 
 test("un editor ne peut pas supprimer, un owner le peut (avec confirmation)", async ({ page, browser, request }) => {
@@ -76,8 +81,8 @@ test("un editor ne peut pas supprimer, un owner le peut (avec confirmation)", as
   await ownerPage.getByRole("button", { name: "Confirmer la suppression" }).click();
   await expect(ownerPage.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
   const res = await request.get(`/jeux/${slug}`, { maxRedirects: 0 });
-  expect(res.status()).toBe(302);
-  expect(res.headers()["location"]).toBe("/");
+  expect(res.status()).toBe(307);
+  expect(res.headers()["location"]).toBe("/jeux");
 });
 
 test("l'édition d'une page est reflétée sur /studio", async ({ page }) => {

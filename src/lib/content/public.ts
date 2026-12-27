@@ -3,14 +3,16 @@
  * (build sans base, par exemple), on renvoie une valeur vide et la page est rendue à la demande
  * puis régénérée (ISR / revalidatePath).
  */
+import { cache } from "react";
 import { getDb } from "@/db/client";
 import type { Page, Release } from "@/db/schema";
 import { listPublicLeaderboards } from "@/lib/platform/leaderboards";
 import { listReleases } from "@/lib/github/store";
+import { publicGameTree } from "./folders";
 import { getPublishedGame, listPublishedGames, type GameWithCover } from "./games";
 import { getPressPublic, type PressPublic } from "./press";
 import { getPublishedPage } from "./pages";
-
+import type { LevelItem } from "./tree";
 
 async function safe<T>(label: string, fallback: T, fn: () => Promise<T>): Promise<T> {
   try {
@@ -22,6 +24,9 @@ async function safe<T>(label: string, fallback: T, fn: () => Promise<T>): Promis
 }
 
 export const getGames = (): Promise<GameWithCover[]> => safe("jeux", [], () => listPublishedGames(getDb()));
+
+/** Jeux publiés, rangés en dossiers (accueil, « Tous les jeux », fiches). */
+export const getGameTree = cache((): Promise<LevelItem<GameWithCover>[]> => safe("rangement des jeux", [], () => publicGameTree(getDb())));
 
 export const getGame = (slug: string): Promise<GameWithCover | null> =>
   safe(`jeu ${slug}`, null, () => getPublishedGame(getDb(), slug));
