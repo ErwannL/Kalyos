@@ -79,13 +79,14 @@ http://:8796 {
 		import sous-dossier tuer-hier 8795
 
 		# Lumiraw : son site et son API (dépôt Manga, deploy/games/lumiraw.caddy). Contrairement aux jeux, il a des comptes : il reçoit son
-		# cookie « sid », et lui seul ; celui qu'il pose ne vaut que dans son sous-dossier.
+		# cookie « sid », et lui seul (« vars » : vide s'il n'y en a pas) ; celui qu'il pose ne vaut que dans son sous-dossier.
 		redir /lumiraw /lumiraw/ 308
 		handle /lumiraw/* {
 			import barriere lumiraw lumiraw/
+			vars sid_lumiraw {http.request.cookie.sid}
 			reverse_proxy 127.0.0.1:8790 {
 				header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
-				header_up Cookie "sid={http.request.cookie.sid}"
+				header_up Cookie "sid={vars.sid_lumiraw}"
 				header_down Set-Cookie "Path=/(;|$)" "Path=/lumiraw/$1"
 				header_down -Cross-Origin-Opener-Policy
 				header_down -Location
