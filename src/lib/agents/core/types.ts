@@ -35,10 +35,16 @@ export interface ToolContext {
   confirmed: boolean;
 }
 
+/**
+ * Source rendue par un outil. `citedBy` : la source n'est affichée que si la réponse contient l'un de ces textes (un outil qui rend
+ * toute la liste des jeux n'a pas à les citer tous quand la réponse parle d'un seul). Retiré avant l'envoi au client.
+ */
+export type ToolSource = Source & { citedBy?: readonly string[] };
+
 export interface ToolResult {
   /** JSON court renvoyé au modèle. Jamais de secret, jamais de donnée d'un tiers, jamais de ligne de base entière. */
   data: unknown;
-  sources?: Source[];
+  sources?: ToolSource[];
   clientAction?: ClientAction;
   card?: AgentCard;
 }

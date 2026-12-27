@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import type { AgentCard, ClientAction, Source } from "./protocol";
-import type { AgentTool, ToolContext, ToolSpec } from "./types";
+import type { AgentCard, ClientAction } from "./protocol";
+import type { AgentTool, ToolContext, ToolSource, ToolSpec } from "./types";
 import { envelope, errorEnvelope } from "./untrusted";
 
 /** Déclare un outil. Le schéma `input` sert à l'API (JSON Schema) et à la validation avant chaque `run`. */
@@ -29,7 +29,7 @@ export interface ToolExecution {
   error?: ToolErrorCode;
   /** Données brutes de l'outil (jamais renvoyées au client tel quel). */
   data?: unknown;
-  sources: Source[];
+  sources: ToolSource[];
   clientAction?: ClientAction;
   card?: AgentCard;
   /** Outil `confirm: true` non confirmé : `run` n'a PAS été appelé ; la boucle doit créer l'action en attente. */

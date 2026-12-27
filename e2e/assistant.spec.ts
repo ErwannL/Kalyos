@@ -173,6 +173,18 @@ test.describe("assistant : visiteur, accueil", () => {
     await expect(notUseful).toHaveAttribute("aria-pressed", "false");
   });
 
+  test("1b. « vos jeux » : la vraie version de chaque jeu, jamais la date de sa carte", async ({ page }) => {
+    await page.goto("/");
+    await openPanel(page);
+    const answer = await ask(page, "De quand date la dernière mise à jour de vos jeux ?");
+    await expect(answer).toContainText("Deep Sweep : 2.4.0 (version de test), publiée le 05/10/2026");
+    await expect(answer).toContainText("Octorail : aucune version publiée");
+    const source = (name: string) => answer.locator(".agent-sources li").filter({ hasText: name });
+    await expect(source("Deep Sweep")).toHaveText("Deep Sweep 2.4.0 · mis à jour le 5 octobre 2026");
+    // Les cartes du site viennent d'être créées par le seed : la date du jour ne doit pas s'afficher comme une mise à jour du jeu.
+    await expect(source("Octorail")).toHaveText("Octorail");
+  });
+
   test("13. console : aucune erreur de CSP ni erreur JavaScript pendant une conversation", async ({ page }) => {
     const problems = await watchConsole(page);
     await page.goto("/");

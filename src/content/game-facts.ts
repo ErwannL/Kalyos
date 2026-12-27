@@ -19,13 +19,14 @@ export interface GameFacts {
   /** Null pour un projet qui n'est pas un jeu, ou dont le mode à plusieurs n'est pas annoncé. */
   players: { max: number; sameScreen: number; online: number; text: string } | null;
   account: string;
-  /** Détails cherchés par les joueurs (installation, commandes, messages de Windows…). */
-  sections: ReadonlyArray<{ title: string; text: string }>;
+  /** Détails cherchés par les joueurs (installation, commandes, messages de Windows…). `keywords` : mots pour trouver la section, jamais affichés. */
+  sections: ReadonlyArray<{ title: string; text: string; keywords?: string }>;
 }
 
 const WINDOWS_WARNING =
   "Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur « Informations complémentaires », puis « Exécuter quand même ». " +
-  "Ce message apparaît parce que le jeu n'est pas signé.";
+  "Ce message vient de Windows et apparaît parce que le jeu n'est pas signé. Si c'est votre antivirus qui bloque le fichier, ne forcez pas : " +
+  "vérifiez qu'il vient bien de la page du jeu, avec l'empreinte SHA-256 qu'elle affiche.";
 
 export const GAME_FACTS: Readonly<Record<string, GameFacts>> = {
   ascendrya: {
@@ -54,6 +55,7 @@ export const GAME_FACTS: Readonly<Record<string, GameFacts>> = {
     sections: [
       {
         title: "Installer l'extension",
+        keywords: "installer installation telecharger install download zip chrome edge brave opera cle api",
         text:
           "L'extension se télécharge sur le site de Lumiraw (un fichier zip), sans passer par le Chrome Web Store. Le site montre chaque étape en images : " +
           "décompresser le zip, activer le mode développeur du navigateur, charger l'extension, se connecter, puis coller sa clé Anthropic. " +
@@ -80,6 +82,7 @@ export const GAME_FACTS: Readonly<Record<string, GameFacts>> = {
     sections: [
       {
         title: "Jouer en ligne entre amis",
+        keywords: "multijoueur multiplayer online amis friends salon code rejoindre inviter coop",
         text:
           "Un joueur crée un salon et donne son code à 5 lettres, ou le lien du salon, à ses amis. De 2 à 8 pilotes courent ensemble. " +
           "L'hôte choisit le mode : course, élimination, chat et souris ou relais en équipe.",
@@ -101,12 +104,14 @@ export const GAME_FACTS: Readonly<Record<string, GameFacts>> = {
     sections: [
       {
         title: "Installer le jeu",
+        keywords: "installer installation lancer telecharger install download antivirus virus bloque danger signature smartscreen",
         text:
           "Rien à installer pour jouer dans le navigateur. Sous Windows 10 ou 11, ouvrez le fichier téléchargé : le jeu s'installe, démarre en plein écran (F11 pour en sortir) et se met à jour tout seul. " +
           `${WINDOWS_WARNING} Sur Mac et Linux, sortez « Deep Sweep.html » du zip et double-cliquez dessus.`,
       },
       {
         title: "Commandes",
+        keywords: "touches clavier manette controls keyboard gamepad jouer",
         text:
           "Clavier 1 : ZQSD pour nager, F pour attraper, G pour agir. Clavier 2 : flèches, Entrée, Maj droite. Manette : stick, A, X ou B. " +
           "Sur téléphone, les commandes sont à l'écran.",
@@ -127,12 +132,14 @@ export const GAME_FACTS: Readonly<Record<string, GameFacts>> = {
     sections: [
       {
         title: "Télécharger et lancer le jeu",
+        keywords: "installer installation lancer telecharger install download antivirus virus bloque danger signature smartscreen",
         text:
           `Téléchargez OCTORAIL.exe (environ 100 Mo) sur la page du jeu, rangez-le où vous voulez et double-cliquez dessus : il n'y a rien à installer. ${WINDOWS_WARNING} ` +
-          "La page donne l'empreinte SHA-256 du fichier, pour vérifier qu'il est bien l'original. Le jeu se met à jour au lancement.",
+          "Le jeu se met à jour au lancement.",
       },
       {
         title: "Jouer à plusieurs",
+        keywords: "multijoueur multiplayer online amis friends salon code rejoindre inviter coop",
         text:
           "L'hôte choisit « Créer un salon » et donne son adresse à ses amis, qui choisissent « Rejoindre un ami » et tapent cette adresse. " +
           "À distance, tous les joueurs doivent être sur le même réseau Hamachi : la page du jeu a un guide complet.",
@@ -143,19 +150,46 @@ export const GAME_FACTS: Readonly<Record<string, GameFacts>> = {
     play: ["navigateur"],
     free: true,
     price: "Gratuit.",
-    platforms: "Dans le navigateur, sur ordinateur seulement, au clavier et à la souris ou à la manette. Pas jouable sur téléphone ni tablette.",
+    platforms: "Déjà jouable, même s'il est encore en développement : dans le navigateur, sur ordinateur seulement, au clavier et à la souris ou à la manette. Pas jouable sur téléphone ni tablette.",
     players: { max: 8, sameScreen: 0, online: 8, text: "Seul ou jusqu'à 8 en ligne dans un salon." },
     account: "Pas de compte.",
     sections: [
       {
         title: "Jouer en ligne entre amis",
+        keywords: "multijoueur multiplayer online amis friends salon code rejoindre inviter coop",
         text: "Un joueur ouvre un salon et reçoit un code de quatre lettres à donner à ses amis, qui l'entrent pour le rejoindre.",
       },
       {
         title: "Le jeu est lent",
+        keywords: "lag rame saccade lent slow fps carte graphique acceleration materielle",
         text:
           "Le jeu a besoin de la carte graphique. S'il annonce que le navigateur ne l'utilise pas, fermez toutes les fenêtres du navigateur, rouvrez-le, " +
           "et activez l'accélération matérielle dans ses réglages si cela continue.",
+      },
+    ],
+  },
+  nordlys: {
+    play: ["telechargement"],
+    free: true,
+    price: "Gratuit.",
+    platforms: "Windows 64 bits, ou Mac à puce Apple avec macOS 27. La version Windows n'a pas encore été essayée sur un vrai PC. Pas de version téléphone.",
+    players: { max: 4, sameScreen: 0, online: 4, text: "Seul ou jusqu'à 4, chacun sur son ordinateur. Mac et Windows jouent ensemble." },
+    account: "Pas de compte.",
+    sections: [
+      {
+        title: "Télécharger et lancer le jeu",
+        keywords: "installer installation lancer telecharger install download antivirus virus bloque danger signature smartscreen",
+        text:
+          `Sous Windows : clic droit sur le fichier téléchargé, « Extraire tout », puis double-cliquez sur NORDLYS.exe dans le dossier. ${WINDOWS_WARNING} ` +
+          "Sur Mac : ouvrez le fichier et glissez NORDLYS Metal dans Applications. macOS le bloque la première fois, car il n'est pas signé : " +
+          "dans Réglages Système, « Confidentialité et sécurité », cliquez sur « Ouvrir quand même ».",
+      },
+      {
+        title: "Jouer à plusieurs",
+        keywords: "multijoueur multiplayer online amis friends salon code rejoindre inviter coop",
+        text:
+          "Tout le monde prend la même version. Un joueur ouvre « Jouer à plusieurs », crée la partie et donne son adresse aux autres. " +
+          "À distance, tous installent Tailscale (gratuit) et partagent le même réseau.",
       },
     ],
   },

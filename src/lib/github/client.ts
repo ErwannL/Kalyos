@@ -1,3 +1,4 @@
+import { DEFAULT_GITHUB_API } from "./api-base";
 import { githubReleaseListSchema, toReleaseValues, type ReleaseValues } from "./schemas";
 import { isValidRepo } from "./repo";
 
@@ -18,7 +19,7 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 /** Récupère les 20 dernières releases publiées d'un repo (brouillons ignorés), validées par zod. */
 export async function fetchPublishedReleases(
   repo: string,
-  opts: { fetch?: FetchLike; token?: string | null; timeoutMs?: number } = {},
+  opts: { fetch?: FetchLike; token?: string | null; timeoutMs?: number; base?: string } = {},
 ): Promise<ReleaseValues[]> {
   if (!isValidRepo(repo)) throw new GithubImportError("invalid_repo", "Repo GitHub invalide.");
   const doFetch = opts.fetch ?? fetch;
@@ -30,7 +31,7 @@ export async function fetchPublishedReleases(
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   let res: Response;
   try {
-    res = await doFetch(`https://api.github.com/repos/${repo}/releases?per_page=20`, {
+    res = await doFetch(`${opts.base ?? DEFAULT_GITHUB_API}/repos/${repo}/releases?per_page=20`, {
       headers,
       cache: "no-store",
       signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),

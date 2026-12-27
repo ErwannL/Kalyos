@@ -3,8 +3,8 @@
  * source commune, et une fusion y est en ligne en quelques minutes. `games.updated_at` n'est PAS cette date : elle change dès que la
  * carte du jeu change (texte, adresse, ordre).
  *
- * Nouveau jeu : une entrée ici (vérifié par sources.test.ts). Un jeu qui publie de vraies releases GitHub, reçues par le webhook,
- * peut s'en passer : la table `releases` est lue aussi, et la plus récente des deux gagne.
+ * Nouveau jeu : une entrée ici (vérifié par game-updates.test.ts). Une entrée sans jeu publié du même slug n'est jamais montrée.
+ * Les releases reçues par le webhook (table `releases`) sont lues aussi par l'assistant : la plus récente des deux gagne.
  */
 
 export interface VersionTitle {
@@ -36,7 +36,13 @@ export interface FoldersSource {
   paths: readonly string[];
 }
 
-export type UpdateSource = VersionFileSource | FoldersSource;
+/** Jeu publié par des releases GitHub : versions, dates et notes viennent d'elles (préversions ignorées). */
+export interface ReleasesSource {
+  kind: "releases";
+  repo: string;
+}
+
+export type UpdateSource = VersionFileSource | FoldersSource | ReleasesSource;
 
 export const UPDATE_SOURCES: Readonly<Record<string, UpdateSource>> = {
   ascendrya: { kind: "version-file", repo: "ErwannL/idleproject", path: "package.json", notesPath: "docs/RELEASE_NOTES.md" },
@@ -58,4 +64,5 @@ export const UPDATE_SOURCES: Readonly<Record<string, UpdateSource>> = {
   },
   octorail: { kind: "version-file", repo: "ErwannL/OCTORAIL", path: "release/version.json" },
   "tuer-hier": { kind: "version-file", repo: "ErwannL/tuer-hier", path: "package.json" },
+  nordlys: { kind: "releases", repo: "Axolot691/nordlys-jeu" },
 };

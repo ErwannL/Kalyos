@@ -1,13 +1,14 @@
 import { z } from "zod";
+import { GAME_FACTS } from "@/content/game-facts";
 import { GAME_STATUSES } from "@/db/schema";
 import { listPublishedGames } from "@/lib/content/games";
 import { getPressSettings, isContactToComplete } from "@/lib/content/press";
 import { publicGameUrl } from "../../knowledge/documents";
 import { searchKnowledge as searchPassages } from "../../knowledge/search";
 import { markdownToPlain, truncateText } from "../../knowledge/text";
-import type { Source } from "../../core/protocol";
 import { defineTool } from "../../core/tool";
-import { gameSource, githubSource, internalSource, publicRepoUrl } from "./shared";
+import type { ToolSource } from "../../core/types";
+import { gameSource, githubSource, ifCited, internalSource, listVersions, parisDay, publicRepoUrl } from "./shared";
 
 const CONTACT_CHARS = 600;
 
@@ -28,19 +29,28 @@ export const getContactInfo = defineTool({
   },
 });
 
+/** Infos pratiques courtes d'un jeu ; le détail (installation, commandes) est dans la base de connaissances. */
+function practicalFacts(slug: string) {
+  const f = Object.hasOwn(GAME_FACTS, slug) ? GAME_FACTS[slug] : undefined;
+  return f ? { price: f.price, platforms: f.platforms, players: f.players?.text ?? null, account: f.account } : null;
+}
+
 export const listProjects = defineTool({
   name: "listProjects",
   description:
     `Jeux et projets publiés du studio, avec nom, accroche, genre, statut (${GAME_STATUSES.map((s) => `« ${s} »`).join(", ")}) et lien public éventuel. ` +
+    "Donne aussi, quand c'est connu, les infos pratiques (`facts` : prix, plateformes, nombre de joueurs, compte nécessaire ou non) et la dernière mise à jour. " +
     "Donne aussi le lien GitHub public du projet (githubUrl) quand le studio l'affiche ; sinon githubUrl vaut null et tu ne donnes aucun lien GitHub. " +
-    "À appeler quand la personne demande quels jeux ou projets existent, ce qui est en développement ou ce qui est à venir. `status` filtre par statut.",
+    "À appeler quand la personne demande quels jeux existent ou sont en développement, cherche un jeu qui lui convient (gratuit, sur téléphone, sur Mac, à plusieurs, en ligne…) ou pose une question pratique sur un jeu. " +
+    "Pour installer ou lancer un jeu, ses commandes ou un problème précis, utilise searchKnowledge. `status` filtre par statut.",
   input: z.object({ status: z.enum(GAME_STATUSES).optional().describe("« en-cours » : jeux en développement ; « en-projet » : projets à venir ; « sorti » (s'il existe) : jeux sortis.") }),
   access: "public",
   async run(input, ctx) {
     const all = await listPublishedGames(ctx.db);
     const rows = (input.status ? all.filter((g) => g.status === input.status) : all).slice(0, 20);
     // Contrôle refait à chaque appel (un nouvel audit peut retirer le lien à tout moment) ; jamais de cache.
-    const githubUrls = await Promise.all(rows.map((g) => publicRepoUrl(ctx.db, g)));
+    const [githubUrls, versions] = await Promise.all([Promise.all(rows.map((g) => publicRepoUrl(ctx.db, g))), listVersions(ctx.db, rows, 1)]);
+    const latest = rows.map((g) => versions.get(g.id)?.latest ?? null);
     const projects = rows.map((g, i) => ({
       name: g.name,
       status: g.status,
@@ -50,11 +60,13 @@ export const listProjects = defineTool({
       genre: g.placeholder ? null : g.genre,
       url: publicGameUrl(g.externalUrl),
       githubUrl: githubUrls[i]!,
+      facts: g.placeholder ? null : practicalFacts(g.slug),
+      lastUpdate: latest[i] ? { version: latest[i]!.version, publishedAt: parisDay(latest[i]!.publishedAt!) } : null,
     }));
-    const sources: Source[] = rows.map(gameSource);
+    const sources: ToolSource[] = rows.map((g, i) => ifCited(gameSource(g, latest[i]), g.name));
     rows.forEach((g, i) => {
       const url = githubUrls[i];
-      if (url) sources.push(githubSource(ctx.lang, g.name, url));
+      if (url) sources.push(ifCited(githubSource(ctx.lang, g.name, url), url));
     });
     return { data: { count: projects.length, projects }, sources };
   },
@@ -72,12 +84,16 @@ export const searchKnowledgeTool = defineTool({
   async run(input, ctx) {
     const passages = await searchPassages(ctx.db, input.question, { lang: ctx.lang, limit: 4, now: ctx.now });
     const seen = new Set<string>();
-    const sources: Source[] = [];
+    const sources: ToolSource[] = [];
     for (const p of passages) {
-      const key = `${p.title}|${p.url}`;
+      // Un jeu a un passage par sujet : une seule source par jeu, et seulement si la réponse en parle.
+      const game = p.kind === "game" ? p.title.split(" — ")[0]! : null;
+      const title = game ?? p.title;
+      const key = `${title}|${p.url}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      sources.push({ kind: p.kind === "help" ? "faq" : p.kind === "press" ? "page" : p.kind, title: p.title, url: p.url, ...(p.updatedAt ? { updatedAt: p.updatedAt } : {}) });
+      const source = { kind: p.kind === "help" ? "faq" : p.kind === "press" ? "page" : p.kind, title, url: p.url, ...(p.updatedAt ? { updatedAt: p.updatedAt } : {}) };
+      sources.push(game ? ifCited(source, game) : source);
     }
     return {
       data: {

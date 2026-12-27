@@ -13,6 +13,7 @@ import { games, pages, releases } from "@/db/schema";
 import type { Lang } from "@/i18n/config";
 import { externalGameUrl } from "@/lib/content/game-links";
 import { listPublishedGames } from "@/lib/content/games";
+import { GAME_FACTS, type GameFacts } from "@/content/game-facts";
 import { getPressPublic, isContactToComplete } from "@/lib/content/press";
 import { retentionDays } from "../core/quotas";
 import { helpEntries } from "./help";
@@ -54,6 +55,16 @@ export function publicGameUrl(externalUrl: string | null | undefined): string | 
   return url && !isGithubUrl(url) ? url : null;
 }
 
+/** Infos pratiques d'un jeu : un document par sujet, avec ses propres mots-clés, pour que « installer » ou « antivirus » trouve le bon. */
+function factsDocs(name: string, url: string | null, f: GameFacts): KnowledgeDoc[] {
+  const sections: GameFacts["sections"] = [
+    { title: "Prix, plateformes et compte", text: `${f.price} ${f.platforms} ${f.account}`, keywords: "gratuit payant cout free price mobile smartphone pc navigateur browser inscription account" },
+    ...(f.players ? [{ title: "Nombre de joueurs", text: f.players.text, keywords: "multijoueur multiplayer players en ligne online local ecran partage coop solo amis" }] : []),
+    ...f.sections,
+  ];
+  return sections.map((s) => ({ kind: "game", title: name, url, lang: null, body: `## ${s.title}\n\n${s.text}`, markdown: true, keywords: s.keywords }));
+}
+
 export async function loadDocuments(db: Db, now = new Date()): Promise<KnowledgeDoc[]> {
   void now;
   const docs: KnowledgeDoc[] = [];
@@ -73,7 +84,10 @@ export async function loadDocuments(db: Db, now = new Date()): Promise<Knowledge
     const body = g.placeholder
       ? `${g.name}. Projet du studio pas encore dévoilé. Statut : ${statusText(g.status)}.`
       : `${g.name}. Statut : ${statusText(g.status)}. Genre : ${g.genre}.\n\n${g.pitch}\n\n${g.description}`;
-    docs.push({ kind: "game", title: g.name, url, updatedAt: g.updatedAt.toISOString(), lang: null, body, markdown: true });
+    // Pas de date : `updated_at` est celle de la carte, pas celle du jeu.
+    docs.push({ kind: "game", title: g.name, url, lang: null, body, markdown: true });
+    const facts = !g.placeholder && Object.hasOwn(GAME_FACTS, g.slug) ? GAME_FACTS[g.slug] : undefined;
+    if (facts) docs.push(...factsDocs(g.name, url, facts));
   }
 
   const relRows = await db

@@ -1,6 +1,6 @@
 /** Lecture d'une version sur l'API GitHub publique. Lève une erreur au moindre doute : l'appelant garde alors la dernière valeur connue. */
 import { z } from "zod";
-import type { FetchLike } from "@/lib/github/client";
+import { fetchPublishedReleases, type FetchLike } from "@/lib/github/client";
 import { DEFAULT_GITHUB_API } from "@/lib/github/api-base";
 import type { UpdateSource, VersionFileSource } from "./sources";
 
@@ -161,6 +161,13 @@ async function loadVersionFile(gh: GithubReader, s: VersionFileSource, known: Lo
 
 export async function loadUpdate(gh: GithubReader, source: UpdateSource, known: LoadedUpdate | null = null): Promise<LoadedUpdate> {
   if (source.kind === "version-file") return loadVersionFile(gh, source, known);
+  if (source.kind === "releases") {
+    const stable = (await fetchPublishedReleases(source.repo, gh)).filter((r) => !r.prerelease).sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
+    const latest = stable[0];
+    if (!latest) throw new Error(`Aucune release pour ${source.repo}`);
+    const history = stable.slice(0, MAX_HISTORY).map((r) => ({ version: r.tag, publishedAt: r.publishedAt, title: r.name === r.tag ? null : r.name, notes: r.bodyMarkdown }));
+    return { version: latest.tag, publishedAt: latest.publishedAt, head: String(latest.githubReleaseId), history };
+  }
   const latest = await Promise.all(source.paths.map(async (p) => (await listCommits(gh, source.repo, p, 1))[0]!));
   const newest = latest.reduce((a, b) => (b.date > a.date ? b : a));
   return { version: null, publishedAt: newest.date, head: newest.sha, history: [] };

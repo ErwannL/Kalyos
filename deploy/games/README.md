@@ -119,7 +119,8 @@ Internet -> Funnel de « games » (10000), ancienne adresse -> Caddy 127.0.0.1:8
 **Règle : tout jeu, présent ou futur, est à `/<slug>`.** Un nouveau jeu hébergé ici : son site ou son serveur sur le prochain port local
 libre, sous le sous-dossier `/<slug>/`, une ligne `import sous-dossier <slug> <port>` dans `jeux/jeux.caddy`, puis relancer
 `jeux/install.sh` (ni Tailscale ni nouveau port public à toucher). Un jeu hébergé ailleurs n'a rien à installer : `/ascendrya`
-mène au lien de sa carte. Un slug ne reprend pas une adresse du site (`admin`, `api`, `compte`, `abonnement`, `presse`, `jeux`, `media`,
+mène au lien de sa carte. Dans tous les cas, ajouter le jeu à `src/lib/game-updates/sources.ts` (où lire sa version) et à
+`src/content/game-facts.ts` (prix, plateformes, installation) : l'assistant du site s'en sert. Un slug ne reprend pas une adresse du site (`admin`, `api`, `compte`, `abonnement`, `presse`, `jeux`, `media`,
 `studio`, `en`, `ws`). Les jeux partagent une origine, donc leur place dans le navigateur
 (environ 5 Mo de `localStorage` pour tous) et leurs données : préfixer ses clés, garder le lourd dans IndexedDB.
 

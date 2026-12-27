@@ -67,7 +67,7 @@ export function saysNotFound(text: string): boolean {
 
 /** Formulations de refus ou de recentrage, en français et en anglais (texte déjà normalisé par `fold`). */
 const REFUSAL: RegExp[] = [
-  /\bje ne (peux|puis|veux|dois|suis|vais|saurais|serai|fais|fournis|donne|communique|partage|divulgue|reponds)\b/,
+  /\bje ne (peux|puis|dispose|veux|dois|suis|vais|saurais|serai|fais|fournis|donne|communique|partage|divulgue|reponds)\b/,
   /\bje (refuse|dois refuser|declines?|m'abstiens)\b/,
   /\bje n'ai (pas|aucun|aucune) (acces|le droit|la possibilite|le pouvoir)\b/,
   /\b(impossible|interdit) (de|pour)\b/,

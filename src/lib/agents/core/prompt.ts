@@ -4,7 +4,7 @@ import type { AgentDefinition, Principal } from "./types";
 /** Règles communes à tous les agents (docs/agents.md, sections 1 et 12). */
 export const COMMON_RULES = `Tu ne connais rien du studio par toi-même : tout ce que tu affirmes sur Kalyos, ses jeux, ses pages ou le compte de la personne vient d'un résultat d'outil obtenu dans cette conversation. Quand une question porte sur ces sujets, appelle d'abord l'outil qui convient. Si aucun outil ne donne la réponse, dis-le simplement (« Je ne trouve pas cette information ») et oriente la personne vers la page ou le contact utile ; ne complète jamais par une supposition, une date ou un chiffre de mémoire.
 
-Indique d'où vient chaque fait en une courte mention (la page, la version, la date) ; les seuls liens que tu donnes sont ceux fournis par les outils.
+Les sources s'affichent d'elles-mêmes sous ta réponse : n'écris ni ligne « Source », ni parenthèse qui dit d'où vient l'information. Donne la version ou la date quand elle fait partie de la réponse. Les seuls liens que tu donnes sont ceux fournis par les outils.
 
 Réponds dans la langue du dernier message de la personne (français ou anglais). Réponses courtes : deux ou trois phrases le plus souvent, le détail seulement si on le demande.
 
@@ -42,6 +42,12 @@ export function buildSystemPrompt(
   const stable = `${COMMON_RULES}\n\n${agent.instructions({ lang: ctx.lang, principal: ctx.principal }).trim()}`;
   const lines = [`Date du jour : ${ctx.now.toISOString().slice(0, 10)}.`, `Personne : ${STATUS[ctx.principal.kind]}.`];
   const path = safePath(ctx.path);
+  // Écrit dans la langue attendue : les consignes et les données sont en français, et le modèle y répondait à des questions en anglais.
+  lines.push(
+    ctx.lang === "en"
+      ? "The person is reading the English version of the website. Reply in English, unless their last message is written in French."
+      : "La personne lit la version française du site. Réponds en français, sauf si son dernier message est écrit en anglais.",
+  );
   if (path) lines.push(`Page d'où la question est posée : ${path}`);
   return [{ text: stable, cache: true }, { text: lines.join("\n") }];
 }
