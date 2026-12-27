@@ -25,6 +25,7 @@ const CAPTIONS = {
   "accueil-lite-apres-scroll": "Accueil en version légère, après défilement.",
   "accueil-mode-degrade-force": "Mode dégradé forcé (prefers-reduced-motion) : 2D légère, aucun canvas.",
   studio: "Page du studio.",
+  "fiche-ascendrya": "Fiche d'un jeu : infos pratiques et bouton vers son site.",
   "jeu-ascendrya-changelog": "Page d'un jeu : changelog issu d'une release GitHub (webhook simulé) et bandeau « Mise à jour disponible ».",
   "presse-avant-edition": "Espace presse public (/presse), avant édition : aucun contact, pas de kit.",
   "presse-apres-edition": "Espace presse public après édition dans l'admin : présentation, contact, jeux présentés et kit de presse à télécharger.",

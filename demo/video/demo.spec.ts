@@ -143,6 +143,7 @@ test("vidéo démo : dix chapitres, image par image", async ({ browser, baseURL,
   await page.getByLabel(a.games.form.slug).fill(slug);
   await page.getByLabel(a.games.form.pitch).fill("Un jeu créé pendant la démo");
   await rec.type(page.getByLabel(a.games.form.genre), "Aventure", { cps: 14 });
+  await page.getByLabel(a.games.form.folder, { exact: true }).selectOption({ label: "Jeux de voitures" }); // l'accueil est plein (6 éléments)
   await rec.click(page.getByLabel(a.games.form.published));
   await rec.click(page.getByRole("button", { name: a.games.form.create }), {
     after: () => expect(page).toHaveURL(/\/admin\/jeux$/).then(() => rec.settle()),

@@ -70,6 +70,7 @@ async function createGame(page: Page, name: string, slug: string, repo: string, 
   await page.getByLabel(a.games.form.pitch).fill("Jeu fictif de la démo du chapitre 2");
   await page.getByLabel(a.games.form.genre).fill("Démo");
   await page.getByLabel(a.games.form.githubRepo).fill(repo);
+  await page.getByLabel(a.games.form.folder, { exact: true }).selectOption({ label: "Jeux de voitures" }); // l'accueil est plein (6 éléments)
   await page.getByLabel(a.games.form.published).check();
   if (linkPublic) await page.getByLabel(a.githubLinks.form.linkPublic).check();
   await page.getByRole("button", { name: a.games.form.create }).click();
@@ -145,12 +146,13 @@ test("démo chapitre 2 : liens GitHub (membres, accord, audits, désactivation a
   // ---------- d. Jeu publié avec un repo accepté : bouton « Voir sur GitHub » ----------
   const okName = `Jeu Audité ${tag}`;
   await importReport(page, reportJson(REPO_SECRET, "accepte", BASE_SHA), "accepte");
-  await createGame(page, okName, `demo-secret-${tag}`, REPO_SECRET, true);
-  await page.goto("/?render=lite");
+  const okSlug = `demo-secret-${tag}`;
+  await createGame(page, okName, okSlug, REPO_SECRET, true);
+  await page.goto(`/jeux/${okSlug}`);
   const viewLink = page.getByRole("link", { name: fr.gameGithub.label(okName) });
   await expect(viewLink).toHaveAttribute("href", `https://github.com/${REPO_SECRET}`);
   await viewLink.scrollIntoViewIfNeeded();
-  await shot(page, "accueil-voir-sur-github", false);
+  await shot(page, "fiche-voir-sur-github", false);
 
   // ---------- e. Release avec un faux secret : audit automatique, lien désactivé ----------
   const now = new Date().toISOString();
@@ -172,14 +174,14 @@ test("démo chapitre 2 : liens GitHub (membres, accord, audits, désactivation a
   await expect
     .poll(
       async () => {
-        await page.goto("/?render=lite");
+        await page.goto(`/jeux/${okSlug}`);
         return page.getByText(fr.gameGithub.view).count();
       },
       { timeout: 30_000, intervals: [500, 1000, 2000] },
     )
     .toBe(0);
-  await expect(page.getByText(okName)).toBeVisible();
-  await shot(page, "accueil-lien-desactive", false);
+  await expect(page.getByRole("heading", { level: 1, name: okName })).toBeVisible();
+  await shot(page, "fiche-lien-desactive", false);
 
   await page.goto("/admin/liens-github");
   const autoRow = page.getByRole("row", { name: new RegExp(REPO_SECRET) });

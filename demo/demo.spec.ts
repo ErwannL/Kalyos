@@ -199,6 +199,7 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   await page.getByLabel(a.games.form.slug).fill(slug);
   await page.getByLabel(a.games.form.pitch).fill("Un jeu créé pendant la démo");
   await page.getByLabel(a.games.form.genre).fill("Aventure");
+  await page.getByLabel(a.games.form.folder, { exact: true }).selectOption({ label: "Jeux de voitures" }); // l'accueil est plein (6 éléments)
   await page.getByLabel(a.games.form.published).check();
   await shot(page, "admin-jeux-creation");
   await page.getByRole("button", { name: a.games.form.create }).click();
