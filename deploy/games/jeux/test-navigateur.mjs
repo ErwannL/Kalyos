@@ -97,5 +97,35 @@ const old = async (page) => {
   ok((await page.title()) === "Ghostline" && (await room()) === "ouvert", "salons de Ghostline à la nouvelle adresse");
   await context.close();
 }
+{
+  // Kalyos, son admin et les jeux ont la même adresse : le code d'un jeu ne doit atteindre que son sous-dossier (« barriere », jeux.caddy).
+  const { context, page } = await open();
+  await context.addCookies([{ name: "demenage", value: "1", url: J }]);
+  for (const jeu of ["ghostline", "tuer-hier"]) {
+    await page.goto(`${J}/${jeu}/`);
+    const lu = await page.evaluate(async (jeu) => {
+      const statut = (adresse) => fetch(adresse).then((r) => r.status, () => "bloqué");
+      const cadre = await new Promise((done) => {
+        const f = document.createElement("iframe");
+        const fini = () => { try { done(f.contentDocument.body.innerText ? "lu" : "bloqué"); } catch { done("bloqué"); } };
+        f.onload = fini;
+        f.src = "/admin";
+        document.body.append(f);
+        setTimeout(fini, 3000);
+      });
+      return { soi: await statut(`/${jeu}/api/info`), admin: await statut("/admin"), voisin: await statut("/deep-sweep/"), cadre };
+    }, jeu);
+    ok(lu.soi === 200 && [lu.admin, lu.voisin, lu.cadre].every((x) => x === "bloqué"), `${jeu} ne lit que son sous-dossier : ${JSON.stringify(lu)}`);
+    for (const cible of ["/admin", "/api/internal/x", "/_demenagement/arrivee.js"]) {
+      const [onglet] = await Promise.all([context.waitForEvent("page"), page.evaluate((c) => { window.onglet = window.open(c); }, cible)]);
+      await onglet.waitForLoadState();
+      // Témoin : sans la barrière, `document` d'une page de même adresse se lit.
+      const main = await page.evaluate(() => { try { return window.onglet.closed ? "coupé" : `lu : ${window.onglet.document.URL}`; } catch { return "coupé"; } });
+      ok(main === "coupé", `${jeu} n'a pas la main sur ${cible} ouvert dans un onglet (${main})`);
+      await onglet.close();
+    }
+  }
+  await context.close();
+}
 await browser.close();
 process.exit(failed ? 1 : 0);

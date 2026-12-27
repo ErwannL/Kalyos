@@ -1,14 +1,14 @@
-# Rejoue la mise en place de l'adresse commune des jeux sur le serveur « games » (deploy/games/jeux/install.sh : routage Caddy,
-# deuxième appareil Tailscale, renvoi de l'ancienne adresse, liens de Kalyos, retour en arrière) sur le runner, qui est jetable,
+# Rejoue la mise en place de l'adresse commune de Kalyos et des jeux sur le serveur « games » (deploy/games/jeux/install.sh : routage Caddy,
+# deuxième appareil Tailscale, renvoi des anciennes adresses, liens de Kalyos, retour en arrière) sur le runner, qui est jetable,
 # puis ouvre les deux adresses dans un navigateur. Rien n'est publié : install.sh se lance à la main sur le serveur.
 name: Adresse des jeux (serveur games)
 
 on:
   push:
     branches: [main]
-    paths: ["deploy/games/jeux/**", "deploy/games/deep-sweep/deep-sweep.caddy", "deploy/games/octorail/octorail.caddy", "jeux/ghostline/server.js", ".github/workflows/jeux-games.yml"]
+    paths: ["deploy/games/jeux/**", "deploy/games/kalyos-funnel.caddy", "deploy/games/deep-sweep/deep-sweep.caddy", "deploy/games/octorail/octorail.caddy", "jeux/ghostline/server.js", ".github/workflows/jeux-games.yml"]
   pull_request:
-    paths: ["deploy/games/jeux/**", "deploy/games/deep-sweep/deep-sweep.caddy", "deploy/games/octorail/octorail.caddy", "jeux/ghostline/server.js", ".github/workflows/jeux-games.yml"]
+    paths: ["deploy/games/jeux/**", "deploy/games/kalyos-funnel.caddy", "deploy/games/deep-sweep/deep-sweep.caddy", "deploy/games/octorail/octorail.caddy", "jeux/ghostline/server.js", ".github/workflows/jeux-games.yml"]
   workflow_dispatch:
 
 permissions:

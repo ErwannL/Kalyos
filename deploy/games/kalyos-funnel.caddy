@@ -1,5 +1,7 @@
-# Routeur local du Funnel Tailscale https://games.unicorn-geological.ts.net (port 443).
-# Tailscale envoie / ici ; Kalyos répond à tout, sauf :
+# Routeur local du Funnel Tailscale https://games.unicorn-geological.ts.net (port 443), ancienne adresse de Kalyos.
+# Tailscale envoie / ici. Les pages partent vers https://kalyos.unicorn-geological.ts.net (jeux/jeux.caddy) ; restent ici :
+#  - les API de Kalyos, appelées par des programmes (GitHub, Discord, jeux) qui ne suivent pas toujours un renvoi ;
+#  - ce que demande une page restée ouverte depuis avant le changement (scripts, formulaires, navigation interne) ;
 #  - /api/internal/* (API interne du compte unique, appelée en local sur 127.0.0.1:3100) -> 404 ;
 #  - les routes API d'Ascendrya (anciennes applis bureau/Android qui visent encore cette adresse) -> idle-rpg (8787) ;
 #  - /play (ancienne adresse du jeu) -> https://ascendrya.com/play.
@@ -24,6 +26,19 @@ http://:8780 {
 	handle @internal {
 		respond 404
 	}
+
+	# 302 et non 301 : un navigateur garde un renvoi définitif, et un retour en arrière deviendrait impossible.
+	# renvoi : début (jeux/install.sh --retour-site installe ce fichier sans ce passage)
+	@pages {
+		method GET HEAD
+		not path /api/* /_next/* /media/* *.ico *.png *.svg
+		not header RSC *
+	}
+	handle @pages {
+		header Cache-Control no-store
+		redir https://kalyos.unicorn-geological.ts.net{uri} 302
+	}
+	# renvoi : fin
 
 	handle {
 		reverse_proxy 127.0.0.1:3100 {

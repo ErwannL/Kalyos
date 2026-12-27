@@ -17,6 +17,17 @@ export function externalGameUrl(raw: string | null | undefined): string | null {
 }
 
 /**
+ * Adresse courte d'un jeu, `/<slug>` (`/ascendrya`) : son site, ou `null` si la page n'existe pas. Un jeu hébergé sur cette même
+ * adresse répond avant Kalyos (deploy/games/jeux/jeux.caddy) : s'il arrive ici, il n'est pas installé, et y renvoyer tournerait en rond.
+ */
+export function gameShortcut(slug: string, externalUrl: string | null | undefined, siteUrl: string): string | null {
+  const target = externalGameUrl(externalUrl);
+  if (!target) return null;
+  const u = new URL(target);
+  return u.origin === new URL(siteUrl).origin && u.pathname.replace(/\/+$/, "") === `/${slug}` ? null : target;
+}
+
+/**
  * Cible de la redirection 302 d'une ancienne URL `/jeux`, `/jeux/<slug>` (ou `/en/...`) : le site du jeu s'il est connu et
  * publié, sinon l'accueil dans la langue demandée. Ne renvoie jamais d'erreur (une base inaccessible mène à l'accueil).
  */

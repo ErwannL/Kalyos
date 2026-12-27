@@ -1,10 +1,10 @@
 #!/bin/bash
-# Adresse commune des jeux, sans port, sur le serveur games (voir ../README.md, « Adresse des jeux ») :
+# Adresse commune de Kalyos et des jeux, sans port, sur le serveur games (voir ../README.md, « Adresse commune ») :
 #   cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/jeux/install.sh
-# https://kalyos.unicorn-geological.ts.net/{ghostline,deep-sweep,octorail,tuer-hier}/ : deuxième appareil Tailscale « kalyos » sur la même
-# machine, devant le Caddy déjà en place. L'ancienne adresse (games, port 10000) renvoie ensuite vers la nouvelle.
-# Dans l'ordre : rien n'est changé à l'ancienne adresse tant que la nouvelle ne sert pas les quatre jeux depuis Internet.
-# Relançable sans risque. Retour en arrière : la même commande avec --retour.
+# https://kalyos.unicorn-geological.ts.net/ et /{ghostline,deep-sweep,octorail,tuer-hier}/ : deuxième appareil Tailscale « kalyos » sur la même
+# machine, devant le Caddy déjà en place. Les anciennes adresses (games, et games port 10000 pour les jeux) y renvoient ensuite.
+# Dans l'ordre : rien n'est changé aux anciennes adresses tant que la nouvelle ne sert pas le site et les quatre jeux depuis Internet.
+# Relançable sans risque. Retour en arrière : la même commande avec --retour-site (le site seul revient à games) ou --retour (tout).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd /
@@ -15,6 +15,8 @@ ANCIENNE=https://games.$DOMAINE:10000
 CADDYFILE=/etc/caddy/Caddyfile
 CADDY_SITE=/etc/caddy/sites/jeux.caddy
 FICHIERS=/srv/jeux
+PORTAIL=/etc/caddy/sites/kalyos-funnel.caddy
+KALYOS_ENV=/etc/kalyos.env
 KALYOS_DB=/srv/kalyos/data/kalyos.db
 RENOMMAGE=${JEUX_RENAME_TRIES:-30}
 ESSAIS=${JEUX_PUBLIC_TRIES:-120}   # le nom d'un nouvel appareil met jusqu'à 10 minutes à être connu partout
@@ -35,6 +37,28 @@ ancien_port() {   # ancien_port renvoi|jeux
     elif tailscale serve status --json | grep -q "\"/$jeu\""; then timeout 60 tailscale funnel --https=10000 --set-path "/$jeu" off > /dev/null || return 1; fi
   done
 }
+caddy_valide() {   # Avec l'utilisateur de Caddy : en root, « validate » créerait des journaux que Caddy ne pourrait plus ouvrir.
+  local u
+  u=$(systemctl show -p User --value caddy)
+  u=${u:-root}
+  out=$(runuser -u "$u" -- env HOME="$(getent passwd "$u" | cut -d: -f6)" caddy validate --config "$CADDYFILE" 2>&1) || { tail -n 2 <<< "$out" >&2; return 1; }
+}
+# Le site : les pages de games renvoient ou non vers la nouvelle adresse, et SITE_URL (liens des e-mails, adresse de référence) suit.
+site() {   # site nouvelle|ancienne
+  local url=$NOUVELLE avant
+  avant=$(mktemp -d)
+  cp -p "$PORTAIL" "$avant/portail"; cp -p "$KALYOS_ENV" "$avant/env"
+  if [ "$1" = nouvelle ]; then install -m 644 "$HERE/../kalyos-funnel.caddy" "$PORTAIL"
+  else url=https://games.$DOMAINE; sed '/# renvoi : début/,/# renvoi : fin/d' "$HERE/../kalyos-funnel.caddy" > "$PORTAIL"; fi
+  { grep -v '^SITE_URL=' "$avant/env"; echo "SITE_URL=$url"; } > "$KALYOS_ENV"   # réécrit sur place : propriétaire et droits gardés
+  if caddy_valide && { cmp -s "$avant/env" "$KALYOS_ENV" || systemctl restart kalyos; } && kalyos_repond && systemctl reload caddy; then rm -r "$avant"; return; fi
+  cp -p "$avant/portail" "$PORTAIL"; cp -p "$avant/env" "$KALYOS_ENV"
+  rm -r "$avant"
+  systemctl restart kalyos || true
+  systemctl reload caddy || true
+  return 1
+}
+kalyos_repond() { local _; for _ in $(seq 1 "${KALYOS_TRIES:-60}"); do curl -fs -m 5 -o /dev/null http://127.0.0.1:3100/ && return; sleep 1; done; echo "  Kalyos ne répond pas (journalctl -u kalyos -n 20)" >&2; return 1; }
 racine() { timeout 60 tailscale funnel --bg --https=10000 "http://127.0.0.1:$1" > /dev/null; }
 ip_publique() {
   curl -fs -m 10 -H 'accept: application/dns-json' "https://1.1.1.1/dns-query?name=$NOM.$DOMAINE&type=A" 2> /dev/null \
@@ -48,6 +72,7 @@ repond() {   # repond <adresse de Ghostline> <adresse des autres jeux> [options 
   [[ $(curl -fs -m 10 "$@" "$a/deep-sweep/" 2> /dev/null) == *'<title>Deep Sweep</title>'* ]] || { echo deep-sweep; return 1; }
   [[ $(curl -fs -m 10 "$@" "$a/octorail/" 2> /dev/null) == *'<title>OCTORAIL'* ]] || { echo octorail; return 1; }
   curl -fs -m 10 "$@" "$a/tuer-hier/api/info" 2> /dev/null | grep -q '"jeu":"tuer-hier"' || { echo tuer-hier; return 1; }
+  [[ $(curl -fs -m 10 "$@" "$a/" 2> /dev/null) == *'<title>Kalyos</title>'* ]] || { echo "le site Kalyos"; return 1; }
 }
 
 [ "$(id -u)" = 0 ] || die "à lancer avec sudo"
@@ -56,8 +81,16 @@ for c in curl caddy tailscale; do command -v "$c" > /dev/null || die "$c introuv
 [ -x /usr/sbin/tailscaled ] || die "/usr/sbin/tailscaled introuvable"
 systemctl --quiet is-active caddy || die "Caddy est arrêté (systemctl status caddy)"
 
+for f in "$PORTAIL" "$KALYOS_ENV"; do [ -f "$f" ] || die "$f introuvable (../README.md, « Installation »)"; done
+
+if [ "${1:-}" = --retour-site ]; then
+  site ancienne || die "retour impossible : état précédent remis"
+  echo "Fait. Le site Kalyos est de nouveau à https://games.$DOMAINE (chacun s'y reconnecte) ; les jeux restent à $NOUVELLE."
+  exit 0
+fi
 if [ "${1:-}" = --retour ]; then
-  echo "Retour à l'ancienne adresse ($ANCIENNE)"
+  echo "Retour aux anciennes adresses (https://games.$DOMAINE et $ANCIENNE)"
+  site ancienne || die "retour du site impossible : état précédent remis"
   # Les cartes d'abord, puis les sous-dossiers, puis la racine : à aucun moment un lien ne mène nulle part.
   liens ancienne
   ancien_port jeux && racine 8792 || die "Tailscale a refusé (tailscale funnel status)"
@@ -73,26 +106,22 @@ for port in 8796 8797; do
   if [ ! -f "$CADDY_SITE" ] && (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; then die "le port $port est déjà pris (sudo ss -ltnp | grep $port)"; fi
 done
 
-echo "1/5 Routage dans Caddy ($CADDY_SITE)"
+echo "1/6 Routage dans Caddy ($CADDY_SITE)"
 install -d -m 755 "$FICHIERS" "$FICHIERS/demenagement"
 install -m 644 "$HERE"/demenagement/* "$FICHIERS/demenagement/"
-# Validé avec l'utilisateur de Caddy : en root, « validate » créerait des journaux que Caddy ne pourrait plus ouvrir.
-caddy_user=$(systemctl show -p User --value caddy)
-caddy_user=${caddy_user:-root}
 before=$(mktemp -d)
 [ ! -f "$CADDY_SITE" ] || cp "$CADDY_SITE" "$before/"
 restore() { if [ -f "$before/jeux.caddy" ]; then install -m 644 "$before/jeux.caddy" "$CADDY_SITE"; else rm -f "$CADDY_SITE"; fi; }
 trap restore EXIT
 install -m 644 "$HERE/jeux.caddy" "$CADDY_SITE"
-out=$(runuser -u "$caddy_user" -- env HOME="$(getent passwd "$caddy_user" | cut -d: -f6)" caddy validate --config "$CADDYFILE" 2>&1) \
-  || { tail -n 2 <<< "$out" >&2; die "configuration Caddy refusée : état précédent remis, Caddy n'a pas été touché"; }
+caddy_valide || die "configuration Caddy refusée : état précédent remis, Caddy n'a pas été touché"
 systemctl reload caddy || { restore; systemctl reload caddy || true; die "Caddy n'a pas pu charger le site : état précédent remis (journalctl -u caddy -n 20)"; }
 for _ in $(seq 1 20); do (exec 3<> /dev/tcp/127.0.0.1/8797) 2> /dev/null && break; sleep .5; done
 absent=$(repond http://127.0.0.1:8796/ghostline http://127.0.0.1:8796) || { restore; systemctl reload caddy; die "$absent ne répond pas à travers Caddy : état précédent remis"; }
 trap - EXIT
 rm -r "$before"
 
-echo "2/5 Appareil Tailscale « $NOM »"
+echo "2/6 Appareil Tailscale « $NOM »"
 # Relancé seulement s'il a changé ou s'il est arrêté : un redémarrage coupe les parties en cours de tous les jeux.
 if ! cmp -s "$HERE/tailscale-jeux.service" /etc/systemd/system/tailscale-jeux.service; then
   install -m 644 "$HERE/tailscale-jeux.service" /etc/systemd/system/
@@ -114,7 +143,7 @@ if [ "$nom" != "$NOM.$DOMAINE." ]; then   # validé sous un autre nom : renommé
 fi
 [ "$nom" = "$NOM.$DOMAINE." ] || die "l'appareil s'appelle « $nom » au lieu de « $NOM.$DOMAINE. » : renomme-le dans https://login.tailscale.com/admin/machines puis relance. L'ancienne adresse n'a pas changé"
 
-echo "3/5 Adresse publique ($NOUVELLE)"
+echo "3/6 Adresse publique ($NOUVELLE)"
 timeout 120 tailscale --socket=/run/tailscale-jeux/tailscaled.sock funnel --bg http://127.0.0.1:8796 > /dev/null || die "Tailscale a refusé d'ouvrir l'adresse au public. L'ancienne adresse n'a pas changé"
 # Par le DNS public, et non par le Tailscale de cette machine : c'est le chemin des joueurs. Le premier certificat prend une minute.
 public= absent=
@@ -125,14 +154,17 @@ for _ in $(seq 1 "$ESSAIS"); do
 done
 [ "$public" = oui ] || die "$NOUVELLE ne répond pas encore depuis Internet (${absent:-nom inconnu du DNS public}) : relance la même commande dans quelques minutes. L'ancienne adresse n'a pas changé"
 
-echo "4/5 L'ancienne adresse renvoie vers la nouvelle"
+echo "4/6 L'ancienne adresse renvoie vers la nouvelle"
 # La racine d'abord : pendant le retrait des sous-dossiers, chaque chemin garde une réponse.
 racine 8797 && ancien_port renvoi || die "Tailscale a refusé (tailscale funnel status) ; retour en arrière : --retour"
 
-echo "5/5 Cartes sur l'accueil de Kalyos"
+echo "5/6 Cartes sur l'accueil de Kalyos"
 liens nouvelle
 
+echo "6/6 Le site Kalyos (https://games.$DOMAINE renvoie vers $NOUVELLE)"
+site nouvelle || die "état précédent remis : le site reste à https://games.$DOMAINE, les jeux sont à $NOUVELLE"
+
 echo
-echo "Les jeux sont à leur nouvelle adresse : $NOUVELLE/ghostline/"
+echo "Kalyos et les jeux sont à leur nouvelle adresse : $NOUVELLE/"
 expire=$(etat KeyExpiry)
 [ -z "$expire" ] || echo "À faire une fois : https://login.tailscale.com/admin/machines, appareil « $NOM », menu « … », « Disable key expiry ». Sinon l'adresse s'arrêtera le ${expire%%T*}."

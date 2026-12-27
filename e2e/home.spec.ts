@@ -64,6 +64,15 @@ test("navigation accueil -> studio ; les jeux renvoient à leur propre site", as
   await expect(page.getByRole("heading", { level: 1, name: "Le studio" })).toBeVisible();
 });
 
+test("adresse courte d'un jeu : /ascendrya mène à son site, un nom inconnu reste une page introuvable", async ({ request }) => {
+  for (const path of ["/ascendrya", "/en/ascendrya"]) {
+    const res = await request.get(path, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(307);
+    expect(res.headers().location, path).toBe("https://ascendrya.com/");
+  }
+  expect((await request.get("/inconnu", { maxRedirects: 0 })).status()).toBe(404);
+});
+
 test.describe("anciennes URL /jeux : redirection 302, jamais de 404", () => {
   const cases: [string, string][] = [
     ["/jeux/ascendrya", "https://ascendrya.com/"],
