@@ -21,7 +21,7 @@ describe("games", () => {
     const g = getGame("lumiraw");
     expect(g?.nom).toBe("Lumiraw");
     expect(g?.placeholder).toBeUndefined();
-    expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:8443");
+    expect(g?.lien).toBe("https://kalyos.unicorn-geological.ts.net/lumiraw/");
   });
 
   it("contient Ghostline en projet 3, sorti et lié à son adresse", () => {

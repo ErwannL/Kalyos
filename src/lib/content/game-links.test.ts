@@ -3,7 +3,7 @@ import { externalGameUrl, gameShortcut, legacyGameRedirect } from "./game-links"
 
 const SITES: Record<string, string | null> = {
   ascendrya: "https://ascendrya.com",
-  lumiraw: "https://games.unicorn-geological.ts.net:8443",
+  lumiraw: "https://kalyos.unicorn-geological.ts.net/lumiraw/",
   "projet-3": null,
 };
 const find = async (slug: string) => SITES[slug];
@@ -42,7 +42,7 @@ describe("gameShortcut (/<slug>)", () => {
 describe("legacyGameRedirect (anciennes URL /jeux)", () => {
   it("/jeux/<slug> renvoie vers le site du projet, dans les deux langues", async () => {
     expect(await legacyGameRedirect("fr", ["ascendrya"], find)).toBe("https://ascendrya.com/");
-    expect(await legacyGameRedirect("en", ["lumiraw"], find)).toBe("https://games.unicorn-geological.ts.net:8443/");
+    expect(await legacyGameRedirect("en", ["lumiraw"], find)).toBe("https://kalyos.unicorn-geological.ts.net/lumiraw/");
   });
 
   it("sans site, slug inconnu ou liste /jeux : accueil de la langue", async () => {

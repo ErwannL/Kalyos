@@ -7,15 +7,15 @@ renvoie vers les projets :
 |---|---|---|
 | Kalyos (portail) | https://kalyos.unicorn-geological.ts.net | `kalyos.service` (Next.js, 127.0.0.1:3100) |
 | Ascendrya (projet 1) | https://ascendrya.com | `idle-rpg.service` (127.0.0.1:8787) via Caddy, ports 80/443 de la Freebox |
-| Lumiraw (projet 2) | https://games.unicorn-geological.ts.net:8443 | Caddy (site statique, 127.0.0.1:8790), voir le dépôt Manga `deploy/games/` |
+| Lumiraw (projet 2) | https://kalyos.unicorn-geological.ts.net/lumiraw/ | Caddy (site et API, 127.0.0.1:8790), voir le dépôt Manga `deploy/games/` |
 | Ghostline (projet 3) | https://kalyos.unicorn-geological.ts.net/ghostline/ | `ghostline.service` (Node, 127.0.0.1:8792), voir « Ghostline » plus bas |
 | Deep Sweep (projet 4) | https://kalyos.unicorn-geological.ts.net/deep-sweep/ | Caddy (site statique, 127.0.0.1:8793), voir « Deep Sweep » plus bas |
 | OCTORAIL (projet 5) | https://kalyos.unicorn-geological.ts.net/octorail/ | Caddy (site statique, 127.0.0.1:8794), voir « OCTORAIL » plus bas |
 | TUER HIER (projet 6) | https://kalyos.unicorn-geological.ts.net/tuer-hier/ | `tuer-hier.service` (Node, 127.0.0.1:8795), voir « TUER HIER » plus bas |
 | NORDLYS (projet 7, le jeu d'Akan) | https://kalyos.unicorn-geological.ts.net/nordlys | Kalyos lui-même (`src/app/nordlys`), qui relit la page d'Akan sur GitHub Pages ; les fichiers du jeu viennent de sa Release GitHub |
 
-Le site et les quatre jeux partagent une adresse sans port, voir « Adresse commune » plus bas. Lumiraw garde le port 8443 : les extensions
-déjà installées appellent cette adresse.
+Le site, Lumiraw et les quatre jeux partagent une adresse sans port, voir « Adresse commune » plus bas. Le port 8443 de `games` reste ouvert
+pour l'API de Lumiraw : les extensions déjà installées appellent cette adresse. Ses pages mènent à `/lumiraw/`.
 
 Chemin d'une requête sur l'ancienne adresse, `games` (443) :
 
@@ -100,19 +100,20 @@ sudo runuser -u kalyos -- bash -c 'cd /srv/kalyos/app && set -a && . /etc/kalyos
 Tout est à `https://kalyos.unicorn-geological.ts.net` : le site, son admin et les comptes à la racine, chaque jeu sous `/<slug>/`, sans port.
 Le Funnel n'accepte que les ports 443, 8443 et 10000 d'un appareil : cette adresse est donc un deuxième appareil Tailscale, « kalyos »,
 sur la même machine. L'ancienne adresse, `games`, renvoie chaque page à la même page sur `kalyos` ; elle garde les API (GitHub, Discord,
-anciennes applis d'Ascendrya), les webhooks de déploiement et Lumiraw (8443).
+anciennes applis d'Ascendrya), les webhooks de déploiement et l'API de Lumiraw (8443).
 
 **Barrière entre les jeux et le site.** Pour un navigateur, une même adresse est un même site : sans précaution, le code d'un jeu
 pourrait appeler l'admin avec la session ouverte. Erwann a choisi l'adresse unique en le sachant (27 décembre 2026). `jeux/jeux.caddy`
 limite donc chaque jeu à son sous-dossier (« barriere » : CSP ajoutée à la sienne), ne lui transmet aucun cookie, ignore ses redirections et coupe le lien avec une page du
-site qu'il ouvrirait dans un onglet. Ne pas servir un jeu sans passer par ces règles. Ce qu'elles n'empêchent pas : un jeu piraté qui
+site qu'il ouvrirait dans un onglet. Ne pas servir un jeu sans passer par ces règles. Lumiraw a des
+comptes : il reçoit son cookie `sid`, et lui seul, valable sous `/lumiraw/`. Ce qu'elles n'empêchent pas : un jeu piraté qui
 imiterait la page de connexion, ou qui demanderait au navigateur un mot de passe enregistré pour cette adresse.
 
 ```
 Internet -> Funnel de « kalyos » (443)        -> tailscale-jeux.service -> Caddy 127.0.0.1:8796 (jeux/jeux.caddy)
                                                    /ghostline/, /ws -> 8792    /deep-sweep/ -> 8793
                                                    /octorail/       -> 8794    /tuer-hier/  -> 8795
-                                                   le reste         -> Kalyos (3100)
+                                                   /lumiraw/        -> 8790    le reste     -> Kalyos (3100)
 Internet -> Funnel de « games » (443), ancienne adresse   -> Caddy 127.0.0.1:8780 (kalyos-funnel.caddy) : renvoie les pages
 Internet -> Funnel de « games » (10000), ancienne adresse -> Caddy 127.0.0.1:8797 : renvoie les pages vers la nouvelle
 ```
@@ -143,7 +144,7 @@ cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/K
 Le script affiche un lien Tailscale à ouvrir une fois pour ajouter l'appareil « kalyos ». Ensuite, dans
 [la liste des appareils](https://login.tailscale.com/admin/machines), « kalyos », menu « … », « Disable key expiry » : sinon l'adresse
 s'arrête au bout de quelques mois. Les anciennes adresses et les cartes ne changent qu'après avoir vérifié le site et les quatre jeux
-depuis Internet. `SITE_URL` (liens des e-mails) suit dans `/etc/kalyos.env`, et Kalyos redémarre. Relançable sans risque ; à relancer si
+depuis Internet. La carte de Lumiraw suit une fois son site construit pour `/lumiraw/` : relancer alors le script. `SITE_URL` (liens des e-mails) suit dans `/etc/kalyos.env`, et Kalyos redémarre. Relançable sans risque ; à relancer si
 `deploy/games/jeux/` ou `kalyos-funnel.caddy` change.
 
 Retour en arrière : la même commande avec `--retour-site` (le site revient à `games`, les jeux restent) ou `--retour` (tout revient). Ce que

@@ -2,7 +2,7 @@
 # Adresse commune de Kalyos et des jeux, sans port, sur le serveur games (voir ../README.md, « Adresse commune ») :
 #   cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/jeux/install.sh
 # https://kalyos.unicorn-geological.ts.net/ et /{ghostline,deep-sweep,octorail,tuer-hier}/ : deuxième appareil Tailscale « kalyos » sur la même
-# machine, devant le Caddy déjà en place. Les anciennes adresses (games, et games port 10000 pour les jeux) y renvoient ensuite.
+# machine, devant le Caddy déjà en place. Lumiraw y est aussi, sous /lumiraw/. Les anciennes adresses (games, et games port 10000 pour les jeux) y renvoient ensuite.
 # Dans l'ordre : rien n'est changé aux anciennes adresses tant que la nouvelle ne sert pas le site et les quatre jeux depuis Internet.
 # Relançable sans risque. Retour en arrière : la même commande avec --retour-site (le site seul revient à games) ou --retour (tout).
 set -euo pipefail
@@ -23,10 +23,10 @@ ESSAIS=${JEUX_PUBLIC_TRIES:-120}   # le nom d'un nouvel appareil met jusqu'à 10
 
 die() { echo "install : $1" >&2; exit 1; }
 ts() { tailscale --socket=/run/tailscale-jeux/tailscaled.sock "$@"; }
-liens() {   # liens nouvelle|ancienne
+liens() {   # liens nouvelle|ancienne [slug...]
   [ -f "$KALYOS_DB" ] || { echo "  $KALYOS_DB absent : change les liens depuis l'admin de Kalyos"; return; }
   # Script lu sur l'entrée standard : l'utilisateur kalyos n'a pas accès au dossier temporaire du clone.
-  runuser -u kalyos -- /usr/bin/node --disable-warning=ExperimentalWarning --input-type=module - "$KALYOS_DB" "$1" < "$HERE/liens.mjs"
+  runuser -u kalyos -- /usr/bin/node --disable-warning=ExperimentalWarning --input-type=module - "$KALYOS_DB" "$@" < "$HERE/liens.mjs"
 }
 # Le port 10000 de games, chemin par chemin, sans jamais le fermer en entier.
 ancien_port() {   # ancien_port renvoi|jeux
@@ -159,7 +159,11 @@ echo "4/6 L'ancienne adresse renvoie vers la nouvelle"
 racine 8797 && ancien_port renvoi || die "Tailscale a refusé (tailscale funnel status) ; retour en arrière : --retour"
 
 echo "5/6 Cartes sur l'accueil de Kalyos"
-liens nouvelle
+cartes=(ghostline deep-sweep octorail tuer-hier)
+# Lumiraw vient d'un autre dépôt : sa carte ne change qu'une fois son site construit pour cette adresse.
+if [[ $(curl -fs -m 10 http://127.0.0.1:8796/lumiraw/ 2> /dev/null) == *'<title>Lumiraw'* ]]; then cartes+=(lumiraw)
+else echo "  lumiraw : pas encore construit pour $NOUVELLE/lumiraw/, sa carte garde son lien (relance ensuite)"; fi
+liens nouvelle "${cartes[@]}"
 
 echo "6/6 Le site Kalyos (https://games.$DOMAINE renvoie vers $NOUVELLE)"
 site nouvelle || die "état précédent remis : le site reste à https://games.$DOMAINE, les jeux sont à $NOUVELLE"

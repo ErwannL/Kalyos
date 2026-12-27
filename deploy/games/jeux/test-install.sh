@@ -47,6 +47,12 @@ import http from "node:http";
 http.createServer((q, r) => { if (q.url === "/tuer-hier") { r.writeHead(308, { location: "/tuer-hier/" }); r.end(); return; } if (q.url === "/tuer-hier/evasion") { r.writeHead(302, { location: "/admin", "service-worker-allowed": "/", "set-cookie": "session=pirate; Path=/" }); r.end(); return; } const api = q.url.endsWith("/api/info"); r.setHeader("content-type", api ? "application/json" : "text/html"); r.setHeader("cross-origin-opener-policy", "same-origin"); r.end(api ? JSON.stringify({ jeu: "tuer-hier", ip: q.headers["x-forwarded-for"], cookie: q.headers.cookie ?? "aucun" }) : "<title>TUER HIER</title>"); }).listen(8795, "127.0.0.1");
 JEU
 systemd-run -q --unit=essai-tuer-hier /usr/bin/node "$W/tuer-hier.mjs"
+cat > "$W/lumiraw.mjs" << 'LUMIRAW'
+import { existsSync } from "node:fs";
+import http from "node:http";
+http.createServer((q, r) => { const pret = q.url.startsWith("/lumiraw/") && existsSync("/run/lumiraw-pret"); r.statusCode = pret ? 200 : 404; r.setHeader("set-cookie", ["sid=neuf; Max-Age=60; Path=/; HttpOnly", "sid=; Path=/"]); r.setHeader("location", "/admin"); r.setHeader("cross-origin-opener-policy", "same-origin"); r.end(`<title>Lumiraw</title>${q.url} [${q.headers.cookie ?? ""}] ${q.headers["x-forwarded-for"]}`); }).listen(8790, "127.0.0.1");
+LUMIRAW
+systemd-run -q --unit=essai-lumiraw /usr/bin/node "$W/lumiraw.mjs"
 systemd-run -q --unit=essai-ghostline -E HOST=127.0.0.1 -E PORT=8792 -E DATA="$W/ghostline" -E TRUST_PROXY=1 /usr/bin/node "$ROOT/jeux/ghostline/server.js"
 cat > "$W/kalyos.mjs" << 'SITE'
 import { existsSync } from "node:fs";
@@ -149,7 +155,7 @@ frontal 8796 8797
 systemctl --quiet is-enabled tailscale-jeux && systemctl --quiet is-active tailscale-jeux || die "deuxième tailscaled arrêté"
 [ "$(ps -o user= -p "$(systemctl show -p MainPID --value tailscale-jeux)")" != root ] || die "deuxième tailscaled lancé en root"
 [ "$(liens)" = "$(sed -E "s#https://$G:10000/(.+)#https://$J/\1#; s#https://$G:10000\$#https://$J/ghostline/#" <<< "$LIENS")" ] || die "liens : $(liens)"
-grep -q "lumiraw https://$G:8443" <<< "$(liens)" || die "lien de Lumiraw changé"
+grep -q "lumiraw https://$G:8443" <<< "$(liens)" || die "lien de Lumiraw changé avant que son site soit prêt"
 voisin
 
 step "Adresses"
@@ -186,6 +192,17 @@ systemctl stop essai-tuer-hier
 entete content-security-policy "https://$J/tuer-hier/" | grep -q "connect-src https://$J/tuer-hier/ " || die "barrière absente d'une page d'erreur"
 systemd-run -q --unit=essai-tuer-hier /usr/bin/node "$W/tuer-hier.mjs"; sleep 1
 
+step "Lumiraw : son site et ses comptes sous /lumiraw/"
+attendu "$(page "https://$J/lumiraw/")" "404 "
+touch /run/lumiraw-pret
+attendu "$(page "https://$J/lumiraw")" "308 https://$J/lumiraw/"
+lumiraw() { curl -fs --resolve "$J:443:127.0.0.1" "$@" "https://$J/lumiraw/me"; }
+attendu "$(lumiraw -H 'Cookie: kalyos_session=secret; sid=a.b%2Fc; demenage=1')" "<title>Lumiraw</title>/lumiraw/me [sid=a.b%2Fc] 203.0.113.7"
+attendu "$(lumiraw -H 'Cookie: kalyos_session=secret')" "<title>Lumiraw</title>/lumiraw/me [sid=] 203.0.113.7"
+attendu "$(entete set-cookie "https://$J/lumiraw/me" | paste -sd '|')" "sid=neuf; Max-Age=60; Path=/lumiraw/; HttpOnly|sid=; Path=/lumiraw/"
+for h in location cross-origin-opener-policy; do attendu "$(entete $h "https://$J/lumiraw/me")" ""; done
+entete content-security-policy "https://$J/lumiraw/" | grep -q "connect-src https://$J/lumiraw/ " || die "barrière absente : lumiraw"
+
 step "Première visite d'un jeu"
 titre() { curl -fs --resolve "$J:443:127.0.0.1" -H 'Accept: text/html' "$@" | grep -o '<title>[^<]*'; }
 attendu "$(titre "https://$J/ghostline/")" "<title>Un instant…"
@@ -204,6 +221,7 @@ bash "$HERE/install.sh" > /dev/null
 [ "$(systemctl show -p MainPID --value tailscale-jeux)" = "$avant" ] || die "deuxième tailscaled redémarré pour rien"
 [ "$(funnel)" = "/ http://127.0.0.1:8797" ] || die "ancienne adresse : $(funnel)"
 liens | grep -q "octorail https://exemple.fr/" || die "lien de l'admin écrasé"
+liens | grep -q "lumiraw https://$J/lumiraw/" || die "lien de Lumiraw pas changé une fois son site prêt"
 
 step "Retour du site seul, puis Kalyos qui ne redémarre pas : état précédent remis"
 bash "$HERE/install.sh" --retour-site
@@ -221,7 +239,7 @@ step "Retour en arrière"
 bash "$HERE/install.sh" --retour
 portail_ancien
 [ "$(funnel)" = "$AVANT" ] || die "ancienne adresse : $(funnel)"
-liens | grep -q "ghostline https://$G:10000\$" || die "liens : $(liens)"
+liens | grep -q "ghostline https://$G:10000\$" && liens | grep -q "lumiraw https://$G:8443\$" || die "liens : $(liens)"
 [ ! -e /etc/caddy/sites/jeux.caddy ] && ! systemctl --quiet is-active tailscale-jeux || die "reste de l'installation"
 voisin
 

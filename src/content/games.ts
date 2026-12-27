@@ -47,7 +47,7 @@ export const GAMES: Game[] = [
     statut: "en-cours",
     genre: "Outil de traduction de mangas",
     couleur: "#ff9ec4",
-    lien: "https://games.unicorn-geological.ts.net:8443",
+    lien: "https://kalyos.unicorn-geological.ts.net/lumiraw/",
   },
   {
     slug: "ghostline",
