@@ -42,6 +42,8 @@ beforeEach(async () => {
   await migrate(db, { migrationsFolder: "drizzle" });
   await seedContent(db);
   // Base de production d'avant ces jeux : « Projet 3 » à « Projet 6 » provisoires, de la troisième à la sixième place.
+  // NORDLYS est arrivé après eux, sans ce script.
+  await db.delete(games).where(eq(games.slug, "nordlys"));
   for (const { slug, old } of CARDS) {
     await db
       .update(games)
@@ -104,7 +106,7 @@ describe("carte en production : les quatre jeux", () => {
     [["deep-sweep", "tuer-hier", "ghostline", "octorail"]],
   ])("posés dans l'ordre %j, ils donnent l'accueil du catalogue", async (order) => {
     for (const slug of order) run(slug);
-    expect((await list()).map((g) => g.slug)).toEqual(GAMES.map((g) => g.slug));
+    expect((await list()).map((g) => g.slug)).toEqual(GAMES.map((g) => g.slug).filter((s) => s !== "nordlys"));
   });
 
   it("slug inconnu ou manquant : erreur claire, code 1, base intacte", async () => {

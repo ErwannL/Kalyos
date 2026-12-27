@@ -3,13 +3,15 @@ import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createTestDb } from "@/db/test-db";
-import { games, pages } from "@/db/schema";
+import { gameFolders, games, pages } from "@/db/schema";
 import { seedContent } from "@/db/seed";
 import { SEED_PAGES } from "@/content/seed-pages";
 import { SlugTakenError } from "./errors";
+import { listFolders, publicGameTree } from "./folders";
 import { deleteGame, getPublishedGame, listAllGames, listPublishedGames, moveGame, saveGame, setGamePublished } from "./games";
 import { deletePage, getPublishedPage, listPublishedPageSlugs, savePage } from "./pages";
 import { firstParagraph } from "./public";
+import { flattenGames } from "./tree";
 import { gameSchema, pageSchema } from "./validation";
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -23,15 +25,39 @@ const newGame = (slug: string, extra: Record<string, unknown> = {}) =>
   });
 
 describe("seed", () => {
-  it("insère 6 jeux publiés (aucun provisoire) et 3 pages, et est idempotent", async () => {
-    expect(await seedContent(db)).toEqual({ games: 6, pages: 3 });
+  it("insère 7 jeux publiés (aucun provisoire) et 3 pages, et est idempotent", async () => {
+    expect(await seedContent(db)).toEqual({ games: 7, pages: 3 });
     expect(await seedContent(db)).toEqual({ games: 0, pages: 0 });
     const all = await listAllGames(db);
-    expect(all.map((g) => g.slug)).toEqual(["ascendrya", "lumiraw", "ghostline", "deep-sweep", "octorail", "tuer-hier"]);
+    expect(all.map((g) => g.slug)).toEqual(["ascendrya", "lumiraw", "ghostline", "nordlys", "deep-sweep", "octorail", "tuer-hier"]);
     expect(all.every((g) => g.published)).toBe(true);
     expect(all.filter((g) => g.placeholder)).toHaveLength(0);
     expect(all[0]?.externalUrl).toBe("https://ascendrya.com");
     expect(await listPublishedPageSlugs(db)).toEqual(expect.arrayContaining(["studio", "mentions-legales", "confidentialite"]));
+  });
+
+  it("crée « Jeux de voitures » à la place de Ghostline : l'accueil montre 5 jeux et 1 dossier", async () => {
+    await seedContent(db);
+    const tree = await publicGameTree(db);
+    expect(tree.map((i) => (i.kind === "game" ? i.game.slug : i.name))).toEqual(["ascendrya", "lumiraw", "Jeux de voitures", "deep-sweep", "octorail", "tuer-hier"]);
+    const folder = tree[2]!;
+    expect(folder.kind === "folder" && flattenGames(folder.items).map((g) => g.slug)).toEqual(["ghostline", "nordlys"]);
+    const folders = await listFolders(db);
+    await seedContent(db);
+    expect(await listFolders(db)).toEqual(folders);
+  });
+
+  it("relancé, ne touche ni un jeu ni un dossier existant, et ne recrée pas un dossier supprimé", async () => {
+    await seedContent(db);
+    await db.update(gameFolders).set({ name: "Courses" });
+    await db.update(games).set({ folderId: null }).where(eq(games.slug, "nordlys"));
+    const before = [await listFolders(db), await listAllGames(db)];
+    await seedContent(db);
+    expect([await listFolders(db), await listAllGames(db)]).toEqual(before);
+    await db.update(games).set({ folderId: null });
+    await db.delete(gameFolders);
+    await seedContent(db);
+    expect(await listFolders(db)).toEqual([]);
   });
 
   it("ne réécrit pas une page déjà modifiée", async () => {

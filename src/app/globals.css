@@ -1782,3 +1782,75 @@ button,
   margin: 0;
   padding-left: 1.25rem;
 }
+
+/* Admin, jeux : arborescence des dossiers et places occupées par niveau */
+.admin-games th[scope="row"] {
+  padding-left: calc(var(--depth, 0) * 1.5rem);
+}
+
+.admin-folder-row th[scope="row"] {
+  font-weight: 700;
+  color: var(--bone);
+}
+
+.admin-slots {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  font-weight: 700;
+}
+
+.admin-slots > span {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.admin-slot {
+  width: 1.4rem;
+  height: 1rem;
+  background: var(--slot, var(--bone));
+}
+
+.admin-games a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.admin-actions .admin-row-error {
+  order: 1;
+  flex-basis: 100%;
+}
+
+/* Sur téléphone, chaque ligne s'empile : aucun défilement horizontal. */
+@media (max-width: 40rem) {
+  .admin-games thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .admin-games tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-3);
+    padding-block: var(--s-3);
+    padding-left: calc(var(--depth, 0) * 1rem);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .admin-games th[scope="row"],
+  .admin-games td {
+    padding: 0;
+    border: 0;
+  }
+
+  .admin-games th[scope="row"],
+  .admin-games td:last-child {
+    flex-basis: 100%;
+  }
+}

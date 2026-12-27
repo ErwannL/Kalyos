@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/lib/auth/guards";
+import { folderPaths, listFolders } from "@/lib/content/folders";
 import { getGameById } from "@/lib/content/games";
 import { listMedia } from "@/lib/media/upload";
 import { adminT } from "@/i18n/admin";
@@ -20,7 +21,7 @@ export default async function EditGamePage({ params }: { params: Promise<{ id: s
   const lang = user.locale;
   const { id } = await params;
   const db = getDb();
-  const [game, medias] = await Promise.all([getGameById(db, id), listMedia(db)]);
+  const [game, medias, folders] = await Promise.all([getGameById(db, id), listMedia(db), listFolders(db)]);
   if (!game) notFound();
   const audit = game.githubRepo ? await latestAudit(db, game.githubRepo) : null;
   return (
@@ -37,6 +38,7 @@ export default async function EditGamePage({ params }: { params: Promise<{ id: s
       <GameForm
         game={game}
         medias={medias}
+        folders={folderPaths(folders)}
         lang={lang}
         audit={
           audit

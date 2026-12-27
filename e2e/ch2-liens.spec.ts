@@ -54,6 +54,7 @@ test("liens GitHub : refus sans audit accepté, import de rapports, bouton publi
   await page.getByLabel("Accroche").fill("Jeu de test des liens GitHub");
   await page.getByLabel("Genre").fill("Test");
   await page.getByLabel(/^Repo GitHub/).fill(REPO_REFUSE);
+  await page.getByLabel("Dossier").selectOption({ label: "Jeux de voitures" }); // l'accueil est plein
   await page.getByLabel("Publié").check();
   await expect(page.getByLabel(/^Afficher le lien public/)).not.toBeChecked(); // jamais activé par défaut
   await page.getByLabel(/^Afficher le lien public/).check();

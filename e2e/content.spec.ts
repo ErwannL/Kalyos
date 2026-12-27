@@ -25,6 +25,7 @@ async function createGame(page: Page, slug: string, name: string, externalUrl?: 
   await page.getByLabel("Description").fill("## Détails\n\nUne **description** <script>window.__xss=1</script>");
   await page.getByLabel("Genre").fill("Aventure");
   if (externalUrl) await page.getByLabel(/^Lien externe/).fill(externalUrl);
+  await page.getByLabel("Dossier").selectOption({ label: "Jeux de voitures" }); // l'accueil est plein
   await page.getByLabel("Publié").check();
   await page.getByRole("button", { name: "Créer le jeu" }).click();
   await expect(page).toHaveURL(/\/admin\/jeux$/);

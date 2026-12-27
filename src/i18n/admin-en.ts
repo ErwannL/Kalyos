@@ -1,3 +1,4 @@
+import { MAX_PER_LEVEL } from "@/lib/content/tree";
 import type { AdminDictionary } from "./admin-fr";
 
 /** Traduction anglaise de l'admin. Typée `AdminDictionary` : une clé manquante ou en trop est une erreur de typage. */
@@ -55,6 +56,7 @@ export const adminEn: AdminDictionary = {
     games: "Games (admin)",
     newGame: "New game",
     editGame: "Edit a game",
+    editFolder: "Edit a folder",
     achievements: "Achievements (admin)",
     leaderboards: "Leaderboards (admin)",
     pages: "Pages (admin)",
@@ -262,6 +264,23 @@ export const adminEn: AdminDictionary = {
     newTitle: "New game",
     backToGames: "Back to the games",
     editTitle: (name: string) => `Edit ${name}`,
+    home: "Home page",
+    count: (n: number, max: number) => `${n} / ${max}`,
+    countHint: "Only published games and folders containing some count.",
+    folders: {
+      label: "Folder",
+      newTitle: "New folder",
+      newName: "New folder name",
+      name: "Folder name",
+      parent: "Inside",
+      alsoMove: "Also move into it",
+      create: "Create folder",
+      notEmpty: "This folder is not empty: move or delete its content first.",
+    },
+    full: {
+      home: `The home page already has ${MAX_PER_LEVEL} items. Create a folder to make room.`,
+      folder: (name: string) => `The folder "${name}" already has ${MAX_PER_LEVEL} items. Create a subfolder to make room.`,
+    },
     achievements: "Achievements",
     leaderboards: "Leaderboards",
     crashes: "Crashes",
@@ -270,6 +289,7 @@ export const adminEn: AdminDictionary = {
       pitch: "Tagline",
       description: "Description (Markdown, raw HTML not interpreted)",
       genre: "Genre",
+      folder: "Folder",
       accentColor: "Accent colour",
       externalUrl: "External link (https, optional)",
       githubRepo: "GitHub repo (owner/name, optional)",
@@ -560,13 +580,15 @@ export const adminEn: AdminDictionary = {
     notFound: (what: string) => `${what} not found.`,
     quota: (used: number, needed: number, limit: number) =>
       `Daily AI quota exceeded: ${used} tokens already used today, ${needed} estimated for this translation, limit ${limit}. Try again tomorrow (UTC) or reduce the selection.`,
-    things: { Jeu: "Game", Page: "Page", "Média": "Media", Projet: "Project", "Entrée": "Entry", Fichier: "File", "Succès": "Achievement", Classement: "Leaderboard", "Élément": "Item" },
+    things: { Dossier: "Folder", Jeu: "Game", Page: "Page", "Média": "Media", Projet: "Project", "Entrée": "Entry", Fichier: "File", "Succès": "Achievement", Classement: "Leaderboard", "Élément": "Item" },
     known: {
       "Ce slug est déjà utilisé.": "This slug is already in use.",
       "Cette clé est déjà utilisée pour ce jeu.": "This key is already used for this game.",
       "Un compte existe déjà avec cet e-mail.": "An account already exists with this email.",
       "Adresse e-mail invalide.": "Invalid email address.",
       "Le mot de passe doit contenir au moins 12 caractères.": "The password must be at least 12 characters long.",
+      "Un dossier ne peut pas être rangé dans lui-même ni dans l'un de ses sous-dossiers.": "A folder cannot be placed inside itself or one of its subfolders.",
+      "Nom trop long.": "Name is too long.",
       "Nom requis.": "Name required.",
       "Rôle invalide.": "Invalid role.",
       "Slug requis.": "Slug required.",

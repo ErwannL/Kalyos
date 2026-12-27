@@ -46,6 +46,7 @@ test("release avec un faux secret : le lien GitHub est désactivé automatiqueme
   await page.getByLabel("Accroche").fill("Jeu de test de l'audit automatique");
   await page.getByLabel("Genre").fill("Test");
   await page.getByLabel(/^Repo GitHub/).fill(REPO);
+  await page.getByLabel("Dossier").selectOption({ label: "Jeux de voitures" }); // l'accueil est plein
   await page.getByLabel("Publié").check();
   await page.getByLabel(/^Afficher le lien public/).check();
   await page.getByRole("button", { name: "Créer le jeu" }).click();

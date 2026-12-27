@@ -1,3 +1,4 @@
+import { MAX_PER_LEVEL } from "@/lib/content/tree";
 import type { Widen } from "./types";
 
 /**
@@ -60,6 +61,7 @@ export const adminFr = {
     games: "Jeux (admin)",
     newGame: "Nouveau jeu",
     editGame: "Éditer un jeu",
+    editFolder: "Éditer un dossier",
     achievements: "Succès (admin)",
     leaderboards: "Classements (admin)",
     pages: "Pages (admin)",
@@ -267,6 +269,23 @@ export const adminFr = {
     newTitle: "Nouveau jeu",
     backToGames: "Retour aux jeux",
     editTitle: (name: string) => `Éditer ${name}`,
+    home: "Accueil",
+    count: (n: number, max: number) => `${n} / ${max}`,
+    countHint: "Seuls comptent les jeux publiés et les dossiers qui en contiennent.",
+    folders: {
+      label: "Dossier",
+      newTitle: "Nouveau dossier",
+      newName: "Nom du nouveau dossier",
+      name: "Nom du dossier",
+      parent: "Rangé dans",
+      alsoMove: "Y ranger aussi",
+      create: "Créer le dossier",
+      notEmpty: "Ce dossier n'est pas vide : déplacez ou supprimez d'abord son contenu.",
+    },
+    full: {
+      home: `L'accueil a déjà ${MAX_PER_LEVEL} éléments. Créez un dossier pour faire de la place.`,
+      folder: (name: string) => `Le dossier « ${name} » a déjà ${MAX_PER_LEVEL} éléments. Créez un sous-dossier pour faire de la place.`,
+    },
     achievements: "Succès",
     leaderboards: "Classements",
     crashes: "Crashs",
@@ -275,6 +294,7 @@ export const adminFr = {
       pitch: "Accroche",
       description: "Description (Markdown, HTML brut non interprété)",
       genre: "Genre",
+      folder: "Dossier",
       accentColor: "Couleur d'accent",
       externalUrl: "Lien externe (https, facultatif)",
       githubRepo: "Repo GitHub (owner/nom, facultatif)",
@@ -566,7 +586,7 @@ export const adminFr = {
     quota: (used: number, needed: number, limit: number) =>
       `Quota journalier d'IA dépassé : ${used} tokens déjà consommés aujourd'hui, ${needed} estimés pour cette traduction, limite ${limit}. Réessayez demain (UTC) ou réduisez la sélection.`,
     /** Noms d'objets pour « X introuvable. » (clés = libellés renvoyés par la couche métier, en français). */
-    things: { Jeu: "Jeu", Page: "Page", "Média": "Média", Projet: "Projet", "Entrée": "Entrée", Fichier: "Fichier", "Succès": "Succès", Classement: "Classement", "Élément": "Élément" } as Record<string, string>,
+    things: { Dossier: "Dossier", Jeu: "Jeu", Page: "Page", "Média": "Média", Projet: "Projet", "Entrée": "Entrée", Fichier: "Fichier", "Succès": "Succès", Classement: "Classement", "Élément": "Élément" } as Record<string, string>,
     /** Messages de la couche métier (français, partagés avec l'API) connus ; les autres deviennent `generic`. */
     known: {
       "Ce slug est déjà utilisé.": "Ce slug est déjà utilisé.",
@@ -574,6 +594,8 @@ export const adminFr = {
       "Un compte existe déjà avec cet e-mail.": "Un compte existe déjà avec cet e-mail.",
       "Adresse e-mail invalide.": "Adresse e-mail invalide.",
       "Le mot de passe doit contenir au moins 12 caractères.": "Le mot de passe doit contenir au moins 12 caractères.",
+      "Un dossier ne peut pas être rangé dans lui-même ni dans l'un de ses sous-dossiers.": "Un dossier ne peut pas être rangé dans lui-même ni dans l'un de ses sous-dossiers.",
+      "Nom trop long.": "Nom trop long.",
       "Nom requis.": "Nom requis.",
       "Rôle invalide.": "Rôle invalide.",
       "Slug requis.": "Slug requis.",

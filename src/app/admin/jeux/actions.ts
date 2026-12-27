@@ -3,18 +3,30 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminT, localizeAdminMessage } from "@/i18n/admin";
+import type { Lang } from "@/i18n/config";
 import { getDb } from "@/db/client";
 import { requireRole, requireUser } from "@/lib/auth/guards";
-import { GithubLinkRefusedError, NotFoundError, SlugTakenError } from "@/lib/content/errors";
+import { FolderNotEmptyError, FolderParentError, GithubLinkRefusedError, LevelFullError, NotFoundError, SlugTakenError } from "@/lib/content/errors";
+import { deleteFolder, moveFolder, saveFolder } from "@/lib/content/folders";
 import { deleteGame, getGameById, moveGame, saveGame, setGamePublished } from "@/lib/content/games";
 import { revalidateGames } from "@/lib/content/revalidate";
 import { fetchPublishedReleases, GithubImportError } from "@/lib/github/client";
 import { upsertRelease } from "@/lib/github/store";
-import { gameSchema, idSchema } from "@/lib/content/validation";
+import { folderSchema, gameSchema, idSchema } from "@/lib/content/validation";
 
 export type SaveGameState = { error?: string; values?: Record<string, string> };
 
 const text = (fd: FormData) => Object.fromEntries([...fd.entries()].map(([k, v]) => [k, typeof v === "string" ? v : ""]));
+
+/** Message d'un refus prévu par la couche métier ; `null` pour une vraie panne, à laisser remonter. */
+function refusal(lang: Lang, e: unknown): string | null {
+  if (e instanceof LevelFullError) {
+    const full = adminT(lang).games.full;
+    return e.folder === null ? full.home : full.folder(e.folder);
+  }
+  if (e instanceof SlugTakenError || e instanceof NotFoundError || e instanceof FolderParentError) return localizeAdminMessage(lang, e.message);
+  return null;
+}
 
 export async function saveGameAction(_prev: SaveGameState, formData: FormData): Promise<SaveGameState> {
   const user = await requireUser();
@@ -34,6 +46,7 @@ export async function saveGameAction(_prev: SaveGameState, formData: FormData): 
     coverMediaId: values.coverMediaId ?? "",
     placeholder: values.placeholder ?? null,
     published: values.published ?? null,
+    folderId: values.folderId ?? "",
   });
   if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? ""), values };
   try {
@@ -45,18 +58,28 @@ export async function saveGameAction(_prev: SaveGameState, formData: FormData): 
       const labels = e.reasons.map((r) => g.reasonLabels[r.code as keyof typeof g.reasonLabels] ?? r.code);
       return { error: labels.length ? g.form.refusedReasons(labels.join(", ")) : g.form.refusedNoAudit, values };
     }
-    if (e instanceof SlugTakenError || e instanceof NotFoundError) return { error: localizeAdminMessage(user.locale, e.message), values };
+    const error = refusal(user.locale, e);
+    if (error) return { error, values };
     throw e;
   }
   redirect("/admin/jeux");
 }
 
-export async function togglePublishedAction(formData: FormData): Promise<void> {
-  await requireUser();
+export type PublishState = { error?: string };
+
+export async function togglePublishedAction(_prev: PublishState, formData: FormData): Promise<PublishState> {
+  const user = await requireUser();
   const id = idSchema.parse(formData.get("id"));
-  await setGamePublished(getDb(), id, formData.get("published") === "true");
+  try {
+    await setGamePublished(getDb(), id, formData.get("published") === "true");
+  } catch (e) {
+    const error = refusal(user.locale, e);
+    if (error) return { error };
+    throw e;
+  }
   revalidateGames();
   revalidatePathAdmin();
+  return {};
 }
 
 export async function moveGameAction(formData: FormData): Promise<void> {
@@ -64,6 +87,56 @@ export async function moveGameAction(formData: FormData): Promise<void> {
   const id = idSchema.parse(formData.get("id"));
   const direction = formData.get("direction") === "up" ? "up" : "down";
   await moveGame(getDb(), id, direction);
+  revalidateGames();
+  revalidatePathAdmin();
+}
+
+export type SaveFolderState = { error?: string; values?: Record<string, string> };
+
+export async function saveFolderAction(_prev: SaveFolderState, formData: FormData): Promise<SaveFolderState> {
+  const user = await requireUser();
+  const values = text(formData);
+  const parsed = folderSchema.safeParse({
+    id: values.id ?? "",
+    name: values.name ?? "",
+    parentId: values.parentId ?? "",
+    gameId: values.gameId ?? "",
+  });
+  if (!parsed.success) return { error: localizeAdminMessage(user.locale, parsed.error.issues[0]?.message ?? ""), values };
+  try {
+    await saveFolder(getDb(), parsed.data);
+  } catch (e) {
+    const error = refusal(user.locale, e);
+    if (error) return { error, values };
+    throw e;
+  }
+  revalidateGames();
+  revalidatePathAdmin();
+  // Après une modification, retour à la liste ; après une création, le formulaire y est déjà et se vide.
+  if (parsed.data.id) redirect("/admin/jeux");
+  return {};
+}
+
+export async function moveFolderAction(formData: FormData): Promise<void> {
+  await requireUser();
+  const id = idSchema.parse(formData.get("id"));
+  const direction = formData.get("direction") === "up" ? "up" : "down";
+  await moveFolder(getDb(), id, direction);
+  revalidateGames();
+  revalidatePathAdmin();
+}
+
+// Même règle que pour un jeu : réservée au rôle owner.
+export async function deleteFolderAction(formData: FormData): Promise<void> {
+  await requireRole("owner");
+  const id = idSchema.parse(formData.get("id"));
+  try {
+    await deleteFolder(getDb(), id);
+  } catch (e) {
+    // Rempli entre-temps : la liste le dit, au lieu d'une page d'erreur.
+    if (e instanceof FolderNotEmptyError) redirect("/admin/jeux?refus=dossier");
+    throw e;
+  }
   revalidateGames();
   revalidatePathAdmin();
 }
