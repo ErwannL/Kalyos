@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { blobPublicOrigin, buildCsp } from "./proxy";
+import { NextRequest } from "next/server";
+import { HOSTED_PAGE_CSP } from "@/lib/hosted-page";
+import { blobPublicOrigin, buildCsp, proxy } from "./proxy";
 
 describe("CSP img-src et BLOB_PUBLIC_BASE_URL (recette #285)", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -73,5 +75,14 @@ describe("langue anglaise : second passage du proxy après la réécriture /en",
 
   it("le français à la racine ne change pas", async () => {
     expect((await twoPasses("https://kalyos.test/presse")).second).toEqual({ lang: "fr", path: "/presse" });
+  });
+});
+
+describe("page de jeu hébergée (/nordlys) : CSP stricte à la place de celle du site", () => {
+  const csp = (path: string) => proxy(new NextRequest(`https://kalyos.test${path}`)).headers.get("content-security-policy");
+
+  it("sur la page, ses fichiers et la version anglaise, mais nulle part ailleurs", () => {
+    for (const path of ["/nordlys", "/nordlys/style.css", "/en/nordlys"]) expect(csp(path), path).toBe(HOSTED_PAGE_CSP);
+    for (const path of ["/", "/nordlys-2", "/admin/nordlys", "/studio"]) expect(csp(path), path).toContain("'strict-dynamic'");
   });
 });

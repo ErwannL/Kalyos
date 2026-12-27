@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LANG_HEADER, PATH_HEADER, isFrOnlyPath, splitLang } from "@/i18n/config";
+import { HOSTED_PAGE_CSP, isHostedPath } from "@/lib/hosted-page";
 
 /**
  * Origine (scheme + host + port éventuel) de `BLOB_PUBLIC_BASE_URL`, pour `img-src`. Chemin, requête et identifiants sont écartés.
@@ -70,7 +71,7 @@ export function proxy(request: NextRequest) {
   }
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const csp = buildCsp(nonce, process.env.NODE_ENV === "development");
+  const csp = isHostedPath(path) ? HOSTED_PAGE_CSP : buildCsp(nonce, process.env.NODE_ENV === "development");
 
   // Next.js lit le nonce dans l'en-tête de requête pour l'appliquer à ses scripts lors du rendu.
   const requestHeaders = new Headers(request.headers);
