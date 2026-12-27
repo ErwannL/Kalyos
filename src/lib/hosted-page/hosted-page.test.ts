@@ -52,6 +52,24 @@ describe("page hébergée", () => {
     expect([img.status, img.headers.get("content-type")]).toEqual([200, "image/jpeg"]);
   });
 
+  it("pose la CSP sans script sur toutes les réponses, erreurs et renvoi compris", async () => {
+    const serve = make();
+    const seen: number[] = [];
+    const check = (res: Response) => {
+      seen.push(res.status);
+      expect(res.headers.get("content-security-policy"), String(res.status)).toBe(HOSTED_PAGE_CSP);
+      expect(res.headers.get("x-content-type-options"), String(res.status)).toBe("nosniff");
+    };
+    check(await serve());
+    check(await serve(["img", "a.jpg"]));
+    check(await serve(["absent.css"]));
+    check(await serve(["jeu.js"]));
+    down = true;
+    check(await serve(["img", "b.jpg"]));
+    check(await make()());
+    expect(seen).toEqual([200, 200, 404, 404, 502, 302]);
+  });
+
   it("garde une copie 5 minutes, puis suit la nouvelle version", async () => {
     const serve = make();
     await Promise.all([serve(), serve()]);

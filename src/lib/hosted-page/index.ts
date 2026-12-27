@@ -86,37 +86,32 @@ export function createHostedPage(page: HostedPage, opts: { fetch?: FetchLike; no
     }
   }
 
-  const reply = (body: BodyInit, type: string, cacheControl: string) =>
-    new Response(body, {
-      headers: {
-        "Content-Type": type,
-        "Cache-Control": cacheControl,
-        "Content-Security-Policy": HOSTED_PAGE_CSP,
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-  const notFound = () => new Response("Introuvable", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  // Toute réponse passe par ici, erreurs et renvoi compris : aucune ne part sans HOSTED_PAGE_CSP.
+  const reply = (status: number, body: BodyInit | null, headers: Record<string, string>) =>
+    new Response(body, { status, headers: { ...headers, "Content-Security-Policy": HOSTED_PAGE_CSP, "X-Content-Type-Options": "nosniff" } });
+  const error = (status: number, message: string) =>
+    reply(status, message, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
 
   return async function serve(segments: readonly string[] = []): Promise<Response> {
     const file = segments.join("/");
     if (file === "") {
       try {
         const { body } = await read("");
-        return reply(anchorRelativeLinks(new TextDecoder().decode(body!), page.path), "text/html; charset=utf-8", "no-cache");
+        return reply(200, anchorRelativeLinks(new TextDecoder().decode(body!), page.path), { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
       } catch (e) {
         // Jamais encore lue et GitHub injoignable depuis le serveur : la page de l'auteur plutôt qu'une erreur.
         console.warn("[page hébergée] page indisponible :", e instanceof Error ? e.message : e);
-        return new Response(null, { status: 302, headers: { Location: page.source, "Cache-Control": "no-store" } });
+        return reply(302, null, { Location: page.source, "Cache-Control": "no-store" });
       }
     }
     const type = FILE_TYPES.get(file.split(".").pop()!.toLowerCase());
-    if (!type || segments.length > 4 || file.length > 120 || !segments.every((s) => SEGMENT.test(s))) return notFound();
+    if (!type || segments.length > 4 || file.length > 120 || !segments.every((s) => SEGMENT.test(s))) return error(404, "Introuvable");
     try {
       const { body } = await read(file);
-      return body ? reply(body, type, "public, max-age=300") : notFound();
+      return body ? reply(200, body, { "Content-Type": type, "Cache-Control": "public, max-age=300" }) : error(404, "Introuvable");
     } catch (e) {
       console.warn("[page hébergée] fichier indisponible :", e instanceof Error ? e.message : e);
-      return new Response("Indisponible", { status: 502, headers: { "Cache-Control": "no-store" } });
+      return error(502, "Indisponible");
     }
   };
 }

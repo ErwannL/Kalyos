@@ -29,5 +29,17 @@ test("/nordlys : barre finale et version anglaise mènent à la page, un fichier
     expect(res.headers()["content-security-policy"], path).toMatch(/^default-src 'none'/);
     expect(await res.text(), path).toContain('href="/nordlys/style.css"');
   }
-  for (const path of ["/nordlys/absent.css", "/nordlys/jeu.js", "/nordlys/autre.html"]) expect((await request.get(path)).status(), path).toBe(404);
+  // Fichiers et erreurs compris : le proxy ne passe pas sur les images ni les textes, la route pose alors la CSP elle-même.
+  for (const [path, status] of [
+    ["/nordlys/style.css", 200],
+    ["/nordlys/img/icone.png", 200],
+    ["/nordlys/absent.css", 404],
+    ["/nordlys/absent.png", 404],
+    ["/nordlys/jeu.js", 404],
+    ["/nordlys/autre.html", 404],
+  ] as const) {
+    const res = await request.get(path);
+    expect(res.status(), path).toBe(status);
+    expect(res.headers()["content-security-policy"], path).toMatch(/^default-src 'none'/);
+  }
 });
