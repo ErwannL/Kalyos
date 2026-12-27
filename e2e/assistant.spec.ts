@@ -741,12 +741,13 @@ test.describe("assistant : cube 3D (WebGL logiciel)", () => {
       // Panneau fermé : le cube réagit de nouveau.
       await page.keyboard.press("Escape");
       await expect(panel(page)).toBeHidden();
-      await page.mouse.move(300, 300);
+      // Souris restée sur le bouton de l'assistant, focus rendu à ce bouton par Échap : c'est l'état réel après la fermeture.
+      const launcher = (await page.locator(".agent-launcher").boundingBox())!;
+      await page.mouse.move(launcher.x + launcher.width / 2, launcher.y + launcher.height / 2);
       for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 5);
       await expect(home).toHaveAttribute("data-cube-face", "1");
       await page.waitForTimeout(800);
-      // Après Échap le focus est sur le bouton (zone ignorée par le cube) : on le rend à la page pour tester les flèches.
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await expect(page.locator(".agent-launcher")).toBeFocused();
       await page.keyboard.press("ArrowRight");
       await expect(home).toHaveAttribute("data-cube-face", "2");
     } finally {

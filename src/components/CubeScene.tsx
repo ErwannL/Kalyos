@@ -12,10 +12,10 @@ import {
   snapProgress,
   trackProgress,
 } from "@/lib/cube/scroll";
+import { layoutPanels, panelCenter, type Box, type HudBoxes } from "@/lib/cube/layout";
 import {
-  PANEL_TEXTURE_H,
-  PANEL_TEXTURE_W,
   drawBlankFace,
+  drawCompactPanel,
   drawFace,
   drawGrid,
   drawPanel,
@@ -29,6 +29,8 @@ export type CubePanel = { slug: string; href: string | null; spec: PanelSpec };
 
 type Props = {
   trackRef: RefObject<HTMLElement | null>;
+  /** Bandeau HTML posé par-dessus la scène : les panneaux des projets évitent ses éléments. */
+  hudRef: RefObject<HTMLElement | null>;
   faces: FaceSpec[];
   panels: CubePanel[];
   /** Ne pas surveiller le FPS (forçage explicite du mode 3D). */
@@ -54,11 +56,28 @@ const smooth = (x: number, a: number, b: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Place prise par le bandeau, dans le repère de la scène (bandeau masqué, comme dans les vidéos : tout l'écran est libre). */
+function readHud(host: HTMLElement, hud: HTMLElement | null): HudBoxes {
+  const o = host.getBoundingClientRect();
+  /** Rectangle ramené au repère de la scène, dont le coin haut gauche est en (`left`, `top`) à l'écran ; `null` si masqué. */
+  const toBox = (r: DOMRect | undefined, left: number, top: number): Box | null =>
+    r && r.width > 0 && r.height > 0 ? { left: r.left - left, top: r.top - top, right: r.right - left, bottom: r.bottom - top } : null;
+  const box = (selector: string) => toBox(hud?.querySelector(selector)?.getBoundingClientRect(), o.left, o.top);
+  const boxes = (...selectors: string[]) => selectors.map(box).filter((b): b is Box => b !== null);
+  // Bouton flottant de l'assistant : hors du bandeau et fixe à l'écran, dont la scène occupe le bas une fois collée.
+  const launcher = hud ? toBox(document.querySelector(".agent-launcher")?.getBoundingClientRect(), 0, window.innerHeight - host.clientHeight) : null;
+  return {
+    top: Math.max(0, ...boxes(".cube-wordmark", ".cube-counter").map((b) => b.bottom)),
+    bottom: box(".cube-caption--inside")?.top ?? host.clientHeight,
+    sides: [...boxes(".cube-dots", ".cube-bar"), ...(launcher ? [launcher] : [])],
+  };
+}
+
 type SceneInput = Pick<Props, "faces" | "panels" | "watchFps"> & {
   cb: { current: Pick<Props, "onState" | "onProgress" | "onOpenGame" | "onFaceClick" | "onLowFps"> };
 };
 
-function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, { faces, panels, watchFps, cb }: SceneInput): () => void {
+function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | null, fonts: CubeFonts, { faces, panels, watchFps, cb }: SceneInput): () => void {
   // Mode capture (vidéos) : pas de boucle temps réel ni d'aimantation, une image est dessinée à chaque setTime(t).
   const capture = isCaptureActive();
   const palette = readPaletteFromDocument();
@@ -150,19 +169,21 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
   const interior = new THREE.Group();
   interior.visible = false;
   scene.add(interior);
-  const panelGeo = new THREE.PlaneGeometry(PANEL_TEXTURE_W / PANEL_TEXTURE_H, 1);
+  // Plan unité, mis à la taille de la carte ; la texture est dessinée par `layout`, qui connaît la taille de l'écran.
+  const panelGeo = new THREE.PlaneGeometry(1, 1);
   disposables.push(panelGeo);
   const panelMeshes: THREE.Mesh[] = [];
   const panelMats: THREE.MeshBasicMaterial[] = [];
-  panels.forEach((pn) => {
+  const panelCanvases: HTMLCanvasElement[] = [];
+  panels.forEach(() => {
     const canvas = document.createElement("canvas");
-    drawPanel(canvas, pn.spec, palette, fonts);
     const mat = new THREE.MeshBasicMaterial({ map: makeTexture(canvas) });
     disposables.push(mat);
     const mesh = new THREE.Mesh(panelGeo, mat);
     interior.add(mesh);
     panelMeshes.push(mesh);
     panelMats.push(mat);
+    panelCanvases.push(canvas);
   });
 
   // --- Orientations cibles de chaque face (face -> devant la caméra).
@@ -190,27 +211,47 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
   let lastFace = -1;
   let lastInside = false;
 
-  const layoutPanels = (aspect: number) => {
-    const n = panelMeshes.length;
-    if (n === 0) return;
-    const cols = Math.min(n, aspect >= 1.15 ? 3 : 2);
-    const rows = Math.ceil(n / cols);
-    const pw = PANEL_TEXTURE_W / PANEL_TEXTURE_H;
-    const gapX = pw + 0.16;
-    const gapY = 1.16;
-    const needW = (cols - 1) * gapX + pw;
-    const needH = (rows - 1) * gapY + 1;
-    const depth = 1.85;
-    const visH = 2 * depth * Math.tan((FOV * Math.PI) / 360);
-    const visW = visH * aspect;
-    const s = Math.min(1.1, (visW * 0.8) / needW, (visH * 0.62) / needH);
-    interior.scale.setScalar(s);
-    interior.position.set(0, visH * 0.07, CAM_INSIDE_Z - depth);
+  /** Taille de carte courante, en pixels ; `drawn` : format et taille des textures déjà dessinées. */
+  const panelSize = { w: 1, h: 1, drawn: "" };
+  const scalePanels = () => {
     panelMeshes.forEach((m, i) => {
-      const r = Math.floor(i / cols);
-      const c = i % cols;
-      const inRow = Math.min(cols, n - r * cols);
-      m.position.set((c - (inRow - 1) / 2) * gapX, ((rows - 1) / 2 - r) * gapY, ((i % 3) - 1) * 0.06);
+      const k = i === hovered ? 1.07 : 1;
+      m.scale.set(panelSize.w * k, panelSize.h * k, 1);
+    });
+  };
+  const placePanels = (width: number, height: number) => {
+    const n = panelMeshes.length;
+    const l = layoutPanels(n, width, height, readHud(host, hud));
+    if (!l) return;
+    const depth = 1.85;
+    // Le groupe est à l'échelle d'un pixel d'écran : les cartes se posent en pixels, comme le bandeau.
+    interior.scale.setScalar((2 * depth * Math.tan((FOV * Math.PI) / 360)) / height);
+    interior.position.set(0, 0, CAM_INSIDE_Z - depth);
+    panelSize.w = l.w;
+    panelSize.h = l.h;
+    scalePanels();
+    panelMeshes.forEach((m, i) => {
+      const { x, y } = panelCenter(i, n, width, l);
+      m.position.set(x - width / 2, height / 2 - y, l.format === "portrait" ? ((i % 3) - 1) * 0.06 * l.h : 0);
+    });
+    // Emprise de la grille à l'écran (px) : les essais vérifient que rien ne passe dessus.
+    const gridW = l.cols * l.w + (l.cols - 1) * l.gapX;
+    const gridH = l.rows * l.h + (l.rows - 1) * l.gapY;
+    host.dataset.panels = [width / 2 - gridW / 2, l.cy - gridH / 2, gridW, gridH].map(Math.round).join(" ");
+    const drawn = l.format === "portrait" ? "portrait" : `${l.w}x${l.h}x${l.textScale}`;
+    if (drawn === panelSize.drawn) return;
+    panelSize.drawn = drawn;
+    panels.forEach((pn, i) => {
+      const canvas = panelCanvases[i]!;
+      const map = panelMats[i]!.map!;
+      if (l.format === "portrait") drawPanel(canvas, pn.spec, palette, fonts);
+      else drawCompactPanel(canvas, pn.spec, palette, fonts, { w: l.w, h: l.h, textScale: l.textScale, dpr: 2 });
+      // Une carte compacte est affichée à peu près à sa taille : les réductions successives (mipmaps) la rendraient floue.
+      map.generateMipmaps = l.format === "portrait";
+      map.minFilter = l.format === "portrait" ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+      // La taille du canvas change : la texture du GPU est à recréer.
+      map.dispose();
+      map.needsUpdate = true;
     });
   };
 
@@ -224,11 +265,8 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
     const dH = SIZE / (2 * tanHalf) / 0.72;
     const dW = SIZE / (2 * tanHalf * camera.aspect) / 0.72;
     camZ0 = Math.max(dH, dW) + HALF;
-    layoutPanels(camera.aspect);
+    placePanels(w, h);
     vh = window.innerHeight;
-    const r = track.getBoundingClientRect();
-    trackTop = r.top + window.scrollY;
-    trackH = track.offsetHeight;
     readScroll();
     invalidate();
   };
@@ -303,6 +341,9 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
   let snapTimer = 0;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function readScroll() {
+    // Relu à chaque fois : la piste se déplace sans changer de taille quand un bandeau au-dessus d'elle se ferme (choix de langue).
+    trackTop = track.getBoundingClientRect().top + window.scrollY;
+    trackH = track.offsetHeight;
     const p = trackProgress(window.scrollY, trackTop, trackH, vh);
     const s = scrollToState(p);
     tgt.pos = s.position;
@@ -362,10 +403,8 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
   const setHover = (idx: number) => {
     if (idx === hovered) return;
     hovered = idx;
-    panelMeshes.forEach((m, i) => {
-      m.scale.setScalar(i === idx ? 1.07 : 1);
-      panelMats[i]!.color.setScalar(i === idx ? 1.25 : 1);
-    });
+    scalePanels();
+    panelMats.forEach((m, i) => m.color.setScalar(i === idx ? 1.25 : 1));
     updateCursor();
     invalidate();
   };
@@ -400,6 +439,8 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
   const ro = new ResizeObserver(resize);
   ro.observe(host);
   ro.observe(track);
+  const caption = hud?.querySelector(".cube-caption--inside");
+  if (caption) ro.observe(caption);
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   host.addEventListener("click", onClick);
@@ -455,7 +496,7 @@ function initScene(host: HTMLDivElement, track: HTMLElement, fonts: CubeFonts, {
  * une boucle d'images ne tourne que tant que l'animation n'a pas rejoint sa cible.
  * Aucune allocation dans la boucle (vecteurs, quaternions et tableaux préalloués).
  */
-export default function CubeScene({ trackRef, faces, panels, watchFps, onState, onProgress, onOpenGame, onFaceClick, onLowFps }: Props) {
+export default function CubeScene({ trackRef, hudRef, faces, panels, watchFps, onState, onProgress, onOpenGame, onFaceClick, onLowFps }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const cb = useRef({ onState, onProgress, onOpenGame, onFaceClick, onLowFps });
   useEffect(() => {
@@ -473,7 +514,7 @@ export default function CubeScene({ trackRef, faces, panels, watchFps, onState, 
     // échoue à l'initialisation, on bascule en version légère au lieu de laisser un fond vide.
     void loadCubeFonts()
       .then((fonts) => {
-        if (!cancelled) dispose = initScene(host, track, fonts, { faces, panels, watchFps, cb });
+        if (!cancelled) dispose = initScene(host, track, hudRef.current, fonts, { faces, panels, watchFps, cb });
       })
       .catch(() => {
         if (!cancelled) cb.current.onLowFps();

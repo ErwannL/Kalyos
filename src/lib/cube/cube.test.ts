@@ -63,11 +63,15 @@ describe("scroll -> face", () => {
     expect(scrollToState(Number.NaN).face).toBe(0);
   });
 
-  it("snap doux : face la plus proche, rien pendant le zoom", () => {
+  it("snap doux : face la plus proche, ne reste jamais en plein zoom, rien une fois à l'intérieur", () => {
     const p1 = faceToProgress(1);
     expect(snapProgress(p1 + 0.01)).toBeCloseTo(p1, 9);
     const between = (faceToProgress(1) + faceToProgress(2)) / 2;
     expect([faceToProgress(1), faceToProgress(2)]).toContain(snapProgress(between + 0.001));
+    const last = faceToProgress(CUBE_FACES - 1);
+    const zoom = insideProgress() - last;
+    expect(snapProgress(last + zoom * 0.3)).toBeCloseTo(last, 9);
+    expect(snapProgress(last + zoom * 0.57)).toBeCloseTo(insideProgress(), 9);
     expect(snapProgress(insideProgress())).toBeNull();
     expect(snapProgress(1)).toBeNull();
   });

@@ -178,12 +178,22 @@
   max-width: 24rem;
 }
 
+/* Légende de la scène intérieure : hors flux et toujours présente (inerte), pour que la scène place les projets au-dessus. */
 .cube-caption--inside {
-  align-self: center;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(clamp(1rem, 3vw, 2rem) - 0.5rem);
+  width: fit-content;
+  /* Centrée, sans passer sous le bouton de l'assistant (en bas à droite). */
+  max-width: calc(100% - 21rem);
+  margin: 0 auto;
   justify-items: center;
   text-align: center;
-  max-width: none;
-  margin-bottom: -4.5rem;
+}
+
+.cube-caption--inside[inert] {
+  visibility: hidden;
 }
 
 .cube-caption-title {
@@ -223,17 +233,90 @@
   text-decoration-color: currentColor;
 }
 
-/* Petits écrans : le titre recouvrirait les projets (le compteur en haut dit déjà « À l'intérieur »). */
+/* Petits écrans : la place va aux projets (le compteur en haut dit déjà « À l'intérieur »). */
 @media (max-width: 40rem), (max-height: 30rem) {
   .cube-caption--inside .cube-caption-title {
     display: none;
   }
+
+  .cube-caption--inside {
+    gap: 0.4rem;
+  }
+
+  .cube-caption--inside .cube-caption-hint {
+    font-size: 0.7rem;
+    letter-spacing: 0.02em;
+    text-wrap: balance;
+  }
+
+  .cube-github {
+    gap: 0 0.6rem;
+    font-size: 0.7rem;
+  }
 }
 
-/* Téléphone : la légende reste au-dessus du bouton de l'assistant. */
+/* Téléphone tenu droit : la légende reste au-dessus du bouton de l'assistant, et la barre se rapproche des pastilles. */
 @media (max-width: 40rem) {
   .cube-caption--inside {
-    margin-bottom: 0;
+    bottom: calc(clamp(1rem, 3vw, 2rem) + 4rem);
+    max-width: calc(100% - 2rem);
+  }
+
+  .cube-progress {
+    gap: 0;
+  }
+
+  .cube-bar {
+    margin-top: -0.6rem;
+  }
+}
+
+@media (max-width: 22.5rem) {
+  .cube-wordmark {
+    font-size: 0.8rem;
+    letter-spacing: 0.15em;
+  }
+
+  .cube-counter {
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+  }
+}
+
+/* Écran plus large que haut : le cube occupe le milieu, le bandeau reste sur les côtés. Le cube à l'écran fait environ
+   82 % de la hauteur, en largeur et inclinaison comprises : l'appel à l'action s'arrête avant son bord gauche. */
+@media (min-aspect-ratio: 1/1) {
+  .cube-caption:not(.cube-caption--inside) {
+    max-width: min(24rem, max(8.5rem, calc(50vw - 41vh - clamp(1rem, 4vw, 3rem) - 0.5rem)));
+  }
+}
+
+/* Téléphone couché : les pastilles passent en colonne sur le bord droit, à côté du cube et des projets. */
+@media (max-height: 30rem) and (min-aspect-ratio: 1/1) {
+  .cube-progress {
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .cube-dots {
+    flex-direction: column;
+  }
+
+  .cube-dot {
+    display: block;
+    height: clamp(36px, 12vh, 44px);
+    min-height: 0;
+  }
+
+  .cube-bar {
+    display: none;
+  }
+
+  .cube-caption .cube-cta {
+    padding: 0.6rem 0.8rem;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
   }
 }
 
@@ -296,6 +379,7 @@
   max-height: 70vh;
   margin: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   clip-path: none;
   white-space: normal;
   background: var(--cube-ink);
@@ -331,6 +415,51 @@
 
 .cube-lite-hero .cube-label {
   text-align: center;
+}
+
+/* L'interligne serré du titre géant laisse la jambe du « y » dépasser de sa boîte : sans cette marge, elle barre le texte dessous. */
+.cube-home .cube-lite-hero h1 {
+  margin-bottom: 0.13em;
+}
+
+/* Téléphone : au premier écran, le texte et les boutons s'arrêtent au-dessus du bouton de l'assistant (en bas à droite). 10,5 rem :
+   hauteur de l'en-tête sur deux rangées de liens. */
+@media (max-width: 40rem) {
+  .cube-home .cube-lite-hero {
+    min-height: calc(100vh - 10.5rem);
+    min-height: calc(100svh - 10.5rem);
+    padding-bottom: 5.5rem;
+  }
+
+  .cube-lite-hero .hero-content {
+    gap: 1rem;
+  }
+
+  .cube-home .cube-lite-hero h1 {
+    font-size: min(27vw, 22svh);
+  }
+}
+
+/* Téléphone couché : le titre géant prendrait tout l'écran, et le texte passerait sous le bouton de l'assistant. */
+@media (max-height: 30rem) and (min-aspect-ratio: 1/1) {
+  .cube-home .cube-lite-hero {
+    min-height: calc(100vh - 5rem);
+    min-height: calc(100svh - 5rem);
+    padding-top: 1.5rem;
+  }
+
+  .cube-lite-hero .hero-content {
+    gap: 0.75rem;
+  }
+
+  .cube-lite-hero .hero-lead,
+  .cube-lite-hero .hero-actions {
+    max-width: calc(100% - 10rem);
+  }
+
+  .cube-home .cube-lite-hero h1 {
+    font-size: 26vh;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

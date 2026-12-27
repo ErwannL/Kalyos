@@ -67,6 +67,79 @@ test.describe("mobile (iPhone 13)", () => {
   });
 });
 
+/** Scène intérieure du cube : les projets sont peints dans la 3D, le bandeau est du HTML posé dessus. Rien ne doit se recouvrir. */
+test.describe("accueil 3D sur téléphone : aucun texte par-dessus un autre", () => {
+  type Rect = { x: number; y: number; width: number; height: number };
+  const overlaps = (a: Rect, b: Rect) =>
+    a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
+  const grid = (page: Page) =>
+    page.locator(".cube-canvas").evaluate((el): Rect => {
+      const [x = 0, y = 0, width = 0, height = 0] = (el.dataset.panels ?? "").split(" ").map(Number);
+      return { x, y, width, height };
+    });
+  async function inside(page: Page) {
+    await page.evaluate(() => {
+      const track = document.querySelector<HTMLElement>(".cube-track")!;
+      window.scrollTo(0, track.getBoundingClientRect().top + window.scrollY + track.offsetHeight - window.innerHeight);
+    });
+    await expect(page.locator(".cube-home")).toHaveAttribute("data-cube-inside", "true");
+  }
+  async function expectClear(page: Page, viewport: { width: number; height: number }) {
+    const panels = await grid(page);
+    expect(panels.width).toBeGreaterThan(viewport.width * 0.5);
+    expect(panels.x).toBeGreaterThanOrEqual(0);
+    expect(panels.x + panels.width).toBeLessThanOrEqual(viewport.width);
+    const caption = (await page.locator(".cube-caption--inside").boundingBox())!;
+    for (const selector of [".cube-wordmark", ".cube-counter", ".cube-dots", ".cube-bar", ".cube-caption--inside", ".agent-launcher"]) {
+      const target = page.locator(selector);
+      if ((await target.count()) === 0) continue;
+      const box = await target.first().boundingBox();
+      if (!box) continue; // masqué à cette taille
+      expect(overlaps(panels, box), `${selector} recouvre les projets`).toBe(false);
+      if (selector !== ".cube-caption--inside") expect(overlaps(caption, box), `${selector} recouvre la légende`).toBe(false);
+    }
+  }
+
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 390, height: 664 },
+    { width: 740, height: 360 },
+  ]) {
+    test(`${viewport.width} × ${viewport.height}`, async () => {
+      ctx = await browser.newContext({ viewport, isMobile: true, hasTouch: true });
+      const page = await ctx.newPage();
+      await page.goto(`${BASE}/?render=3d`);
+      await expect(page.locator("[data-render-mode]")).toHaveAttribute("data-render-ready", "true");
+      test.skip((await page.locator(".cube-canvas canvas").count()) === 0 && (await page.locator(".cube-track").count()) === 0, "WebGL indisponible");
+      await expect(page.locator(".cube-canvas")).toHaveAttribute("data-panels", /\d/);
+      await inside(page);
+      await expectClear(page, viewport);
+    });
+  }
+
+  test("téléphone tourné : la grille se refait, et toucher une carte ouvre son projet", async () => {
+    ctx = await browser.newContext({ viewport: { width: 740, height: 360 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    await page.route("https://ascendrya.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Ascendrya</title>" }));
+    await page.goto(`${BASE}/?render=3d`);
+    await expect(page.locator("[data-render-mode]")).toHaveAttribute("data-render-ready", "true");
+    test.skip((await page.locator(".cube-track").count()) === 0, "WebGL indisponible");
+    await expect(page.locator(".cube-canvas")).toHaveAttribute("data-panels", /\d/);
+    const lying = await grid(page);
+    const viewport = { width: 390, height: 664 };
+    await page.setViewportSize(viewport);
+    await expect.poll(async () => (await grid(page)).width).toBeLessThan(lying.width);
+    await inside(page);
+    await expectClear(page, viewport);
+    // Le zoom doit être terminé pour que les cartes répondent : on touche la première jusqu'à l'ouverture du site.
+    const panels = await grid(page);
+    await expect(async () => {
+      await page.touchscreen.tap(panels.x + 30, panels.y + 30);
+      await page.waitForURL("https://ascendrya.com/**", { timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+  });
+});
+
 test.describe("focus clavier visible", () => {
     async function focusOutline(page: Page) {
     return page.evaluate(() => {

@@ -270,8 +270,9 @@ export type AgentErrorCode = "invalid" | "unauthorized" | "rate_limited" | "quot
   est affiché en texte.
 - Accessibilité : dialogue non modal étiqueté, focus dans le champ à l'ouverture, Échap ferme et rend le focus au bouton, réponse
   annoncée une fois terminée (`aria-live="polite"`), plein écran sous 640 px, animations coupées en `prefers-reduced-motion`.
-- Cube 3D : la racine du widget porte `data-cube-ignore` ; `CubeHome` ignore la molette, le tactile et les touches qui en
-  viennent. Tout autre composant flottant peut reprendre cet attribut.
+- Cube 3D : la racine du widget porte `data-cube-ignore` tant que le panneau est ouvert ; `CubeHome` ignore la molette, le tactile et
+  les touches qui en viennent, et les empêche de faire défiler la page derrière. Tout autre composant flottant peut reprendre cet
+  attribut, à retirer à sa fermeture : la souris et le focus restent souvent dessus.
 
 Contrat avec la visite guidée (chapitre 3) :
 

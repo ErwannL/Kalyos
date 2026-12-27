@@ -110,7 +110,7 @@ export default function AgentWidget({ lang, texts, endpoint, suggestionContext }
   };
 
   return (
-    <div className="agent-widget" data-cube-ignore="" data-open={open || undefined} onKeyDown={onKeyDown}>
+    <div className="agent-widget" data-cube-ignore={open ? "" : undefined} data-open={open || undefined} onKeyDown={onKeyDown}>
       <button
         ref={launcherRef}
         type="button"

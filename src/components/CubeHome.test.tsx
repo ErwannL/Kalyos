@@ -39,7 +39,8 @@ async function mount(games: CubeGame[]) {
   );
 }
 
-const links = () => [...host.querySelectorAll<HTMLAnchorElement>(".cube-hud .cube-github a")];
+/** Liens atteignables : hors de la scène intérieure, la légende reste dans la page mais inerte (la scène la mesure). */
+const links = () => [...host.querySelectorAll<HTMLAnchorElement>(".cube-hud .cube-github a")].filter((a) => !a.closest("[inert]"));
 
 beforeEach(() => {
   host = document.createElement("div");
