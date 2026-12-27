@@ -318,7 +318,7 @@ body[data-ecran^="amis"] .ann{display:none}.amisPod{position:absolute;left:3rem;
   function spectacle(R) {
     const m = sal ? Modes.regard(R) : undefined; if (m !== undefined) return m; // relais : l'équipier qui arrive
     if (!R.over || !sal || maintenant() - (R.salon.finiA || 1e12) < 3200) return null; const S = R.salon, L = visibles(R); if (S.vu && L.includes(S.vu)) return S.vu; if (S.vu && S.spectateur && maintenant() - (S.finVu ||= maintenant()) < 2500) return S.vu; S.finVu = 0;
-    return S.vu = R.order().find(o => L.includes(o) && o.reseau) || (S.spectateur ? S.vu || R.rivals.find(o => o.aff && !o.cache) || null : null);
+    return S.vu = Modes.equipier(R, L) || R.order().find(o => L.includes(o) && o.reseau) || (S.spectateur ? S.vu || R.rivals.find(o => o.aff && !o.cache) || null : null);
   }
   function voisin(d) { const R = J.race; if (!R?.salon?.vu || $('amisVue').hidden) return false; const L = R.rivals.filter(o => visibles(R).includes(o) || o === R.salon.vu), i = L.indexOf(R.salon.vu); if (L.length > 1) { R.salon.vu = L[(i + d + L.length) % L.length]; J.jouer('survol'); } return true; }
   let vueTxt = null; function montrerVue(R) {

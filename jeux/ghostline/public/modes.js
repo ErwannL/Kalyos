@@ -294,6 +294,8 @@ const Modes = (() => {
     if (!enJeu(R)) return undefined; const M = R.mode; if (M.m !== 'relais' || !M.attend || !R.parti) return undefined; const e = equipeDe(moi()), o = R.rivals.find(x => equipeDe(x.cle) === e && court(R, x) && x.aff);
     if (!o) return null; const reste = M.portes[M.a - 1] - o.c.s; M.pres = reste < Math.max(110, o.c.vf * 4.5) || M.pres && reste < 260; return M.pres ? null : o;
   }
+  // Relais donné : la caméra suit d'abord l'équipier qui court, pas l'adversaire. L : voitures qu'on peut regarder
+  const equipier = (R, L) => { if (!enJeu(R) || R.mode.m !== 'relais' || R.salon.spectateur) return null; const e = equipeDe(moi()); return L.find(o => equipeDe(o.cle) === e) || null; };
   const etiquette = o => !enJeu(X.J.race) ? '' : o.sorti ? X.J.race.mode.m === 'elim' ? 'éliminé' : 'relais donné' : enAttente(X.J.race, o) ? 'attend le relais' : X.J.race.mode.m === 'chat' && duelDe(o.cle)?.[0] === o.cle ? 'souris' : X.J.race.mode.m === 'chat' ? 'chat' : '';
   // Voiture à ne plus dessiner : sortie depuis un moment, ou d'un autre duel
   const effacer = o => { if (o.ailleurs || o.sorti && X.maintenant() - o.sorti > 2600) o.cache = true; };
@@ -373,6 +375,6 @@ body.tactile.amisCourse:has(#modeHud:not([hidden])) .vh .ann{top:calc(9.4rem*var
   }
 
   return { NOMS, LISTE, MOTS, EQUIPES, REPERES, propre, convient, circuits, genres, trace, indice, dernier, placesElim, duel, roles, partager, troncons, coureur, tempsEquipe, lireMt, lireMd, ecrireMd, /* règles, pour les essais */
-    brancher, special, mode, refus, tirage, garderCircuit, manches, nbManches, piste, consigne, couleur, idsIa, debut, pas, juger, resultats, visible, regard, etiquette, effacer, placer, arrivee, attente, mention, titre, place, image, equipeDe };
+    brancher, special, mode, refus, tirage, garderCircuit, manches, nbManches, piste, consigne, couleur, idsIa, debut, pas, juger, resultats, visible, regard, equipier, etiquette, effacer, placer, arrivee, attente, mention, titre, place, image, equipeDe };
 })();
 if (typeof module !== 'undefined') module.exports = Modes;
