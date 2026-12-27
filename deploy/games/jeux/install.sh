@@ -93,10 +93,14 @@ trap - EXIT
 rm -r "$before"
 
 echo "2/5 Appareil Tailscale « $NOM »"
-install -m 644 "$HERE/tailscale-jeux.service" /etc/systemd/system/
-systemctl daemon-reload
+# Relancé seulement s'il a changé ou s'il est arrêté : un redémarrage coupe les parties en cours de tous les jeux.
+if ! cmp -s "$HERE/tailscale-jeux.service" /etc/systemd/system/tailscale-jeux.service; then
+  install -m 644 "$HERE/tailscale-jeux.service" /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl stop tailscale-jeux
+fi
 systemctl enable -q tailscale-jeux
-systemctl restart tailscale-jeux || die "le deuxième Tailscale ne démarre pas (journalctl -u tailscale-jeux -n 20)"
+systemctl start tailscale-jeux || die "le deuxième Tailscale ne démarre pas (journalctl -u tailscale-jeux -n 20)"
 etat() { ts status --json 2> /dev/null | /usr/bin/node -p 'const s = JSON.parse(require("fs").readFileSync(0, "utf8")); s[process.argv[1]] ?? s.Self?.[process.argv[1]] ?? ""' "$1"; }
 for _ in $(seq 1 15); do case $(etat BackendState) in Running | NeedsLogin | Stopped) break ;; esac; sleep 1; done
 if [ "$(etat BackendState)" != Running ]; then

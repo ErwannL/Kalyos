@@ -135,7 +135,8 @@ for j in deep-sweep octorail tuer-hier; do attendu "$(page "https://$G:10000/$j/
 attendu "$(page "https://$G:10000/deep-sweep/jouer/")" "302 https://$J/deep-sweep/jouer/"
 attendu "$(page "https://$J/ghostline")" "308 https://$J/ghostline/"
 attendu "$(page "https://$J/")" "302 https://$G/"
-attendu "$(page "https://$J/absent")" "404 "
+attendu "$(page "https://$J/ascendrya")" "302 https://$G/jeux/ascendrya"
+for u in ascendrya/ favicon.ico; do attendu "$(page "https://$J/$u")" "404 "; done
 # Une page ouverte avant le changement continue de marcher à l'ancienne adresse.
 for u in api/info game.js tuer-hier/api/info deep-sweep/ octorail/; do attendu "$(get "https://$G:10000/$u")" "200 "; done
 curl -fs --resolve "$J:443:127.0.0.1" "https://$J/tuer-hier/api/info" | grep -q '"ip":"203.0.113.7"' || die "adresse du joueur perdue"
@@ -151,7 +152,9 @@ if [ -n "$NAVIGATEUR" ]; then step "Dans un navigateur : progression recopiée";
 
 step "Installation relancée : rien ne change, un lien modifié dans l'admin est gardé"
 runuser -u kalyos -- node --disable-warning=ExperimentalWarning -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec("UPDATE games SET external_url = \x27https://exemple.fr/\x27 WHERE slug = \x27octorail\x27")' /srv/kalyos/data/kalyos.db
+avant=$(systemctl show -p MainPID --value tailscale-jeux)
 bash "$HERE/install.sh" > /dev/null
+[ "$(systemctl show -p MainPID --value tailscale-jeux)" = "$avant" ] || die "deuxième tailscaled redémarré pour rien"
 [ "$(funnel)" = "/ http://127.0.0.1:8797" ] || die "ancienne adresse : $(funnel)"
 liens | grep -q "octorail https://exemple.fr/" || die "lien de l'admin écrasé"
 

@@ -107,6 +107,12 @@ Internet -> Funnel de « kalyos » (443)        -> tailscale-jeux.service -> Cad
 Internet -> Funnel de « games » (10000), ancienne adresse -> Caddy 127.0.0.1:8797 : renvoie les pages vers la nouvelle
 ```
 
+**Règle : tout jeu, présent ou futur, est à `/<slug>`.** Un nouveau jeu hébergé ici : son site ou son serveur sur le prochain port local
+libre, sous le sous-dossier `/<slug>/`, une ligne `import sous-dossier <slug> <port>` dans `jeux/jeux.caddy`, puis relancer
+`jeux/install.sh` (ni Tailscale ni nouveau port public à toucher). Un jeu hébergé ailleurs n'a rien à installer : `/ascendrya` passe par
+`/jeux/ascendrya` du portail, qui mène au lien de sa carte. Les jeux partagent une origine, donc leur place dans le navigateur
+(environ 5 Mo de `localStorage` pour tous) et leurs données : préfixer ses clés, garder le lourd dans IndexedDB.
+
 **Progression des joueurs.** Elle est dans leur navigateur, liée à l'adresse. À la première visite d'un jeu, une page d'attente
 (`jeux/demenagement/arrivee.html`) ouvre l'ancienne adresse dans un cadre invisible, recopie ce qu'elle garde, puis lance le jeu.
 Elle ne remplace jamais ce qui existe déjà, et n'efface rien à l'ancienne adresse. Elle dépend du port 10000 : le garder ouvert tant

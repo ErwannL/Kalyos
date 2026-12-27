@@ -9,6 +9,12 @@
 		header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
 	}
 }
+(sous-dossier) {
+	@{args.0} path /{args.0} /{args.0}/*
+	handle @{args.0} {
+		import jeu {args.1}
+	}
+}
 
 http://:8796 {
 	bind 127.0.0.1
@@ -51,20 +57,16 @@ http://:8796 {
 		handle /ws {
 			import jeu 8792
 		}
-		@deep-sweep path /deep-sweep /deep-sweep/*
-		handle @deep-sweep {
-			import jeu 8793
-		}
-		@octorail path /octorail /octorail/*
-		handle @octorail {
-			import jeu 8794
-		}
-		@tuer-hier path /tuer-hier /tuer-hier/*
-		handle @tuer-hier {
-			import jeu 8795
-		}
+		# Un jeu de plus : une ligne ici, avec son port local, puis relancer install.sh.
+		import sous-dossier deep-sweep 8793
+		import sous-dossier octorail 8794
+		import sous-dossier tuer-hier 8795
 
 		redir / https://games.unicorn-geological.ts.net/ 302
+		# Un jeu hébergé ailleurs (/ascendrya) : le portail connaît son site, et ramène à l'accueil si le jeu n'existe pas. Seulement
+		# sans barre finale : une carte qui mènerait à un sous-dossier pas encore installé ici tournerait sinon en rond.
+		@ailleurs path_regexp ^/[a-z0-9-]+$
+		redir @ailleurs https://games.unicorn-geological.ts.net/jeux{path} 302
 		respond 404
 	}
 }
@@ -102,18 +104,9 @@ http://:8797 {
 		}
 
 		# Le reste (scripts, API, salons) répond toujours ici, pour les pages ouvertes avant le changement.
-		@deep-sweep path /deep-sweep /deep-sweep/*
-		handle @deep-sweep {
-			import jeu 8793
-		}
-		@octorail path /octorail /octorail/*
-		handle @octorail {
-			import jeu 8794
-		}
-		@tuer-hier path /tuer-hier /tuer-hier/*
-		handle @tuer-hier {
-			import jeu 8795
-		}
+		import sous-dossier deep-sweep 8793
+		import sous-dossier octorail 8794
+		import sous-dossier tuer-hier 8795
 		handle {
 			import jeu 8792
 		}
