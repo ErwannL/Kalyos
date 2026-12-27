@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 export const ROLES = ["owner", "editor"] as const;
 export type Role = (typeof ROLES)[number];
@@ -66,6 +66,19 @@ export const media = sqliteTable("media", {
   uploadedBy: text("uploaded_by").references(() => users.id, { onDelete: "set null" }),
 });
 
+// Dossiers de jeux : ils rangent l'accueil et la page « Tous les jeux » (6 éléments au plus par niveau, voir src/lib/content/tree.ts).
+// `sort_order` est commun aux jeux et aux dossiers d'un même niveau.
+export const gameFolders = sqliteTable("game_folders", {
+  id: text("id").primaryKey(),
+  // Sert d'ancre et de paramètre (`/jeux#<slug>`, `/?dossier=<slug>`) : l'adresse d'un jeu ne contient jamais son dossier.
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  // Dossier parent ; `null` : accueil. Un dossier qui en contient un autre ne peut pas être supprimé.
+  parentId: text("parent_id").references((): AnySQLiteColumn => gameFolders.id, { onDelete: "restrict" }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const games = sqliteTable(
   "games",
   {
@@ -88,6 +101,8 @@ export const games = sqliteTable(
     // Jeu provisoire dont le contenu reste à définir.
     placeholder: integer("placeholder", { mode: "boolean" }).notNull().default(false),
     published: integer("published", { mode: "boolean" }).notNull().default(false),
+    // Dossier du jeu ; `null` : accueil.
+    folderId: text("folder_id").references(() => gameFolders.id, { onDelete: "set null" }),
     sortOrder: integer("sort_order").notNull().default(0),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -155,6 +170,7 @@ export const pressGames = sqliteTable("press_games", {
 export type PressSettings = typeof pressSettings.$inferSelect;
 
 export type Game = typeof games.$inferSelect;
+export type GameFolder = typeof gameFolders.$inferSelect;
 export type Release = typeof releases.$inferSelect;
 export type Page = typeof pages.$inferSelect;
 export type Media = typeof media.$inferSelect;
