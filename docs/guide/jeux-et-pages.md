@@ -20,7 +20,7 @@ Un dossier se renomme et se range ailleurs avec **Éditer** ; son adresse, calcu
 | Champ | À savoir |
 |---|---|
 | Nom | |
-| Slug (minuscules, chiffres, tirets) | Identifiant du jeu (API, ancienne adresse `/jeux/<slug>` redirigée vers le site du projet). Unique, certains slugs sont réservés. |
+| Slug (minuscules, chiffres, tirets) | Identifiant du jeu (API, adresse de sa fiche, `/jeux/<slug>`). Unique, certains slugs sont réservés. |
 | Accroche | Obligatoire, 300 caractères au plus |
 | Description | Markdown ; le HTML brut est affiché comme du texte, pas interprété |
 | Dossier | **Accueil**, ou un dossier (avec son chemin, par exemple « Action / Arène »). Un jeu qui change de dossier se place à la fin |
@@ -33,7 +33,7 @@ Un dossier se renomme et se range ailleurs avec **Éditer** ; son adresse, calcu
 | Jeu provisoire (affiche « Bientôt dévoilé ») | Pour annoncer un projet avant son contenu ; plus aucun jeu du seed n'est provisoire |
 | Publié | Un jeu non publié n'existe pas pour le public (404) |
 
-Cliquez sur **Créer le jeu**. Un jeu publié apparaît dans le cube de l'accueil (`/`) et sur `/presse`. Kalyos n'a plus de page par jeu : le jeu renvoie à son **Lien externe** (son propre site) ; sans lien externe, il est affiché sans être cliquable. Les anciennes adresses `/jeux` et `/jeux/<slug>` redirigent vers ce site, ou vers l'accueil.
+Cliquez sur **Créer le jeu**. Un jeu publié apparaît dans le cube de l'accueil (`/`), dans « Tous les jeux » (`/jeux`) et sur `/presse`. Sa fiche, `/jeux/<slug>`, porte le bouton qui mène à son **Lien externe** (son propre site) ; sans lien externe, la fiche n'a pas de bouton. L'adresse d'un jeu inconnu ou dépublié renvoie à `/jeux`.
 
 Depuis **Éditer un jeu** vous accédez aussi à : **Succès**, **Classements** (voir [Joueurs et classements](joueurs-et-classements.md)), **Crashs** et au bloc **Crash reports et télémétrie** (clé d'ingestion, voir [Crashs](crashs.md)), ainsi qu'au bloc **Releases GitHub**.
 

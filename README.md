@@ -78,7 +78,8 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
 |---|---|
 | `/` | Cube de présentation (scène Three.js en mode `3d`, sections empilées en mode `lite`) : studio, jeux, presse, newsletter |
 | `/studio` | Page du studio |
-| `/jeux`, `/jeux/[slug]` | Plus de page : redirection **302** vers le site du projet (`externalUrl` du jeu), sinon vers l'accueil (`/` ou `/en`), y compris pour un slug inconnu. Route handler `src/app/jeux/[[...slug]]/route.ts`, logique dans `src/lib/content/game-links.ts` |
+| `/jeux` | Tous les jeux, rangés par dossier de l'accueil ; recherche et filtres à partir de 10 jeux (`src/lib/content/game-filter.ts`) |
+| `/jeux/[slug]` | Fiche d'un jeu : bouton vers son site (`externalUrl`), infos pratiques (`src/content/game-facts.ts`), version (`src/lib/game-updates`), classements. Slug inconnu ou non publié : redirection vers `/jeux` |
 | `/[slug]` | Pages éditoriales publiées (`studio`, `mentions-legales`, `confidentialite`, pages créées dans l'admin) |
 | `/media/[key]` | Fichiers téléversés (voir « Médias ») |
 | `/presse` | Espace presse (studio, jeux, kit de presse, contact), réglé dans `/admin/presse` |
@@ -269,7 +270,7 @@ Migration `drizzle/0004_*` : `cloud_saves`, `achievements`, `player_achievements
   cachés masqués), classements (meilleur score selon l'ordre `desc`/`asc`, rang, `around_me`, 30 scores/min/joueur, bornes min/max réglables par classement : 422 `score_out_of_range` hors bornes ; défaut 0 à 1 000 000 000). Écritures de sauvegarde limitées à `SAVE_WRITE_LIMIT_PER_MIN` (défaut 30) par minute, joueur et jeu.
   Détails dans [`docs/api-v1.md`](docs/api-v1.md) et [`openapi/v1.yaml`](openapi/v1.yaml).
 - Admin : `/admin/jeux/{id}/succes` et `/admin/jeux/{id}/classements` (créer, éditer ; supprimer : owner seulement).
-- Lecture via l'API (`/api/v1/games/{slug}/leaderboards/...`) : Kalyos n'affiche plus de page publique par jeu.
+- Lecture via l'API (`/api/v1/games/{slug}/leaderboards/...`) et sur la fiche du jeu (`/jeux/{slug}`).
 - SDK Unreal Engine 5 : [`sdk/unreal/KalyosSDK/`](sdk/unreal/KalyosSDK/README.md) (non compilé dans ce dépôt).
 
 ## Crash reports et télémétrie (carte 203)
@@ -624,7 +625,7 @@ consentement, date de consentement, jetons de confirmation et de désinscription
 `sub-email:` + hash de l'adresse) ; l'IP n'y vit que le temps de la fenêtre et ces lignes sont purgées au bout de 24 h.
 
 - **Formulaire** : `src/components/SubscribeForm.tsx`, sur l'accueil (newsletter). La préinscription à un jeu
-  passe par le site du projet (les pages `/jeux/[slug]` n'existent plus). E-mail + case de consentement non pré-cochée (texte : `src/lib/subscriptions/consent.ts`, versionné) + champ piège.
+  passe par le site du projet (les fiches `/jeux/[slug]` y renvoient). E-mail + case de consentement non pré-cochée (texte : `src/lib/subscriptions/consent.ts`, versionné) + champ piège.
   Server Action : zod, 10 demandes/h par IP de confiance (`TRUST_PROXY_HEADER`) et 3/h par adresse. Réponse identique que l'adresse
   existe ou non (pas d'énumération) ; une adresse déjà confirmée ne reçoit rien.
 - **Double opt-in** : e-mail avec lien `/abonnement/confirmer?token=…` (jeton aléatoire, valable 7 jours). `/abonnement/desinscrire?token=…`

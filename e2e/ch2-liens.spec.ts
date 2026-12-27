@@ -94,12 +94,17 @@ test("liens GitHub : refus sans audit accepté, import de rapports, bouton publi
   await page.goto("/?render=lite");
   await expect(page.getByRole("link", { name: new RegExp(`Voir le code de ${NAME}`) })).toHaveAttribute("href", `https://github.com/${REPO_ACCEPTE}`);
   await expect(page.getByRole("link", { name: new RegExp(`Voir le code de ${NAME}`) })).toHaveCount(1);
+  await page.goto(`/jeux/${SLUG}`);
+  await expect(page.getByRole("link", { name: `Voir le code de ${NAME} sur GitHub` })).toHaveAttribute("href", `https://github.com/${REPO_ACCEPTE}`);
 
   // Un refus arrive ensuite : le lien est désactivé et le bouton disparaît.
   await importReport(page, REPO_ACCEPTE, "refuse");
   await expect(page.getByRole("status")).toContainText("désactivé");
   await page.goto("/?render=lite");
   await expect(page.getByText(NAME)).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(`Voir le code de ${NAME}`) })).toHaveCount(0);
+  await page.goto(`/jeux/${SLUG}`);
+  await expect(page.getByRole("heading", { level: 1, name: NAME })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(`Voir le code de ${NAME}`) })).toHaveCount(0);
   // Nettoyage : le jeu dédié est supprimé, pour ne pas changer la grille des jeux vue par les autres specs (cube.spec).
   await page.goto("/admin/jeux");

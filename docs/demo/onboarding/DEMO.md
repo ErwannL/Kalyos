@@ -47,7 +47,7 @@ Les MP4 de ce dossier sont ces vidéos réencodées en H.264 (`ffmpeg -c:v libx2
 - **« Compléter votre profil » n'a pas de formulaire derrière.** `/compte` affiche le profil mais ne permet pas de le modifier.
   La case se coche quand le pseudo et l'adresse e-mail sont renseignés, ce qui est toujours le cas d'un compte créé sur le site.
   Elle devient utile pour un compte créé depuis un jeu (sans e-mail), mais le lien mène à une page sans formulaire d'édition.
-- **Pas de page par jeu.** Sur `main`, `/jeux` redirige vers le site externe de chaque jeu. Les étapes « projet » s'affichent
+- **Les étapes « projet » ne visent pas les fiches des jeux** (`/jeux/<slug>`). Elles s'affichent
   donc au centre de l'accueil (le panneau du cube 3D n'est pas surlignable), avec un lien vers le site du jeu quand il existe.
 - **Les liens GitHub audités du chapitre 2 ne sont pas encore décrits** : l'étape GitHub de la visite admin décrit la liaison
   telle qu'elle existe sur `main` (repo d'un jeu, releases automatiques). Le texte sera complété quand le chapitre 2 sera mergé.

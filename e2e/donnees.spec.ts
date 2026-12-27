@@ -166,7 +166,10 @@ test("admin crée succès et classement ; le joueur débloque, envoie un score ;
   expect(board.me).toEqual({ rank: 1, score: 4242 });
   expect(board.entries[0]).toMatchObject({ rank: 1, display_name: champion, score: 4242, is_me: true });
 
-  // Kalyos n'a plus de page publique par jeu (/jeux/... redirige vers le site du projet) : le classement public se lit
-  // par l'API, avec le pseudo et le score, jamais l'e-mail.
+  // Classement public, par l'API comme sur la fiche : le pseudo et le score, jamais l'e-mail.
   expect(JSON.stringify(board)).not.toContain(email);
+  await page.goto("/jeux/ascendrya");
+  const table = page.getByRole("table", { name: `Les 10 meilleurs : ${boardName}` });
+  await expect(table.getByRole("row", { name: new RegExp(`${champion}.*4242`) })).toBeVisible();
+  expect(await page.content()).not.toContain(email);
 });

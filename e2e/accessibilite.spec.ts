@@ -9,6 +9,8 @@ const PUBLIC_PAGES = [
   "/",
   "/studio",
   "/presse",
+  "/jeux",
+  "/jeux/ascendrya",
   "/confidentialite",
   "/mentions-legales",
   "/compte/connexion",
@@ -83,7 +85,7 @@ test.describe("accessibilité WCAG 2 A/AA (axe)", () => {
 
 test.describe("mobile 375×812 : pas de débordement horizontal", () => {
   test.use({ viewport: { width: 375, height: 812 } });
-  for (const path of ["/", "/studio", "/presse", "/compte/connexion"]) {
+  for (const path of ["/", "/studio", "/presse", "/jeux", "/jeux/ascendrya", "/compte/connexion"]) {
     test(path, async ({ page }) => {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
@@ -101,7 +103,7 @@ test("clavier : Tab atteint les liens de navigation et le formulaire de newslett
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   const reached = new Set<string>();
-  const wanted = ["Accueil", "Studio", "Presse", "Mon compte", "Adresse e-mail", "consent", "M'inscrire à la newsletter"];
+  const wanted = ["Accueil", "Jeux", "Studio", "Presse", "Mon compte", "Adresse e-mail", "consent", "M'inscrire à la newsletter"];
   for (let i = 0; i < 60 && reached.size < wanted.length; i++) {
     await page.keyboard.press("Tab");
     const info = await page.evaluate(() => {

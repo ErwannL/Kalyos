@@ -23,7 +23,7 @@ test("sans WebGL : mode lite, aucun canvas, aucune requête three", async ({ bas
     });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(baseURL ?? "http://localhost:3100");
+    await page.goto(baseURL ?? `http://localhost:${process.env.E2E_PORT ?? 3100}`);
     const hero = page.locator("[data-render-mode]");
     await expect(hero).toHaveAttribute("data-render-ready", "true");
     await expect(hero).toHaveAttribute("data-render-mode", "lite");
@@ -49,8 +49,7 @@ test("sans WebGL : mode lite, aucun canvas, aucune requête three", async ({ bas
 test("navigation accueil -> studio ; les jeux renvoient à leur propre site", async ({ page }) => {
   await page.goto("/?render=lite");
   const nav = page.getByRole("navigation", { name: "Navigation principale" });
-  // Kalyos n'est plus que le cube : plus d'entrée « Jeux » dans la navigation.
-  await expect(nav.getByRole("link", { name: "Jeux" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Jeux" })).toHaveAttribute("href", "/jeux");
   await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toHaveAttribute("href", "https://ascendrya.com/");
   await expect(page.getByRole("link", { name: /Lumiraw/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/lumiraw/");
   await expect(page.getByRole("link", { name: /Ghostline/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/ghostline/");
@@ -73,31 +72,6 @@ test("adresse courte d'un jeu : /ascendrya mène à son site, un nom inconnu res
   expect((await request.get("/inconnu", { maxRedirects: 0 })).status()).toBe(404);
 });
 
-test.describe("anciennes URL /jeux : redirection 302, jamais de 404", () => {
-  const cases: [string, string][] = [
-    ["/jeux/ascendrya", "https://ascendrya.com/"],
-    ["/jeux/lumiraw", "https://kalyos.unicorn-geological.ts.net/lumiraw/"],
-    ["/en/jeux/ascendrya", "https://ascendrya.com/"],
-    ["/jeux", "/"],
-    ["/jeux/ghostline", "https://kalyos.unicorn-geological.ts.net/ghostline/"],
-    ["/jeux/deep-sweep", "https://kalyos.unicorn-geological.ts.net/deep-sweep/"],
-    ["/jeux/octorail", "https://kalyos.unicorn-geological.ts.net/octorail/"],
-    ["/jeux/tuer-hier", "https://kalyos.unicorn-geological.ts.net/tuer-hier/"],
-    ["/jeux/projet-6", "/"], // ancienne carte provisoire
-    ["/jeux/inconnu", "/"],
-    ["/en/jeux", "/en"],
-    ["/en/jeux/projet-6", "/en"],
-    ["/en/jeux/inconnu", "/en"],
-  ];
-  for (const [path, target] of cases) {
-    test(`${path} -> ${target}`, async ({ request }) => {
-      const res = await request.get(path, { maxRedirects: 0 });
-      expect(res.status()).toBe(302);
-      expect(res.headers()["location"]).toBe(target);
-    });
-  }
-});
-
 test("pages légales accessibles depuis le pied de page", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("contentinfo").getByRole("link", { name: "Mentions légales" }).click();
@@ -116,4 +90,6 @@ test("navigation clavier : lien d'évitement puis navigation", async ({ page }) 
   await expect(
     page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Accueil" }),
   ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Jeux" })).toBeFocused();
 });

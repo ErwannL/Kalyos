@@ -97,10 +97,10 @@ test("démo Kalyos : parcours public puis parcours admin", async ({ page, browse
   await expect(page.locator("main h1").first()).toBeVisible(); // titre saisi dans l'admin (contenu du seed), pas un texte d'interface
   await shot(page, "studio");
 
-  // Kalyos n'a plus de page par jeu : l'ancienne adresse redirige (302) vers le site du projet.
-  const legacy = await request.get("/jeux/ascendrya", { maxRedirects: 0 });
-  expect(legacy.status()).toBe(302);
-  expect(legacy.headers()["location"]).toBe("https://ascendrya.com/");
+  // Fiche d'un jeu : elle mène à son site.
+  await page.goto("/jeux/ascendrya");
+  await expect(page.getByRole("link", { name: fr.games.gameSite })).toHaveAttribute("href", "https://ascendrya.com/");
+  await shot(page, "fiche-ascendrya");
 
   // Espace presse public (avant que l'admin ne le remplisse : aucun contact, pas de kit).
   await page.goto("/presse");

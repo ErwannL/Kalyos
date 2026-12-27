@@ -145,7 +145,7 @@ Les succès sont créés dans l'admin (`/admin/jeux/{id}/succes`). Clé : `^[a-z
 - Envoi de scores : **30 par minute et par joueur** (429 `rate_limited` avec `Retry-After`).
 
 Les classements sont créés dans l'admin (`/admin/jeux/{id}/classements`) ; le top 10 de chacun se lit par l'API
-(Kalyos n'a plus de page publique par jeu).
+et il s'affiche sur la fiche du jeu (`/jeux/<slug>`).
 
 ### Télémétrie : `POST /api/v1/games/{slug}/telemetry`
 
