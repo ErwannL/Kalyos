@@ -101,7 +101,7 @@ const Passage = (() => {
   function tourner() { const f = $('fondu'); if (f?.animate) suivre(f.animate([{ opacity: 1 }, { opacity: 1, offset: .25 }, { opacity: 0 }], { duration: calme() ? 120 : 300 })); }
 
   // Secours : tout ce qui couvre l'image s'en va, même si une animation n'a jamais fini ou si aucune image n'a été dessinée
-  function liberer() { attente.length = 0; frais = false; for (const a of [...vives]) try { a.cancel(); } catch { /* déjà finie */ } vives.clear(); if (V) { tour++; V.d.hidden = true; V.rideau = false; V.rn = (V.rn || 0) + 1; if (V.r) { V.r.hidden = true; V.r.className = ''; } } const f = $('fondu'); f?.getAnimations?.().forEach(a => a.cancel()); if (f) f.style.opacity = ''; const L = $('load'); if (L) { L.passe = (L.passe || 0) + 1; L.hidden = true; L.classList.remove('part', 'va'); } }
+  function liberer() { attente.length = 0; frais = false; for (const a of [...vives]) try { a.cancel(); } catch { /* déjà finie */ } vives.clear(); if (S) S.p.replaceChildren(); /* sortie d'écran annulée : sans ceci, l'ancien panneau restait affiché pendant la course */ if (V) { tour++; V.d.hidden = true; V.rideau = false; V.rn = (V.rn || 0) + 1; if (V.r) { V.r.hidden = true; V.r.className = ''; } } const f = $('fondu'); f?.getAnimations?.().forEach(a => a.cancel()); if (f) f.style.opacity = ''; const L = $('load'); if (L) { L.passe = (L.passe || 0) + 1; L.hidden = true; L.classList.remove('part', 'va'); } }
 
   return { init, liberer, volet, fondre, rideau, image, presser, quitterEcran, voile, sortir, entrer, lever, couvrir, reflet, tourner, get couvert() { return couvert(); } };
 })();
