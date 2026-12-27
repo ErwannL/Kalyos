@@ -373,7 +373,7 @@ export function drawFolderPanel(canvas: HTMLCanvasElement, spec: FolderPanelSpec
   c.font = nameFont(72);
   fitFont(c, nameFont, widestWord(c, spec.name), 72, 40, max);
   const name = wrapLines(measure, spec.name, max, 3);
-  name.forEach((l, i) => c.fillText(l, pad, top + 140 + i * 70));
+  name.forEach((l, i) => c.fillText(l, pad, top + 158 + i * 70));
   // Liste du contenu calée en bas, au-dessus de la flèche.
   const rows = spec.items.slice(0, 6);
   const y0 = H - 92 - (rows.length - 1) * 38;
@@ -416,7 +416,7 @@ export function drawCompactFolderPanel(
   const nameFont = (px: number) => `italic 900 ${px}px ${f.display}`;
   // Un nom long passe sur deux lignes : il reste la place au-dessus des cases.
   fitFont(c, nameFont, spec.name, 20 * k, 14 * k, max);
-  wrapLines(measure, spec.name, max, 2).forEach((l, i) => c.fillText(l, pad, top + (29 + i * 13) * k));
+  wrapLines(measure, spec.name, max, 2).forEach((l, i) => c.fillText(l, pad, top + (32 + i * 14) * k));
   const cellW = 20 * k;
   const cellH = 9 * k;
   for (let i = 0; i < 6; i++) {

@@ -854,6 +854,10 @@ h2.level-title ~ .level-count {
   padding-bottom: 0.35rem;
 }
 
+.games-all {
+  margin-top: var(--s-5);
+}
+
 /* Dans un dossier, le numéro de section se glisserait entre le retour et le nom. */
 .numbered .level-back ~ h2.level-title::before {
   content: none;
@@ -1740,6 +1744,7 @@ html[data-capture="1"] *::after {
 /* ---------- Finition mobile et accessibilité : cibles tactiles ≥ 44 px ---------- */
 .nav-list a {
   min-width: 44px;
+  justify-content: center;
 }
 
 .brand,
@@ -2159,10 +2164,17 @@ button,
 }
 
 .fiche-trail a {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  min-width: 44px;
   min-height: 44px;
+}
+
+/* Cible élargie sans écarter les séparateurs. */
+.fiche-trail a::after {
+  content: "";
+  position: absolute;
+  inset: 0 -0.5rem;
 }
 
 .fiche-hero {

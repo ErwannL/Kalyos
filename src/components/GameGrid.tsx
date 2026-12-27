@@ -140,7 +140,7 @@ export default function GameGrid({
               </li>
             ))}
           </ul>
-          <p>
+          <p className="games-all">
             <Link className="btn btn-primary" href={localizePath(lang, "/jeux")}>
               {t.home.level.seeAll(total)}
             </Link>
