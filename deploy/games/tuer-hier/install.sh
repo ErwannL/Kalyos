@@ -16,7 +16,7 @@ FUNNEL_PORT=10000   # partagé : Ghostline sur « / », Deep Sweep sur /deep-swe
 SITE=https://games.unicorn-geological.ts.net:$FUNNEL_PORT/tuer-hier/
 # Adresse commune des jeux en place (../jeux/install.sh) : elle mène déjà ici, Tailscale n'est plus à régler jeu par jeu.
 JEUX=non
-[ ! -f /etc/caddy/sites/jeux.caddy ] || { JEUX=oui; SITE=https://jeux.unicorn-geological.ts.net/tuer-hier/; }
+[ ! -f /etc/caddy/sites/jeux.caddy ] || { JEUX=oui; SITE=https://kalyos.unicorn-geological.ts.net/tuer-hier/; }
 KALYOS_DB=/srv/kalyos/data/kalyos.db
 
 die() { echo "install : $1" >&2; exit 1; }

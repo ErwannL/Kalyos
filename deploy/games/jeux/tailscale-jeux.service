@@ -1,5 +1,5 @@
 [Unit]
-Description=Deuxième appareil Tailscale du serveur, « jeux » : adresse publique des jeux, sans port
+Description=Deuxième appareil Tailscale du serveur, « kalyos » : adresse publique des jeux, sans port
 After=network-online.target caddy.service
 Wants=network-online.target
 # Un arrêt du Tailscale principal (tailscaled.service, appareil « games ») ne touche pas celui-ci, et inversement.

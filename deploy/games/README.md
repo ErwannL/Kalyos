@@ -8,10 +8,10 @@ renvoie vers les projets :
 | Kalyos (portail) | https://games.unicorn-geological.ts.net | `kalyos.service` (Next.js, 127.0.0.1:3100) |
 | Ascendrya (projet 1) | https://ascendrya.com | `idle-rpg.service` (127.0.0.1:8787) via Caddy, ports 80/443 de la Freebox |
 | Lumiraw (projet 2) | https://games.unicorn-geological.ts.net:8443 | Caddy (site statique, 127.0.0.1:8790), voir le dépôt Manga `deploy/games/` |
-| Ghostline (projet 3) | https://jeux.unicorn-geological.ts.net/ghostline/ | `ghostline.service` (Node, 127.0.0.1:8792), voir « Ghostline » plus bas |
-| Deep Sweep (projet 4) | https://jeux.unicorn-geological.ts.net/deep-sweep/ | Caddy (site statique, 127.0.0.1:8793), voir « Deep Sweep » plus bas |
-| OCTORAIL (projet 5) | https://jeux.unicorn-geological.ts.net/octorail/ | Caddy (site statique, 127.0.0.1:8794), voir « OCTORAIL » plus bas |
-| TUER HIER (projet 6) | https://jeux.unicorn-geological.ts.net/tuer-hier/ | `tuer-hier.service` (Node, 127.0.0.1:8795), voir « TUER HIER » plus bas |
+| Ghostline (projet 3) | https://kalyos.unicorn-geological.ts.net/ghostline/ | `ghostline.service` (Node, 127.0.0.1:8792), voir « Ghostline » plus bas |
+| Deep Sweep (projet 4) | https://kalyos.unicorn-geological.ts.net/deep-sweep/ | Caddy (site statique, 127.0.0.1:8793), voir « Deep Sweep » plus bas |
+| OCTORAIL (projet 5) | https://kalyos.unicorn-geological.ts.net/octorail/ | Caddy (site statique, 127.0.0.1:8794), voir « OCTORAIL » plus bas |
+| TUER HIER (projet 6) | https://kalyos.unicorn-geological.ts.net/tuer-hier/ | `tuer-hier.service` (Node, 127.0.0.1:8795), voir « TUER HIER » plus bas |
 
 Les quatre jeux partagent une adresse sans port, voir « Adresse des jeux » plus bas. Lumiraw garde le port 8443 : les extensions
 déjà installées appellent cette adresse.
@@ -95,17 +95,23 @@ sudo runuser -u kalyos -- bash -c 'cd /srv/kalyos/app && set -a && . /etc/kalyos
 
 ## Adresse des jeux
 
-`https://jeux.unicorn-geological.ts.net/<jeu>/`, sans port. Le Funnel n'accepte que les ports 443, 8443 et 10000 d'un appareil, et
-le 443 de `games` est à Kalyos. Les jeux ont donc leur propre nom : un deuxième appareil Tailscale, « jeux », sur la même machine.
-Ne pas les mettre dans un sous-dossier de Kalyos : pour un navigateur, même nom veut dire même site, et une faille dans un jeu
-pourrait alors agir dans l'admin avec la session ouverte.
+`https://kalyos.unicorn-geological.ts.net/<jeu>/`, sans port. Le Funnel n'accepte que les ports 443, 8443 et 10000 d'un appareil, et
+le 443 de `games` est à Kalyos. Les jeux ont donc leur propre nom : un deuxième appareil Tailscale, « kalyos », sur la même machine.
+Malgré ce nom, il ne sert que les jeux : le portail et son admin restent sur `games`, et la racine y renvoie. Ne pas y mettre l'admin :
+pour un navigateur, même nom veut dire même site, et une faille dans un jeu pourrait alors agir dans l'admin avec la session ouverte.
 
 ```
-Internet -> Funnel de « jeux » (443)          -> tailscale-jeux.service -> Caddy 127.0.0.1:8796 (jeux/jeux.caddy)
+Internet -> Funnel de « kalyos » (443)        -> tailscale-jeux.service -> Caddy 127.0.0.1:8796 (jeux/jeux.caddy)
                                                    /ghostline/, /ws -> 8792    /deep-sweep/ -> 8793
                                                    /octorail/       -> 8794    /tuer-hier/  -> 8795
 Internet -> Funnel de « games » (10000), ancienne adresse -> Caddy 127.0.0.1:8797 : renvoie les pages vers la nouvelle
 ```
+
+**Règle : tout jeu, présent ou futur, est à `/<slug>`.** Un nouveau jeu hébergé ici : son site ou son serveur sur le prochain port local
+libre, sous le sous-dossier `/<slug>/`, une ligne `import sous-dossier <slug> <port>` dans `jeux/jeux.caddy`, puis relancer
+`jeux/install.sh` (ni Tailscale ni nouveau port public à toucher). Un jeu hébergé ailleurs n'a rien à installer : `/ascendrya` passe par
+`/jeux/ascendrya` du portail, qui mène au lien de sa carte. Les jeux partagent une origine, donc leur place dans le navigateur
+(environ 5 Mo de `localStorage` pour tous) et leurs données : préfixer ses clés, garder le lourd dans IndexedDB.
 
 **Progression des joueurs.** Elle est dans leur navigateur, liée à l'adresse. À la première visite d'un jeu, une page d'attente
 (`jeux/demenagement/arrivee.html`) ouvre l'ancienne adresse dans un cadre invisible, recopie ce qu'elle garde, puis lance le jeu.
@@ -123,8 +129,8 @@ Les quatre jeux déjà installés, puis :
 cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/jeux/install.sh
 ```
 
-Le script affiche un lien Tailscale à ouvrir une fois pour ajouter l'appareil « jeux ». Ensuite, dans
-[la liste des appareils](https://login.tailscale.com/admin/machines), « jeux », menu « … », « Disable key expiry » : sinon l'adresse
+Le script affiche un lien Tailscale à ouvrir une fois pour ajouter l'appareil « kalyos ». Ensuite, dans
+[la liste des appareils](https://login.tailscale.com/admin/machines), « kalyos », menu « … », « Disable key expiry » : sinon l'adresse
 s'arrête au bout de quelques mois. L'ancienne adresse et les cartes de Kalyos ne changent qu'après avoir vérifié les quatre jeux
 depuis Internet. Relançable sans risque ; à relancer si `deploy/games/jeux/` change.
 
@@ -136,7 +142,7 @@ Retour en arrière : la même commande avec `--retour`. Ce que les joueurs ont f
 
 ```sh
 journalctl -u tailscale-jeux -u caddy                                       # journaux
-sudo tailscale --socket=/run/tailscale-jeux/tailscaled.sock status          # l'appareil « jeux »
+sudo tailscale --socket=/run/tailscale-jeux/tailscaled.sock status          # l'appareil « kalyos »
 sudo tailscale --socket=/run/tailscale-jeux/tailscaled.sock funnel status   # son adresse publique
 ```
 
@@ -383,7 +389,7 @@ journalctl -u tuer-hier -u tuer-hier-update                                 # jo
 curl http://127.0.0.1:8795/tuer-hier/api/info                               # salons et joueurs en ce moment
 sudo systemctl start tuer-hier-update                                       # vérifier tout de suite
 sudo /usr/local/sbin/tuer-hier-update --force                               # sans attendre la fin des parties, ou réessayer une version refusée
-node deploy/games/tuer-hier/smoke.mjs https://jeux.unicorn-geological.ts.net/tuer-hier/   # essai complet, ne laisse rien derrière lui
+node deploy/games/tuer-hier/smoke.mjs https://kalyos.unicorn-geological.ts.net/tuer-hier/   # essai complet, ne laisse rien derrière lui
 ```
 
 Retirer le jeu : masquer la carte dans `/admin/jeux`, puis (Ghostline, Deep Sweep et OCTORAIL gardent leur adresse) :

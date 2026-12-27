@@ -1,14 +1,14 @@
 #!/bin/bash
 # Adresse commune des jeux, sans port, sur le serveur games (voir ../README.md, « Adresse des jeux ») :
 #   cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/jeux/install.sh
-# https://jeux.unicorn-geological.ts.net/{ghostline,deep-sweep,octorail,tuer-hier}/ : deuxième appareil Tailscale « jeux » sur la même
+# https://kalyos.unicorn-geological.ts.net/{ghostline,deep-sweep,octorail,tuer-hier}/ : deuxième appareil Tailscale « kalyos » sur la même
 # machine, devant le Caddy déjà en place. L'ancienne adresse (games, port 10000) renvoie ensuite vers la nouvelle.
 # Dans l'ordre : rien n'est changé à l'ancienne adresse tant que la nouvelle ne sert pas les quatre jeux depuis Internet.
 # Relançable sans risque. Retour en arrière : la même commande avec --retour.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd /
-NOM=jeux
+NOM=kalyos
 DOMAINE=unicorn-geological.ts.net
 NOUVELLE=https://$NOM.$DOMAINE
 ANCIENNE=https://games.$DOMAINE:10000
@@ -16,6 +16,7 @@ CADDYFILE=/etc/caddy/Caddyfile
 CADDY_SITE=/etc/caddy/sites/jeux.caddy
 FICHIERS=/srv/jeux
 KALYOS_DB=/srv/kalyos/data/kalyos.db
+RENOMMAGE=${JEUX_RENAME_TRIES:-30}
 ESSAIS=${JEUX_PUBLIC_TRIES:-120}   # le nom d'un nouvel appareil met jusqu'à 10 minutes à être connu partout
 
 die() { echo "install : $1" >&2; exit 1; }
@@ -92,10 +93,14 @@ trap - EXIT
 rm -r "$before"
 
 echo "2/5 Appareil Tailscale « $NOM »"
-install -m 644 "$HERE/tailscale-jeux.service" /etc/systemd/system/
-systemctl daemon-reload
+# Relancé seulement s'il a changé ou s'il est arrêté : un redémarrage coupe les parties en cours de tous les jeux.
+if ! cmp -s "$HERE/tailscale-jeux.service" /etc/systemd/system/tailscale-jeux.service; then
+  install -m 644 "$HERE/tailscale-jeux.service" /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl stop tailscale-jeux
+fi
 systemctl enable -q tailscale-jeux
-systemctl restart tailscale-jeux || die "le deuxième Tailscale ne démarre pas (journalctl -u tailscale-jeux -n 20)"
+systemctl start tailscale-jeux || die "le deuxième Tailscale ne démarre pas (journalctl -u tailscale-jeux -n 20)"
 etat() { ts status --json 2> /dev/null | /usr/bin/node -p 'const s = JSON.parse(require("fs").readFileSync(0, "utf8")); s[process.argv[1]] ?? s.Self?.[process.argv[1]] ?? ""' "$1"; }
 for _ in $(seq 1 15); do case $(etat BackendState) in Running | NeedsLogin | Stopped) break ;; esac; sleep 1; done
 if [ "$(etat BackendState)" != Running ]; then
@@ -103,6 +108,10 @@ if [ "$(etat BackendState)" != Running ]; then
   ts up --hostname="$NOM" --accept-dns=false --timeout=10m || die "appareil non validé à temps : relance la même commande. L'ancienne adresse n'a pas changé"
 fi
 nom=$(etat DNSName)
+if [ "$nom" != "$NOM.$DOMAINE." ]; then   # validé sous un autre nom : renommé, puis le temps que Tailscale le confirme
+  ts set --hostname="$NOM"
+  for _ in $(seq 1 "$RENOMMAGE"); do nom=$(etat DNSName); [ "$nom" != "$NOM.$DOMAINE." ] || break; sleep 1; done
+fi
 [ "$nom" = "$NOM.$DOMAINE." ] || die "l'appareil s'appelle « $nom » au lieu de « $NOM.$DOMAINE. » : renomme-le dans https://login.tailscale.com/admin/machines puis relance. L'ancienne adresse n'a pas changé"
 
 echo "3/5 Adresse publique ($NOUVELLE)"

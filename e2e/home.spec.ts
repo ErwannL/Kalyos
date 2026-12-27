@@ -53,10 +53,10 @@ test("navigation accueil -> studio ; les jeux renvoient à leur propre site", as
   await expect(nav.getByRole("link", { name: "Jeux" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toHaveAttribute("href", "https://ascendrya.com/");
   await expect(page.getByRole("link", { name: /Lumiraw/ }).first()).toHaveAttribute("href", "https://games.unicorn-geological.ts.net:8443/");
-  await expect(page.getByRole("link", { name: /Ghostline/ }).first()).toHaveAttribute("href", "https://jeux.unicorn-geological.ts.net/ghostline/");
-  await expect(page.getByRole("link", { name: /Deep Sweep/ }).first()).toHaveAttribute("href", "https://jeux.unicorn-geological.ts.net/deep-sweep/");
-  await expect(page.getByRole("link", { name: /Octorail/ }).first()).toHaveAttribute("href", "https://jeux.unicorn-geological.ts.net/octorail/");
-  await expect(page.getByRole("link", { name: /Tuer Hier/ }).first()).toHaveAttribute("href", "https://jeux.unicorn-geological.ts.net/tuer-hier/");
+  await expect(page.getByRole("link", { name: /Ghostline/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/ghostline/");
+  await expect(page.getByRole("link", { name: /Deep Sweep/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/deep-sweep/");
+  await expect(page.getByRole("link", { name: /Octorail/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/octorail/");
+  await expect(page.getByRole("link", { name: /Tuer Hier/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/tuer-hier/");
   // Plus de carte provisoire dans le catalogue.
   await expect(page.getByText(/Projet \d|Bientôt dévoilé/)).toHaveCount(0);
   await nav.getByRole("link", { name: "Studio" }).click();
@@ -70,10 +70,10 @@ test.describe("anciennes URL /jeux : redirection 302, jamais de 404", () => {
     ["/jeux/lumiraw", "https://games.unicorn-geological.ts.net:8443/"],
     ["/en/jeux/ascendrya", "https://ascendrya.com/"],
     ["/jeux", "/"],
-    ["/jeux/ghostline", "https://jeux.unicorn-geological.ts.net/ghostline/"],
-    ["/jeux/deep-sweep", "https://jeux.unicorn-geological.ts.net/deep-sweep/"],
-    ["/jeux/octorail", "https://jeux.unicorn-geological.ts.net/octorail/"],
-    ["/jeux/tuer-hier", "https://jeux.unicorn-geological.ts.net/tuer-hier/"],
+    ["/jeux/ghostline", "https://kalyos.unicorn-geological.ts.net/ghostline/"],
+    ["/jeux/deep-sweep", "https://kalyos.unicorn-geological.ts.net/deep-sweep/"],
+    ["/jeux/octorail", "https://kalyos.unicorn-geological.ts.net/octorail/"],
+    ["/jeux/tuer-hier", "https://kalyos.unicorn-geological.ts.net/tuer-hier/"],
     ["/jeux/projet-6", "/"], // ancienne carte provisoire
     ["/jeux/inconnu", "/"],
     ["/en/jeux", "/en"],

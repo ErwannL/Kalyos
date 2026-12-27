@@ -13,12 +13,18 @@ KALYOS_SEED=$(realpath "${1:?base Kalyos}")
 NAVIGATEUR=${2:-}
 W=$(mktemp -d /srv/essai.XXXXXX)
 chmod 755 "$W"
-J=jeux.unicorn-geological.ts.net
+J=kalyos.unicorn-geological.ts.net
 G=games.unicorn-geological.ts.net
-export JEUX_PUBLIC_IP=127.0.0.1 JEUX_PUBLIC_TRIES=1
+export JEUX_PUBLIC_IP=127.0.0.1 JEUX_PUBLIC_TRIES=1 JEUX_RENAME_TRIES=2
 F=/run/faux-tailscale.json
 step() { echo; echo "== $*"; }
-die() { echo "ÉCHEC : $*"; journalctl -u caddy -u tailscale-jeux -n 40 -o cat --no-pager || true; exit 1; }
+die() {
+  echo "ÉCHEC : $*"
+  journalctl -u caddy -u tailscale-jeux -n 40 -o cat --no-pager || true
+  # Le décor d'essai à part, avec les ports tenus : un frontal qui ne démarre pas ne disait pas pourquoi.
+  journalctl -u 'essai-*' -n 40 --no-pager || true; ss -ltnp || true
+  exit 1
+}
 refuse() { bash "$HERE/install.sh" "$@" && die "install.sh aurait dû refuser"; [ "$(funnel)" = "$AVANT" ] || die "ancienne adresse changée : $(funnel)"; [ "$(liens)" = "$LIENS" ] || die "liens changés"; }
 funnel() { node -p 'const h = JSON.parse(require("fs").readFileSync(process.argv[1])).games; Object.keys(h).sort().map((k) => k + " " + h[k]).join(", ")' $F; }
 liens() { runuser -u kalyos -- node --disable-warning=ExperimentalWarning -p 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).prepare("SELECT slug || char(32) || external_url AS c FROM games WHERE slug IN (\x27ghostline\x27, \x27deep-sweep\x27, \x27octorail\x27, \x27tuer-hier\x27, \x27lumiraw\x27) ORDER BY sort_order").all().map((r) => r.c).join("\n")' /srv/kalyos/data/kalyos.db; }
@@ -67,17 +73,18 @@ CADDY
   for _ in $(seq 1 40); do (exec 3<> /dev/tcp/127.0.0.1/10000) 2> /dev/null && return; sleep .25; done; die "frontal arrêté"
 }
 AVANT="/ http://127.0.0.1:8792, /deep-sweep http://127.0.0.1:8793/deep-sweep, /octorail http://127.0.0.1:8794/octorail, /tuer-hier http://127.0.0.1:8795/tuer-hier"
-node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ etat: "Running", nom: "jeux", jeux: null, games: Object.fromEntries(process.argv[2].split(", ").map((x) => x.split(" "))) }))' $F "$AVANT"
+node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ etat: "Running", nom: "kalyos", jeux: null, games: Object.fromEntries(process.argv[2].split(", ").map((x) => x.split(" "))) }))' $F "$AVANT"
 cat > /usr/local/bin/tailscale << 'STUB'
 #!/usr/bin/node
-// Faux tailscale : refuse toute commande qu'install.sh n'utilise pas. « jeux » = le deuxième appareil (--socket).
+// Faux tailscale : refuse toute commande qu'install.sh n'utilise pas. Option --socket = le deuxième appareil, « kalyos ».
 const fs = require("fs"), file = "/run/faux-tailscale.json", args = process.argv.slice(2), s = JSON.parse(fs.readFileSync(file));
 const jeux = args[0] === "--socket=/run/tailscale-jeux/tailscaled.sock"; if (jeux) args.shift(); const line = args.join(" ");
 let m; const non = () => { console.error("faux tailscale : commande inattendue : " + process.argv.slice(2).join(" ")); process.exit(1); };
 if (jeux) {
   if (!fs.existsSync("/run/tailscale-jeux/tailscaled.sock")) { console.error("tailscaled arrêté"); process.exit(1); }
   if (line === "status --json") console.log(JSON.stringify({ BackendState: s.etat, Self: { DNSName: s.etat === "Running" ? s.nom + ".unicorn-geological.ts.net." : "", KeyExpiry: "2027-06-25T12:00:00Z" } }));
-  else if (line === "up --hostname=jeux --accept-dns=false --timeout=10m") { if (s.refus) process.exit(1); s.etat = "Running"; }
+  else if (line === "up --hostname=kalyos --accept-dns=false --timeout=10m") { if (s.refus) process.exit(1); s.etat = "Running"; }
+  else if (line === "set --hostname=kalyos") { if (!s.pris) s.nom = "kalyos"; }
   else if (line === "funnel --bg http://127.0.0.1:8796") s.jeux = args[2];
   else non();
 } else if (line === "serve status --json") console.log(JSON.stringify({ Web: { "games.unicorn-geological.ts.net:10000": { Handlers: Object.fromEntries(Object.entries(s.games).map(([k, Proxy]) => [k, { Proxy }])) } } }, null, 2));
@@ -108,8 +115,8 @@ systemd-run -q --unit=essai-tuer-hier /usr/bin/node "$W/tuer-hier.mjs"; sleep 1
 
 step "Refus : appareil pas validé, puis nom déjà pris ; l'ancienne adresse n'a pas changé"
 reglage '{ "etat": "NeedsLogin", "refus": true }'; refuse
-reglage '{ "refus": false, "nom": "jeux-1" }'; refuse
-reglage '{ "etat": "NeedsLogin", "nom": "jeux" }'
+reglage '{ "refus": false, "pris": true, "nom": "kalyos-1" }'; refuse
+reglage '{ "etat": "NeedsLogin", "pris": false, "nom": "ancien-nom" }'   # validé sous un autre nom : install.sh le renomme
 
 step "Refus : la nouvelle adresse ne répond pas depuis Internet"
 frontal 8799 8792; refuse
@@ -134,7 +141,8 @@ for j in deep-sweep octorail tuer-hier; do attendu "$(page "https://$G:10000/$j/
 attendu "$(page "https://$G:10000/deep-sweep/jouer/")" "302 https://$J/deep-sweep/jouer/"
 attendu "$(page "https://$J/ghostline")" "308 https://$J/ghostline/"
 attendu "$(page "https://$J/")" "302 https://$G/"
-attendu "$(page "https://$J/absent")" "404 "
+attendu "$(page "https://$J/ascendrya")" "302 https://$G/jeux/ascendrya"
+for u in ascendrya/ favicon.ico; do attendu "$(page "https://$J/$u")" "404 "; done
 # Une page ouverte avant le changement continue de marcher à l'ancienne adresse.
 for u in api/info game.js tuer-hier/api/info deep-sweep/ octorail/; do attendu "$(get "https://$G:10000/$u")" "200 "; done
 curl -fs --resolve "$J:443:127.0.0.1" "https://$J/tuer-hier/api/info" | grep -q '"ip":"203.0.113.7"' || die "adresse du joueur perdue"
@@ -150,7 +158,9 @@ if [ -n "$NAVIGATEUR" ]; then step "Dans un navigateur : progression recopiée";
 
 step "Installation relancée : rien ne change, un lien modifié dans l'admin est gardé"
 runuser -u kalyos -- node --disable-warning=ExperimentalWarning -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec("UPDATE games SET external_url = \x27https://exemple.fr/\x27 WHERE slug = \x27octorail\x27")' /srv/kalyos/data/kalyos.db
+avant=$(systemctl show -p MainPID --value tailscale-jeux)
 bash "$HERE/install.sh" > /dev/null
+[ "$(systemctl show -p MainPID --value tailscale-jeux)" = "$avant" ] || die "deuxième tailscaled redémarré pour rien"
 [ "$(funnel)" = "/ http://127.0.0.1:8797" ] || die "ancienne adresse : $(funnel)"
 liens | grep -q "octorail https://exemple.fr/" || die "lien de l'admin écrasé"
 

@@ -365,7 +365,7 @@ Voir « Mise en service (pour Erwann) » ci-dessous. Hébergement retenu à ce s
 
 **En ligne sur le serveur « games »** : https://games.unicorn-geological.ts.net (Funnel Tailscale) ouvre Kalyos, portail du studio
 (Ascendrya sur https://ascendrya.com, Lumiraw sur le port 8443,
-et sur https://jeux.unicorn-geological.ts.net : Ghostline sous `/ghostline/`, Deep Sweep sous `/deep-sweep/`, Octorail sous `/octorail/` et Tuer Hier sous `/tuer-hier/`). Installation, routage et mise à jour automatique depuis `main` :
+et sur https://kalyos.unicorn-geological.ts.net : Ghostline sous `/ghostline/`, Deep Sweep sous `/deep-sweep/`, Octorail sous `/octorail/` et Tuer Hier sous `/tuer-hier/`). Installation, routage et mise à jour automatique depuis `main` :
 [`deploy/games/README.md`](deploy/games/README.md).
 
 ## Mise en service (pour Erwann)

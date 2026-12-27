@@ -1,12 +1,18 @@
-# Adresse commune des jeux, sans port : https://jeux.unicorn-geological.ts.net/<jeu>/ (voir ../README.md, « Adresse des jeux »).
-#   nouvelle adresse : Funnel de l'appareil Tailscale « jeux » (443)   -> 127.0.0.1:8796
+# Adresse commune des jeux, sans port : https://kalyos.unicorn-geological.ts.net/<jeu>/ (voir ../README.md, « Adresse des jeux »).
+#   nouvelle adresse : Funnel de l'appareil Tailscale « kalyos » (443) -> 127.0.0.1:8796
 #   ancienne adresse : Funnel de « games », port 10000                 -> 127.0.0.1:8797, qui renvoie vers la nouvelle
-# Un nom à part, et non un sous-dossier de Kalyos (games, 443) : l'admin garde son origine pour elle seule.
+# Un nom à part, et non un sous-dossier du portail (games, 443) : l'admin de Kalyos garde son origine pour elle seule.
 # X-Forwarded-For : posé par Tailscale, les jeux y lisent l'adresse du joueur. Sans header_up, Caddy le remplacerait par 127.0.0.1.
 # « route » : les règles s'appliquent dans l'ordre écrit, la première qui convient l'emporte.
 (jeu) {
 	reverse_proxy 127.0.0.1:{args.0} {
 		header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+	}
+}
+(sous-dossier) {
+	@{args.0} path /{args.0} /{args.0}/*
+	handle @{args.0} {
+		import jeu {args.1}
 	}
 }
 
@@ -51,20 +57,16 @@ http://:8796 {
 		handle /ws {
 			import jeu 8792
 		}
-		@deep-sweep path /deep-sweep /deep-sweep/*
-		handle @deep-sweep {
-			import jeu 8793
-		}
-		@octorail path /octorail /octorail/*
-		handle @octorail {
-			import jeu 8794
-		}
-		@tuer-hier path /tuer-hier /tuer-hier/*
-		handle @tuer-hier {
-			import jeu 8795
-		}
+		# Un jeu de plus : une ligne ici, avec son port local, puis relancer install.sh.
+		import sous-dossier deep-sweep 8793
+		import sous-dossier octorail 8794
+		import sous-dossier tuer-hier 8795
 
 		redir / https://games.unicorn-geological.ts.net/ 302
+		# Un jeu hébergé ailleurs (/ascendrya) : le portail connaît son site, et ramène à l'accueil si le jeu n'existe pas. Seulement
+		# sans barre finale : une carte qui mènerait à un sous-dossier pas encore installé ici tournerait sinon en rond.
+		@ailleurs path_regexp ^/[a-z0-9-]+$
+		redir @ailleurs https://games.unicorn-geological.ts.net/jeux{path} 302
 		respond 404
 	}
 }
@@ -78,7 +80,7 @@ http://:8797 {
 			root * /srv/jeux/demenagement
 			@depart path /depart.html /depart.js
 			header {
-				Content-Security-Policy "default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://jeux.unicorn-geological.ts.net"
+				Content-Security-Policy "default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://kalyos.unicorn-geological.ts.net"
 				X-Content-Type-Options nosniff
 				Cache-Control no-cache
 			}
@@ -97,23 +99,14 @@ http://:8797 {
 		handle @page {
 			header Cache-Control no-store
 			@autre path /deep-sweep /deep-sweep/* /octorail /octorail/* /tuer-hier /tuer-hier/*
-			redir @autre https://jeux.unicorn-geological.ts.net{uri} 302
-			redir https://jeux.unicorn-geological.ts.net/ghostline{uri} 302
+			redir @autre https://kalyos.unicorn-geological.ts.net{uri} 302
+			redir https://kalyos.unicorn-geological.ts.net/ghostline{uri} 302
 		}
 
 		# Le reste (scripts, API, salons) répond toujours ici, pour les pages ouvertes avant le changement.
-		@deep-sweep path /deep-sweep /deep-sweep/*
-		handle @deep-sweep {
-			import jeu 8793
-		}
-		@octorail path /octorail /octorail/*
-		handle @octorail {
-			import jeu 8794
-		}
-		@tuer-hier path /tuer-hier /tuer-hier/*
-		handle @tuer-hier {
-			import jeu 8795
-		}
+		import sous-dossier deep-sweep 8793
+		import sous-dossier octorail 8794
+		import sous-dossier tuer-hier 8795
 		handle {
 			import jeu 8792
 		}
