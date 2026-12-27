@@ -1,7 +1,7 @@
 /* Version du jeu. Le numéro vient de serveur/package.json : build.py l'écrit ici et range les fichiers servis sous /v/<empreinte>/.
    Sur le serveur, une page restée ouverte demande de temps en temps si une autre version est servie, et propose de recharger quand personne ne court.
    Sur la page Claude (sans serveur), seul le numéro sert : aucune demande ne part. */
-const VERSION = '9.1.0';
+const VERSION = '9.2.1';
 const Version = (() => {
   const src = document.currentScript?.src || '', build = src.match(/\/v\/([\w.-]+)\/version\.js/)?.[1] || '', serveur = document.documentElement.dataset.server === '1' && !!build;
   const RYTHME = 5 * 60e3, PATIENCE = 60e3, PLUSTARD = 15 * 60e3; let neuve = '', essai = -1e9, cacheA = -1e9, libre = () => false, dire = () => {}, barre = null, etait = false;

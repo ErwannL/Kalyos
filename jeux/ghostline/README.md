@@ -33,7 +33,7 @@ Caddy obtient et renouvelle le certificat tout seul. Avec un autre proxy (nginx 
 
 ## Jouer en direct entre amis
 
-Un joueur crée un salon et donne son code à 5 lettres, ou le lien `?salon=CODE`. De 2 à 8 pilotes courent alors ensemble, chacun sur son écran. Les pages se parlent par le WebSocket `/ws` (`public/reseau.js` côté jeu, « salons » dans `server.js`) : le serveur ne fait que passer l'état de chacun aux autres et n'écrit rien sur le disque. Une place reste gardée 45 secondes après une coupure ; si le serveur redémarre, les pages recréent le salon toutes seules. Au plus 100 salons et 300 liens à la fois, dont 24 par adresse.
+Un joueur crée un salon et donne son code à 5 lettres, ou le lien `?salon=CODE`. De 2 à 8 pilotes courent alors ensemble, chacun sur son écran. L'hôte choisit le mode : course, élimination, chat et souris ou relais en équipe (`public/modes.js` : les règles tournent dans les pages, l'hôte tranche, le serveur n'y participe pas). Les pages se parlent par le WebSocket `/ws` (`public/reseau.js` côté jeu, « salons » dans `server.js`) : le serveur ne fait que passer l'état de chacun aux autres et n'écrit rien sur le disque. Une place reste gardée 45 secondes après une coupure ; si le serveur redémarre, les pages recréent le salon toutes seules. Au plus 100 salons et 300 liens à la fois, dont 24 par adresse.
 
 ## Pseudos
 
