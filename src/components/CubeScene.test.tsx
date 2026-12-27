@@ -31,6 +31,7 @@ describe("CubeScene", () => {
       root.render(
         <CubeScene
           trackRef={trackRef}
+          hudRef={createRef<HTMLElement>()}
           faces={[]}
           panels={[]}
           watchFps={false}

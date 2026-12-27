@@ -37,6 +37,25 @@ function ctx2d(canvas: HTMLCanvasElement | OffscreenCanvas): CanvasRenderingCont
   return c;
 }
 
+/**
+ * Pose la police `font(px)` en réduisant sa taille jusqu'à ce que `text` tienne dans `maxWidth` (jamais sous `min`), et renvoie
+ * la taille retenue. Un texte encore trop long à `min` est à couper en lignes par l'appelant.
+ */
+function fitFont(c: CanvasRenderingContext2D, font: (px: number) => string, text: string, px: number, min: number, maxWidth: number): number {
+  c.font = font(px);
+  const w = c.measureText(text).width;
+  if (w > maxWidth) {
+    px = Math.max(min, Math.floor((px * maxWidth) / w));
+    c.font = font(px);
+  }
+  return px;
+}
+
+/** Mot le plus long (à l'affichage) : il ne peut pas être coupé, sa largeur borne la taille de la police. */
+function widestWord(c: CanvasRenderingContext2D, text: string): string {
+  return text.split(/\s+/).reduce((a, b) => (c.measureText(b).width > c.measureText(a).width ? b : a), "");
+}
+
 function cornerCut(c: CanvasRenderingContext2D, w: number, size: number, color: string) {
   c.fillStyle = color;
   c.beginPath();
@@ -121,7 +140,7 @@ export function drawFace(canvas: HTMLCanvasElement, spec: FaceSpec, p: CubePalet
   c.fillStyle = p.phosphor;
   c.fillRect(pad, S - pad - 54, 22, 22);
   c.fillStyle = p.bone;
-  c.font = `700 40px ${f.mono}`;
+  fitFont(c, (px) => `700 ${px}px ${f.mono}`, spec.cta, 40, 28, S - pad * 2 - 44);
   c.fillText(spec.cta, pad + 44, S - pad - 32);
 }
 
@@ -187,18 +206,77 @@ export function drawPanel(canvas: HTMLCanvasElement, spec: PanelSpec, p: CubePal
   c.font = `400 26px ${f.mono}`;
   c.fillText(spec.status.toUpperCase(), pad, 122);
   c.fillStyle = p.bone;
-  c.font = `italic 900 76px ${f.display}`;
-  const name = wrapLines((s) => c.measureText(s).width, spec.name, W - pad * 2, 3);
+  const measure = (t: string) => c.measureText(t).width;
+  const nameFont = (px: number) => `italic 900 ${px}px ${f.display}`;
+  c.font = nameFont(76);
+  fitFont(c, nameFont, widestWord(c, spec.name), 76, 40, W - pad * 2);
+  const name = wrapLines(measure, spec.name, W - pad * 2, 3);
   name.forEach((l, i) => c.fillText(l, pad, 230 + i * 74));
   const y0 = 230 + name.length * 74 + 20;
+  // Un genre un peu long rétrécit pour rester sur une ligne ; au-delà, il passe à la ligne sans sortir de la carte.
   c.fillStyle = p.accent;
-  c.font = `700 28px ${f.mono}`;
-  c.fillText(spec.genre, pad, y0);
+  fitFont(c, (px) => `700 ${px}px ${f.mono}`, spec.genre, 28, 24, W - pad * 2);
+  const genre = wrapLines(measure, spec.genre, W - pad * 2, 2);
+  genre.forEach((l, i) => c.fillText(l, pad, y0 + i * 34));
   c.fillStyle = p.bone;
   c.font = `400 30px ${f.text}`;
-  const lines = wrapLines((s) => c.measureText(s).width, spec.pitch, W - pad * 2, 5);
-  lines.forEach((l, i) => c.fillText(l, pad, y0 + 56 + i * 40));
+  const y1 = y0 + (genre.length - 1) * 34 + 56;
+  // Le texte s'arrête au-dessus de la flèche.
+  const lines = wrapLines(measure, spec.pitch, W - pad * 2, Math.min(5, Math.floor((H - pad - 22 - y1) / 40) + 1));
+  lines.forEach((l, i) => c.fillText(l, pad, y1 + i * 40));
   c.fillStyle = p.phosphor;
   c.font = `700 44px ${f.mono}`;
   c.fillText("→", W - pad - 44, H - pad);
+}
+
+/**
+ * Carte compacte (téléphone) : statut, nom et genre, sans le texte de présentation, qui serait illisible à cette taille.
+ * Dessinée en pixels d'écran (`w` × `h`, multipliés par `dpr`) : la taille des caractères est donc celle affichée.
+ */
+export function drawCompactPanel(
+  canvas: HTMLCanvasElement,
+  spec: PanelSpec,
+  p: CubePalette,
+  f: CubeFonts,
+  { w, h, textScale: k, dpr }: { w: number; h: number; textScale: number; dpr: number },
+): void {
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const c = ctx2d(canvas);
+  c.scale(canvas.width / w, canvas.height / h);
+  const pad = 12 * k;
+  const max = w - pad * 2;
+  const measure = (t: string) => c.measureText(t).width;
+  c.fillStyle = p.inkAlt;
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = p.accent;
+  c.fillRect(0, 0, w, 5 * k);
+  c.fillStyle = spec.accent;
+  c.fillRect(0, 5 * k, w, 1.5);
+  cornerCut(c, w, 22 * k, p.ink);
+  c.strokeStyle = p.accent;
+  c.lineWidth = 1.5;
+  c.strokeRect(0.75, 0.75, w - 1.5, h - 1.5);
+  c.textBaseline = "alphabetic";
+  c.font = `700 ${10 * k}px ${f.mono}`;
+  c.fillStyle = p.phosphor;
+  c.fillText(spec.index, pad, 23 * k);
+  const indexW = measure(`${spec.index} `);
+  c.fillStyle = p.muted;
+  c.font = `400 ${10 * k}px ${f.mono}`;
+  c.fillText(spec.status.toUpperCase(), pad + indexW, 23 * k);
+  c.fillStyle = p.bone;
+  fitFont(c, (px) => `italic 900 ${px}px ${f.display}`, spec.name, 24 * k, 13 * k, max);
+  c.fillText(wrapLines(measure, spec.name, max, 1)[0] ?? "", pad, 50 * k);
+  // Genre sur deux lignes au plus ; la seconde laisse la place de la flèche.
+  c.fillStyle = p.accent;
+  c.font = `700 ${11 * k}px ${f.mono}`;
+  const arrowW = 20 * k;
+  let genre = wrapLines(measure, spec.genre, max, 2);
+  if (measure(genre[1] ?? "") > max - arrowW) genre = wrapLines(measure, spec.genre, max - arrowW, 2);
+  genre.forEach((l, i) => c.fillText(l, pad, (69 + i * 14) * k));
+  c.fillStyle = p.phosphor;
+  c.font = `700 ${16 * k}px ${f.mono}`;
+  c.textAlign = "right";
+  c.fillText("→", w - pad, h - 10 * k);
 }

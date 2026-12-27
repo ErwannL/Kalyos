@@ -90,6 +90,7 @@ export default function CubeHome({
   const trackRef = useRef<HTMLDivElement>(null);
   const a11yRef = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLSpanElement>(null);
+  const hudRef = useRef<HTMLDivElement>(null);
 
   const faceSpecs = useMemo<FaceSpec[]>(() => {
     const names = c.faces;
@@ -364,6 +365,7 @@ export default function CubeHome({
         <div className="cube-stage">
           <CubeScene
             trackRef={trackRef}
+            hudRef={hudRef}
             faces={faceSpecs}
             panels={panels}
             watchFps={!render.forced}
@@ -373,7 +375,7 @@ export default function CubeHome({
             onFaceClick={onFaceClick}
             onLowFps={onLowFps}
           />
-          <div className="cube-hud">
+          <div className="cube-hud" ref={hudRef}>
             <h1 className="cube-wordmark" id="hero-titre">
               Kalyos
             </h1>
@@ -399,37 +401,40 @@ export default function CubeHome({
                 <span className="cube-bar-fill" ref={fillRef} />
               </span>
             </nav>
-            <div className={inside ? "cube-caption cube-caption--inside" : "cube-caption"}>
-              {inside ? (
-                <>
-                  <p className="cube-caption-title">{c.insideTitle}</p>
-                  <p className="cube-caption-hint">{c.insideHint}</p>
-                  {githubGames.length > 0 ? (
-                    <p className="cube-github">
-                      <span aria-hidden="true">{t.gameGithub.view}</span>
-                      {githubGames.map((g) => (
-                        <a key={g.slug} href={g.githubUrl} rel="noopener noreferrer" aria-label={t.gameGithub.label(g.name)}>
-                          {g.name}
-                        </a>
-                      ))}
-                    </p>
-                  ) : null}
-                </>
-              ) : cta && ctaLabels[face] ? (
-                <Link className="cube-cta" href={localizePath(lang, cta)}>
-                  {ctaLabels[face]}
-                </Link>
-              ) : ORDER[face] === "games" ? (
-                <button type="button" className="cube-cta" onClick={enterGames}>
-                  {t.home.discoverGames}
-                </button>
-              ) : face === CUBE_FACES - 1 ? (
-                <button type="button" className="cube-cta" onClick={focusNewsletter}>
-                  {c.subscribe}
-                </button>
-              ) : (
-                <p className="cube-caption-hint">{c.scrollHint}</p>
-              )}
+            {inside ? null : (
+              <div className="cube-caption">
+                {cta && ctaLabels[face] ? (
+                  <Link className="cube-cta" href={localizePath(lang, cta)}>
+                    {ctaLabels[face]}
+                  </Link>
+                ) : ORDER[face] === "games" ? (
+                  <button type="button" className="cube-cta" onClick={enterGames}>
+                    {t.home.discoverGames}
+                  </button>
+                ) : face === CUBE_FACES - 1 ? (
+                  <button type="button" className="cube-cta" onClick={focusNewsletter}>
+                    {c.subscribe}
+                  </button>
+                ) : (
+                  <p className="cube-caption-hint">{c.scrollHint}</p>
+                )}
+              </div>
+            )}
+            {/* Toujours présente (inerte et invisible hors de la scène intérieure) : la scène mesure sa hauteur pour placer les projets
+                au-dessus avant d'y entrer. */}
+            <div className="cube-caption cube-caption--inside" inert={!inside}>
+              <p className="cube-caption-title">{c.insideTitle}</p>
+              <p className="cube-caption-hint">{c.insideHint}</p>
+              {githubGames.length > 0 ? (
+                <p className="cube-github">
+                  <span aria-hidden="true">{t.gameGithub.view}</span>
+                  {githubGames.map((g) => (
+                    <a key={g.slug} href={g.githubUrl} rel="noopener noreferrer" aria-label={t.gameGithub.label(g.name)}>
+                      {g.name}
+                    </a>
+                  ))}
+                </p>
+              ) : null}
             </div>
             <p className="cube-keys" aria-hidden="true">
               {c.keyboardHint}

@@ -1702,6 +1702,21 @@ button,
   flex: none;
 }
 
+/* Consentement : plusieurs lignes de texte et un lien. En ligne (pas en flex), sinon le lien forme une colonne à part et le texte
+   se tasse sur téléphone. La marge intérieure garde la cible de 44 px ; la case s'aligne sur la première ligne. */
+.subscribe-check {
+  align-items: flex-start;
+}
+
+.subscribe-check label {
+  display: block;
+  padding-block: 0.7rem;
+}
+
+.subscribe-check input[type="checkbox"] {
+  margin-top: 0.7rem;
+}
+
 /* Champ mot de passe avec bouton « Afficher » */
 .password-field {
   display: flex;
@@ -1745,7 +1760,7 @@ button,
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  margin-top: 0.5rem;
+  margin: 0.5rem 0 1rem;
   padding: 0 1rem;
   border: 1px solid currentColor;
   border-radius: 999px;
