@@ -82,6 +82,8 @@ export default defineConfig({
         GITHUB_WEBHOOK_SECRET: E2E_WEBHOOK_SECRET,
         DISCORD_PUBLIC_KEY: E2E_DISCORD_PUBLIC_KEY,
         GITHUB_API_URL: `http://localhost:${GITHUB_PORT}`,
+        // Page d'Akan simulée (e2e/fake-github.mjs) : les essais ne dépendent pas du réseau.
+        NORDLYS_PAGE_URL: `http://localhost:${GITHUB_PORT}/nordlys-jeu/`,
         ASCENDRYA_API_URL: `http://localhost:${ASCENDRYA_PORT}`,
         ASCENDRYA_ADMIN_USERNAME: "kalyos-e2e",
         ASCENDRYA_ADMIN_PASSWORD: "fake-ascendrya-password",

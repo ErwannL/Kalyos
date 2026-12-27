@@ -82,6 +82,7 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
 | `/[slug]` | Pages éditoriales publiées (`studio`, `mentions-legales`, `confidentialite`, pages créées dans l'admin) |
 | `/media/[key]` | Fichiers téléversés (voir « Médias ») |
 | `/presse` | Espace presse (studio, jeux, kit de presse, contact), réglé dans `/admin/presse` |
+| `/nordlys` | Page de téléchargement de NORDLYS, tenue par Akan dans `Axolot691/nordlys-jeu` et relue toutes les 5 minutes (`src/lib/hosted-page`) : une nouvelle version y arrive sans rien faire ici |
 | `/compte/*`, `/abonnement/*` | Compte joueur ; confirmation et désinscription de la newsletter |
 | `/en/...` | Version anglaise du site public (voir « Internationalisation ») |
 

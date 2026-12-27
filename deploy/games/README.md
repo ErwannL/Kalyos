@@ -12,6 +12,7 @@ renvoie vers les projets :
 | Deep Sweep (projet 4) | https://kalyos.unicorn-geological.ts.net/deep-sweep/ | Caddy (site statique, 127.0.0.1:8793), voir « Deep Sweep » plus bas |
 | OCTORAIL (projet 5) | https://kalyos.unicorn-geological.ts.net/octorail/ | Caddy (site statique, 127.0.0.1:8794), voir « OCTORAIL » plus bas |
 | TUER HIER (projet 6) | https://kalyos.unicorn-geological.ts.net/tuer-hier/ | `tuer-hier.service` (Node, 127.0.0.1:8795), voir « TUER HIER » plus bas |
+| NORDLYS (projet 7, le jeu d'Akan) | https://kalyos.unicorn-geological.ts.net/nordlys | Kalyos lui-même (`src/app/nordlys`), qui relit la page d'Akan sur GitHub Pages ; les fichiers du jeu viennent de sa Release GitHub |
 
 Le site et les quatre jeux partagent une adresse sans port, voir « Adresse commune » plus bas. Lumiraw garde le port 8443 : les extensions
 déjà installées appellent cette adresse.
