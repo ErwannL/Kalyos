@@ -1,0 +1,32 @@
+[Unit]
+Description=Deuxième appareil Tailscale du serveur, « jeux » : adresse publique des jeux, sans port
+After=network-online.target caddy.service
+Wants=network-online.target
+# Un arrêt du Tailscale principal (tailscaled.service, appareil « games ») ne touche pas celui-ci, et inversement.
+
+[Service]
+Type=notify
+# Réseau en espace utilisateur : ni interface, ni routes, ni règles de pare-feu, donc aucun effet sur le Tailscale principal.
+# Il ne fait que recevoir le Funnel et le passer à Caddy (127.0.0.1:8796, voir jeux.caddy).
+ExecStart=/usr/sbin/tailscaled --tun=userspace-networking --statedir=/var/lib/tailscale-jeux --socket=/run/tailscale-jeux/tailscaled.sock --port=0
+Restart=always
+RestartSec=5
+DynamicUser=true
+StateDirectory=tailscale-jeux
+StateDirectoryMode=0700
+RuntimeDirectory=tailscale-jeux
+RuntimeDirectoryMode=0755
+ProtectHome=true
+ProtectClock=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+PrivateDevices=true
+RestrictRealtime=true
+LockPersonality=true
+# Machine partagée (Celeron, 3 Go) : environ 40 Mo au repos.
+Environment=GOMEMLIMIT=120MiB
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

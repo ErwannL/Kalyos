@@ -14,6 +14,9 @@ PORT=8795
 LOCAL=http://127.0.0.1:$PORT/tuer-hier
 FUNNEL_PORT=10000   # partagé : Ghostline sur « / », Deep Sweep sur /deep-sweep, OCTORAIL sur /octorail, TUER HIER sur /tuer-hier
 SITE=https://games.unicorn-geological.ts.net:$FUNNEL_PORT/tuer-hier/
+# Adresse commune des jeux en place (../jeux/install.sh) : elle mène déjà ici, Tailscale n'est plus à régler jeu par jeu.
+JEUX=non
+[ ! -f /etc/caddy/sites/jeux.caddy ] || { JEUX=oui; SITE=https://jeux.unicorn-geological.ts.net/tuer-hier/; }
 KALYOS_DB=/srv/kalyos/data/kalyos.db
 
 die() { echo "install : $1" >&2; exit 1; }
@@ -33,7 +36,7 @@ other=$(tailscale serve status --json | /usr/bin/node -e '
   const used = web.filter(([at, h]) => at.replace(/(.)\/$/, "$1") === path && h.Proxy !== ours);
   if (used.length || (s.TCP?.[port] && !web.length)) console.log(JSON.stringify(used.length ? used : s.TCP[port]));
 ' "$FUNNEL_PORT" /tuer-hier "$LOCAL")
-[ -z "$other" ] || die "$SITE sert déjà à autre chose ($other)"
+[ "$JEUX" = oui ] || [ -z "$other" ] || die "$SITE sert déjà à autre chose ($other)"
 
 echo "1/5 Utilisateur et dossiers ($BASE)"
 id tuer-hier > /dev/null 2>&1 || useradd --system --user-group --home-dir "$BASE" --shell /usr/sbin/nologin tuer-hier
@@ -51,7 +54,7 @@ systemctl enable -q --now tuer-hier-update.timer
 
 echo "4/5 Adresse publique ($SITE)"
 # La cible porte aussi le chemin : /tuer-hier sans barre finale arrive tel quel au jeu, qui redirige.
-timeout 60 tailscale funnel --bg --https=$FUNNEL_PORT --set-path /tuer-hier "$LOCAL" > /dev/null || die "Tailscale a refusé d'ouvrir $SITE (tailscale funnel status)"
+[ "$JEUX" = oui ] || timeout 60 tailscale funnel --bg --https=$FUNNEL_PORT --set-path /tuer-hier "$LOCAL" > /dev/null || die "Tailscale a refusé d'ouvrir $SITE (tailscale funnel status)"
 public=non
 for _ in $(seq 1 "${TUER_HIER_PUBLIC_TRIES:-20}"); do
   curl -fs -m 10 "${SITE}api/info" 2> /dev/null | grep -q '"jeu":"tuer-hier"' && { public=oui; break; }

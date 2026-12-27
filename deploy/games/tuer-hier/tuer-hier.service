@@ -7,7 +7,7 @@ Wants=network-online.target
 User=tuer-hier
 Group=tuer-hier
 WorkingDirectory=/srv/tuer-hier/app
-# Écoute en local seulement : le Funnel Tailscale (port 10000, /tuer-hier) est le seul accès. Le jeu lit l'adresse du joueur
+# Écoute en local seulement : Caddy (../jeux/jeux.caddy), derrière le Funnel Tailscale, est le seul accès. Le jeu lit l'adresse du joueur
 # dans X-Forwarded-For, posé par Tailscale, pour ses limites de demandes.
 Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8795 BASE=/tuer-hier
 # Mémoire bornée sous MemoryMax : pleine (30 salons, joueurs qui ne lisent plus), le jeu reste à 182 Mo. Sans ces réglages, Node

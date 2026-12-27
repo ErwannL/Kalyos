@@ -8,10 +8,13 @@ renvoie vers les projets :
 | Kalyos (portail) | https://games.unicorn-geological.ts.net | `kalyos.service` (Next.js, 127.0.0.1:3100) |
 | Ascendrya (projet 1) | https://ascendrya.com | `idle-rpg.service` (127.0.0.1:8787) via Caddy, ports 80/443 de la Freebox |
 | Lumiraw (projet 2) | https://games.unicorn-geological.ts.net:8443 | Caddy (site statique, 127.0.0.1:8790), voir le dépôt Manga `deploy/games/` |
-| Ghostline (projet 3) | https://games.unicorn-geological.ts.net:10000 | `ghostline.service` (Node, 127.0.0.1:8792), voir « Ghostline » plus bas |
-| Deep Sweep (projet 4) | https://games.unicorn-geological.ts.net:10000/deep-sweep/ | Caddy (site statique, 127.0.0.1:8793), voir « Deep Sweep » plus bas |
-| OCTORAIL (projet 5) | https://games.unicorn-geological.ts.net:10000/octorail/ | Caddy (site statique, 127.0.0.1:8794), voir « OCTORAIL » plus bas |
-| TUER HIER (projet 6) | https://games.unicorn-geological.ts.net:10000/tuer-hier/ | `tuer-hier.service` (Node, 127.0.0.1:8795), voir « TUER HIER » plus bas |
+| Ghostline (projet 3) | https://jeux.unicorn-geological.ts.net/ghostline/ | `ghostline.service` (Node, 127.0.0.1:8792), voir « Ghostline » plus bas |
+| Deep Sweep (projet 4) | https://jeux.unicorn-geological.ts.net/deep-sweep/ | Caddy (site statique, 127.0.0.1:8793), voir « Deep Sweep » plus bas |
+| OCTORAIL (projet 5) | https://jeux.unicorn-geological.ts.net/octorail/ | Caddy (site statique, 127.0.0.1:8794), voir « OCTORAIL » plus bas |
+| TUER HIER (projet 6) | https://jeux.unicorn-geological.ts.net/tuer-hier/ | `tuer-hier.service` (Node, 127.0.0.1:8795), voir « TUER HIER » plus bas |
+
+Les quatre jeux partagent une adresse sans port, voir « Adresse des jeux » plus bas. Lumiraw garde le port 8443 : les extensions
+déjà installées appellent cette adresse.
 
 Chemin d'une requête sur le Funnel (443) :
 
@@ -90,19 +93,64 @@ Compte admin (à faire par Erwann, mot de passe saisi au clavier, jamais en argu
 sudo runuser -u kalyos -- bash -c 'cd /srv/kalyos/app && set -a && . /etc/kalyos.env && set +a && read -rsp "Mot de passe : " ADMIN_PASSWORD && echo && export ADMIN_PASSWORD && node admin-create.mjs --email VOTRE@ADRESSE --name Erwann --role owner'
 ```
 
+## Adresse des jeux
+
+`https://jeux.unicorn-geological.ts.net/<jeu>/`, sans port. Le Funnel n'accepte que les ports 443, 8443 et 10000 d'un appareil, et
+le 443 de `games` est à Kalyos. Les jeux ont donc leur propre nom : un deuxième appareil Tailscale, « jeux », sur la même machine.
+Ne pas les mettre dans un sous-dossier de Kalyos : pour un navigateur, même nom veut dire même site, et une faille dans un jeu
+pourrait alors agir dans l'admin avec la session ouverte.
+
+```
+Internet -> Funnel de « jeux » (443)          -> tailscale-jeux.service -> Caddy 127.0.0.1:8796 (jeux/jeux.caddy)
+                                                   /ghostline/, /ws -> 8792    /deep-sweep/ -> 8793
+                                                   /octorail/       -> 8794    /tuer-hier/  -> 8795
+Internet -> Funnel de « games » (10000), ancienne adresse -> Caddy 127.0.0.1:8797 : renvoie les pages vers la nouvelle
+```
+
+**Progression des joueurs.** Elle est dans leur navigateur, liée à l'adresse. À la première visite d'un jeu, une page d'attente
+(`jeux/demenagement/arrivee.html`) ouvre l'ancienne adresse dans un cadre invisible, recopie ce qu'elle garde, puis lance le jeu.
+Elle ne remplace jamais ce qui existe déjà, et n'efface rien à l'ancienne adresse. Elle dépend du port 10000 : le garder ouvert tant
+que des joueurs peuvent revenir d'avant le changement (27 décembre 2026).
+
+**Ancienne adresse.** Les pages sont renvoyées avec leurs paramètres (invitation à un salon, piste partagée). Scripts, API et
+salons y répondent toujours, pour les pages ouvertes avant le changement.
+
+### Installation (une fois)
+
+Les quatre jeux déjà installés, puis :
+
+```sh
+cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/jeux/install.sh
+```
+
+Le script affiche un lien Tailscale à ouvrir une fois pour ajouter l'appareil « jeux ». Ensuite, dans
+[la liste des appareils](https://login.tailscale.com/admin/machines), « jeux », menu « … », « Disable key expiry » : sinon l'adresse
+s'arrête au bout de quelques mois. L'ancienne adresse et les cartes de Kalyos ne changent qu'après avoir vérifié les quatre jeux
+depuis Internet. Relançable sans risque ; à relancer si `deploy/games/jeux/` change.
+
+Retour en arrière : la même commande avec `--retour`. Ce que les joueurs ont fait entre-temps à la nouvelle adresse y reste.
+
+`.github/workflows/jeux-games.yml` rejoue le tout sur une machine jetable (`test-install.sh`, `test-navigateur.mjs`).
+
+### Au quotidien
+
+```sh
+journalctl -u tailscale-jeux -u caddy                                       # journaux
+sudo tailscale --socket=/run/tailscale-jeux/tailscaled.sock status          # l'appareil « jeux »
+sudo tailscale --socket=/run/tailscale-jeux/tailscaled.sock funnel status   # son adresse publique
+```
+
+Un prochain jeu : son port local, une règle dans `jeux/jeux.caddy`, puis relancer `jeux/install.sh`.
+
 ## Ghostline
 
 Jeu de course en 3D (`jeux/ghostline`). Un seul processus Node sans dépendance
-sert la page et garde les pseudos, temps et replays dans des fichiers. Il a sa propre adresse, car il ne fonctionne pas dans
-un sous-dossier et ne doit pas partager l'origine de l'admin Kalyos :
+sert la page et garde les pseudos, temps et replays dans des fichiers. Il se croit à la racine : c'est `jeux.caddy` qui retire
+`/ghostline` et lui passe aussi `/ws` (ses salons).
 
 ```
-Internet -> Funnel Tailscale (10000), / -> ghostline.service (127.0.0.1:8792)
+Internet -> adresse des jeux, /ghostline/ -> ghostline.service (127.0.0.1:8792)
 ```
-
-Le Funnel n'accepte que les ports 443, 8443 et 10000 : les trois sont pris. Sur le port 10000, `/deep-sweep` sert à Deep
-Sweep, `/octorail` à OCTORAIL et `/tuer-hier` à TUER HIER. Un prochain projet devra passer par un autre sous-dossier du 10000
-(même origine que Ghostline pour le navigateur) ou par Caddy et un vrai domaine (comme Ascendrya).
 
 ### Installation (une fois)
 
@@ -112,7 +160,7 @@ Après la fusion sur `main` et le premier passage du workflow « Ghostline (serv
 cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/ghostline/install.sh
 ```
 
-Le script crée l'utilisateur et le service, met le jeu en ligne, ouvre le port 10000 du Funnel puis, en dernier, pose la
+Le script crée l'utilisateur et le service, met le jeu en ligne puis, en dernier, pose la
 carte sur l'accueil de Kalyos (`kalyos-card.mjs` : « Projet 3 » encore provisoire devient Ghostline). Relançable sans risque.
 
 ### Mise à jour
@@ -161,9 +209,8 @@ sudo systemctl start ghostline
 ```
 
 Retirer le jeu : masquer la carte dans `/admin/jeux`, puis
-`sudo tailscale funnel --https=10000 --set-path / off && sudo systemctl disable --now ghostline ghostline-update.timer ghostline-backup.timer`
-(les données restent dans `/srv/ghostline/data`). Ne pas oublier `--set-path /` : sans lui, Tailscale ferme tout le port 10000,
-Deep Sweep, OCTORAIL et TUER HIER compris.
+`sudo systemctl disable --now ghostline ghostline-update.timer ghostline-backup.timer` (les données restent dans
+`/srv/ghostline/data`). Ne pas fermer le port 10000 : les anciens liens et la progression des autres jeux en dépendent.
 
 ## Deep Sweep
 
@@ -172,7 +219,7 @@ Jeu de nettoyage sous-marin en coopération sur le même écran. Son code est da
 d'accueil, zip à télécharger et jeu en ligne (`jouer/`).
 
 ```
-Internet -> Funnel Tailscale (10000), /deep-sweep -> Caddy 127.0.0.1:8793 (deep-sweep.caddy) -> /srv/deep-sweep/app
+Internet -> adresse des jeux, /deep-sweep/ -> Caddy 127.0.0.1:8793 (deep-sweep.caddy) -> /srv/deep-sweep/app
 ```
 
 La progression des joueurs est dans leur navigateur, liée à cette adresse : rien à sauvegarder sur le serveur, mais changer
@@ -185,7 +232,7 @@ cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/K
 ```
 
 Le script installe `zip` et `unzip` s'ils manquent, crée l'utilisateur `deep-sweep`, ajoute le site à Caddy (configuration
-validée avant d'être rechargée, état précédent remis sinon), met le jeu en ligne, ouvre `/deep-sweep` sur le port 10000 puis,
+validée avant d'être rechargée, état précédent remis sinon), met le jeu en ligne puis,
 en dernier, pose la carte sur l'accueil de Kalyos. Relançable sans risque. Ne pas utiliser le `site/install.sh` du dépôt du
 jeu ici : il installe nginx sur le port 80, déjà pris par Caddy.
 
@@ -213,7 +260,6 @@ sudo /usr/local/sbin/deep-sweep-update --force                              # r�
 Retirer le jeu : masquer la carte dans `/admin/jeux`, puis (Ghostline, OCTORAIL et TUER HIER gardent leur adresse) :
 
 ```sh
-sudo tailscale funnel --https=10000 --set-path /deep-sweep off
 sudo systemctl disable --now deep-sweep-update.timer
 sudo rm /etc/caddy/sites/deep-sweep.caddy && sudo systemctl reload caddy
 ```
@@ -225,7 +271,7 @@ Aventure ferroviaire pour Windows, seul ou jusqu'à 8. Son code est dans un autr
 téléchargement, statique : la page, les images, `LISEZ-MOI.txt`, `version.json` et `OCTORAIL.exe` (80 Mo).
 
 ```
-Internet -> Funnel Tailscale (10000), /octorail -> Caddy 127.0.0.1:8794 (octorail.caddy) -> /srv/octorail/app
+Internet -> adresse des jeux, /octorail/ -> Caddy 127.0.0.1:8794 (octorail.caddy) -> /srv/octorail/app
 ```
 
 Une fois installé, le jeu ne se met pas à jour depuis ce site : l'exe lit lui-même la version publiée sur GitHub et
@@ -240,7 +286,7 @@ cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/K
 ```
 
 Le script crée l'utilisateur `octorail`, ajoute le site à Caddy (configuration validée avant d'être rechargée, état précédent
-remis sinon), met le site en ligne, ouvre `/octorail` sur le port 10000 puis, en dernier, pose la carte sur l'accueil de
+remis sinon), met le site en ligne puis, en dernier, pose la carte sur l'accueil de
 Kalyos. Relançable sans risque. Ne pas utiliser le `site/installer.sh` du dépôt du jeu ici : il vise le port 80, déjà pris par
 Caddy.
 
@@ -274,7 +320,6 @@ curl http://127.0.0.1:8794/octorail/version.json                            # ve
 Retirer le site : masquer la carte dans `/admin/jeux`, puis (Ghostline, Deep Sweep et TUER HIER gardent leur adresse) :
 
 ```sh
-sudo tailscale funnel --https=10000 --set-path /octorail off
 sudo systemctl disable --now octorail-update.timer
 sudo rm /etc/caddy/sites/octorail.caddy && sudo systemctl reload caddy
 ```
@@ -286,7 +331,7 @@ Action 3D contre la montre, seul ou jusqu'à 8 par salon. Son code est dans un a
 sert la page (39 Mo de fichiers) et relaie les salons en WebSocket, ou par SSE et POST si le WebSocket est bloqué.
 
 ```
-Internet -> Funnel Tailscale (10000), /tuer-hier -> tuer-hier.service (127.0.0.1:8795)
+Internet -> adresse des jeux, /tuer-hier/ -> tuer-hier.service (127.0.0.1:8795)
 ```
 
 Le jeu n'enregistre rien sur le serveur : les salons sont en mémoire et disparaissent avec leur dernier joueur. La progression
@@ -302,7 +347,7 @@ quelque chose ou appeler un autre site demanderait donc de changer `tuer-hier.se
 cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/tuer-hier/install.sh
 ```
 
-Le script crée l'utilisateur et le service, met le jeu en ligne, ouvre `/tuer-hier` sur le port 10000 puis, en dernier, pose la
+Le script crée l'utilisateur et le service, met le jeu en ligne puis, en dernier, pose la
 carte sur l'accueil de Kalyos (« Projet 6 » encore provisoire devient Tuer Hier). Il ne touche ni à Caddy ni aux autres jeux.
 Relançable sans risque, mais le jeu redémarre : les parties en cours sont coupées.
 
@@ -338,13 +383,12 @@ journalctl -u tuer-hier -u tuer-hier-update                                 # jo
 curl http://127.0.0.1:8795/tuer-hier/api/info                               # salons et joueurs en ce moment
 sudo systemctl start tuer-hier-update                                       # vérifier tout de suite
 sudo /usr/local/sbin/tuer-hier-update --force                               # sans attendre la fin des parties, ou réessayer une version refusée
-node deploy/games/tuer-hier/smoke.mjs https://games.unicorn-geological.ts.net:10000/tuer-hier/   # essai complet, ne laisse rien derrière lui
+node deploy/games/tuer-hier/smoke.mjs https://jeux.unicorn-geological.ts.net/tuer-hier/   # essai complet, ne laisse rien derrière lui
 ```
 
 Retirer le jeu : masquer la carte dans `/admin/jeux`, puis (Ghostline, Deep Sweep et OCTORAIL gardent leur adresse) :
 
 ```sh
-sudo tailscale funnel --https=10000 --set-path /tuer-hier off
 sudo systemctl disable --now tuer-hier tuer-hier-update.timer
 ```
 

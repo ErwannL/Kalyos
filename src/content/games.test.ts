@@ -30,7 +30,7 @@ describe("games", () => {
     expect(g?.nom).toBe("Ghostline");
     expect(g?.statut).toBe("sorti");
     expect(g?.placeholder).toBeUndefined();
-    expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000");
+    expect(g?.lien).toBe("https://jeux.unicorn-geological.ts.net/ghostline/");
   });
 
   it("contient Deep Sweep en projet 4, sorti et lié à son adresse", () => {
@@ -40,7 +40,7 @@ describe("games", () => {
     expect(g?.statut).toBe("sorti");
     expect(g?.placeholder).toBeUndefined();
     // Barre finale comprise : le jeu est servi dans un sous-dossier, à côté de Ghostline.
-    expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000/deep-sweep/");
+    expect(g?.lien).toBe("https://jeux.unicorn-geological.ts.net/deep-sweep/");
   });
 
   it("contient Octorail en projet 5, sorti et lié à sa page de téléchargement", () => {
@@ -50,7 +50,7 @@ describe("games", () => {
     expect(g?.statut).toBe("sorti");
     expect(g?.placeholder).toBeUndefined();
     // Barre finale comprise : la page est servie dans un sous-dossier, à côté de Ghostline.
-    expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000/octorail/");
+    expect(g?.lien).toBe("https://jeux.unicorn-geological.ts.net/octorail/");
   });
 
   it("contient Tuer Hier en projet 6, en cours et lié à son adresse", () => {
@@ -60,7 +60,7 @@ describe("games", () => {
     expect(g?.statut).toBe("en-cours");
     expect(g?.placeholder).toBeUndefined();
     // Barre finale comprise : le jeu est servi dans un sous-dossier, à côté de Ghostline.
-    expect(g?.lien).toBe("https://games.unicorn-geological.ts.net:10000/tuer-hier/");
+    expect(g?.lien).toBe("https://jeux.unicorn-geological.ts.net/tuer-hier/");
   });
 
   it("compte 6 jeux : 3 sortis, 3 en cours, plus aucun en projet ni provisoire", () => {

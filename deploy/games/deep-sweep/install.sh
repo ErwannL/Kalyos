@@ -13,6 +13,9 @@ PORT=8793
 LOCAL=http://127.0.0.1:$PORT/deep-sweep
 FUNNEL_PORT=10000   # partagé : Ghostline sur « / », Deep Sweep sur /deep-sweep, OCTORAIL sur /octorail, TUER HIER sur /tuer-hier
 SITE=https://games.unicorn-geological.ts.net:$FUNNEL_PORT/deep-sweep/
+# Adresse commune des jeux en place (../jeux/install.sh) : elle mène déjà ici, Tailscale n'est plus à régler jeu par jeu.
+JEUX=non
+[ ! -f /etc/caddy/sites/jeux.caddy ] || { JEUX=oui; SITE=https://jeux.unicorn-geological.ts.net/deep-sweep/; }
 TITLE='<title>Deep Sweep</title>'
 CADDYFILE=/etc/caddy/Caddyfile
 CADDY_SITE=/etc/caddy/sites/deep-sweep.caddy
@@ -37,7 +40,7 @@ other=$(tailscale serve status --json | /usr/bin/node -e '
   const used = web.filter(([at, h]) => at.replace(/(.)\/$/, "$1") === path && h.Proxy !== ours);
   if (used.length || (s.TCP?.[port] && !web.length)) console.log(JSON.stringify(used.length ? used : s.TCP[port]));
 ' "$FUNNEL_PORT" /deep-sweep "$LOCAL")
-[ -z "$other" ] || die "$SITE sert déjà à autre chose ($other)"
+[ "$JEUX" = oui ] || [ -z "$other" ] || die "$SITE sert déjà à autre chose ($other)"
 
 echo "1/5 Utilisateur, dossiers ($BASE) et mises à jour"
 if ! command -v zip > /dev/null || ! command -v unzip > /dev/null; then
@@ -73,7 +76,7 @@ systemctl enable -q --now deep-sweep-update.timer
 
 echo "4/5 Adresse publique ($SITE)"
 # La cible porte aussi le chemin : /deep-sweep sans barre finale arrive tel quel à Caddy, qui redirige.
-timeout 60 tailscale funnel --bg --https=$FUNNEL_PORT --set-path /deep-sweep "$LOCAL" > /dev/null || die "Tailscale a refusé d'ouvrir $SITE (tailscale funnel status)"
+[ "$JEUX" = oui ] || timeout 60 tailscale funnel --bg --https=$FUNNEL_PORT --set-path /deep-sweep "$LOCAL" > /dev/null || die "Tailscale a refusé d'ouvrir $SITE (tailscale funnel status)"
 public=non
 for _ in $(seq 1 "${DEEP_SWEEP_PUBLIC_TRIES:-20}"); do
   [[ $(curl -fs -m 10 "$SITE") == *"$TITLE"* ]] && { public=oui; break; }

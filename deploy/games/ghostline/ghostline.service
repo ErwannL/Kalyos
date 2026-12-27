@@ -7,7 +7,7 @@ Wants=network-online.target
 User=ghostline
 Group=ghostline
 WorkingDirectory=/srv/ghostline/app
-# Écoute en local seulement : le Funnel Tailscale (port 10000) est le seul accès, d'où TRUST_PROXY=1 (adresse du joueur
+# Écoute en local seulement : Caddy (../jeux/jeux.caddy), derrière le Funnel Tailscale, est le seul accès, d'où TRUST_PROXY=1 (adresse du joueur
 # lue dans X-Forwarded-For, posé par Tailscale, pour la limite de demandes).
 Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8792 DATA=/srv/ghostline/data TRUST_PROXY=1
 ExecStart=/usr/bin/node /srv/ghostline/app/server.js

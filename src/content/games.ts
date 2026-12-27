@@ -56,7 +56,7 @@ export const GAMES: Game[] = [
     statut: "sorti",
     genre: "Jeu de course",
     couleur: "#ff6a3d",
-    lien: "https://games.unicorn-geological.ts.net:10000",
+    lien: "https://jeux.unicorn-geological.ts.net/ghostline/",
   },
   {
     slug: "deep-sweep",
@@ -65,7 +65,7 @@ export const GAMES: Game[] = [
     statut: "sorti",
     genre: "Jeu de nettoyage en coop",
     couleur: "#3fd0c9",
-    lien: "https://games.unicorn-geological.ts.net:10000/deep-sweep/",
+    lien: "https://jeux.unicorn-geological.ts.net/deep-sweep/",
   },
   {
     slug: "octorail",
@@ -74,7 +74,7 @@ export const GAMES: Game[] = [
     statut: "sorti",
     genre: "Aventure ferroviaire",
     couleur: "#e2b45a",
-    lien: "https://games.unicorn-geological.ts.net:10000/octorail/",
+    lien: "https://jeux.unicorn-geological.ts.net/octorail/",
   },
   {
     slug: "tuer-hier",
@@ -83,6 +83,6 @@ export const GAMES: Game[] = [
     statut: "en-cours",
     genre: "Action 3D contre la montre",
     couleur: "#ff4b1f",
-    lien: "https://games.unicorn-geological.ts.net:10000/tuer-hier/",
+    lien: "https://jeux.unicorn-geological.ts.net/tuer-hier/",
   },
 ];

@@ -11,6 +11,9 @@ BASE=/srv/ghostline
 PORT=8792
 FUNNEL_PORT=10000   # le Funnel n'accepte que 443 (Kalyos), 8443 (Lumiraw) et 10000
 SITE=https://games.unicorn-geological.ts.net:$FUNNEL_PORT
+# Adresse commune des jeux en place (../jeux/install.sh) : elle mène déjà ici, Tailscale n'est plus à régler jeu par jeu.
+JEUX=non
+[ ! -f /etc/caddy/sites/jeux.caddy ] || { JEUX=oui; SITE=https://jeux.unicorn-geological.ts.net/ghostline; }
 KALYOS_DB=/srv/kalyos/data/kalyos.db
 
 die() { echo "install : $1" >&2; exit 1; }
@@ -31,7 +34,7 @@ other=$(tailscale serve status --json | /usr/bin/node -e '
   const used = root.some((h) => h.Proxy !== ours) || (s.TCP?.[port] && !web.length);
   if (used) console.log(JSON.stringify(root.length ? root : s.TCP[port]));
 ' "$FUNNEL_PORT" "http://127.0.0.1:$PORT")
-[ -z "$other" ] || die "le port public $FUNNEL_PORT sert déjà à autre chose ($other)"
+[ "$JEUX" = oui ] || [ -z "$other" ] || die "le port public $FUNNEL_PORT sert déjà à autre chose ($other)"
 
 echo "1/5 Utilisateur et dossiers ($BASE)"
 id ghostline > /dev/null 2>&1 || useradd --system --user-group --home-dir "$BASE" --shell /usr/sbin/nologin ghostline
@@ -48,7 +51,7 @@ echo "3/5 Mise en ligne en local (branche ghostline-games)"
 systemctl start ghostline-update.timer ghostline-backup.timer
 
 echo "4/5 Adresse publique ($SITE)"
-timeout 60 tailscale funnel --bg --https=$FUNNEL_PORT "http://127.0.0.1:$PORT" > /dev/null || die "Tailscale a refusé d'ouvrir le port $FUNNEL_PORT (tailscale funnel status)"
+[ "$JEUX" = oui ] || timeout 60 tailscale funnel --bg --https=$FUNNEL_PORT "http://127.0.0.1:$PORT" > /dev/null || die "Tailscale a refusé d'ouvrir le port $FUNNEL_PORT (tailscale funnel status)"
 public=non
 for _ in $(seq 1 "${GHOSTLINE_PUBLIC_TRIES:-20}"); do
   curl -fs -m 10 "$SITE/api/info" 2> /dev/null | grep -q '"ok":true' && { public=oui; break; }

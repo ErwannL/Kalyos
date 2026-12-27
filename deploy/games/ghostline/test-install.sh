@@ -58,7 +58,7 @@ bash "$HERE/install.sh"
 [ "$(cat /tmp/faux-tailscale-10000)" = "$LOCAL" ] || die "Funnel mal configuré"
 systemctl --quiet is-enabled ghostline ghostline-update.timer ghostline-backup.timer || die "unités non activées"
 systemctl --quiet is-active ghostline-update.timer ghostline-backup.timer || die "minuteries arrêtées"
-[ "$(card)" = "2 Ghostline https://games.unicorn-geological.ts.net:10000" ] || die "carte Kalyos : $(card)"
+[ "$(card)" = "2 Ghostline https://jeux.unicorn-geological.ts.net/ghostline/" ] || die "carte Kalyos : $(card)"
 node "$HERE/smoke.mjs" "$LOCAL" "$GAME" "Pilote Un"
 [ "$(times)" = 1 ] || die "temps absent"
 
