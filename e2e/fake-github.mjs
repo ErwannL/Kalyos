@@ -44,6 +44,18 @@ const versionRoutes = [
   ["GET", new RegExp(`^/raw/ErwannL/Deep-Sweep/${VERSION_SHA}/site/VERSION$`), (res) => res.writeHead(200, { "content-type": "text/plain" }).end("2.4.0\n")],
 ];
 
+// Page de NORDLYS (GitHub Pages d'Akan), en réduction : même structure et mêmes règles de sécurité que la vraie.
+const NORDLYS = {
+  "": ["text/html; charset=utf-8", `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>NORDLYS : télécharger le jeu</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="img/icone.png"><link rel="stylesheet" href="style.css"></head><body><h1>NORDLYS</h1>
+<a class="dl" href="https://github.com/Axolot691/nordlys-jeu/releases/download/v1.0.0/NORDLYS-Windows.zip">Télécharger pour Windows</a>
+<img src="img/icone.png" width="16" height="16" alt="Le garage"><a href="LICENCES.txt">Licences</a><script>document.title = "script exécuté"</script></body></html>`],
+  "style.css": ["text/css; charset=utf-8", "body { background: rgb(7, 9, 12) url(img/icone.png); color: #f1efe9; }"],
+  "LICENCES.txt": ["text/plain; charset=utf-8", "NORDLYS : ce qui vient d'ailleurs"],
+  "img/icone.png": ["image/png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64")],
+};
+
 /** [méthode, motif sur le chemin, gestionnaire(res, match, url)] */
 const routes = [
   [
@@ -57,6 +69,16 @@ const routes = [
   ],
   ...demoSecretRoutes(),
   ...versionRoutes,
+  [
+    "GET",
+    /^\/nordlys-jeu\/(.*)$/,
+    (res, m) => {
+      const file = NORDLYS[m[1]];
+      if (!file) return send(res, 404, { message: "Not Found" });
+      res.writeHead(200, { "content-type": file[0] });
+      res.end(file[1]);
+    },
+  ],
 ];
 
 createServer((req, res) => {
