@@ -52,7 +52,7 @@ test("navigation accueil -> studio ; les jeux renvoient à leur propre site", as
   // Kalyos n'est plus que le cube : plus d'entrée « Jeux » dans la navigation.
   await expect(nav.getByRole("link", { name: "Jeux" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Ascendrya/ }).first()).toHaveAttribute("href", "https://ascendrya.com/");
-  await expect(page.getByRole("link", { name: /Lumiraw/ }).first()).toHaveAttribute("href", "https://games.unicorn-geological.ts.net:8443/");
+  await expect(page.getByRole("link", { name: /Lumiraw/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/lumiraw/");
   await expect(page.getByRole("link", { name: /Ghostline/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/ghostline/");
   await expect(page.getByRole("link", { name: /Deep Sweep/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/deep-sweep/");
   await expect(page.getByRole("link", { name: /Octorail/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/octorail/");
@@ -76,7 +76,7 @@ test("adresse courte d'un jeu : /ascendrya mène à son site, un nom inconnu res
 test.describe("anciennes URL /jeux : redirection 302, jamais de 404", () => {
   const cases: [string, string][] = [
     ["/jeux/ascendrya", "https://ascendrya.com/"],
-    ["/jeux/lumiraw", "https://games.unicorn-geological.ts.net:8443/"],
+    ["/jeux/lumiraw", "https://kalyos.unicorn-geological.ts.net/lumiraw/"],
     ["/en/jeux/ascendrya", "https://ascendrya.com/"],
     ["/jeux", "/"],
     ["/jeux/ghostline", "https://kalyos.unicorn-geological.ts.net/ghostline/"],

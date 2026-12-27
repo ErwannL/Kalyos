@@ -78,6 +78,21 @@ http://:8796 {
 		import sous-dossier octorail 8794
 		import sous-dossier tuer-hier 8795
 
+		# Lumiraw : son site et son API (dépôt Manga, deploy/games/lumiraw.caddy). Contrairement aux jeux, il a des comptes : il reçoit son
+		# cookie « sid », et lui seul ; celui qu'il pose ne vaut que dans son sous-dossier.
+		redir /lumiraw /lumiraw/ 308
+		handle /lumiraw/* {
+			import barriere lumiraw lumiraw/
+			reverse_proxy 127.0.0.1:8790 {
+				header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+				header_up Cookie "sid={http.request.cookie.sid}"
+				header_down Set-Cookie "Path=/(;|$)" "Path=/lumiraw/$1"
+				header_down -Cross-Origin-Opener-Policy
+				header_down -Location
+				header_down -Service-Worker-Allowed
+			}
+		}
+
 		# Le reste est à Kalyos. Un jeu qui ouvre une de ces pages dans un onglet n'en a pas la main.
 		header Cross-Origin-Opener-Policy same-origin
 		handle /_demenagement/arrivee.js {
