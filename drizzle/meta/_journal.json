@@ -148,6 +148,13 @@
       "when": 1797034770000,
       "tag": "0020_contact_absent",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797034780000,
+      "tag": "0021_nordlys",
+      "breakpoints": true
     }
   ]
 }

@@ -3,10 +3,11 @@
  *
  * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. Projets réels : Ascendrya (projet 1), Lumiraw (projet 2,
  * dépôt ErwannL/Manga), Ghostline (projet 3, code dans jeux/ghostline), Deep Sweep (projet 4, dépôt ErwannL/deep-sweep),
- * Octorail (projet 5, à télécharger pour Windows) et Tuer Hier (projet 6). Plus aucune entrée n'est provisoire : `placeholder`
- * reste disponible pour annoncer un prochain projet avant son contenu.
+ * Octorail (projet 5, à télécharger pour Windows), Tuer Hier (projet 6) et NORDLYS (projet 7, le jeu d'Akan, à télécharger sur sa
+ * propre page). Plus aucune entrée n'est provisoire : `placeholder` reste disponible pour annoncer un prochain projet avant son contenu.
  * En production, le seed n'est pas relancé : les cartes Ghostline, Deep Sweep, Octorail et Tuer Hier y sont posées par
- * deploy/games/kalyos-card.mjs, avec les mêmes textes (vérifié par kalyos-card.test.ts).
+ * deploy/games/kalyos-card.mjs, avec les mêmes textes (vérifié par kalyos-card.test.ts). NORDLYS n'a rien à installer sur le
+ * serveur : sa carte est posée par la migration 0021_nordlys (vérifié par nordlys-migration.test.ts).
  */
 
 export type GameStatus = "en-cours" | "en-projet" | "sorti";
@@ -84,5 +85,15 @@ export const GAMES: Game[] = [
     genre: "Action 3D contre la montre",
     couleur: "#ff4b1f",
     lien: "https://kalyos.unicorn-geological.ts.net/tuer-hier/",
+  },
+  {
+    slug: "nordlys",
+    nom: "NORDLYS",
+    pitch: "Seul la nuit sur une route enneigée sans fin, ou jusqu'à quatre dans une forêt immense. Balade ou course. Gratuit, pour Windows et Mac.",
+    statut: "en-cours",
+    genre: "Rallye de nuit",
+    couleur: "#ff5a1c",
+    // Page d'Akan, hébergée hors de Kalyos : l'adresse courte `/nordlys` y mène (src/app/[slug]/page.tsx).
+    lien: "https://axolot691.github.io/nordlys-jeu/",
   },
 ];

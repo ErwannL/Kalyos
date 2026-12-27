@@ -63,10 +63,19 @@ describe("games", () => {
     expect(g?.lien).toBe("https://kalyos.unicorn-geological.ts.net/tuer-hier/");
   });
 
-  it("compte 6 jeux : 3 sortis, 3 en cours, plus aucun en projet ni provisoire", () => {
-    expect(GAMES).toHaveLength(6);
+  it("contient NORDLYS en projet 7, en cours et lié à sa page de téléchargement, hors de Kalyos", () => {
+    expect(GAMES[6]?.slug).toBe("nordlys");
+    const g = getGame("nordlys");
+    expect(g?.nom).toBe("NORDLYS");
+    expect(g?.statut).toBe("en-cours");
+    expect(g?.placeholder).toBeUndefined();
+    expect(g?.lien).toBe("https://axolot691.github.io/nordlys-jeu/");
+  });
+
+  it("compte 7 jeux : 3 sortis, 4 en cours, plus aucun en projet ni provisoire", () => {
+    expect(GAMES).toHaveLength(7);
     expect(GAMES.filter((g) => g.statut === "sorti")).toHaveLength(3);
-    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(3);
+    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(4);
     expect(GAMES.filter((g) => g.statut === "en-projet")).toHaveLength(0);
     expect(GAMES.filter((g) => g.placeholder)).toHaveLength(0);
   });

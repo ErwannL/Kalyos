@@ -57,6 +57,7 @@ test("navigation accueil -> studio ; les jeux renvoient à leur propre site", as
   await expect(page.getByRole("link", { name: /Deep Sweep/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/deep-sweep/");
   await expect(page.getByRole("link", { name: /Octorail/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/octorail/");
   await expect(page.getByRole("link", { name: /Tuer Hier/ }).first()).toHaveAttribute("href", "https://kalyos.unicorn-geological.ts.net/tuer-hier/");
+  await expect(page.getByRole("link", { name: /NORDLYS/ }).first()).toHaveAttribute("href", "https://axolot691.github.io/nordlys-jeu/");
   // Plus de carte provisoire dans le catalogue.
   await expect(page.getByText(/Projet \d|Bientôt dévoilé/)).toHaveCount(0);
   await nav.getByRole("link", { name: "Studio" }).click();
@@ -64,11 +65,16 @@ test("navigation accueil -> studio ; les jeux renvoient à leur propre site", as
   await expect(page.getByRole("heading", { level: 1, name: "Le studio" })).toBeVisible();
 });
 
-test("adresse courte d'un jeu : /ascendrya mène à son site, un nom inconnu reste une page introuvable", async ({ request }) => {
-  for (const path of ["/ascendrya", "/en/ascendrya"]) {
+test("adresse courte d'un jeu : /ascendrya et /nordlys mènent à leur site, un nom inconnu reste une page introuvable", async ({ request }) => {
+  for (const [path, site] of [
+    ["/ascendrya", "https://ascendrya.com/"],
+    ["/en/ascendrya", "https://ascendrya.com/"],
+    ["/nordlys", "https://axolot691.github.io/nordlys-jeu/"],
+    ["/en/nordlys", "https://axolot691.github.io/nordlys-jeu/"],
+  ] as const) {
     const res = await request.get(path, { maxRedirects: 0 });
     expect(res.status(), path).toBe(307);
-    expect(res.headers().location, path).toBe("https://ascendrya.com/");
+    expect(res.headers().location, path).toBe(site);
   }
   expect((await request.get("/inconnu", { maxRedirects: 0 })).status()).toBe(404);
 });
@@ -83,6 +89,7 @@ test.describe("anciennes URL /jeux : redirection 302, jamais de 404", () => {
     ["/jeux/deep-sweep", "https://kalyos.unicorn-geological.ts.net/deep-sweep/"],
     ["/jeux/octorail", "https://kalyos.unicorn-geological.ts.net/octorail/"],
     ["/jeux/tuer-hier", "https://kalyos.unicorn-geological.ts.net/tuer-hier/"],
+    ["/jeux/nordlys", "https://axolot691.github.io/nordlys-jeu/"],
     ["/jeux/projet-6", "/"], // ancienne carte provisoire
     ["/jeux/inconnu", "/"],
     ["/en/jeux", "/en"],
