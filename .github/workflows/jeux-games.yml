@@ -1,0 +1,49 @@
+# Rejoue la mise en place de l'adresse commune des jeux sur le serveur « games » (deploy/games/jeux/install.sh : routage Caddy,
+# deuxième appareil Tailscale, renvoi de l'ancienne adresse, liens de Kalyos, retour en arrière) sur le runner, qui est jetable,
+# puis ouvre les deux adresses dans un navigateur. Rien n'est publié : install.sh se lance à la main sur le serveur.
+name: Adresse des jeux (serveur games)
+
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/games/jeux/**", "deploy/games/deep-sweep/deep-sweep.caddy", "deploy/games/octorail/octorail.caddy", "jeux/ghostline/server.js", ".github/workflows/jeux-games.yml"]
+  pull_request:
+    paths: ["deploy/games/jeux/**", "deploy/games/deep-sweep/deep-sweep.caddy", "deploy/games/octorail/octorail.caddy", "jeux/ghostline/server.js", ".github/workflows/jeux-games.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jeux-games-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - run: npx playwright install --with-deps chromium
+      - name: Base Kalyos d'essai
+        run: npm run db:migrate && npm run db:seed
+        env:
+          DATABASE_URL: file:${{ runner.temp }}/kalyos.db
+      - name: Caddy (paquet Ubuntu, avec son service systemd) et tailscaled
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends caddy
+          v=$(curl -fsS 'https://pkgs.tailscale.com/stable/?mode=json' | jq -r .TarballsVersion)
+          mkdir "$RUNNER_TEMP/ts" && curl -fsS "https://pkgs.tailscale.com/stable/tailscale_${v}_amd64.tgz" | tar xz -C "$RUNNER_TEMP/ts" --strip-components=1
+          sudo install -m 755 "$RUNNER_TEMP/ts/tailscaled" /usr/sbin/tailscaled
+      - name: Répétition de l'installation et essai dans un navigateur
+        run: |
+          sudo ln -sf "$(command -v node)" /usr/bin/node
+          sudo THROWAWAY=1 bash deploy/games/jeux/test-install.sh "$RUNNER_TEMP/kalyos.db" \
+            "cd '$PWD' && runuser -u '$USER' -- env HOME='$HOME' node deploy/games/jeux/test-navigateur.mjs"

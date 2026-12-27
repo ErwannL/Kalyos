@@ -37,7 +37,7 @@ HTML
 handlers() { node -p 'const h = JSON.parse(require("fs").readFileSync(process.argv[1])).Web["games.unicorn-geological.ts.net:10000"].Handlers; Object.keys(h).map((k) => k + " " + h[k].Proxy).join(", ")' $FUNNEL; }
 OTHERS="/ http://127.0.0.1:8792, /deep-sweep http://127.0.0.1:8793/deep-sweep"
 card() { runuser -u kalyos -- node --disable-warning=ExperimentalWarning -p 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).prepare("SELECT sort_order || char(32) || name || char(32) || external_url AS c FROM games WHERE slug = ?").get("octorail")?.c' /srv/kalyos/data/kalyos.db; }
-CARD="4 Octorail https://games.unicorn-geological.ts.net:10000/octorail/"
+CARD="4 Octorail https://jeux.unicorn-geological.ts.net/octorail/"
 
 step "Décor : Kalyos, faux Tailscale, Caddy avec un autre site, dépôt du jeu"
 [ -x /usr/bin/node ] || ln -s "$(command -v node)" /usr/bin/node

@@ -1,6 +1,6 @@
 # Site de téléchargement d'OCTORAIL (fichiers statiques), servi en local pour le Funnel Tailscale :
-#   https://games.unicorn-geological.ts.net:10000/octorail/ -> 127.0.0.1:8794/octorail/
-# Même port public que Ghostline et Deep Sweep, dans un sous-dossier.
+#   https://jeux.unicorn-geological.ts.net/octorail/ -> 127.0.0.1:8794/octorail/
+# Même origine que les autres jeux (../jeux/jeux.caddy).
 http://:8794 {
 	bind 127.0.0.1
 	root * /srv/octorail/app

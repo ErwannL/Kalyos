@@ -1,0 +1,121 @@
+# Adresse commune des jeux, sans port : https://jeux.unicorn-geological.ts.net/<jeu>/ (voir ../README.md, « Adresse des jeux »).
+#   nouvelle adresse : Funnel de l'appareil Tailscale « jeux » (443)   -> 127.0.0.1:8796
+#   ancienne adresse : Funnel de « games », port 10000                 -> 127.0.0.1:8797, qui renvoie vers la nouvelle
+# Un nom à part, et non un sous-dossier de Kalyos (games, 443) : l'admin garde son origine pour elle seule.
+# X-Forwarded-For : posé par Tailscale, les jeux y lisent l'adresse du joueur. Sans header_up, Caddy le remplacerait par 127.0.0.1.
+# « route » : les règles s'appliquent dans l'ordre écrit, la première qui convient l'emporte.
+(jeu) {
+	reverse_proxy 127.0.0.1:{args.0} {
+		header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+	}
+}
+
+http://:8796 {
+	bind 127.0.0.1
+
+	route {
+		# Première visite d'une page de jeu : la progression est dans le navigateur, rangée à l'ancienne adresse. Une page
+		# d'attente la recopie avant que le jeu démarre, puis pose le cookie « demenage » et recharge la même adresse.
+		@premiere {
+			method GET
+			path /ghostline/ /deep-sweep/jouer/ /tuer-hier/
+			header Accept *text/html*
+			not header Cookie *demenage=1*
+			not query sans-copie=1
+			not header_regexp User-Agent (?i)(bot|crawler|spider|facebookexternalhit|preview)
+		}
+		handle @premiere {
+			root * /srv/jeux/demenagement
+			rewrite * /arrivee.html
+			header {
+				Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src https://games.unicorn-geological.ts.net:10000; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+				X-Content-Type-Options nosniff
+				Referrer-Policy no-referrer
+				Cache-Control no-store
+			}
+			file_server
+		}
+		handle /_demenagement/arrivee.js {
+			root * /srv/jeux/demenagement
+			uri strip_prefix /_demenagement
+			header X-Content-Type-Options nosniff
+			header Cache-Control no-cache
+			file_server
+		}
+
+		# Ghostline se croit à la racine : son sous-dossier est retiré ici, et ses salons appellent /ws.
+		redir /ghostline /ghostline/ 308
+		handle_path /ghostline/* {
+			import jeu 8792
+		}
+		handle /ws {
+			import jeu 8792
+		}
+		@deep-sweep path /deep-sweep /deep-sweep/*
+		handle @deep-sweep {
+			import jeu 8793
+		}
+		@octorail path /octorail /octorail/*
+		handle @octorail {
+			import jeu 8794
+		}
+		@tuer-hier path /tuer-hier /tuer-hier/*
+		handle @tuer-hier {
+			import jeu 8795
+		}
+
+		redir / https://games.unicorn-geological.ts.net/ 302
+		respond 404
+	}
+}
+
+http://:8797 {
+	bind 127.0.0.1
+
+	route {
+		# Page invisible, ouverte par la page d'attente de la nouvelle adresse (et elle seule), qui lui donne la progression.
+		handle_path /_demenagement/* {
+			root * /srv/jeux/demenagement
+			@depart path /depart.html /depart.js
+			header {
+				Content-Security-Policy "default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://jeux.unicorn-geological.ts.net"
+				X-Content-Type-Options nosniff
+				Cache-Control no-cache
+			}
+			route {
+				file_server @depart
+				respond 404
+			}
+		}
+
+		# Les pages partent à la nouvelle adresse, avec leur chemin et leurs paramètres (invitation à un salon, piste partagée).
+		# 302 et non 301 : un navigateur garde une redirection définitive, et un retour en arrière deviendrait impossible.
+		@page {
+			method GET
+			header Accept *text/html*
+		}
+		handle @page {
+			header Cache-Control no-store
+			@autre path /deep-sweep /deep-sweep/* /octorail /octorail/* /tuer-hier /tuer-hier/*
+			redir @autre https://jeux.unicorn-geological.ts.net{uri} 302
+			redir https://jeux.unicorn-geological.ts.net/ghostline{uri} 302
+		}
+
+		# Le reste (scripts, API, salons) répond toujours ici, pour les pages ouvertes avant le changement.
+		@deep-sweep path /deep-sweep /deep-sweep/*
+		handle @deep-sweep {
+			import jeu 8793
+		}
+		@octorail path /octorail /octorail/*
+		handle @octorail {
+			import jeu 8794
+		}
+		@tuer-hier path /tuer-hier /tuer-hier/*
+		handle @tuer-hier {
+			import jeu 8795
+		}
+		handle {
+			import jeu 8792
+		}
+	}
+}

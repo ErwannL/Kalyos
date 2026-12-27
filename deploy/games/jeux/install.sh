@@ -1,0 +1,129 @@
+#!/bin/bash
+# Adresse commune des jeux, sans port, sur le serveur games (voir ../README.md, « Adresse des jeux ») :
+#   cd "$(mktemp -d)" && git clone -q --depth 1 -b main https://github.com/ErwannL/Kalyos && sudo bash Kalyos/deploy/games/jeux/install.sh
+# https://jeux.unicorn-geological.ts.net/{ghostline,deep-sweep,octorail,tuer-hier}/ : deuxième appareil Tailscale « jeux » sur la même
+# machine, devant le Caddy déjà en place. L'ancienne adresse (games, port 10000) renvoie ensuite vers la nouvelle.
+# Dans l'ordre : rien n'est changé à l'ancienne adresse tant que la nouvelle ne sert pas les quatre jeux depuis Internet.
+# Relançable sans risque. Retour en arrière : la même commande avec --retour.
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+cd /
+NOM=jeux
+DOMAINE=unicorn-geological.ts.net
+NOUVELLE=https://$NOM.$DOMAINE
+ANCIENNE=https://games.$DOMAINE:10000
+CADDYFILE=/etc/caddy/Caddyfile
+CADDY_SITE=/etc/caddy/sites/jeux.caddy
+FICHIERS=/srv/jeux
+KALYOS_DB=/srv/kalyos/data/kalyos.db
+ESSAIS=${JEUX_PUBLIC_TRIES:-120}   # le nom d'un nouvel appareil met jusqu'à 10 minutes à être connu partout
+
+die() { echo "install : $1" >&2; exit 1; }
+ts() { tailscale --socket=/run/tailscale-jeux/tailscaled.sock "$@"; }
+liens() {   # liens nouvelle|ancienne
+  [ -f "$KALYOS_DB" ] || { echo "  $KALYOS_DB absent : change les liens depuis l'admin de Kalyos"; return; }
+  # Script lu sur l'entrée standard : l'utilisateur kalyos n'a pas accès au dossier temporaire du clone.
+  runuser -u kalyos -- /usr/bin/node --disable-warning=ExperimentalWarning --input-type=module - "$KALYOS_DB" "$1" < "$HERE/liens.mjs"
+}
+# Le port 10000 de games, chemin par chemin, sans jamais le fermer en entier.
+ancien_port() {   # ancien_port renvoi|jeux
+  local jeu port
+  for jeu in deep-sweep:8793 octorail:8794 tuer-hier:8795; do
+    port=${jeu#*:} jeu=${jeu%:*}
+    if [ "$1" = jeux ]; then timeout 60 tailscale funnel --bg --https=10000 --set-path "/$jeu" "http://127.0.0.1:$port/$jeu" > /dev/null || return 1
+    elif tailscale serve status --json | grep -q "\"/$jeu\""; then timeout 60 tailscale funnel --https=10000 --set-path "/$jeu" off > /dev/null || return 1; fi
+  done
+}
+racine() { timeout 60 tailscale funnel --bg --https=10000 "http://127.0.0.1:$1" > /dev/null; }
+ip_publique() {
+  curl -fs -m 10 -H 'accept: application/dns-json' "https://1.1.1.1/dns-query?name=$NOM.$DOMAINE&type=A" 2> /dev/null \
+    | /usr/bin/node -p '(JSON.parse(require("fs").readFileSync(0, "utf8")).Answer ?? []).findLast((a) => a.type === 1)?.data ?? ""' 2> /dev/null || true
+}
+# Chaque jeu répond-il bien à cette adresse ? Le contenu est vérifié, pas seulement le code : sans « Accept: text/html », ni page
+# d'attente ni redirection (jeux.caddy).
+repond() {   # repond <adresse de Ghostline> <adresse des autres jeux> [options de curl]
+  local g=$1 a=$2; shift 2
+  curl -fs -m 10 "$@" "$g/api/info" 2> /dev/null | grep -q '"ok":true' || { echo ghostline; return 1; }
+  [[ $(curl -fs -m 10 "$@" "$a/deep-sweep/" 2> /dev/null) == *'<title>Deep Sweep</title>'* ]] || { echo deep-sweep; return 1; }
+  [[ $(curl -fs -m 10 "$@" "$a/octorail/" 2> /dev/null) == *'<title>OCTORAIL'* ]] || { echo octorail; return 1; }
+  curl -fs -m 10 "$@" "$a/tuer-hier/api/info" 2> /dev/null | grep -q '"jeu":"tuer-hier"' || { echo tuer-hier; return 1; }
+}
+
+[ "$(id -u)" = 0 ] || die "à lancer avec sudo"
+[ -x /usr/bin/node ] || die "/usr/bin/node introuvable"
+for c in curl caddy tailscale; do command -v "$c" > /dev/null || die "$c introuvable"; done
+[ -x /usr/sbin/tailscaled ] || die "/usr/sbin/tailscaled introuvable"
+systemctl --quiet is-active caddy || die "Caddy est arrêté (systemctl status caddy)"
+
+if [ "${1:-}" = --retour ]; then
+  echo "Retour à l'ancienne adresse ($ANCIENNE)"
+  # Les cartes d'abord, puis les sous-dossiers, puis la racine : à aucun moment un lien ne mène nulle part.
+  liens ancienne
+  ancien_port jeux && racine 8792 || die "Tailscale a refusé (tailscale funnel status)"
+  rm -f "$CADDY_SITE" && systemctl reload caddy
+  systemctl disable -q --now tailscale-jeux 2> /dev/null || true
+  echo "Fait. L'appareil « $NOM » reste dans la liste de Tailscale : https://login.tailscale.com/admin/machines"
+  exit 0
+fi
+[ $# = 0 ] || die "option inconnue : $1"
+
+grep -qE '^\s*import\s+(/etc/caddy/)?sites/\*(\.caddy)?\s*$' "$CADDYFILE" || die "$CADDYFILE n'importe pas sites/*.caddy"
+for port in 8796 8797; do
+  if [ ! -f "$CADDY_SITE" ] && (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; then die "le port $port est déjà pris (sudo ss -ltnp | grep $port)"; fi
+done
+
+echo "1/5 Routage dans Caddy ($CADDY_SITE)"
+install -d -m 755 "$FICHIERS" "$FICHIERS/demenagement"
+install -m 644 "$HERE"/demenagement/* "$FICHIERS/demenagement/"
+# Validé avec l'utilisateur de Caddy : en root, « validate » créerait des journaux que Caddy ne pourrait plus ouvrir.
+caddy_user=$(systemctl show -p User --value caddy)
+caddy_user=${caddy_user:-root}
+before=$(mktemp -d)
+[ ! -f "$CADDY_SITE" ] || cp "$CADDY_SITE" "$before/"
+restore() { if [ -f "$before/jeux.caddy" ]; then install -m 644 "$before/jeux.caddy" "$CADDY_SITE"; else rm -f "$CADDY_SITE"; fi; }
+trap restore EXIT
+install -m 644 "$HERE/jeux.caddy" "$CADDY_SITE"
+out=$(runuser -u "$caddy_user" -- env HOME="$(getent passwd "$caddy_user" | cut -d: -f6)" caddy validate --config "$CADDYFILE" 2>&1) \
+  || { tail -n 2 <<< "$out" >&2; die "configuration Caddy refusée : état précédent remis, Caddy n'a pas été touché"; }
+systemctl reload caddy || { restore; systemctl reload caddy || true; die "Caddy n'a pas pu charger le site : état précédent remis (journalctl -u caddy -n 20)"; }
+for _ in $(seq 1 20); do (exec 3<> /dev/tcp/127.0.0.1/8797) 2> /dev/null && break; sleep .5; done
+absent=$(repond http://127.0.0.1:8796/ghostline http://127.0.0.1:8796) || { restore; systemctl reload caddy; die "$absent ne répond pas à travers Caddy : état précédent remis"; }
+trap - EXIT
+rm -r "$before"
+
+echo "2/5 Appareil Tailscale « $NOM »"
+install -m 644 "$HERE/tailscale-jeux.service" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable -q tailscale-jeux
+systemctl restart tailscale-jeux || die "le deuxième Tailscale ne démarre pas (journalctl -u tailscale-jeux -n 20)"
+etat() { ts status --json 2> /dev/null | /usr/bin/node -p 'const s = JSON.parse(require("fs").readFileSync(0, "utf8")); s[process.argv[1]] ?? s.Self?.[process.argv[1]] ?? ""' "$1"; }
+for _ in $(seq 1 15); do case $(etat BackendState) in Running | NeedsLogin | Stopped) break ;; esac; sleep 1; done
+if [ "$(etat BackendState)" != Running ]; then
+  echo "  Ouvre le lien ci-dessous et valide avec le compte Tailscale du serveur (10 minutes) :"
+  ts up --hostname="$NOM" --accept-dns=false --timeout=10m || die "appareil non validé à temps : relance la même commande. L'ancienne adresse n'a pas changé"
+fi
+nom=$(etat DNSName)
+[ "$nom" = "$NOM.$DOMAINE." ] || die "l'appareil s'appelle « $nom » au lieu de « $NOM.$DOMAINE. » : renomme-le dans https://login.tailscale.com/admin/machines puis relance. L'ancienne adresse n'a pas changé"
+
+echo "3/5 Adresse publique ($NOUVELLE)"
+timeout 120 tailscale --socket=/run/tailscale-jeux/tailscaled.sock funnel --bg http://127.0.0.1:8796 > /dev/null || die "Tailscale a refusé d'ouvrir l'adresse au public. L'ancienne adresse n'a pas changé"
+# Par le DNS public, et non par le Tailscale de cette machine : c'est le chemin des joueurs. Le premier certificat prend une minute.
+public= absent=
+for _ in $(seq 1 "$ESSAIS"); do
+  ip=${JEUX_PUBLIC_IP:-$(ip_publique)}
+  if [ -n "$ip" ] && absent=$(repond "$NOUVELLE/ghostline" "$NOUVELLE" --resolve "$NOM.$DOMAINE:443:$ip"); then public=oui; break; fi
+  sleep 5
+done
+[ "$public" = oui ] || die "$NOUVELLE ne répond pas encore depuis Internet (${absent:-nom inconnu du DNS public}) : relance la même commande dans quelques minutes. L'ancienne adresse n'a pas changé"
+
+echo "4/5 L'ancienne adresse renvoie vers la nouvelle"
+# La racine d'abord : pendant le retrait des sous-dossiers, chaque chemin garde une réponse.
+racine 8797 && ancien_port renvoi || die "Tailscale a refusé (tailscale funnel status) ; retour en arrière : --retour"
+
+echo "5/5 Cartes sur l'accueil de Kalyos"
+liens nouvelle
+
+echo
+echo "Les jeux sont à leur nouvelle adresse : $NOUVELLE/ghostline/"
+expire=$(etat KeyExpiry)
+[ -z "$expire" ] || echo "À faire une fois : https://login.tailscale.com/admin/machines, appareil « $NOM », menu « … », « Disable key expiry ». Sinon l'adresse s'arrêtera le ${expire%%T*}."

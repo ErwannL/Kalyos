@@ -94,7 +94,7 @@ step "Installation"
 bash "$HERE/install.sh"
 [ "$(handlers)" = "/ http://127.0.0.1:8792, /deep-sweep $LOCAL" ] || die "Funnel mal configuré : $(handlers)"
 systemctl --quiet is-enabled deep-sweep-update.timer && systemctl --quiet is-active deep-sweep-update.timer || die "minuterie arrêtée"
-[ "$(card)" = "3 Deep Sweep https://games.unicorn-geological.ts.net:10000/deep-sweep/" ] || die "carte Kalyos : $(card)"
+[ "$(card)" = "3 Deep Sweep https://jeux.unicorn-geological.ts.net/deep-sweep/" ] || die "carte Kalyos : $(card)"
 [ "$(online)" = "$v1" ] || die "version en ligne : $(online)"
 serves un; neighbour
 [ "$(curl -fs "$LOCAL/qui.txt")" = deep-sweep ] && [ ! -e /srv/interdit ] || die "build mal isolé : $(curl -fs "$LOCAL/qui.txt")"
@@ -114,7 +114,7 @@ done
 step "Installation relancée : rien ne change ; avec une configuration invalide, l'état précédent revient"
 bash "$HERE/install.sh" | tail -3
 serves un; neighbour
-[ "$(card)" = "3 Deep Sweep https://games.unicorn-geological.ts.net:10000/deep-sweep/" ] || die "carte Kalyos : $(card)"
+[ "$(card)" = "3 Deep Sweep https://jeux.unicorn-geological.ts.net/deep-sweep/" ] || die "carte Kalyos : $(card)"
 echo '# avant' >> $CADDY_SITE
 echo 'http://:8798 { nimporte_quoi }' > /etc/caddy/sites/casse.caddy
 bash "$HERE/install.sh" && die "install.sh aurait dû refuser"
