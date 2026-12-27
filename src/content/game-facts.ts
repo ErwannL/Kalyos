@@ -150,7 +150,9 @@ export const GAME_FACTS: Readonly<Record<string, GameFacts>> = {
     play: ["navigateur"],
     free: true,
     price: "Gratuit.",
-    platforms: "Déjà jouable, même s'il est encore en développement : dans le navigateur, sur ordinateur seulement, au clavier et à la souris ou à la manette. Pas jouable sur téléphone ni tablette.",
+    platforms:
+      "Déjà jouable, même s'il est encore en développement : dans le navigateur, sur ordinateur (clavier et souris, ou manette) et sur téléphone, " +
+      "avec les commandes au doigt. La version téléphone est toute récente et demande un téléphone récent.",
     players: { max: 8, sameScreen: 0, online: 8, text: "Seul ou jusqu'à 8 en ligne dans un salon." },
     account: "Pas de compte.",
     sections: [
@@ -158,6 +160,13 @@ export const GAME_FACTS: Readonly<Record<string, GameFacts>> = {
         title: "Jouer en ligne entre amis",
         keywords: "multijoueur multiplayer online amis friends salon code rejoindre inviter coop",
         text: "Un joueur ouvre un salon et reçoit un code de quatre lettres à donner à ses amis, qui l'entrent pour le rejoindre.",
+      },
+      {
+        title: "Jouer sur téléphone",
+        keywords: "telephone mobile smartphone iphone android plein ecran paysage doigt tactile phone fullscreen",
+        text:
+          "Le jeu s'affiche toujours en paysage et passe en plein écran au premier appui. Sur iPhone, si le plein écran ne vient pas, " +
+          "ajoutez la page à l'écran d'accueil et lancez le jeu de là.",
       },
       {
         title: "Le jeu est lent",
