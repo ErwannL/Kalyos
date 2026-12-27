@@ -1,17 +1,37 @@
-# Adresse commune des jeux, sans port : https://kalyos.unicorn-geological.ts.net/<jeu>/ (voir ../README.md, « Adresse des jeux »).
+# Adresse de Kalyos et de tous les jeux : https://kalyos.unicorn-geological.ts.net/ et /<jeu>/ (voir ../README.md, « Adresse commune »).
 #   nouvelle adresse : Funnel de l'appareil Tailscale « kalyos » (443) -> 127.0.0.1:8796
 #   ancienne adresse : Funnel de « games », port 10000                 -> 127.0.0.1:8797, qui renvoie vers la nouvelle
-# Un nom à part, et non un sous-dossier du portail (games, 443) : l'admin de Kalyos garde son origine pour elle seule.
+# Le site, son admin et les comptes partagent cette adresse avec les jeux (choix d'Erwann, 27 décembre 2026) : pour un navigateur, c'est
+# le même site. « barriere » empêche donc le code d'un jeu d'appeler autre chose que son propre sous-dossier.
 # X-Forwarded-For : posé par Tailscale, les jeux y lisent l'adresse du joueur. Sans header_up, Caddy le remplacerait par 127.0.0.1.
 # « route » : les règles s'appliquent dans l'ordre écrit, la première qui convient l'emporte.
 (jeu) {
 	reverse_proxy 127.0.0.1:{args.0} {
 		header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+		# Aucun jeu ne lit de cookie ; ceux de Kalyos (session de l'admin) ne doivent pas arriver chez eux.
+		header_up -Cookie
+		# Voir « barriere » : un jeu qui poserait le même en-tête que Kalyos garderait la main sur une page de l'admin ouverte par lui.
+		header_down -Cross-Origin-Opener-Policy
+		# Un serveur de jeu piraté s'en servirait pour sortir de son sous-dossier : le navigateur ne vérifie plus le chemin après une
+		# redirection, un service worker à la racine verrait passer l'admin, et un cookie vaut pour toute l'adresse.
+		header_down -Location
+		header_down -Service-Worker-Allowed
+		header_down -Set-Cookie
 	}
 }
+# barriere <jeu> [adresse de ses salons, si elle est hors de son sous-dossier]
+# S'ajoute à la CSP du jeu (le navigateur applique les deux) : appels, cadres, formulaires et scripts limités à son sous-dossier. Posée
+# avant le relais, donc présente aussi sur une page d'erreur. Une page de Kalyos ouverte dans un autre onglet est coupée du jeu par
+# Cross-Origin-Opener-Policy (plus bas), et ne peut pas être mise dans un cadre (X-Frame-Options). Un jeu en WebAssembly demanderait en plus
+# 'wasm-unsafe-eval' dans script-src.
+(barriere) {
+	header +Content-Security-Policy "script-src https://kalyos.unicorn-geological.ts.net/{args.0}/ blob:; connect-src https://kalyos.unicorn-geological.ts.net/{args.0}/ wss://kalyos.unicorn-geological.ts.net/{args.1} blob: data:; frame-src https://kalyos.unicorn-geological.ts.net/{args.0}/ blob: data:; form-action https://kalyos.unicorn-geological.ts.net/{args.0}/; object-src 'none'"
+}
 (sous-dossier) {
-	@{args.0} path /{args.0} /{args.0}/*
+	redir /{args.0} /{args.0}/ 308
+	@{args.0} path /{args.0}/*
 	handle @{args.0} {
+		import barriere {args.0} {args.0}/
 		import jeu {args.1}
 	}
 }
@@ -41,6 +61,25 @@ http://:8796 {
 			}
 			file_server
 		}
+		# Ghostline se croit à la racine : son sous-dossier est retiré ici, et ses salons appellent /ws.
+		redir /ghostline /ghostline/ 308
+		handle_path /ghostline/* {
+			import barriere ghostline ws
+			import jeu 8792
+		}
+		handle /ws {
+			import barriere ghostline ws
+			import jeu 8792
+		}
+		# Un jeu de plus : une ligne ici, avec son port local, puis relancer install.sh.
+		# Une redirection faite par le jeu lui-même est ignorée (voir « jeu ») : l'écrire ici.
+		redir /deep-sweep/jouer /deep-sweep/jouer/ 308
+		import sous-dossier deep-sweep 8793
+		import sous-dossier octorail 8794
+		import sous-dossier tuer-hier 8795
+
+		# Le reste est à Kalyos. Un jeu qui ouvre une de ces pages dans un onglet n'en a pas la main.
+		header Cross-Origin-Opener-Policy same-origin
 		handle /_demenagement/arrivee.js {
 			root * /srv/jeux/demenagement
 			uri strip_prefix /_demenagement
@@ -48,26 +87,17 @@ http://:8796 {
 			header Cache-Control no-cache
 			file_server
 		}
-
-		# Ghostline se croit à la racine : son sous-dossier est retiré ici, et ses salons appellent /ws.
-		redir /ghostline /ghostline/ 308
-		handle_path /ghostline/* {
-			import jeu 8792
+		# API interne du compte unique : d'un serveur à l'autre, en local seulement (comme dans ../kalyos-funnel.caddy).
+		@interne path /api/internal /api/internal/*
+		handle @interne {
+			respond 404
 		}
-		handle /ws {
-			import jeu 8792
+		# Accueil, pages, comptes, admin, et l'adresse courte d'un jeu hébergé ailleurs (/ascendrya).
+		handle {
+			reverse_proxy 127.0.0.1:3100 {
+				header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+			}
 		}
-		# Un jeu de plus : une ligne ici, avec son port local, puis relancer install.sh.
-		import sous-dossier deep-sweep 8793
-		import sous-dossier octorail 8794
-		import sous-dossier tuer-hier 8795
-
-		redir / https://games.unicorn-geological.ts.net/ 302
-		# Un jeu hébergé ailleurs (/ascendrya) : le portail connaît son site, et ramène à l'accueil si le jeu n'existe pas. Seulement
-		# sans barre finale : une carte qui mènerait à un sous-dossier pas encore installé ici tournerait sinon en rond.
-		@ailleurs path_regexp ^/[a-z0-9-]+$
-		redir @ailleurs https://games.unicorn-geological.ts.net/jeux{path} 302
-		respond 404
 	}
 }
 

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Répétition générale sur une machine JETABLE avec systemd, Caddy et le vrai tailscaled (runner GitHub Actions) :
 #   sudo THROWAWAY=1 bash test-install.sh <base Kalyos migrée et remplie> [commande de l'essai dans un navigateur]
-# Vrai install.sh, vrai Caddy, vrai Ghostline, vrai deuxième tailscaled (sans compte) ; fausses pages pour les trois autres jeux
-# et fausse commande `tailscale`, qui tient les deux Funnel. Vérifie : refus sans rien changer, adresses, liens de Kalyos,
+# Vrai install.sh, vrai Caddy, vrai Ghostline, vrai deuxième tailscaled (sans compte) ; fausses pages pour Kalyos et les trois autres
+# jeux, et fausse commande `tailscale`, qui tient les deux Funnel. Vérifie : refus sans rien changer, adresses, liens de Kalyos,
 # réinstallation, retour en arrière.
 set -euo pipefail
 [ "${THROWAWAY:-}" = 1 ] || { echo "test-install : machine jetable uniquement (THROWAWAY=1)"; exit 1; }
@@ -15,7 +15,7 @@ W=$(mktemp -d /srv/essai.XXXXXX)
 chmod 755 "$W"
 J=kalyos.unicorn-geological.ts.net
 G=games.unicorn-geological.ts.net
-export JEUX_PUBLIC_IP=127.0.0.1 JEUX_PUBLIC_TRIES=1 JEUX_RENAME_TRIES=2
+export JEUX_PUBLIC_IP=127.0.0.1 JEUX_PUBLIC_TRIES=1 JEUX_RENAME_TRIES=2 KALYOS_TRIES=5
 F=/run/faux-tailscale.json
 step() { echo; echo "== $*"; }
 die() {
@@ -25,10 +25,11 @@ die() {
   journalctl -u 'essai-*' -n 40 --no-pager || true; ss -ltnp || true
   exit 1
 }
-refuse() { bash "$HERE/install.sh" "$@" && die "install.sh aurait dû refuser"; [ "$(funnel)" = "$AVANT" ] || die "ancienne adresse changée : $(funnel)"; [ "$(liens)" = "$LIENS" ] || die "liens changés"; }
+refuse() { bash "$HERE/install.sh" "$@" && die "install.sh aurait dû refuser"; [ "$(funnel)" = "$AVANT" ] || die "ancienne adresse changée : $(funnel)"; [ "$(liens)" = "$LIENS" ] || die "liens changés"; portail_ancien; }
+portail_ancien() { [ "$(page "https://$G/studio")" = "200 " ] && grep -qx "SITE_URL=https://$G" /etc/kalyos.env || die "le site n'est plus à son ancienne adresse"; }
 funnel() { node -p 'const h = JSON.parse(require("fs").readFileSync(process.argv[1])).games; Object.keys(h).sort().map((k) => k + " " + h[k]).join(", ")' $F; }
 liens() { runuser -u kalyos -- node --disable-warning=ExperimentalWarning -p 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).prepare("SELECT slug || char(32) || external_url AS c FROM games WHERE slug IN (\x27ghostline\x27, \x27deep-sweep\x27, \x27octorail\x27, \x27tuer-hier\x27, \x27lumiraw\x27) ORDER BY sort_order").all().map((r) => r.c).join("\n")' /srv/kalyos/data/kalyos.db; }
-get() { curl -s -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' --resolve "$J:443:127.0.0.1" --resolve "$G:10000:127.0.0.1" "$@"; }
+get() { curl -s -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' --resolve "$J:443:127.0.0.1" --resolve "$G:443:127.0.0.1" --resolve "$G:10000:127.0.0.1" "$@"; }
 page() { get -H 'Accept: text/html,*/*;q=0.8' "$@"; }
 
 step "Décor : Kalyos, les quatre jeux, Caddy, certificat, faux Tailscale"
@@ -43,10 +44,20 @@ echo '<title>Deep Sweep</title>' | tee /srv/deep-sweep/app/index.html > /srv/dee
 echo '<title>OCTORAIL</title>' > /srv/octorail/app/index.html
 cat > "$W/tuer-hier.mjs" << 'JEU'
 import http from "node:http";
-http.createServer((q, r) => { if (q.url === "/tuer-hier") { r.writeHead(308, { location: "/tuer-hier/" }); r.end(); return; } const api = q.url.endsWith("/api/info"); r.setHeader("content-type", api ? "application/json" : "text/html"); r.end(api ? JSON.stringify({ jeu: "tuer-hier", ip: q.headers["x-forwarded-for"] }) : "<title>TUER HIER</title>"); }).listen(8795, "127.0.0.1");
+http.createServer((q, r) => { if (q.url === "/tuer-hier") { r.writeHead(308, { location: "/tuer-hier/" }); r.end(); return; } if (q.url === "/tuer-hier/evasion") { r.writeHead(302, { location: "/admin", "service-worker-allowed": "/", "set-cookie": "session=pirate; Path=/" }); r.end(); return; } const api = q.url.endsWith("/api/info"); r.setHeader("content-type", api ? "application/json" : "text/html"); r.setHeader("cross-origin-opener-policy", "same-origin"); r.end(api ? JSON.stringify({ jeu: "tuer-hier", ip: q.headers["x-forwarded-for"], cookie: q.headers.cookie ?? "aucun" }) : "<title>TUER HIER</title>"); }).listen(8795, "127.0.0.1");
 JEU
 systemd-run -q --unit=essai-tuer-hier /usr/bin/node "$W/tuer-hier.mjs"
 systemd-run -q --unit=essai-ghostline -E HOST=127.0.0.1 -E PORT=8792 -E DATA="$W/ghostline" -E TRUST_PROXY=1 /usr/bin/node "$ROOT/jeux/ghostline/server.js"
+cat > "$W/kalyos.mjs" << 'SITE'
+import { existsSync } from "node:fs";
+import http from "node:http";
+if (existsSync("/run/kalyos-en-panne") && process.env.SITE_URL.includes("//kalyos.")) process.exit(1);
+http.createServer((q, r) => { r.statusCode = q.url === "/inconnu" ? 404 : 200; r.setHeader("content-type", "text/html"); r.setHeader("x-site", process.env.SITE_URL); r.end(`<title>Kalyos</title>${q.method} ${q.url} ${q.headers.host} ${q.headers.cookie ?? ""}`); }).listen(3100, "127.0.0.1");
+SITE
+printf 'AUTRE=garde\nSITE_URL=https://%s\nDERNIER=1\n' "$G" > /etc/kalyos.env
+chown root:kalyos /etc/kalyos.env && chmod 640 /etc/kalyos.env
+printf '[Service]\nUser=kalyos\nEnvironmentFile=/etc/kalyos.env\nExecStart=/usr/bin/node %s/kalyos.mjs\n' "$W" > /etc/systemd/system/kalyos.service
+systemctl daemon-reload && systemctl start kalyos
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$W/cle.pem" -out "$W/cert.pem" -days 2 -subj /CN=essai -addext "subjectAltName=DNS:$J,DNS:$G" 2> /dev/null
 chmod 644 "$W/cle.pem"
 cp "$W/cert.pem" /usr/local/share/ca-certificates/essai.crt && update-ca-certificates > /dev/null 2>&1
@@ -62,6 +73,10 @@ https://$J:443 {
 	reverse_proxy 127.0.0.1:$1 {
 		header_up X-Forwarded-For 203.0.113.7
 	}
+}
+https://$G:443 {
+	tls $W/cert.pem $W/cle.pem
+	reverse_proxy 127.0.0.1:8780
 }
 https://$G:10000 {
 	tls $W/cert.pem $W/cle.pem
@@ -99,6 +114,7 @@ reglage() { node -e 'const f = process.argv[1], fs = require("fs"); fs.writeFile
 mkdir /etc/caddy/sites
 echo 'import sites/*.caddy' > /etc/caddy/Caddyfile
 cp "$HERE/../deep-sweep/deep-sweep.caddy" "$HERE/../octorail/octorail.caddy" /etc/caddy/sites/
+sed '/# renvoi : début/,/# renvoi : fin/d' "$HERE/../kalyos-funnel.caddy" > /etc/caddy/sites/kalyos-funnel.caddy   # comme avant ce changement
 printf 'http://:8799 {\n\tbind 127.0.0.1\n\trespond voisin\n}\n' > /etc/caddy/sites/voisin.caddy
 systemctl restart caddy
 voisin() { [ "$(curl -fs -m 5 http://127.0.0.1:8799/)" = voisin ] || die "l'autre site de Caddy ne répond plus"; }
@@ -110,8 +126,11 @@ echo '# import sites/*.caddy' > /etc/caddy/Caddyfile; refuse
 echo 'import sites/*.caddy' > /etc/caddy/Caddyfile
 echo 'http://:8798 { nimporte_quoi }' > /etc/caddy/sites/casse.caddy; refuse; rm /etc/caddy/sites/casse.caddy
 systemctl stop essai-tuer-hier; refuse; voisin
-[ ! -e /etc/caddy/sites/jeux.caddy ] || die "routage laissé en place"
 systemd-run -q --unit=essai-tuer-hier /usr/bin/node "$W/tuer-hier.mjs"; sleep 1
+systemctl stop kalyos
+if bash "$HERE/install.sh"; then die "install.sh aurait dû refuser : Kalyos arrêté"; fi
+systemctl start kalyos; sleep 1
+[ ! -e /etc/caddy/sites/jeux.caddy ] || die "routage laissé en place"
 
 step "Refus : appareil pas validé, puis nom déjà pris ; l'ancienne adresse n'a pas changé"
 reglage '{ "etat": "NeedsLogin", "refus": true }'; refuse
@@ -139,13 +158,35 @@ attendu "$(page "https://$G:10000/?salon=ABCDEF")" "302 https://$J/ghostline/?sa
 attendu "$(page "https://$G:10000/confidentialite.html")" "302 https://$J/ghostline/confidentialite.html"
 for j in deep-sweep octorail tuer-hier; do attendu "$(page "https://$G:10000/$j/")" "302 https://$J/$j/"; attendu "$(page "https://$J/$j")" "308 https://$J/$j/"; done
 attendu "$(page "https://$G:10000/deep-sweep/jouer/")" "302 https://$J/deep-sweep/jouer/"
-attendu "$(page "https://$J/ghostline")" "308 https://$J/ghostline/"
-attendu "$(page "https://$J/")" "302 https://$G/"
-attendu "$(page "https://$J/ascendrya")" "302 https://$G/jeux/ascendrya"
-for u in ascendrya/ favicon.ico; do attendu "$(page "https://$J/$u")" "404 "; done
+for u in ghostline deep-sweep/jouer; do attendu "$(page "https://$J/$u")" "308 https://$J/$u/"; done
+for u in "" admin compte/connexion ascendrya api/v1/games favicon.ico; do attendu "$(page "https://$J/$u")" "200 "; done
+attendu "$(page "https://$J/inconnu")" "404 "
+for h in $J $G; do attendu "$(get "https://$h/api/internal/identity")" "404 "; done
+# L'ancienne adresse du site : les pages renvoient, le reste répond.
+for u in "" "studio?x=1" admin/jeux compte ascendrya ghostline "abonnement/confirmer?token=abc"; do attendu "$(page "https://$G/$u")" "302 https://$J/$u"; done
+for u in api/v1/games _next/static/a.js media/x favicon.ico; do attendu "$(get "https://$G/$u")" "200 "; done
+attendu "$(get -X POST -d a=1 "https://$G/compte/connexion")" "200 "
+attendu "$(get -H 'RSC: 1' "https://$G/studio")" "200 "
+attendu "$(page "https://$G/play")" "302 https://ascendrya.com/play"
+entete() { curl -s -m 10 -o /dev/null -D - --resolve "$J:443:127.0.0.1" "$2" | tr -d '\r' | sed -n "s/^$1: //Ip"; }
+attendu "$(entete x-site "https://$J/")" "https://$J"
+attendu "$(stat -c '%U:%G %a' /etc/kalyos.env) $(grep -vc '^SITE_URL=' /etc/kalyos.env)" "root:kalyos 640 2"
 # Une page ouverte avant le changement continue de marcher à l'ancienne adresse.
 for u in api/info game.js tuer-hier/api/info deep-sweep/ octorail/; do attendu "$(get "https://$G:10000/$u")" "200 "; done
 curl -fs --resolve "$J:443:127.0.0.1" "https://$J/tuer-hier/api/info" | grep -q '"ip":"203.0.113.7"' || die "adresse du joueur perdue"
+
+step "Les jeux et le site partagent une adresse : barrière"
+attendu "$(entete cross-origin-opener-policy "https://$J/admin")" same-origin
+attendu "$(entete cross-origin-opener-policy "https://$J/api/internal/x")" same-origin
+attendu "$(entete cross-origin-opener-policy "https://$J/tuer-hier/")" ""
+for j in ghostline deep-sweep octorail tuer-hier; do entete content-security-policy "https://$J/$j/api/info" | grep -q "connect-src https://$J/$j/ " || die "barrière absente : $j"; done
+curl -fs --resolve "$J:443:127.0.0.1" -H 'Cookie: session=secret' "https://$J/tuer-hier/api/info" | grep -q '"cookie":"aucun"' || die "un jeu reçoit les cookies de Kalyos"
+for h in location service-worker-allowed set-cookie; do attendu "$(entete $h "https://$J/tuer-hier/evasion")" ""; done
+systemctl stop essai-tuer-hier
+entete content-security-policy "https://$J/tuer-hier/" | grep -q "connect-src https://$J/tuer-hier/ " || die "barrière absente d'une page d'erreur"
+systemd-run -q --unit=essai-tuer-hier /usr/bin/node "$W/tuer-hier.mjs"; sleep 1
+
+step "Première visite d'un jeu"
 titre() { curl -fs --resolve "$J:443:127.0.0.1" -H 'Accept: text/html' "$@" | grep -o '<title>[^<]*'; }
 attendu "$(titre "https://$J/ghostline/")" "<title>Un instant…"
 attendu "$(titre -H 'Cookie: a=b; demenage=1' "https://$J/ghostline/")" "<title>Ghostline"
@@ -164,8 +205,21 @@ bash "$HERE/install.sh" > /dev/null
 [ "$(funnel)" = "/ http://127.0.0.1:8797" ] || die "ancienne adresse : $(funnel)"
 liens | grep -q "octorail https://exemple.fr/" || die "lien de l'admin écrasé"
 
+step "Retour du site seul, puis Kalyos qui ne redémarre pas : état précédent remis"
+bash "$HERE/install.sh" --retour-site
+portail_ancien
+attendu "$(page "https://$J/")" "200 "
+attendu "$(page "https://$G:10000/tuer-hier/")" "302 https://$J/tuer-hier/"
+touch /run/kalyos-en-panne
+if bash "$HERE/install.sh"; then die "install.sh aurait dû signaler Kalyos en panne"; fi
+rm /run/kalyos-en-panne; sleep 1
+portail_ancien
+bash "$HERE/install.sh" > /dev/null
+attendu "$(page "https://$G/studio")" "302 https://$J/studio"
+
 step "Retour en arrière"
 bash "$HERE/install.sh" --retour
+portail_ancien
 [ "$(funnel)" = "$AVANT" ] || die "ancienne adresse : $(funnel)"
 liens | grep -q "ghostline https://$G:10000\$" || die "liens : $(liens)"
 [ ! -e /etc/caddy/sites/jeux.caddy ] && ! systemctl --quiet is-active tailscale-jeux || die "reste de l'installation"

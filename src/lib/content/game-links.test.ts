@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { externalGameUrl, legacyGameRedirect } from "./game-links";
+import { externalGameUrl, gameShortcut, legacyGameRedirect } from "./game-links";
 
 const SITES: Record<string, string | null> = {
   ascendrya: "https://ascendrya.com",
@@ -18,6 +18,24 @@ describe("externalGameUrl", () => {
     for (const v of [null, undefined, "", "  ", "javascript:alert(1)", "ftp://x.fr", "ascendrya.com", "https://u:p@x.fr"]) {
       expect(externalGameUrl(v), String(v)).toBeNull();
     }
+  });
+});
+
+describe("gameShortcut (/<slug>)", () => {
+  const site = "https://kalyos.example";
+
+  it("mène au site du jeu", () => {
+    expect(gameShortcut("ascendrya", "https://ascendrya.com", site)).toBe("https://ascendrya.com/");
+    expect(gameShortcut("ghostline", "https://kalyos.example/ghostline-2/", site)).toBe("https://kalyos.example/ghostline-2/");
+  });
+
+  it("jeu inconnu ou sans site : pas de page", () => {
+    expect(gameShortcut("inconnu", undefined, site)).toBeNull();
+    expect(gameShortcut("projet-3", null, site)).toBeNull();
+  });
+
+  it("jeu de cette adresse mais pas installé : pas de boucle", () => {
+    for (const url of ["https://kalyos.example/ghostline", "https://kalyos.example/ghostline/"]) expect(gameShortcut("ghostline", url, site)).toBeNull();
   });
 });
 

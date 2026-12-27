@@ -1,6 +1,6 @@
 # Site de Deep Sweep (fichiers statiques), servi en local pour le Funnel Tailscale :
 #   https://kalyos.unicorn-geological.ts.net/deep-sweep/ -> 127.0.0.1:8793/deep-sweep/
-# Même origine que les autres jeux (../jeux/jeux.caddy), jamais celle de l'admin de Kalyos.
+# Même origine que les autres jeux et que le site Kalyos : la barrière est dans ../jeux/jeux.caddy.
 http://:8793 {
 	bind 127.0.0.1
 	root * /srv/deep-sweep/app
