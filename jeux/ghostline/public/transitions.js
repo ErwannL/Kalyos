@@ -68,9 +68,11 @@ const Passage = (() => {
   /* Les panneaux de l'ancien écran sont déplacés dans un calque à part (racine fantôme : aucune recherche dans la page ne les retrouve),
      avec la même feuille de style, et sortent en 140 ms. */
   let S = null;
+  const tout = F => F.map(e => e.textContent).join('\n') + '*,*::before{animation:none!important;pointer-events:none!important}[hidden]{display:none!important}';
   function calque() {
-    if (S) return S; const h = document.createElement('div'); h.id = 'spectre'; h.setAttribute('aria-hidden', 'true'); if (!h.attachShadow) return null; $('ecran').before(h); const r = h.attachShadow({ mode: 'open' });
-    const css = document.createElement('style'); css.textContent = document.querySelector('style').textContent + '*,*::before{animation:none!important;pointer-events:none!important}[hidden]{display:none!important}'; const p = document.createElement('div'); r.append(css, p); return S = { h, p, n: 0 };
+    // toutes les feuilles de la page, dont celles que carriere.js, chasse.js, etc. ajoutent : sans elles, un panneau perd sa mise en forme en sortant
+    const F = [...document.querySelectorAll('style')]; if (S) { if (S.f !== F.length) { S.f = F.length; S.css.textContent = tout(F); } return S; } const h = document.createElement('div'); h.id = 'spectre'; h.setAttribute('aria-hidden', 'true'); if (!h.attachShadow) return null; $('ecran').before(h); const r = h.attachShadow({ mode: 'open' });
+    const css = document.createElement('style'); css.textContent = tout(F); const p = document.createElement('div'); r.append(css, p); return S = { h, p, css, f: F.length, n: 0 };
   }
   function quitterEcran(M, nom) {
     if (!M || M.hidden || !M.firstElementChild || !nom || calme() || document.hidden) return; const s = calque(); if (!s) return;

@@ -10,8 +10,9 @@
   /* ---------- Atelier : assemble des pièces dans une seule géométrie pour Decor.matter() ----------
      Contrairement à Decor.tint(), garde les normales des pièces : bien plus rapide pour de gros modèles. */
   class Atelier {
-    constructor() { this.p = []; this.n = []; this.c = []; this.a = []; this.l = []; this.w = []; this.id = []; this.m = new THREE.Matrix4(); this.col = new THREE.Color(); }
+    constructor(leger = 0) { this.leger = leger; /* modèle lointain : deux fois moins de facettes */ this.p = []; this.n = []; this.c = []; this.a = []; this.l = []; this.w = []; this.id = []; this.m = new THREE.Matrix4(); this.col = new THREE.Color(); }
 
+    f(n, m = 5) { return this.leger ? Math.max(m, Math.ceil(n / 2)) : n; }
     // Ajoute une géométrie de couleur `col` ; o : em, tint, rough, metal, lim (voir Decor.tint)
     put(geo, col, o = {}) {
       const P = geo.attributes.position, N = geo.attributes.normal, base = this.p.length / 3, e = this.m.elements, v = new THREE.Vector3();
@@ -40,7 +41,7 @@
 
     // Cylindre ou cône ; o.axe : 'x', 'y' (défaut) ou 'z' ; o.r2 : rayon du haut ; o.seg : facettes ; o.ouvert
     cyl(r, h, x, y, z, col, o = {}) {
-      const g = new THREE.CylinderGeometry(o.r2 ?? r, r, h, o.seg || 12, 1, !!o.ouvert);
+      const g = new THREE.CylinderGeometry(o.r2 ?? r, r, h, this.f(o.seg || 12), 1, !!o.ouvert);
       if (o.axe === 'x') g.rotateZ(-Math.PI / 2); if (o.axe === 'z') g.rotateX(Math.PI / 2); return this.put(g.translate(x, y, z), col, o);
     }
 
@@ -52,17 +53,17 @@
     }
 
     // Tuyau souple passant par des points
-    tuyau(pts, r, col, o = {}) { return this.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), o.pas || 20, r, o.seg || 6), col, o); }
+    tuyau(pts, r, col, o = {}) { return this.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), this.f(o.pas || 20), r, this.f(o.seg || 6, 4)), col, o); }
 
     // Profil [x, y] extrudé sur la largeur w, centré sur z
     profil(pts, w, x, y, z, col, o = {}) { return this.put(Cars.ext(Cars.poly(pts), w, o.b ?? .03).translate(x, y, z), col, o); }
 
     // Pièce de révolution, profil [rayon, hauteur]
     tour(pts, x, y, z, col, o = {}) {
-      const g = new THREE.LatheGeometry(pts.map(q => new THREE.Vector2(...q)), o.seg || 16); if (o.axe === 'z') g.rotateX(Math.PI / 2); return this.put(g.translate(x, y, z), col, o);
+      const g = new THREE.LatheGeometry(pts.map(q => new THREE.Vector2(...q)), this.f(o.seg || 16)); if (o.axe === 'z') g.rotateX(Math.PI / 2); return this.put(g.translate(x, y, z), col, o);
     }
 
-    bille(r, x, y, z, col, o = {}) { return this.put(new THREE.SphereGeometry(r, o.seg || 12, o.seg2 || 8).translate(x, y, z), col, o); }
+    bille(r, x, y, z, col, o = {}) { const g = new THREE.SphereGeometry(1, this.f(o.seg || 12), this.f(o.seg2 || 8, 4)); return this.put((Array.isArray(r) ? g.scale(...r) : g.scale(r, r, r)).translate(x, y, z), col, o); }
 
     fin() {
       const g = new THREE.BufferGeometry(), set = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k));
@@ -445,11 +446,22 @@
     if (!simple) { for (const x of [-.5, .5]) { A.boite(.07, .02, 1.5, x, 1.43, -.3, ORANGE); A.boite(.07, 1.42, .02, x, .71, .47, ORANGE); A.boite(.13, .1, .04, x, 1.12, .49, CLAIR, METAL); } for (const x of [-.95, 0, .95]) for (const y of [.95, 1.29]) A.cyl(.025, .03, x, y, .47, CLAIR, { axe: 'z', seg: 6, ...METAL }); }
     return A.fin();
   }
-  // Panneau publicitaire de 9 m : caisson, cadre, pieds contreventés et lettres en relief
-  function publicite([nom, fond, encre]) {
-    const A = new Atelier(), l = 9, h = 1.15, y = .55 + h / 2; A.boite(l, h, .14, 0, y, 0, fond, { b: .02, rough: .5 }); for (const s of [1, -1]) { A.boite(l + .16, .1, .22, 0, y + s * h / 2, 0, CLAIR, { b: .025, ...METAL }); A.boite(.1, h + .1, .22, s * (l / 2 + .03), y, 0, CLAIR, { b: .025, ...METAL }); }
-    for (const x of [-3.7, -1.25, 1.25, 3.7]) { A.boite(.09, 1.65, .09, x, .8, -.13, SOMBRE, METAL); A.tige([x, 1.2, -.15], [x, .05, -1], .028, SOMBRE, METAL); A.boite(.26, .04, 1.2, x, .02, -.5, SOMBRE); A.boite(.36, .14, .3, x, .11, -.95, '#c9b48a', { b: .05, ...MAT }); }
-    const H = nom.length > 11 ? .66 : .74; texte(A, nom, H, 0, y - H / 2 - (nom.includes('É') ? .06 : 0), .07, .07, encre, { rough: .4 }); const d = largeur(nom, H) / 2 + .35; for (const s of [1, -1]) for (let k = 0; k < 2; k++) if (d + .5 + k * .5 < l / 2) A.dans(s * (d + k * .5), y, .08, 0, () => A.profil([[-.1 * s, -.3], [.12 * s, -.3], [.36 * s, 0], [.12 * s, .3], [-.1 * s, .3], [.14 * s, 0]].sort(() => 0), .05, 0, 0, 0, encre, { b: 0 }));
+  // Panneau publicitaire de 9 m, au-dessus du muret : caisson à trois lés, cadre boulonné, bâche imprimée (pubs.js), objet géant, lettres sur entretoises, projecteurs
+  const PUB = { l: 9, h: 1.7, y: 2.05 };
+  function publicite([nom, fond, encre, objet, ex = 1], simple = 0) {
+    const A = new Atelier(simple), { l, h, y } = PUB, GALVA = { metal: .75, rough: .45 }, bas = y - h / 2, haut = y + h / 2;
+    A.boite(l, h, .2, 0, y, -.02, SOMBRE, { b: .02, ...METAL }); // caisson
+    for (const s of [1, -1]) { A.boite(l + .3, .13, .34, 0, y + s * (h / 2 + .04), .02, CLAIR, { b: .03, ...METAL }); A.boite(.13, h + .2, .34, s * (l / 2 + .07), y, .02, CLAIR, { b: .03, ...METAL }); for (const t of [1, -1]) { A.boite(.3, .3, .03, s * (l / 2 - .02), y + t * (h / 2 - .02), .2, ACIER, { b: simple ? 0 : .01, ...METAL }); if (!simple) for (const [a, b] of [[0, 0], [-.09, .0], [0, -.09]]) A.cyl(.02, .03, s * (l / 2 + .04 + a), y + t * (h / 2 + .04 + b), .22, SOMBRE, { axe: 'z', seg: 6, ...METAL }); } }
+    if (!simple) for (let i = -8; i <= 8; i++) for (const s of [1, -1]) A.cyl(.018, .03, i * .52, y + s * (h / 2 + .04), .195, SOMBRE, { axe: 'z', seg: 6, ...METAL }); // boulons
+    for (const x of [-l / 6, l / 6]) A.boite(.05, h, .03, x, y, .1, ACIER, METAL); // joints des trois lés, sous la bâche
+    for (const x of [-3.7, -1.25, 1.25, 3.7]) { for (const s of [1, -1]) A.boite(.11, haut + .1, .025, x, (haut + .1) / 2, -.2 + s * .06, ACIER, GALVA); A.boite(.025, haut + .1, .12, x, (haut + .1) / 2, -.2, ACIER, GALVA); A.tige([x, haut - .3, -.25], [x, .1, -1.35], .035, ACIER, GALVA); A.tige([x, bas, -.25], [x, .75, -.85], .025, ACIER, GALVA); A.boite(.4, .05, 1.6, x, .03, -.75, SOMBRE, METAL); A.boite(.62, .34, .5, x, .2, -1.3, '#a9aba6', { b: simple ? 0 : .05, ...MAT }); if (!simple) A.tuyau([[x - .12, .36, -1.3], [x - .1, .46, -1.3], [x + .1, .46, -1.3], [x + .12, .36, -1.3]], .015, SOMBRE, { pas: 6, seg: 4 }); }
+    for (const v of [bas + .25, haut - .25]) A.boite(l - .2, .08, .06, 0, v, -.15, ACIER, GALVA);
+    // projecteurs sur bras, câble qui les relie
+    for (const x of [-3, 0, 3]) { A.tuyau([[x, haut + .05, -.05], [x, haut + .42, .1], [x, haut + .5, .6], [x, haut + .42, .95]], .025, SOMBRE, { pas: 10, seg: 6 }); A.dans(x, haut + .38, 1, [0, 0, .75], () => { A.boite(.5, .14, .24, 0, 0, 0, SOMBRE, { b: .04, ...METAL }); A.boite(.44, .02, .18, 0, -.075, 0, '#fff3d0', { em: 1.5 }); if (!simple) for (let i = 0; i < 6; i++) A.boite(.015, .07, .2, -.18 + i * .072, .1, 0, NOIR); }); if (x < 3 && !simple) A.tuyau([[x, haut + .1, -.12], [x + 1.5, haut + .03, -.16], [x + 3, haut + .1, -.12]], .012, NOIR, { pas: 8, seg: 4 }); }
+    // objet géant, qui déborde du cadre, tenu par deux bras
+    A.dans(-l / 2 + 1.55, y + .16, .16, 0, () => { for (const s of [1, -1]) A.boite(.1, .1, .3, s * .3, 0, .05, ACIER, METAL); Pubs.O[objet](A); }, ex);
+    // lettres sur entretoises : âme sombre puis face laquée biseautée
+    const long = l - 3.35, H = Math.min(.92, long / largeur(nom, 1)), x = -l / 2 + 3 + long / 2, b = y + .12 - H / 2 - (nom.includes('É') ? .07 : 0); if (!simple) texte(A, nom, H, x + .035, b - .035, .16, .06, fond === '#ffffff' ? '#5a0f06' : '#0a0d11', { rough: .6 }); texte(A, nom, H, x, b, .22, .09, encre, { rough: .22, biseau: !simple });
     return A.fin();
   }
   // Poste de commissaire : plateforme, toit, drapeaux rangés, panneau lumineux, extincteurs ; face +z
@@ -584,9 +596,11 @@ vec3 objectNormal=normalize(vec3(-fd,-fy,1.));`)
     }
 
     function publicites() {
-      const NOMS = [['GHOSTLINE', NUIT, JAUNE], ['NEURO PNEUS', JAUNE, NUIT], ['APEX', ROUGE, BLANC], ['60 CERVEAUX', BLEU, BLANC], ['GÉNÉRATION +1', '#ffffff', ROUGE], ['CAPTEUR 9', VERT, BLANC]], P = NOMS.map(() => []);
+      const NOMS = [['GHOSTLINE', NUIT, JAUNE, 'fantome', .92], ['NEURO PNEUS', JAUNE, NUIT, 'pneu', .84], ['APEX', ROUGE, BLANC, 'cone', .95], ['60 CERVEAUX', BLEU, BLANC, 'cerveau'], ['GÉNÉRATION +1', '#ffffff', ROUGE, 'plus1', .92], ['CAPTEUR 9', VERT, BLANC, 'radar', .92]], P = NOMS.map(() => []);
       for (let i = 14, k = 0; i < T.N - 8; i += 10, k++) { if (k % 7 > 4) continue; for (const s of [1, -1]) { const m = at(i, s * (HW + 2.5)); if (!bord(i - 4, s) || !bord(i, s) || !bord(i + 4, s) || Math.abs(curve(m.i)) > .018 || !clear(m.x, m.y, HW + 2.1)) continue; if (s > 0 && !libre(m.x, m.y, .5) || bornes.some(b => Math.hypot(b.x - m.x, b.y - m.y) < 6)) continue; P[(k + (s > 0 ? 3 : 0)) % 6].push({ x: m.x, y: m.y, z: SOL, h: m.h + (s > 0 ? 0 : tour) }); } }
-      NOMS.forEach((q, k) => many(publicite(q), matiere, P[k], { recv: 1 }));
+      NOMS.forEach((q, k) => { if (P[k].length) Decor.lod(ctx, P[k], [[publicite(q), matiere]], [[publicite(q, 1), matiere]], 48, 5); });
+      if (World.log) World.pubs = P.flatMap((L, k) => L.slice(0, 1).map(q => ({ ...q, k })));
+      const o = Pubs.baches(ctx, P.flatMap((L, k) => L.map(q => ({ ...q, k }))), PUB.l, PUB.h, PUB.y, .14); if (o) ctx.grp.add(o);
     }
 
     function drapeaux() {

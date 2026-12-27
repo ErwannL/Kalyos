@@ -86,6 +86,8 @@ const Sim = (() => {
     //TAS-FIN
   };
 
+  const PISTES = {}; // pistes dessinées par les joueurs : id -> { name, pts, ...options }, rempli par pistes.js
+
   function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   // Spline fermée puis rééchantillonnage tous les ~1 m
@@ -115,6 +117,23 @@ const Sim = (() => {
     return out;
   }
 
+  // Pistes de joueurs : altitudes données point par point (o.zp), traduites en repères [fraction du tour, altitude]
+  function reperes(P, pts, zp) {
+    const N = P.length, L = [[0, zp[0]]]; let av = 0;
+    for (let k = 1; k < pts.length; k++) { let bi = 0, bd = 1e18; for (let i = av + 1; i < N; i++) { const dx = P[i][0] - pts[k][0], dy = P[i][1] - pts[k][1], d = dx * dx + dy * dy; if (d < bd) { bd = d; bi = i; } } if (bi > av && bi < N - 1) { L.push([bi / N, zp[k]]); av = bi; } }
+    L.push([1, zp[0]]); return L;
+  }
+  // Pièce posée à la main sur une piste de joueur : { k, i (mètre), off, ... } ; les listes de t sont celles de garnir
+  function piece(t, p) {
+    const HW = t.hw, boue = t.theme === 'boue', i = p.i, s = t.S[i];
+    if (p.k === 'saut') {
+      const len = boue ? 10 : 15, h = boue ? 1.5 : 2.1; t.sauts.push({ s, len, h, w: p.demi ? HW * .42 : HW + 1, off: p.demi ? p.off : 0, plein: !p.demi });
+      if (p.epave) for (const o of [-2.6, 2.6]) poser(t, p.epave, i + len + (boue ? 6 : 12), o, Math.PI / 2, true);
+    } else if (p.k === 'bosses') for (let j = 0; j < 5; j++) t.sauts.push({ s: t.S[i + j * 8], len: 7, h: .36, w: HW + 1, off: 0, bosse: true, plein: true });
+    else if (p.k === 'zone') t.zones.push(p.type === 'eau' ? { s, len: p.len, off: 0, w: HW + 1, g: .8, d: .55, type: 'eau' } : { s, len: p.len, off: p.off, w: p.w, g: .55, d: .38, type: 'boue' });
+    else poser(t, p.k, i, p.off, p.travers ? Math.PI / 2 : 0);
+  }
+
   const APRES = 190, AVANT = 70;
   /* Objets posés sur la piste : longueur, largeur et hauteur en mètres. En collision, chacun est une rangée de cercles. */
   const OBJETS = { baril: [.9, .9, 1.1], rocher: [3, 3, 2.2], voiture: [4.4, 1.9, 1.4], bus: [10.5, 2.6, 3], conteneur: [6.1, 2.5, 2.6], tronc: [6.5, 1, .9], caisse: [1.8, 1.8, 1.7], beton: [4, .9, 1], pneus: [2.2, 2.2, 1.3], arbre: [1.1, 1.1, 9] };
@@ -139,12 +158,14 @@ const Sim = (() => {
     // Obstacles : un passage d'au moins 5,5 m reste toujours ouvert, et il change de côté
     let cote = r() < .5 ? 1 : -1; for (let k = 0; k < (o.obs || 0); k++) { const i = place(26, .02); if (i < 0) break; pris.push([i - 30, i + 34]); const L = GARNI[t.theme], type = L[Math.floor(r() * L.length)], [lo, la] = OBJETS[type], travers = lo > 3 && r() < .6, l = travers ? lo : la, mi = r() < .3 && HW * 2 - l > 13; const off = mi ? (r() - .5) * 1.5 : cote * Math.max(0, HW - 5.6 - l / 2) * (.75 + r() * .25); cote = -cote;
       poser(t, type, i, off, travers ? Math.PI / 2 : (r() - .5) * .5); const reste = Math.sign(off || 1); if (!mi && l < 4) poser(t, type, i + 1, off + reste * (l + .5) > HW - 1 ? off : off + reste * (l + .4), travers ? Math.PI / 2 : (r() - .5) * .4); }
+    for (const p of o.pose || []) piece(t, p);
     t.obs.sort((a, b) => a.i - b.i); t.zones.sort((a, b) => a.s - b.s); t.sauts.sort((a, b) => a.s - b.s);
     // Pour chaque mètre : les obstacles assez proches pour toucher (A, B) et ceux que les capteurs voient (C, D)
     const N = t.N; for (const [A, B, av, ar] of [['obsA', 'obsB', 9, 9], ['obsC', 'obsD', 120, 6]]) { t[A] = new Int32Array(N); t[B] = new Int32Array(N); for (let i = 0; i < N; i++) { let a = 0; while (a < t.obs.length && t.obs[a].i < i - ar) a++; let b = a; while (b < t.obs.length && t.obs[b].i <= i + av) b++; t[A][i] = a; t[B][i] = b; } }
     // Voie libre : décalage conseillé pour passer entre les obstacles, adouci (pilote de référence, guide à l'écran)
     const V = t.voie = new Float32Array(N), but = new Float32Array(N).fill(NaN); for (const q of t.objets) if (!q.saut) { const demi = (Math.abs(q.off) < .8 ? 0 : 0) + (q.L * Math.abs(Math.sin(q.h - Math.atan2(t.TY[q.i], t.TX[q.i]))) + q.l) / 2, g = q.off + demi, d = q.off - demi, v = HW - g > d + HW ? (HW + g) / 2 : (d - HW) / 2; for (let j = -4; j <= 5; j++) { const i = (q.i + j + N) % N; but[i] = isNaN(but[i]) || Math.abs(v) > Math.abs(but[i]) ? v : but[i]; } }
     for (const j of t.sauts) if (!j.plein) { const v = j.off > 0 ? (j.off - j.w - HW) / 2 : (j.off + j.w + HW) / 2, a = Math.round(j.s); for (let k = -4; k < j.len + 24; k++) but[(a + k + N) % N] = v; }
+    if (o.pose) t.but = but.slice(); // piste de joueur : semer garde ces passages en plus de ceux des tas
     for (let it = 0; it < 260; it++) for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N; V[i] = isNaN(but[i]) ? (V[a] + V[b]) / 2 * .9995 : but[i]; }
   }
   /* ---------- tas ----------
@@ -159,7 +180,7 @@ const Sim = (() => {
     const N = t.N, HW = t.hw; t.tas = o.tas.map(([genre, i, off]) => ({ genre, i, off })).sort((a, b) => a.i - b.i);
     t.tas.forEach((q, k) => { const g = TAS[q.genre], i = q.i; q.k = k; q.x = t.X[i] - t.TY[i] * q.off; q.y = t.Y[i] + t.TX[i] * q.off; q.h = ATAN2(t.TY[i], t.TX[i]); q.r = g.r; q.haut = g.haut; q.s = t.S[i]; });
     for (const [i, len, off, w, type] of o.flaques || []) t.zones.push({ s: t.S[i], len, off, w, g: type === 'eau' ? .8 : .55, d: type === 'eau' ? .55 : .38, type }); t.zones.sort((a, b) => a.s - b.s);
-    const V = t.voie, but = new Float32Array(N).fill(NaN);
+    const V = t.voie, but = t.but || new Float32Array(N).fill(NaN);
     for (const q of t.tas) { // le plus large passage libre à cet endroit, au plus près du milieu de la route
       const L = t.tas.filter(p => Math.abs(p.i - q.i) < 9).map(p => [p.off - p.r, p.off + p.r]).sort((a, b) => a[0] - b[0]); let bas = -HW, best = [0, 0]; for (const [a, b] of [...L, [HW, HW]]) { if (a - bas > best[1] - best[0]) best = [bas, a]; bas = Math.max(bas, b); }
       q.libre = best[1] - best[0]; const bord = b => Math.abs(b) >= HW ? Math.min(1.9, q.libre / 2) : Math.min(3.2, Math.max(-best[0], best[1]) >= HW ? q.libre - 1.9 : q.libre / 2), v = Math.max(best[0] + bord(best[0]), Math.min(best[1] - bord(best[1]), 0)); for (let j = -14; j <= 20; j++) { const n = (q.i + j + N) % N; if (t.tas.every(p => { let d = Math.abs(p.i - n); d = Math.min(d, N - d); return p.i === q.i || d >= Math.abs(j); })) but[n] = v; } // tenue avant et après le tas : un pilote qui vise loin devant ne coupe pas dedans
@@ -187,7 +208,8 @@ const Sim = (() => {
   const REGLAGES = { base: { grip: GRIP, glisse: GRIP, eng: ENGINE, frein: BRAKE, vmax: VMAX }, drift: { grip: DGRIP, glisse: SLIDE, eng: ENGINE, frein: BRAKE, vmax: VMAX }, boue: { grip: 20, glisse: 16.5, eng: 15, frein: 25, vmax: 52 } };
   function buildTrack(id, name, pts, o = {}) {
     const HW = o.hw || Sim_HW;
-    const P = resample(pts), NB = P.length, F64 = n => new Float64Array(n); let fin = 0;
+    const P = resample(pts); if (o.zp) o = { ...o, z: reperes(P, pts, o.zp) };
+    const NB = P.length, F64 = n => new Float64Array(n); let fin = 0;
     let X = F64(NB), Y = F64(NB), TX = F64(NB), TY = F64(NB), K = F64(NB), Z = o.z && F64(NB), G = o.z && F64(NB);
     P.forEach((p, i) => { X[i] = p[0]; Y[i] = p[1]; });
     for (let i = 0; i < NB; i++) { const a = (i + NB - 1) % NB, b = (i + 1) % NB, l = HYP(X[b] - X[a], Y[b] - Y[a]); TX[i] = (X[b] - X[a]) / l; TY[i] = (Y[b] - Y[a]) / l; }
@@ -220,11 +242,11 @@ const Sim = (() => {
         if (d < D[g]) { D[g] = d; I[g] = i; }
       }
     }
-    const t = { id, name, hw: HW, theme: o.theme || 'stade', drift: !!o.drift, ks: o.ks || 2.2, nw: o.drift || o.obs || o.sauts || o.boue || o.tas ? NW2 : NW, X, Y, TX, TY, K, S, N, L: S[N], laps: o.laps || 1, open: false, fin: 0, coupe, LR: S[N] * (o.laps || 1), D, I, W, H, x0, y0, box: [x0, y0, x1, y1] };
+    const t = { id, name, hw: HW, theme: o.theme || 'stade', drift: !!o.drift, ks: o.ks || 2.2, nw: o.drift || o.obs || o.sauts || o.boue || o.tas || o.pose ? NW2 : NW, X, Y, TX, TY, K, S, N, L: S[N], laps: o.laps || 1, open: false, fin: 0, coupe, LR: S[N] * (o.laps || 1), D, I, W, H, x0, y0, box: [x0, y0, x1, y1] };
     if (o.fin) { t.open = true; t.fin = fin; t.LR = S[fin]; }
     t.max = Math.max(200, t.LR / 7); // durée maximale d'une course (s)
     if (Z) { t.Z = Z; t.G = G; }
-    if (o.points || o.obs || o.sauts || o.boue || o.bosses || o.tas || o.theme === 'boue') { // conduite étendue (voir pas2)
+    if (o.points || o.obs || o.sauts || o.boue || o.bosses || o.tas || o.pose || o.theme === 'boue') { // conduite étendue (voir pas2)
       t.plus = true; t.points = !!o.points; t.bonus = o.points || o.theme === 'boue' ? 0 : BONUS; t.limite = t.LR / 13; t.phy = { ...REGLAGES[o.theme === 'boue' ? 'boue' : o.drift ? 'drift' : 'base'], ks: o.drift ? 25 * t.ks : GRIP * 1.22 };
       t.obs = []; t.objets = []; t.sauts = []; t.zones = []; garnir(t, o); if (o.tas) semer(t, o);
     }
@@ -233,7 +255,7 @@ const Sim = (() => {
     const NP = t.open ? t.fin - 60 : N; for (let i = 30; i < NP; i++) { if (Math.abs(K[i]) < 0.006) run++; else { if (run > 25) flat.push([run, i - run]); run = 0; } }
     if (run > 25) flat.push([run, NP - run]);
     flat.sort((a, b) => b[0] - a[0]);
-    t.pads = o.drift ? [] : flat.slice(0, 3).map(([r, s], k) => ({ s: s + r * 0.3, len: 9, off: k % 2 ? -3 : 3, w: 2.6 }));
+    t.pads = o.pads ? o.pads.map(p => ({ s: S[p.i], len: 9, off: p.off, w: 2.6 })) : o.drift ? [] : flat.slice(0, 3).map(([r, s], k) => ({ s: s + r * 0.3, len: 9, off: k % 2 ? -3 : 3, w: 2.6 }));
     return t;
   }
 
@@ -273,7 +295,7 @@ const Sim = (() => {
   }
   const medailles = t => { const r = repere(t); if (t.points) { const p = ptsDe(r); return { bronze: cleDe(p * .5), argent: cleDe(p * 1.2), or: cleDe(p * 2.5), platine: cleDe(p * 4.5) }; } return { bronze: r * 1.3, argent: r * 1.12, or: r * 1.02, platine: r * .93 }; };
   const cache = {};
-  function makeTrack(id) { return cache[id] ||= TRACKS[id] ? buildTrack(id, TRACKS[id].name, TRACKS[id].pts, TRACKS[id]) : randomTrack(+id.slice(1) || 1, id[0]); }
+  function makeTrack(id) { return cache[id] ||= TRACKS[id] ? buildTrack(id, TRACKS[id].name, TRACKS[id].pts, TRACKS[id]) : PISTES[id] ? buildTrack(id, PISTES[id].name, PISTES[id].pts, PISTES[id]) : randomTrack(+id.slice(1) || 1, id[0]); }
 
   // Distance à l'axe de la piste, interpolée
   function dist(t, x, y) {
@@ -661,6 +683,6 @@ const Sim = (() => {
     while (!c.done && !c.dead && c.t < max) { drive(t, c, w, true); if (c.t - c.bestT > 4) break; while (m <= c.s) split[m++] = c.t - c.bonus; if (c.tick % 4 === 0) path.push(t.sauts ? [c.x, c.y, c.vf, c.gas, c.slip, c.alt] : [c.x, c.y, c.vf, c.gas, c.slip]); }
     return { path, split, time: c.done ? c.time : 0, s: c.s, hits: c.hits, bonus: c.bonus, raw: c.done ? c.time + c.bonus : 0 };
   }
-  return { gen3, REPERE3, PP, tangage, rampe, zoneAt, OBJETS, TAS, tourDe, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, makeTrack, valid, newCar, fixer, lancer, step, sense, drive, ray, dist, lap, Trainer, rng };
+  return { gen3, REPERE3, PP, tangage, rampe, zoneAt, OBJETS, TAS, tourDe, cleDe, ptsDe, NI2, NH2, NW2, repere, medailles, forget: id => { delete cache[id]; }, HW, DT, zAt, RAYS, RANGE, NW, NI, NH, TRACKS, PISTES, axe: resample, APRES, AVANT, makeTrack, valid, newCar, fixer, lancer, step, sense, drive, ray, dist, lap, Trainer, rng };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
