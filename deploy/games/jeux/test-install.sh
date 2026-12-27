@@ -37,7 +37,7 @@ echo '<title>Deep Sweep</title>' | tee /srv/deep-sweep/app/index.html > /srv/dee
 echo '<title>OCTORAIL</title>' > /srv/octorail/app/index.html
 cat > "$W/tuer-hier.mjs" << 'JEU'
 import http from "node:http";
-http.createServer((q, r) => { const api = q.url.endsWith("/api/info"); r.setHeader("content-type", api ? "application/json" : "text/html"); r.end(api ? JSON.stringify({ jeu: "tuer-hier", ip: q.headers["x-forwarded-for"] }) : "<title>TUER HIER</title>"); }).listen(8795, "127.0.0.1");
+http.createServer((q, r) => { if (q.url === "/tuer-hier") { r.writeHead(308, { location: "/tuer-hier/" }); r.end(); return; } const api = q.url.endsWith("/api/info"); r.setHeader("content-type", api ? "application/json" : "text/html"); r.end(api ? JSON.stringify({ jeu: "tuer-hier", ip: q.headers["x-forwarded-for"] }) : "<title>TUER HIER</title>"); }).listen(8795, "127.0.0.1");
 JEU
 systemd-run -q --unit=essai-tuer-hier /usr/bin/node "$W/tuer-hier.mjs"
 systemd-run -q --unit=essai-ghostline -E HOST=127.0.0.1 -E PORT=8792 -E DATA="$W/ghostline" -E TRUST_PROXY=1 /usr/bin/node "$ROOT/jeux/ghostline/server.js"
