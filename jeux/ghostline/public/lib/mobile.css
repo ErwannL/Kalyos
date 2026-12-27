@@ -69,3 +69,10 @@ body:is([data-ecran=titre], [data-ecran=reglages]) #conf { display: flex }
 
 /* Tablette debout : le bouton « Prêt » de la grille de départ ne faisait que 42 px de large */
 @media (min-width: 761px) and (max-width: 1060px) and (min-height: 481px) { #ecran.e-salon > .pret { width: 22rem } }
+
+/* Carrière, tablette debout : la dernière bande passait à la ligne, sous la fiche du rival */
+@media (min-width: 761px) and (max-width: 1100px) and (min-height: 481px) {
+  #ecran.e-carriere > .onglets { right: .8rem; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none }
+  #ecran.e-carriere .ong { flex: none; padding: 0 .65rem; font-size: 1.05rem }
+  #ecran.e-carriere .ong small { margin-left: 0 }
+}
