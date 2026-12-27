@@ -51,7 +51,7 @@ function forget(id) {
     fs.rmSync(path.join(DT, t, file(id)), { force: true }); B.delete(id);
     const f = path.join(DT, t, file('ia')), L = read(f); if (L?.some(e => e.by === id)) { for (const e of L) if (e.by === id) delete e.by; write(f, L); B.set('ia', L.map(strip)); }
   }
-  for (const [c, p] of pistes) if (p.par === id) { if ([...boards.get(c)?.keys() || []].some(w => w !== 'ia')) { const { par, ...reste } = p; write(path.join(DC, c + '.json'), reste); pistes.set(c, reste); } else retirerPiste(c); }
+  for (const [c, { par, ...reste }] of pistes) if (!par || par === id) { if (![...boards.get(c)?.keys() || []].some(w => w !== 'ia')) retirerPiste(c); else if (par) { write(path.join(DC, c + '.json'), reste); pistes.set(c, reste); } }
   fs.rmSync(path.join(DP, file(id)), { force: true }); pilots.delete(id); ligue.oublier(id); reprendreLigue();
 }
 // Le tour annoncé, rejoué ici : c'est le résultat du serveur qui compte

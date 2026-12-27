@@ -182,20 +182,21 @@ assert.deepEqual([hunt.proies[0]?.c, hunt.proies[0]?.who, hunt.names[rival.id]],
 assert.ok(hunt.proies[0].d > 0, "doublé, avec la date");
 
 // 8. La ligue de la semaine : un tour y compte pour la semaine en cours seulement.
-const now = (await api(`ligue?who=${pilot.id}`)).data;
+const now = (await api(`ligue?who=${rival.id}`)).data;
 assert.equal(now.semaine, Ligue.semaine(now.maintenant));
 assert.deepEqual(now.pilotes, {}, "personne n'a encore couru pour la ligue");
 const cup = Ligue.circuits(now.semaine)[0]; // le circuit de vitesse
+const theRival = { who: rival.id, code: rival.code };
 const run = drive(cup, cruise(22));
-assert.equal((await api("time", { ...run.lap, ligue: Ligue.decaler(now.semaine, -1) })).status, 200, "semaine passée : le temps reste, pas la ligue");
+assert.equal((await api("time", { ...run.lap, ...theRival, ligue: Ligue.decaler(now.semaine, -1) })).status, 200, "semaine passée : le temps reste, pas la ligue");
 assert.deepEqual((await api("ligue")).data.pilotes, {});
 const cupLap = drive(cup, cruise(22.5));
-assert.equal((await api("time", { ...cupLap.lap, ligue: now.semaine })).status, 200);
-const league = (await api(`ligue?who=${pilot.id}`)).data.pilotes[pilot.id];
-assert.deepEqual([league.nom, league.div, league.temps[cup]?.t], [pseudo, 0, cupLap.time]);
+assert.equal((await api("time", { ...cupLap.lap, ...theRival, ligue: now.semaine })).status, 200);
+const league = (await api(`ligue?who=${rival.id}`)).data.pilotes[rival.id];
+assert.deepEqual([league.nom, league.div, league.temps[cup]?.t], [rival.name, 0, cupLap.time]);
 assert.deepEqual((await api(`replay?track=${cup}&id=${league.temps[cup].id}`)).data.r, cupLap.keys, "fantôme de la ligue");
-const mineAll = (await api("export", { name: pseudo, code: pilot.code })).data;
-assert.deepEqual([mineAll.pistes.map((x) => x.id), Object.keys(mineAll.ligue.semaines[now.semaine])], [[pid], [cup]], "copie des données : piste et ligue");
+assert.deepEqual((await api("export", { name: pseudo, code: pilot.code })).data.pistes.map((x) => x.id), [pid], "copie des données : piste");
+assert.deepEqual(Object.keys((await api("export", { name: rival.name, code: rival.code })).data.ligue.semaines[now.semaine]), [cup], "copie des données : ligue");
 
 // 9. Un auteur s'efface : sa piste reste pour celui qui a couru dessus, sans son nom ; sinon elle disparaît. Sa ligue s'efface aussi.
 const author = (await api("join", { name: `${pseudo} 4` })).data;
@@ -205,14 +206,16 @@ const [shared, alone] = pair.map((d) => Pistes.ranger(d));
 for (const [i, id] of [shared, alone].entries()) {
   const solo = drive(id, cruise(20));
   assert.equal((await api("piste", { ...publish, ...own, d: pair[i], t: solo.time, r: solo.keys })).status, 200);
-  if (id === shared) assert.equal((await api("time", { ...solo.lap, who: rival.id, code: rival.code })).data.rank, 1);
+  if (id === shared) assert.equal((await api("time", { ...solo.lap, ...theRival })).data.rank, 1);
 }
 assert.equal((await api("time", { ...run.lap, ...own, ligue: now.semaine })).status, 200);
 assert.equal(Object.keys((await api("ligue")).data.pilotes).length, 2);
 assert.equal((await api("supprimer", { name: author.name, code: author.code })).status, 200);
 assert.equal((await api(`piste?id=${alone}`)).status, 404, "piste courue par personne d'autre : effacée avec son auteur");
 assert.deepEqual([(await api(`piste?id=${shared}`)).data.a, (await api(`board?track=${shared}`)).data.times.map((e) => e.who)], ["", [rival.id]], "piste gardée sans auteur");
-assert.deepEqual(Object.keys((await api("ligue")).data.pilotes), [pilot.id], "effacé de la ligue");
+assert.deepEqual(Object.keys((await api("ligue")).data.pilotes), [rival.id], "effacé de la ligue");
+assert.equal((await api("supprimer", { name: rival.name, code: rival.code })).status, 200); // test-install.sh ne veut retrouver que le premier pilote et ses temps
+assert.deepEqual((await api("pistes")).data.pistes.map((x) => x.id), [pid], "une piste sans auteur ni temps disparaît");
 
 // 10. Un salon en direct : entrer avec le code, recevoir les nouvelles des autres, retrouver sa place après une coupure, sortir.
 const direct = new URL("ws", url);
