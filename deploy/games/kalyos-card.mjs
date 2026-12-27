@@ -20,7 +20,7 @@ const CARDS = [
       status: "sorti",
       genre: "Jeu de course",
       accent_color: "#ff6a3d",
-      external_url: "https://jeux.unicorn-geological.ts.net/ghostline/",
+      external_url: "https://kalyos.unicorn-geological.ts.net/ghostline/",
     },
   },
   {
@@ -32,7 +32,7 @@ const CARDS = [
       status: "sorti",
       genre: "Jeu de nettoyage en coop",
       accent_color: "#3fd0c9",
-      external_url: "https://jeux.unicorn-geological.ts.net/deep-sweep/",
+      external_url: "https://kalyos.unicorn-geological.ts.net/deep-sweep/",
     },
   },
   {
@@ -44,7 +44,7 @@ const CARDS = [
       status: "sorti",
       genre: "Aventure ferroviaire",
       accent_color: "#e2b45a",
-      external_url: "https://jeux.unicorn-geological.ts.net/octorail/",
+      external_url: "https://kalyos.unicorn-geological.ts.net/octorail/",
     },
   },
   {
@@ -56,7 +56,7 @@ const CARDS = [
       status: "en-cours",
       genre: "Action 3D contre la montre",
       accent_color: "#ff4b1f",
-      external_url: "https://jeux.unicorn-geological.ts.net/tuer-hier/",
+      external_url: "https://kalyos.unicorn-geological.ts.net/tuer-hier/",
     },
   },
 ];

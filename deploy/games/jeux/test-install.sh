@@ -13,9 +13,9 @@ KALYOS_SEED=$(realpath "${1:?base Kalyos}")
 NAVIGATEUR=${2:-}
 W=$(mktemp -d /srv/essai.XXXXXX)
 chmod 755 "$W"
-J=jeux.unicorn-geological.ts.net
+J=kalyos.unicorn-geological.ts.net
 G=games.unicorn-geological.ts.net
-export JEUX_PUBLIC_IP=127.0.0.1 JEUX_PUBLIC_TRIES=1
+export JEUX_PUBLIC_IP=127.0.0.1 JEUX_PUBLIC_TRIES=1 JEUX_RENAME_TRIES=2
 F=/run/faux-tailscale.json
 step() { echo; echo "== $*"; }
 die() { echo "ÉCHEC : $*"; journalctl -u caddy -u tailscale-jeux -n 40 -o cat --no-pager || true; exit 1; }
@@ -67,17 +67,18 @@ CADDY
   for _ in $(seq 1 40); do (exec 3<> /dev/tcp/127.0.0.1/10000) 2> /dev/null && return; sleep .25; done; die "frontal arrêté"
 }
 AVANT="/ http://127.0.0.1:8792, /deep-sweep http://127.0.0.1:8793/deep-sweep, /octorail http://127.0.0.1:8794/octorail, /tuer-hier http://127.0.0.1:8795/tuer-hier"
-node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ etat: "Running", nom: "jeux", jeux: null, games: Object.fromEntries(process.argv[2].split(", ").map((x) => x.split(" "))) }))' $F "$AVANT"
+node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ etat: "Running", nom: "kalyos", jeux: null, games: Object.fromEntries(process.argv[2].split(", ").map((x) => x.split(" "))) }))' $F "$AVANT"
 cat > /usr/local/bin/tailscale << 'STUB'
 #!/usr/bin/node
-// Faux tailscale : refuse toute commande qu'install.sh n'utilise pas. « jeux » = le deuxième appareil (--socket).
+// Faux tailscale : refuse toute commande qu'install.sh n'utilise pas. Option --socket = le deuxième appareil, « kalyos ».
 const fs = require("fs"), file = "/run/faux-tailscale.json", args = process.argv.slice(2), s = JSON.parse(fs.readFileSync(file));
 const jeux = args[0] === "--socket=/run/tailscale-jeux/tailscaled.sock"; if (jeux) args.shift(); const line = args.join(" ");
 let m; const non = () => { console.error("faux tailscale : commande inattendue : " + process.argv.slice(2).join(" ")); process.exit(1); };
 if (jeux) {
   if (!fs.existsSync("/run/tailscale-jeux/tailscaled.sock")) { console.error("tailscaled arrêté"); process.exit(1); }
   if (line === "status --json") console.log(JSON.stringify({ BackendState: s.etat, Self: { DNSName: s.etat === "Running" ? s.nom + ".unicorn-geological.ts.net." : "", KeyExpiry: "2027-06-25T12:00:00Z" } }));
-  else if (line === "up --hostname=jeux --accept-dns=false --timeout=10m") { if (s.refus) process.exit(1); s.etat = "Running"; }
+  else if (line === "up --hostname=kalyos --accept-dns=false --timeout=10m") { if (s.refus) process.exit(1); s.etat = "Running"; }
+  else if (line === "set --hostname=kalyos") { if (!s.pris) s.nom = "kalyos"; }
   else if (line === "funnel --bg http://127.0.0.1:8796") s.jeux = args[2];
   else non();
 } else if (line === "serve status --json") console.log(JSON.stringify({ Web: { "games.unicorn-geological.ts.net:10000": { Handlers: Object.fromEntries(Object.entries(s.games).map(([k, Proxy]) => [k, { Proxy }])) } } }, null, 2));
@@ -108,8 +109,8 @@ systemd-run -q --unit=essai-tuer-hier /usr/bin/node "$W/tuer-hier.mjs"; sleep 1
 
 step "Refus : appareil pas validé, puis nom déjà pris ; l'ancienne adresse n'a pas changé"
 reglage '{ "etat": "NeedsLogin", "refus": true }'; refuse
-reglage '{ "refus": false, "nom": "jeux-1" }'; refuse
-reglage '{ "etat": "NeedsLogin", "nom": "jeux" }'
+reglage '{ "refus": false, "pris": true, "nom": "kalyos-1" }'; refuse
+reglage '{ "etat": "NeedsLogin", "pris": false, "nom": "ancien-nom" }'   # validé sous un autre nom : install.sh le renomme
 
 step "Refus : la nouvelle adresse ne répond pas depuis Internet"
 frontal 8799 8792; refuse

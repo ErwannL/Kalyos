@@ -1,12 +1,12 @@
 // Change l'adresse des jeux sur l'accueil de Kalyos, directement dans sa base (le seed n'est pas relancé en production) :
-//   node liens.mjs <kalyos.db> nouvelle     les cartes mènent à https://jeux.unicorn-geological.ts.net/<jeu>/
+//   node liens.mjs <kalyos.db> nouvelle     les cartes mènent à https://kalyos.unicorn-geological.ts.net/<jeu>/
 //   node liens.mjs <kalyos.db> ancienne     retour au port 10000 de games
 // Lancé en dernier par install.sh, une fois les adresses vérifiées. Seul un lien resté tel quel est changé : un lien modifié
 // dans l'admin n'est pas touché.
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
-const JEUX = "https://jeux.unicorn-geological.ts.net", GAMES = "https://games.unicorn-geological.ts.net:10000";
+const JEUX = "https://kalyos.unicorn-geological.ts.net", GAMES = "https://games.unicorn-geological.ts.net:10000";
 const LIENS = [
   { slug: "ghostline", ancienne: GAMES, nouvelle: `${JEUX}/ghostline/` },
   ...["deep-sweep", "octorail", "tuer-hier"].map((slug) => ({ slug, ancienne: `${GAMES}/${slug}/`, nouvelle: `${JEUX}/${slug}/` })),

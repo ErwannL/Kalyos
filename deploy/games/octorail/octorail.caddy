@@ -1,5 +1,5 @@
 # Site de téléchargement d'OCTORAIL (fichiers statiques), servi en local pour le Funnel Tailscale :
-#   https://jeux.unicorn-geological.ts.net/octorail/ -> 127.0.0.1:8794/octorail/
+#   https://kalyos.unicorn-geological.ts.net/octorail/ -> 127.0.0.1:8794/octorail/
 # Même origine que les autres jeux (../jeux/jeux.caddy).
 http://:8794 {
 	bind 127.0.0.1

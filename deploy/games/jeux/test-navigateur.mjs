@@ -3,7 +3,7 @@
 // CHROMIUM : chemin d'un Chromium déjà installé (sinon celui de Playwright).
 import { chromium } from "@playwright/test";
 
-const J = "https://jeux.unicorn-geological.ts.net";
+const J = "https://kalyos.unicorn-geological.ts.net";
 const A = "https://games.unicorn-geological.ts.net:10000";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM || undefined,

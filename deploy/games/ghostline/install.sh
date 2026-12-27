@@ -13,7 +13,7 @@ FUNNEL_PORT=10000   # le Funnel n'accepte que 443 (Kalyos), 8443 (Lumiraw) et 10
 SITE=https://games.unicorn-geological.ts.net:$FUNNEL_PORT
 # Adresse commune des jeux en place (../jeux/install.sh) : elle mène déjà ici, Tailscale n'est plus à régler jeu par jeu.
 JEUX=non
-[ ! -f /etc/caddy/sites/jeux.caddy ] || { JEUX=oui; SITE=https://jeux.unicorn-geological.ts.net/ghostline; }
+[ ! -f /etc/caddy/sites/jeux.caddy ] || { JEUX=oui; SITE=https://kalyos.unicorn-geological.ts.net/ghostline; }
 KALYOS_DB=/srv/kalyos/data/kalyos.db
 
 die() { echo "install : $1" >&2; exit 1; }
