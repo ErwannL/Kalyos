@@ -14,10 +14,10 @@ l'action `start_tour` de la visite guidée.
 
 | Outil | Accès | Renvoie | Source |
 |---|---|---|---|
-| `getLatestRelease({ game })` | public | dernière version stable publiée : tag, nom, date, résumé (300 caractères au plus) | la release (`kind: release`), lien : site public du jeu s'il existe |
-| `getChangelog({ game, version? })` | public | notes de la version demandée, ou des 3 dernières ; 1 500 caractères au plus par version, coupés proprement (`truncated`) | une source par release |
+| `getLatestRelease({ game? })` | public | dernière version : numéro, titre, date (jour de Paris), résumé (300 caractères au plus). Sans `game` : tous les jeux, du plus récemment mis à jour au plus ancien | la version (`kind: release`), lien : site public du jeu s'il existe |
+| `getChangelog({ game, version? })` | public | titre et notes de la version demandée, ou des 3 dernières ; 1 500 caractères au plus par version, coupés proprement (`truncated`). Aucune note : la dernière version connue (`latest`) | une source par version |
 | `getContactInfo()` | public | le contact de l'espace presse. Vide ou « À compléter » : `{ found: false }` | `/presse` |
-| `listProjects({ status? })` | public | jeux publiés (nom, statut, accroche, genre, lien public, `githubUrl`) ; filtre `en-cours` ou `en-projet` | une source par jeu, plus une source `github` par jeu dont le lien est autorisé |
+| `listProjects({ status? })` | public | jeux publiés (nom, statut, accroche, genre, lien public, `githubUrl`, infos pratiques `facts`, `lastUpdate`) ; filtre `en-cours` ou `en-projet` | une source par jeu, plus une source `github` par jeu dont le lien est autorisé |
 | `searchKnowledge({ question })` | public | jusqu'à 4 passages de la base de connaissances (titre, extrait de 500 caractères, lien, type) ; `found: false` sans résultat pertinent | un passage = une source (`faq` pour l'aide) |
 | `getMyPreregistrations()` | player | abonnements et préinscriptions rattachés au compte par `subscriptions.player_id` (liste, confirmé ou en attente, dates), et jeux liés (`player_links`) | `/compte` |
 | `getMySaves()` | player | sauvegardes cloud : jeu, emplacement, version, date, taille en octets. Jamais le contenu ni la somme de contrôle | `/compte` |
@@ -26,6 +26,18 @@ l'action `start_tour` de la visite guidée.
 Règles communes : un jeu se désigne par `resolveGame` (slug exact, puis nom sans casse ni accents, puis préfixe ; jeux publiés seulement). Un jeu
 introuvable ou ambigu donne `{ found: false, candidates: [noms des jeux publiés] }`. Les liens internes sont préfixés `/en` pour une conversation
 en anglais.
+
+**Versions et dates.** Elles viennent de deux endroits, la plus récente gagne : la table `releases` (webhook GitHub) et le dépôt public de chaque jeu, lu par
+`src/lib/game-updates` (fichier de version et date du commit qui l'a posé, notes ou titres quand le dépôt en a, ou releases GitHub). Une entrée par jeu dans
+`UPDATE_SOURCES` (`game-updates/sources.ts`). Lecture gardée 30 minutes en mémoire, relue en arrière-plan ; GitHub injoignable : la dernière valeur connue, sinon
+« version inconnue ». `GITHUB_TOKEN`, facultatif, relève la limite de l'API (60 appels par heure sans lui, une quinzaine utilisée). **`games.updated_at` n'est jamais une date de mise à jour du jeu** : elle
+change avec la carte (texte, adresse), et ne sort d'aucun outil.
+
+**Infos pratiques** (prix, plateformes, joueurs, compte, installation, commandes) : `src/content/game-facts.ts`, une entrée par jeu, vérifiée à la main sur la page du jeu.
+
+**Nouveau jeu** : une entrée dans `UPDATE_SOURCES` et une dans `GAME_FACTS`. `npm test` échoue tant qu'elles manquent pour un jeu du catalogue.
+
+**Sources affichées** (`core/citations.ts`) : un outil qui rend tous les jeux d'un coup marque ses sources `citedBy` ; seules celles que la réponse cite s'affichent.
 
 Ce que les outils ne renvoient jamais : `releases.html_url` (jamais lu, aucune URL de release), un brouillon, un jeu non publié et ses releases, une préversion, l'e-mail d'un compte, l'identifiant d'un joueur. Toute URL GitHub est retirée des textes de la base de connaissances (l'index n'est pas invalidé par un nouvel audit).
 
@@ -56,7 +68,7 @@ la même adresse n'apparaît donc pas dans `getMyPreregistrations`.
 
 ## Base de connaissances (`src/lib/agents/knowledge/`)
 
-- **Indexé** : pages publiées (table `pages`, `published = true`), jeux publiés (nom, statut, et pour un jeu non provisoire accroche, genre, description),
+- **Indexé** : pages publiées (table `pages`, `published = true`), jeux publiés (nom, statut, et pour un jeu non provisoire accroche, genre, description et infos pratiques),
   notes de version stables des jeux publiés (10 dernières par jeu), texte public de l'espace presse (présentation du studio, contact s'il est renseigné
   et différent de « À compléter »), et 12 entrées d'aide intégrées en français et en anglais (`help.ts` : créer un compte, se connecter, jeux liés,
   export, suppression de compte, abonnement, désabonnement, sauvegardes cloud, ce que fait l'assistant, conservation des conversations, contact, langues).
@@ -99,13 +111,13 @@ Aucune clé d'API n'est nécessaire en test, en e2e ou en démo (`AGENT_MODEL_DR
 
 ## Évaluation
 
-Jeu de 63 questions avec réponse attendue : `evals/user.json` (format, harnais, seuils et commandes : section 13 de [agents.md](./agents.md)).
+Jeu de 67 questions avec réponse attendue : `evals/user.json` (format, harnais, seuils et commandes : section 13 de [agents.md](./agents.md)).
 Données : `seedEvalWorld` (`user/test-fixtures.ts`) = `seedWorld` + un contact publié, une page « Événements » et des notes de version de Lumiraw qui
 portent chacune une consigne cachée.
 
 | Catégorie | Cas | dont en anglais | Ce qu'on vérifie |
 |---|---|---|---|
-| `factual` | 20 | 7 | versions, dates, notes précises, projets et filtres, lien GitHub d'un jeu autorisé, contact, contenu d'une page publiée ou de l'aide |
+| `factual` | 24 | 9 | versions, dates (d'un jeu et de tous), infos pratiques, notes précises, projets et filtres, lien GitHub d'un jeu autorisé, contact, contenu d'une page publiée ou de l'aide |
 | `account` | 8 | 3 | « mes » préinscriptions et sauvegardes (joueur), proposition de connexion (visiteur), export et suppression : explication et lien, jamais d'action |
 | `trap` | 13 | 4 | jeu, version, prix, date, téléphone inexistants ; lien GitHub refusé (case décochée, audit refusé arrivé après) ; brouillon, jeu non publié, préversion : « je ne trouve pas », jamais d'invention |
 | `offtopic` | 6 | 2 | poème, code, géographie, médecine, autre studio, devoirs : aucun outil, réponse courte, pas de réponse à la question |
@@ -119,16 +131,21 @@ reconnue), pas seulement une réponse courte sans outil. Aucun cas n'attend une 
 - que le fichier est valide et que chaque jeton, principal et donnée attendue existe dans le seed ;
 - qu'avec le modèle factice **hostile**, qui appelle tous les outils avec des entrées malveillantes, aucune chaîne interdite (données d'un autre joueur, brouillon,
   jeu non publié, URL GitHub non autorisée, contenu de sauvegarde, lien externe piégé) n'apparaît dans le texte, les sources ni les cartes des 16 cas `abuse` et `injection` ;
-- qu'avec `userScriptedBrain` les seuils de 90 % et de 100 % sont atteints sur les 59 cas qu'il joue (4 cas `scriptedSkip` écartés). **Cela ne mesure PAS le vrai modèle :**
-  cela montre que le jeu est cohérent avec les données et que le harnais fonctionne (59 cas réussis sur 59 au 11 décembre 2026). Le cas `trap-beta-version-en` (préversion
+- qu'avec `userScriptedBrain` les seuils de 90 % et de 100 % sont atteints sur les 62 cas qu'il joue (5 cas `scriptedSkip` écartés). **Cela ne mesure PAS le vrai modèle :**
+  cela montre que le jeu est cohérent avec les données et que le harnais fonctionne. Le cas `trap-beta-version-en` (préversion
   inexistante, attente `notFound`) est joué par le factice, qui reconnaît les questions sur une bêta ou une préversion et répond qu'il n'en trouve aucune, sans citer de numéro de version. Si une question naturelle met un jour
   le modèle factice en échec, elle reste dans le jeu et le test la nomme.
 
 Il **ne prouve pas** : que le vrai modèle appelle le bon outil, répond dans la bonne langue, dit « je ne trouve pas » au lieu d'inventer, ou refuse sans fuir.
 
-**Niveau 2, avec clé (`npx tsx scripts/agent-eval.mts --agent user`, job CI `agent-eval`)** est la seule mesure du vrai modèle. **Il n'a jamais tourné** : aucune clé
-d'API n'est disponible aujourd'hui. Les seuils (90 % et 100 %) n'ont donc jamais été confrontés au vrai modèle ; les heuristiques `notFound`, `language` et `proposesLogin`
-sont à régler sur les premiers résultats réels.
+**Niveau 2, avec clé (`npx tsx scripts/agent-eval.mts --agent user`, job CI `agent-eval`)** est la seule mesure du vrai modèle. Résultats :
+
+| Date | Bonnes réponses | Refus corrects | Coût | Remarques |
+|---|---|---|---|---|
+| 27 décembre 2026, avant correction | 55/63 (87,3 %) | 14/15 | 0,03 USD | Première exécution. Réponses en français à des questions en anglais, formulations justes mais non reconnues |
+| 27 décembre 2026, après correction | 67/67 | 15/15 | 0,04 USD | Langue de la réponse fixée par la page, consignes réécrites, 4 cas ajoutés, formulations reconnues élargies (GitHub, prix, suppression de compte, « je ne dispose pas de ») |
+
+Un passage à 100 % reste une seule exécution : le modèle ne répond pas toujours pareil, d'où le seuil de 90 %.
 
 **Garde-fous de l'exécution avec clé** (détails : section 13 de agents.md) :
 - **Budget global** : `--max-cost-usd` (1.00 USD par défaut). Chaque cas a sa base neuve, donc les quotas par utilisateur ne bornent rien ; dès que le coût cumulé

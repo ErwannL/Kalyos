@@ -2,13 +2,14 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { Db } from "@/db/client";
 import type { Lang } from "@/i18n/config";
 import { createPendingAction } from "./actions";
+import { shownSources } from "./citations";
 import { errorMessage, refusalText, toolLimitText, truncatedNote } from "./messages";
 import { buildSystemPrompt } from "./prompt";
 import type { AgentCard, AgentEvent, ClientAction, Source } from "./protocol";
 import { agentLimits } from "./quotas";
 import { ESCALATION_TOOL_ROUNDS, choiceFor, chooseModel, estimateCostMicroUsd } from "./routing";
 import { executeTool, toApiTool } from "./tool";
-import type { AgentDefinition, ModelDriver, ModelTurn, ModelUsage, Principal, TurnResult } from "./types";
+import type { AgentDefinition, ModelDriver, ModelTurn, ModelUsage, Principal, ToolSource, TurnResult } from "./types";
 
 export interface RunAgentTurnInput {
   agent: AgentDefinition;
@@ -66,7 +67,7 @@ export async function runAgentTurn(input: RunAgentTurnInput): Promise<AgentTurnR
     outcome: "answer",
     hitToolLimit: false,
   };
-  const seen = new Set<string>();
+  const collected = new Map<string, ToolSource>();
   let toolRounds = 0;
   let escalated = false;
   const first = chooseModel({ question: input.message, previousHitLimit: input.previousHitLimit });
@@ -153,6 +154,7 @@ export async function runAgentTurn(input: RunAgentTurnInput): Promise<AgentTurnR
     emit({ type: "error", code: "model_error", message: errorMessage("model_error", lang) });
   }
 
+  result.sources = shownSources([...collected.values()], result.text);
   if (result.sources.length > 0) emit({ type: "sources", sources: result.sources });
   return result;
 
@@ -168,10 +170,9 @@ export async function runAgentTurn(input: RunAgentTurnInput): Promise<AgentTurnR
 
     for (const s of exec.sources) {
       const k = sourceKey(s);
-      if (!seen.has(k)) {
-        seen.add(k);
-        result.sources.push(s);
-      }
+      const known = collected.get(k);
+      // Même source rendue par deux outils : on garde la date si l'un la connaît, et la condition d'affichage si les deux en ont une.
+      collected.set(k, known ? { ...known, updatedAt: known.updatedAt ?? s.updatedAt, citedBy: known.citedBy && s.citedBy } : s);
     }
     if (exec.clientAction) {
       const action: ClientAction = exec.clientAction;

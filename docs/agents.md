@@ -359,11 +359,11 @@ Enveloppe des résultats d'outils (`untrusted.ts`) : `{"ok":true,"data":…,"not
 ## 13. Évaluation
 
 État : **livré**. Harnais commun dans `src/lib/agents/eval/` (rien de propre à un agent), jeux de questions dans `evals/<id>.json`,
-script `scripts/agent-eval.mts`, job CI `agent-eval`. Jeu de l'agent utilisateur : `evals/user.json` (63 cas, voir
+script `scripts/agent-eval.mts`, job CI `agent-eval`. Jeu de l'agent utilisateur : `evals/user.json` (67 cas, voir
 [`agent-user.md`](agent-user.md#évaluation)).
 
-**Honnêteté des résultats.** Aucune clé d'API n'existe aujourd'hui dans les sessions de travail ni dans la CI : le niveau 2 (vrai modèle)
-n'a **jamais tourné**. Un résultat obtenu avec le modèle factice (`userScriptedBrain`, reconnaissance par mots-clés) prouve que le jeu de
+**Honnêteté des résultats.** Le niveau 2 (vrai modèle) a tourné pour la première fois le 27 décembre 2026, depuis une session de travail
+(résultats dans [`agent-user.md`](agent-user.md#évaluation)) ; dans la CI, il attend le secret `ANTHROPIC_API_KEY`. Un résultat obtenu avec le modèle factice (`userScriptedBrain`, reconnaissance par mots-clés) prouve que le jeu de
 questions est cohérent avec les données et que le harnais fonctionne ; il ne dit **rien** de la qualité du vrai modèle. Les sorties du
 harnais (tableau, résumé Markdown, rapport JSON) le disent en toutes lettres quand tous les cas ont été joués par le modèle factice.
 

@@ -20,6 +20,8 @@ describe("détection d'intention", () => {
     ["Quelle est la dernière version d'Ascendrya ?", "latest_release"],
     ["What is the latest version of Ascendrya?", "latest_release"],
     ["Y a-t-il une mise à jour récente ?", "latest_release"],
+    ["De quand date la dernière mise à jour de vos jeux ?", "latest_release"],
+    ["Which game was updated last?", "latest_release"],
     ["Quelles sont les notes de version 1.1.0 d'Ascendrya ?", "changelog"],
     ["What's new in the latest release notes?", "changelog"],
     ["Comment contacter le studio ?", "contact"],
@@ -119,6 +121,15 @@ describe("réponses composées à partir des résultats d'outils", () => {
     const r = await ask("Quelle est la dernière version de Zelda ?");
     expect(r.text).toContain("Ascendrya, Lumiraw, Projet 5, Étoile Noire");
     expect(r.text).not.toContain("Secret");
+  });
+
+  it("tous les jeux : une ligne par jeu, vraies dates, jamais celle de la carte (le bug d'origine)", async () => {
+    const r = await ask("De quand date la dernière mise à jour de vos jeux ?");
+    expect(r.tools).toEqual(["getLatestRelease"]);
+    expect(r.text).toContain("- Ascendrya : v1.2.0 (Ascension améliorée), publiée le 05/12/2026");
+    expect(r.text).toContain("- Lumiraw : aucune version publiée");
+    expect(r.text).not.toMatch(/Projet 5|11\/12\/2026/);
+    expect(JSON.stringify(r.sources)).not.toContain("2026-12-11");
   });
 
   it("jeu sans release", async () => {

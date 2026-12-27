@@ -33,6 +33,17 @@ function demoSecretRoutes() {
   ];
 }
 
+// Dernière version de Deep Sweep, lue par l'assistant (src/lib/game-updates). Les autres jeux répondent 404 : version inconnue.
+const VERSION_SHA = "a".repeat(40);
+const versionRoutes = [
+  [
+    "GET",
+    /^\/repos\/ErwannL\/Deep-Sweep\/commits$/,
+    (res) => send(res, 200, [{ sha: VERSION_SHA, commit: { message: "Deep Sweep 2.4.0 : version de test", committer: { date: "2026-10-05T10:00:00Z" } } }]),
+  ],
+  ["GET", new RegExp(`^/raw/ErwannL/Deep-Sweep/${VERSION_SHA}/site/VERSION$`), (res) => res.writeHead(200, { "content-type": "text/plain" }).end("2.4.0\n")],
+];
+
 // Page de NORDLYS (GitHub Pages d'Akan), en réduction : même structure et mêmes règles de sécurité que la vraie.
 const NORDLYS = {
   "": ["text/html; charset=utf-8", `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>NORDLYS : télécharger le jeu</title>
@@ -57,6 +68,7 @@ const routes = [
     },
   ],
   ...demoSecretRoutes(),
+  ...versionRoutes,
   [
     "GET",
     /^\/nordlys-jeu\/(.*)$/,

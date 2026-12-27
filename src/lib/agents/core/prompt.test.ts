@@ -18,6 +18,12 @@ describe("buildSystemPrompt", () => {
     const b = buildSystemPrompt(agent, { lang: "en", principal: staff("u1"), now: new Date("2027-01-01") })[0]!.text;
     expect(a).toBe(b);
   });
+  it("langue du site, écrite dans cette langue", () => {
+    const text = (lang: "fr" | "en") => buildSystemPrompt(agent, { lang, principal: visitor(), now: NOW })[1]!.text;
+    expect(text("en")).toContain("Reply in English");
+    expect(text("fr")).toContain("Réponds en français");
+    expect(text("fr")).not.toContain("English");
+  });
   it("statut seulement, sans nom ni identifiant", () => {
     const text = buildSystemPrompt(agent, { lang: "fr", principal: player("p-secret-id", "Alice Martin"), now: NOW })[1]!.text;
     expect(text).toContain("joueur connecté");

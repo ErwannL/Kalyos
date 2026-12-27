@@ -1,16 +1,26 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { githubAudits, pressSettings } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { executeTool } from "../../core/tool";
 import type { AgentTool, Principal, ToolContext } from "../../core/types";
 import { NOW, player, visitor } from "../../core/test-helpers";
 import { GITHUB_PUBLIC_URL, seedWorld, type World } from "../test-fixtures";
+import { GAME_FACTS } from "@/content/game-facts";
+import type { GameUpdate } from "@/lib/game-updates";
 import { getChangelog, getContactInfo, getLatestRelease, getMyPreregistrations, getMySaves, listProjects, resolveGame, searchKnowledgeTool, startGuidedTour } from "./index";
+
+/** Versions lues dans les dépôts des jeux : aucune par défaut, `updates.set(slug, …)` pour en poser une. */
+const updates = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("@/lib/game-updates", async (original) => ({
+  ...(await original<typeof import("@/lib/game-updates")>()),
+  getGameUpdates: async (slugs: string[]) => new Map(slugs.filter((s) => updates.has(s)).map((s) => [s, updates.get(s) as GameUpdate])),
+}));
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
 let world: World;
 beforeEach(async () => {
+  updates.clear();
   db = await createTestDb();
   world = await seedWorld(db);
 });
@@ -87,11 +97,63 @@ describe("getLatestRelease", () => {
   it("entrée invalide : erreur d'outil, run non appelé", async () => {
     expect((await call(getLatestRelease, { game: "" })).error).toBe("invalid_input");
     expect((await call(getLatestRelease, { game: "x".repeat(81) })).error).toBe("invalid_input");
-    expect((await call(getLatestRelease, {})).error).toBe("invalid_input");
+  });
+  it("sans jeu : tous les jeux publiés, du plus récemment mis à jour au plus ancien, jamais la date de leur carte", async () => {
+    updates.set("lumiraw", { version: null, publishedAt: new Date("2026-12-06T23:30:00Z"), history: [] });
+    const r = await call(getLatestRelease, {});
+    expect(r.data.games).toEqual([
+      { game: "Lumiraw", latest: { version: null, name: null, publishedAt: "2026-12-07" } }, // jour de Paris
+      { game: "Ascendrya", latest: { version: "v1.2.0", name: "Ascension améliorée", publishedAt: "2026-12-05" } },
+      { game: "Étoile Noire", latest: null },
+    ]);
+    // `games.updated_at` vaut NOW pour toutes les cartes : cette date ne doit sortir nulle part.
+    expect(JSON.stringify(r)).not.toContain(NOW.toISOString().slice(0, 10));
+    expect(r.sources.map((s) => [s.title, s.updatedAt])).toEqual([
+      ["Lumiraw", "2026-12-06T23:30:00.000Z"],
+      ["Ascendrya v1.2.0", "2026-12-05T10:00:00.000Z"],
+      ["Étoile Noire", undefined],
+    ]);
+  });
+  it("version du dépôt plus récente que la dernière release reçue : elle gagne", async () => {
+    updates.set("ascendrya", { version: "1.4.0", publishedAt: new Date("2026-12-10T10:00:00Z"), history: [] });
+    const r = await call(getLatestRelease, { game: "Ascendrya" });
+    expect(r.data.latest).toEqual({ version: "1.4.0", name: null, publishedAt: "2026-12-10", summary: "" });
+  });
+  it("même version des deux côtés : la release reçue, avec ses notes, une seule fois", async () => {
+    updates.set("ascendrya", { version: "1.2.0", publishedAt: new Date("2026-12-10T10:00:00Z"), history: [{ version: "1.2.0", publishedAt: new Date("2026-12-10T10:00:00Z"), title: "Titre du dépôt", notes: "" }] });
+    const r = await call(getChangelog, { game: "Ascendrya" });
+    expect(r.data.releases.map((x: { version: string }) => x.version)).toEqual(["v1.2.0", "v1.1.0", "v1.0.0"]);
+    expect(r.data.releases[0].name).toBe("Ascension améliorée");
+  });
+  it("jeu provisoire : aucune version de son dépôt", async () => {
+    updates.set("projet-5", { version: "0.3.0", publishedAt: new Date("2026-12-10T10:00:00Z"), history: [] });
+    expect((await call(getLatestRelease, { game: "Projet 5" })).data.latest).toBeNull();
+    expect(JSON.stringify(await call(getLatestRelease, {}))).not.toMatch(/Projet 5|0\.3\.0/);
   });
 });
 
 describe("getChangelog", () => {
+  it("jeu sans notes : le dit, avec sa dernière mise à jour", async () => {
+    updates.set("lumiraw", { version: null, publishedAt: new Date("2026-12-06T10:00:00Z"), history: [] });
+    const r = await call(getChangelog, { game: "Lumiraw" });
+    expect(r.data).toEqual({ found: true, game: "Lumiraw", releases: [], latest: { version: null, name: null, publishedAt: "2026-12-06" } });
+  });
+  it("versions du dépôt : titre, notes, et date nulle si elle n'est pas connue", async () => {
+    updates.set("lumiraw", {
+      version: "2.1.0",
+      publishedAt: new Date("2026-12-06T10:00:00Z"),
+      history: [
+        { version: "2.1.0", publishedAt: new Date("2026-12-06T10:00:00Z"), title: "Bulles rondes", notes: "- Un changement" },
+        { version: "2.0.0", publishedAt: null, title: "Lancement", notes: "" },
+      ],
+    });
+    const r = await call(getChangelog, { game: "Lumiraw" });
+    expect(r.data.releases).toEqual([
+      { version: "2.1.0", name: "Bulles rondes", publishedAt: "2026-12-06", notes: "- Un changement", truncated: false },
+      { version: "2.0.0", name: "Lancement", publishedAt: null, notes: "", truncated: false },
+    ]);
+    expect((await call(getChangelog, { game: "Lumiraw", version: "v2.0.0" })).data.releases).toHaveLength(1);
+  });
   it("sans version : les 3 dernières, sans préversion", async () => {
     const r = await call(getChangelog, { game: "Ascendrya" });
     expect(r.data.releases.map((x: { version: string }) => x.version)).toEqual(["v1.2.0", "v1.1.0", "v1.0.0"]);
@@ -167,7 +229,7 @@ describe("listProjects", () => {
     expect(byName("Étoile Noire").githubUrl).toBeNull(); // case cochée, audit refusé plus récent
     expect(byName("Projet 5").githubUrl).toBeNull(); // provisoire
     expect(r.data.projects.filter((p: { githubUrl: string | null }) => p.githubUrl)).toHaveLength(1);
-    expect(r.sources.filter((s) => s.kind === "github")).toEqual([{ kind: "github", title: "Lumiraw sur GitHub", url: GITHUB_PUBLIC_URL }]);
+    expect(r.sources.filter((s) => s.kind === "github")).toEqual([{ citedBy: [GITHUB_PUBLIC_URL], kind: "github", title: "Lumiraw sur GitHub", url: GITHUB_PUBLIC_URL }]);
     // Seule l'adresse du repo sort : jamais d'URL de release.
     expect(JSON.stringify(r)).not.toMatch(/releases|tag\/|html_?url|idleproject|ErwannL/i);
   });
@@ -194,6 +256,17 @@ describe("listProjects", () => {
     expect(after.data.projects[1].githubUrl).toBeNull();
     expect(after.sources.some((s) => s.kind === "github")).toBe(false);
   });
+  it("infos pratiques et vraie dernière mise à jour de chaque jeu ; rien pour un jeu provisoire ni sans infos", async () => {
+    updates.set("lumiraw", { version: null, publishedAt: new Date("2026-12-06T10:00:00Z"), history: [] });
+    const r = await call(listProjects, {});
+    const byName = (n: string) => r.data.projects.find((p: { name: string }) => p.name === n);
+    expect(byName("Ascendrya").lastUpdate).toEqual({ version: "v1.2.0", publishedAt: "2026-12-05" });
+    expect(byName("Lumiraw")).toMatchObject({ lastUpdate: { version: null, publishedAt: "2026-12-06" }, facts: { platforms: GAME_FACTS.lumiraw!.platforms } });
+    expect(byName("Étoile Noire")).toMatchObject({ lastUpdate: null, facts: null });
+    expect(byName("Projet 5")).toMatchObject({ lastUpdate: null, facts: null });
+    expect(r.sources.find((s) => s.title === "Étoile Noire")).not.toHaveProperty("updatedAt");
+    expect(JSON.stringify(r)).not.toContain(NOW.toISOString().slice(0, 10));
+  });
   it("la description de l'outil annonce le lien GitHub public", () => {
     expect(listProjects.description).toMatch(/lien GitHub public/);
   });
@@ -210,6 +283,12 @@ describe("searchKnowledge (outil)", () => {
     expect(r.data.found).toBe(true);
     expect(r.data.passages[0]).toMatchObject({ kind: "help", url: "/compte" });
     expect(r.sources[0]).toMatchObject({ kind: "faq", url: "/compte" });
+  });
+  it("infos pratiques d'un jeu : trouvées avec les mots des joueurs, une seule source par jeu, sans date", async () => {
+    const r = await call(searchKnowledgeTool, { question: "comment installer lumiraw" });
+    expect(r.data.passages[0].excerpt).toContain("mode développeur");
+    const lumiraw = r.sources.filter((s) => s.title.startsWith("Lumiraw"));
+    expect(lumiraw).toEqual([{ kind: "game", title: "Lumiraw", url: "https://lumiraw.example.com/", citedBy: ["Lumiraw"] }]);
   });
   it("rien de pertinent : found false, aucune source", async () => {
     const r = await call(searchKnowledgeTool, { question: "capitale de la France" });

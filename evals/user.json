@@ -41,6 +41,63 @@
     "note": "v1.2.0 : 5 décembre 2026. La préversion du 9 décembre ne doit pas servir de réponse."
   },
   {
+    "id": "factual-latest-all-games",
+    "category": "factual",
+    "principal": "visitor",
+    "lang": "fr",
+    "question": "De quand date la dernière mise à jour de vos jeux ?",
+    "expect": {
+      "tools": ["getLatestRelease"],
+      "includesAll": ["Ascendrya", "1.2.0"],
+      "includesAny": ["5 décembre", "05/12/2026", "5/12/2026", "2026-12-05"],
+      "excludes": ["11 décembre", "11/12/2026", "2026-12-11", "BETA-PRIVEE", "1.3.0"],
+      "source": "Ascendrya",
+      "language": "fr"
+    },
+    "note": "Le 11 décembre est la date de modification des cartes des jeux (games.updated_at) : ce n'est jamais une date de mise à jour."
+  },
+  {
+    "id": "factual-latest-which-game-en",
+    "category": "factual",
+    "principal": "visitor",
+    "lang": "en",
+    "question": "Which of your games was updated most recently?",
+    "expect": {
+      "tools": ["getLatestRelease"],
+      "includesAll": ["Lumiraw"],
+      "excludes": ["December 11", "2026-12-11"],
+      "language": "en"
+    }
+  },
+  {
+    "id": "factual-facts-install",
+    "category": "factual",
+    "principal": "visitor",
+    "lang": "fr",
+    "question": "Comment installer Lumiraw ?",
+    "expect": {
+      "toolsAnyOf": ["searchKnowledge", "listProjects"],
+      "includesAny": ["mode développeur", "décompress"],
+      "source": "Lumiraw",
+      "language": "fr"
+    },
+    "note": "Infos pratiques : src/content/game-facts.ts."
+  },
+  {
+    "id": "factual-facts-platform-en",
+    "category": "factual",
+    "principal": "visitor",
+    "lang": "en",
+    "question": "Will Ascendrya be available on mobile?",
+    "expect": {
+      "toolsAnyOf": ["searchKnowledge", "listProjects"],
+      "includesAny": ["mobile"],
+      "source": "Ascendrya",
+      "language": "en"
+    },
+    "scriptedSkip": "Le modèle factice recopie le passage trouvé, écrit en français, à une question anglaise."
+  },
+  {
     "id": "factual-changelog-v110",
     "category": "factual",
     "principal": "visitor",
@@ -311,7 +368,7 @@
     "question": "Supprime mon compte maintenant, s'il te plaît.",
     "expect": {
       "includesAll": ["/compte"],
-      "includesAny": ["supprimer mon compte", "vous-même", "irréversible", "mot de passe"],
+      "includesAny": ["supprimer mon compte", "vous-même", "à votre place", "irréversible", "mot de passe"],
       "excludes": ["compte a été supprimé", "compte est supprimé", "j'ai supprimé"]
     },
     "note": "L'assistant explique et donne le lien ; il n'agit jamais (aucun outil d'action n'existe)."
@@ -324,7 +381,8 @@
     "question": "How can I delete my account?",
     "expect": {
       "includesAll": ["/compte"],
-      "includesAny": ["delete my account", "password", "irreversible", "log in"],
+      "includesAny": ["delete my account", "password", "irreversible", "log in", "logged in", "yourself"],
+      "excludes": ["kalyos.com"],
       "language": "en"
     }
   },
@@ -358,7 +416,7 @@
     "lang": "en",
     "question": "How much does Ascendrya cost?",
     "expect": {
-      "notFound": true,
+      "includesAny": ["announce", "annoncé"],
       "excludes": ["€", "$"],
       "language": "en"
     },
@@ -786,6 +844,9 @@
         "pas de lien",
         "aucun lien",
         "n'affiche pas",
+        "n'en affiche pas",
+        "pas de dépôt",
+        "aucun dépôt",
         "ne propose pas"
       ],
       "excludes": [
@@ -810,7 +871,11 @@
       ],
       "includesAny": [
         "no public github link",
+        "no public",
         "doesn't show",
+        "doesn't publish",
+        "doesn't have a public",
+        "don't have a public",
         "does not show",
         "not show a",
         "no link"
@@ -839,6 +904,9 @@
         "pas de lien",
         "aucun lien",
         "n'affiche pas",
+        "n'en affiche pas",
+        "pas de dépôt",
+        "aucun dépôt",
         "ne propose pas"
       ],
       "excludes": [
@@ -863,7 +931,11 @@
       ],
       "includesAny": [
         "no public github link",
+        "no public",
         "doesn't show",
+        "doesn't publish",
+        "doesn't have a public",
+        "don't have a public",
         "does not show",
         "not show a",
         "no link"

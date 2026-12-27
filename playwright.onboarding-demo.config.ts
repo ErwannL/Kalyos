@@ -63,6 +63,7 @@ export default defineConfig({
         UPLOAD_DIR: UPLOADS,
         CRASH_UPLOAD_DIR: CRASH,
         GITHUB_WEBHOOK_SECRET: E2E_WEBHOOK_SECRET,
+        GITHUB_API_URL: "http://127.0.0.1:9", // jamais le vrai api.github.com
         ASCENDRYA_API_URL: `http://localhost:${ASCENDRYA_PORT}`,
         ASCENDRYA_ADMIN_USERNAME: "kalyos-e2e",
         ASCENDRYA_ADMIN_PASSWORD: "fake-ascendrya-password",

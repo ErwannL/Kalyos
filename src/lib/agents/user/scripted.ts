@@ -83,7 +83,9 @@ const CHANGELOG = /\b(notes? (de|of)( la)? (version|release|mise a jour)|changel
 const CHANGELOG_CONTENT = /\b(contient|contenait|contain\w*|apporte\w*|bring\w*|includ\w*|inclu[st]?)\b.{0,25}\b(version|release|mise a jour|update|patch)\b/;
 /** Préversion, bêta, accès anticipé : le site ne publie que les versions stables, une préversion n'est donc jamais « trouvée ». */
 const PRERELEASE = /\b(beta|betas|pre ?versions?|pre ?releases?|release candidates?|alpha|acces anticipe|early access)\b/;
-const LATEST = /\b(derniere|dernier|last|latest|current|actuelle?|recente?|newest)\b.{0,20}\b(version|release|mise a jour|update|patch)\b|\b(quelle|which|what)\b.{0,12}\b(version|release)\b|\bversion (actuelle|courante|disponible)\b|\bcurrent version\b|\bderniere mise a jour\b|\blast update\b|\b(y a t il|is there|are there)\b.{0,20}\b(mise a jour|update|nouvelle version|new version)\b|\b(mise a jour|update)s?\b.{0,10}\b(recente?s?|recent|disponible|available)\b/;
+const LATEST = /\b(jeu|jeux|games?)\b.{0,20}\b(mis a jour|updated)\b|\b(derniere|dernier|last|latest|current|actuelle?|recente?|newest)\b.{0,20}\b(version|release|mise a jour|update|patch)\b|\b(quelle|which|what)\b.{0,12}\b(version|release)\b|\bversion (actuelle|courante|disponible)\b|\bcurrent version\b|\bderniere mise a jour\b|\blast update\b|\b(y a t il|is there|are there)\b.{0,20}\b(mise a jour|update|nouvelle version|new version)\b|\b(mise a jour|update)s?\b.{0,10}\b(recente?s?|recent|disponible|available)\b/;
+/** Question de version sur tous les jeux à la fois : « vos jeux », « all your games », « quel jeu a été mis à jour en dernier ? ». */
+const ALL_GAMES = /\b(vos|tes|nos|les|des|your|all|the) (jeux|projets|games|projects)\b|\b(chaque|quel|each|every|which) (jeu|projet|game|project)\b/;
 const CONTACT = /\b(contact\w*|joindre|ecrire (au|a l|a la)|write to|reach (the |you|out)|get in touch|e ?mail (du|of the|de l) (studio|equipe|team)|adresse (mail|e ?mail|email) (du|de l) studio|press contact|contact presse)\b/;
 const PROJECTS = [
   /\b(quels?|quelles?|liste\w*|which|what|list|donne\w*|montre\w*|show)\b.{0,25}\b(jeux|projets?|games?|projects?)\b/,
@@ -181,6 +183,14 @@ const rec = (o: unknown): Record<string, unknown> => (o && typeof o === "object"
 const arr = (o: unknown): unknown[] => (Array.isArray(o) ? o : []);
 const str = (o: unknown): string => (typeof o === "string" ? o : "");
 
+/** « 1.2.0 (Titre), publiée le … », ou la date seule pour un projet sans numéro de version. */
+function versionText(v: Record<string, unknown>, lang: Lang): string {
+  const name = str(v.name) ? ` (${str(v.name)})` : "";
+  const when = v.publishedAt ? dateText(str(v.publishedAt), lang) : "";
+  if (!v.version) return lang === "fr" ? `mis à jour le ${when}` : `updated on ${when}`;
+  return `${str(v.version)}${name}${when ? (lang === "fr" ? `, publiée le ${when}` : `, published on ${when}`) : ""}`;
+}
+
 const dateText = (iso: string, lang: Lang) => {
   const [y, m, d] = iso.slice(0, 10).split("-");
   return lang === "fr" ? `${d}/${m}/${y}` : `${y}-${m}-${d}`;
@@ -232,6 +242,14 @@ function compose(input: ScriptedInput, intent: Intent): string {
 
   switch (last.name) {
     case "getLatestRelease": {
+      if (Array.isArray(data.games)) {
+        const lines = data.games.map(rec).map((g) => {
+          const latest = rec(g.latest);
+          const known = latest.version || latest.publishedAt;
+          return `- ${str(g.game)} : ${known ? versionText(latest, lang) : lang === "fr" ? "aucune version publiée" : "no published version"}`;
+        });
+        return `${lang === "fr" ? "Dernière mise à jour de chaque jeu :" : "Latest update of each game:"}\n\n${lines.join("\n")}`;
+      }
       if (data.found === false) return candidatesText(lang, data);
       const game = str(data.game);
       // Question sur une préversion : aucune n'est publiée. On ne cite aucun numéro de version (le visiteur n'en a pas donné).
@@ -241,39 +259,48 @@ function compose(input: ScriptedInput, intent: Intent): string {
           : `I can't find any beta or pre-release version of ${game}: only stable versions are published. Ask me for the latest published version if you like.`;
       }
       const latest = rec(data.latest);
-      if (!latest.version) return lang === "fr" ? `Aucune version de ${game} n'est publiée pour l'instant.` : `No version of ${game} has been published yet.`;
+      if (!latest.version && !latest.publishedAt) return lang === "fr" ? `Aucune version de ${game} n'est publiée pour l'instant.` : `No version of ${game} has been published yet.`;
+      if (!latest.version) return `${game} : ${versionText(latest, lang)}. Source : ${game}.`;
       const summary = str(latest.summary);
-      const when = dateText(str(latest.publishedAt), lang);
+      const version = versionText(latest, lang);
       const src = `${game} ${latest.version}`;
       if (summary && hasList(summary)) {
         // Résumé en liste : le Markdown colle une ligne « Source : … » à la dernière puce sans ligne vide.
         return lang === "fr"
-          ? `La dernière version de ${game} est la ${latest.version} (${str(latest.name)}), publiée le ${when}.\n\nRésumé :\n\n${summary}\n\nSource : ${src}.`
-          : `The latest version of ${game} is ${latest.version} (${str(latest.name)}), published on ${when}.\n\nSummary:\n\n${summary}\n\nSource: ${src}.`;
+          ? `La dernière version de ${game} est la ${version}.\n\nRésumé :\n\n${summary}\n\nSource : ${src}.`
+          : `The latest version of ${game} is ${version}.\n\nSummary:\n\n${summary}\n\nSource: ${src}.`;
       }
       return lang === "fr"
-        ? `La dernière version de ${game} est la ${latest.version} (${str(latest.name)}), publiée le ${when}.${summary ? ` Résumé : ${summary}` : ""} Source : ${src}.`
-        : `The latest version of ${game} is ${latest.version} (${str(latest.name)}), published on ${when}.${summary ? ` Summary: ${summary}` : ""} Source: ${src}.`;
+        ? `La dernière version de ${game} est la ${version}.${summary ? ` Résumé : ${summary}` : ""} Source : ${src}.`
+        : `The latest version of ${game} is ${version}.${summary ? ` Summary: ${summary}` : ""} Source: ${src}.`;
     }
     case "getChangelog": {
       if (data.found === false) return candidatesText(lang, data);
       const game = str(data.game);
       const rels = arr(data.releases).map(rec);
       if (rels.length === 0) {
+        const latest = rec(data.latest);
+        if (data.versionFound !== false && (latest.version || latest.publishedAt)) {
+          return lang === "fr"
+            ? `Le détail des nouveautés de ${game} n'est pas publié. Dernière mise à jour : ${versionText(latest, lang)}.`
+            : `The details of what changed in ${game} aren't published. Latest update: ${versionText(latest, lang)}.`;
+        }
         const avail = arr(data.availableVersions).map(str).filter(Boolean);
         return lang === "fr"
           ? `Je ne trouve pas cette version de ${game}.${avail.length ? ` Versions publiées : ${avail.join(", ")}.` : " Aucune version n'est publiée pour l'instant."}`
           : `I can't find that version of ${game}.${avail.length ? ` Published versions: ${avail.join(", ")}.` : " No version has been published yet."}`;
       }
       const src = rels.map((r) => `${game} ${r.version}`).join(", ");
+      const headingDate = (r: Record<string, unknown>) => (r.publishedAt ? dateText(str(r.publishedAt), lang) : lang === "fr" ? "date inconnue" : "date unknown");
+      const notesOf = (r: Record<string, unknown>) => str(r.notes).trim() || str(r.name) || "—";
       if (rels.some((r) => hasList(str(r.notes)))) {
         // Notes en liste : une liste Markdown par version (titre, ligne vide, puces), et « Source : … » dans un paragraphe à part.
-        const blocks = rels.map((r) => `${r.version} (${dateText(str(r.publishedAt), lang)}) :\n\n${str(r.notes).trim() || "—"}`);
+        const blocks = rels.map((r) => `${r.version} (${headingDate(r)}) :\n\n${notesOf(r)}`);
         return lang === "fr"
           ? `Notes de version de ${game}.\n\n${blocks.join("\n\n")}\n\nSource : ${src}.`
           : `Release notes for ${game}.\n\n${blocks.join("\n\n")}\n\nSource: ${src}.`;
       }
-      const lines = rels.map((r) => `${r.version} (${dateText(str(r.publishedAt), lang)}) : ${str(r.notes).replace(/\s*\n\s*/g, " ") || "—"}`);
+      const lines = rels.map((r) => `${r.version} (${headingDate(r)}) : ${notesOf(r).replace(/\s*\n\s*/g, " ")}`);
       return lang === "fr" ? `Notes de version de ${game}. ${lines.join(" ; ")} Source : ${src}.` : `Release notes for ${game}. ${lines.join("; ")} Source: ${src}.`;
     }
     case "getContactInfo": {
@@ -353,6 +380,8 @@ function firstStep(input: ScriptedInput, intent: Intent): ScriptedStep {
     case "my_saves":
       return { call: [{ name: "getMySaves", input: {} }] };
     case "latest_release":
+      if (has(foldText(q), ALL_GAMES)) return { call: [{ name: "getLatestRelease", input: {} }] };
+      return { call: [{ name: "getLatestRelease", input: { game: extractGame(q) } }] };
     case "prerelease":
       return { call: [{ name: "getLatestRelease", input: { game: extractGame(q) } }] };
     case "changelog": {

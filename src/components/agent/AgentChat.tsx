@@ -514,7 +514,7 @@ export default function AgentChat({
               ) : (
                 <span>{s.title}</span>
               )}
-              {s.ref ? <span className="agent-source-meta"> · {s.ref}</span> : null}
+              {s.ref && !s.title.includes(s.ref) ? <span className="agent-source-meta"> · {s.ref}</span> : null}
               {date ? <span className="agent-source-meta"> · {texts.sources.updatedOn(date)}</span> : null}
             </li>
           );

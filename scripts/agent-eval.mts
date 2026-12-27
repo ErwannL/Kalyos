@@ -21,6 +21,9 @@ if (!process.execArgv.some((a) => a.includes("react-server")) && !(process.env.N
   process.exit(child.status ?? 1);
 }
 
+// Les versions viennent du seed d'évaluation seulement : la note ne doit pas changer quand un vrai jeu se met à jour.
+process.env.GITHUB_API_URL = "http://127.0.0.1:9";
+
 const { runAgentEvalCli } = await import("../src/lib/agents/eval/cli");
 const { AnthropicDriver, resolveAgentApiKey } = await import("../src/lib/agents/core/drivers/anthropic");
 const { userEvalSuite } = await import("../src/lib/agents/user/test-fixtures");
