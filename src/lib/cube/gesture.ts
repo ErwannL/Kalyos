@@ -135,3 +135,16 @@ export function nextStop(stop: number, step: -1 | 0 | 1, faces = CUBE_FACES): nu
   const n = stop + step;
   return n < 0 || n > faces ? null : n;
 }
+
+/**
+ * Arrêt à rétablir quand la scène 3D remplace la version légère sur une page déjà défilée (retour depuis un jeu, rechargement).
+ * Les deux versions n'ont pas la même hauteur : la position rendue par le navigateur tombe n'importe où, souvent en plein zoom.
+ * `saved` : arrêt noté dans l'entrée d'historique, prioritaire. `null` : ne pas toucher au défilement (haut de page, ou plus bas
+ * que le cube).
+ */
+export function stopToRestore(saved: unknown, progress: number): number | null {
+  if (progress >= 1) return null;
+  const known = typeof saved === "number" && Number.isInteger(saved) && saved >= 0 && saved <= LAST_STOP;
+  const stop = known ? saved : progressToStop(progress);
+  return stop === 0 && progress <= 0 ? null : stop;
+}

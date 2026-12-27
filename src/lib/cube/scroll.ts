@@ -66,12 +66,12 @@ export function insideProgress(faces = CUBE_FACES, hold = CUBE_HOLD): number {
 }
 
 /**
- * Cible du « snap doux » quand le scroll s'arrête : la face la plus proche, tant qu'on n'est pas
- * en train de zoomer. `null` = ne rien forcer.
+ * Cible du « snap doux » quand le scroll s'arrête : la face la plus proche ou, arrêté en plein zoom, la dernière face ou la
+ * scène intérieure (jamais un cube à moitié ouvert). `null` = ne rien forcer (scène intérieure atteinte).
  */
 export function snapProgress(progress: number, faces = CUBE_FACES, hold = CUBE_HOLD): number | null {
   const seg = clamp01(progress) * totalSegments(faces, hold);
-  if (seg >= faces - 1 + DWELL) return null;
+  if (seg >= faces - 1e-6) return null;
   return Math.round(seg) / totalSegments(faces, hold);
 }
 

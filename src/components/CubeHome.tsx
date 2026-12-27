@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { localizePath, type Lang } from "@/i18n/config";
 import { getDictionary } from "@/i18n";
 import { useRenderState } from "@/hooks/useRenderMode";
@@ -15,6 +15,7 @@ import {
   nextStop,
   progressToStop,
   stopToProgress,
+  stopToRestore,
   swipeStep,
   wheelDeltaPx,
   wheelStep,
@@ -61,10 +62,23 @@ function isTyping(target: EventTarget | null): boolean {
   return /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable;
 }
 
-/** Zones qui gèrent leurs propres gestes : panneau d'accessibilité du cube et widgets marqués `data-cube-ignore` (assistant). */
-function inIgnoredArea(target: EventTarget | null): boolean {
-  return Boolean((target as Element | null)?.closest?.(".cube-a11y, [data-cube-ignore]"));
+/** Zone qui gère ses propres gestes : panneau d'accessibilité du cube ou widget ouvert marqué `data-cube-ignore` (assistant). */
+function ignoredArea(target: EventTarget | null): Element | null {
+  return (target as Element | null)?.closest?.(".cube-a11y, [data-cube-ignore]") ?? null;
 }
+
+/** Vrai si un élément entre `target` et `area` (compris) peut encore défiler dans le sens `dir` (+1 : vers le bas). */
+function scrollsInside(target: EventTarget | null, area: Element, dir: number): boolean {
+  for (let el = target as Element | null; el; el = el.parentElement) {
+    const room = dir > 0 ? el.scrollHeight - el.clientHeight - el.scrollTop : el.scrollTop;
+    if (room > 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
+    if (el === area) break;
+  }
+  return false;
+}
+
+/** Clé de l'arrêt du cube dans `history.state` : chaque entrée d'historique garde le sien (retour depuis un jeu, rechargement). */
+const HISTORY_KEY = "kalyosCubeStop";
 
 export default function CubeHome({
   lang,
@@ -159,6 +173,18 @@ export default function CubeHome({
     return progressToStop(trackProgress(window.scrollY, top, track.offsetHeight, window.innerHeight));
   }, []);
 
+  // La 3D remplace la version légère après coup : on se pose sur l'arrêt quitté (ou le plus proche), jamais entre deux.
+  useLayoutEffect(() => {
+    if (mode !== "3d") return;
+    const track = trackRef.current;
+    if (!track) return;
+    const top = track.getBoundingClientRect().top + window.scrollY;
+    const progress = trackProgress(window.scrollY, top, track.offsetHeight, window.innerHeight);
+    const stop = stopToRestore((window.history.state as Record<string, unknown> | null)?.[HISTORY_KEY], progress);
+    if (stop === null) return;
+    window.scrollTo({ top: progressToScroll(stopToProgress(stop), top, track.offsetHeight, window.innerHeight), behavior: "instant" });
+  }, [mode]);
+
   // Navigation clavier (hors champs de saisie) : flèches droite / bas et Page suivante avancent d'une face, gauche / haut
   // et Page précédente reculent. Aux bords (haut du cube, scène intérieure), haut / bas et Page rendent la main au
   // défilement natif.
@@ -167,7 +193,7 @@ export default function CubeHome({
     const FORWARD = ["ArrowRight", "ArrowDown", "PageDown"];
     const BACKWARD = ["ArrowLeft", "ArrowUp", "PageUp"];
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTyping(e.target) || inIgnoredArea(e.target)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTyping(e.target) || ignoredArea(e.target)) return;
       const step = FORWARD.includes(e.key) ? 1 : BACKWARD.includes(e.key) ? -1 : 0;
       if (step === 0) return;
       const track = trackRef.current;
@@ -190,19 +216,25 @@ export default function CubeHome({
     if (mode !== "3d") return;
     let wheel = initialWheelState();
     let touch: { x: number; y: number; time: number } | null = null;
+    let panelTouch: { y: number; area: Element } | null = null;
     const engaged = () => {
       const track = trackRef.current;
       if (!track) return false;
       const r = track.getBoundingClientRect();
       return r.top <= 1 && r.bottom >= window.innerHeight - 1;
     };
-    // Le panneau de contenu (focus clavier) défile normalement.
-    const inPanel = inIgnoredArea;
+    // Un panneau ouvert défile normalement, mais arrivé au bout il n'entraîne pas la page : le cube glisserait derrière lui.
+    const leaksOut = (target: EventTarget | null, area: Element, dir: number) => engaged() && !scrollsInside(target, area, dir);
     const atEdge = (stop: number, dir: number) => (dir < 0 && stop === 0) || (dir > 0 && stop === LAST_STOP);
 
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.defaultPrevented || inPanel(e.target)) return;
+      if (e.ctrlKey || e.defaultPrevented) return;
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const area = ignoredArea(e.target);
+      if (area) {
+        if (e.cancelable && leaksOut(e.target, area, Math.sign(e.deltaY))) e.preventDefault();
+        return;
+      }
       if (!engaged()) {
         wheel = initialWheelState();
         return;
@@ -223,10 +255,18 @@ export default function CubeHome({
 
     const onTouchStart = (e: TouchEvent) => {
       const p = e.touches[0];
-      touch = e.touches.length === 1 && p && !inPanel(e.target) && engaged() ? { x: p.clientX, y: p.clientY, time: e.timeStamp } : null;
+      const single = e.touches.length === 1 && p ? { x: p.clientX, y: p.clientY, time: e.timeStamp } : null;
+      const area = ignoredArea(e.target);
+      touch = single && !area && engaged() ? single : null;
+      panelTouch = single && area ? { y: single.y, area } : null;
     };
     const onTouchMove = (e: TouchEvent) => {
       const p = e.touches[0];
+      if (panelTouch && p && e.touches.length === 1) {
+        const dir = Math.sign(panelTouch.y - p.clientY);
+        if (dir !== 0 && e.cancelable && leaksOut(e.target, panelTouch.area, dir)) e.preventDefault();
+        return;
+      }
       if (!touch || !p || e.touches.length !== 1) return;
       const stop = currentStop();
       const dy = touch.y - p.clientY;
@@ -244,12 +284,14 @@ export default function CubeHome({
       const p = e.changedTouches[0];
       const start = touch;
       touch = null;
+      panelTouch = null;
       if (!start || !p) return;
       const next = nextStop(currentStop(), swipeStep(start, { x: p.clientX, y: p.clientY, time: e.timeStamp }));
       if (next !== null) goToStop(next);
     };
     const onTouchCancel = () => {
       touch = null;
+      panelTouch = null;
     };
 
     window.addEventListener("wheel", onWheel, { passive: false });
@@ -310,6 +352,14 @@ export default function CubeHome({
   const onState = useCallback((s: { face: number; inside: boolean }) => {
     setFace(s.face);
     setInside(s.inside);
+    const stop = s.inside ? LAST_STOP : s.face;
+    const state = window.history.state as Record<string, unknown> | null;
+    if (state?.[HISTORY_KEY] === stop) return;
+    try {
+      window.history.replaceState({ ...state, [HISTORY_KEY]: stop }, "");
+    } catch {
+      // Safari limite le nombre d'écritures : au retour, le cube se posera sur l'arrêt le plus proche.
+    }
   }, []);
   const onLowFps = useCallback(() => setDegraded(true), []);
 

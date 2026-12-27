@@ -120,13 +120,18 @@ export function drawFace(canvas: HTMLCanvasElement, spec: FaceSpec, p: CubePalet
     const bottom = S - pad - 90; // au-dessus de l'appel à l'action
     if (spec.items.length > 0) {
       c.font = `700 44px ${f.mono}`;
-      spec.items.slice(0, 6).forEach((it, i) => {
-        const y = top + 70 + i * 64;
-        if (y > bottom) return;
+      // Autant de noms que la face en contient ; au-delà, la dernière ligne dit combien il en reste.
+      const room = Math.floor((bottom - (top + 70)) / 64) + 1;
+      const shown = spec.items.length > room ? room - 1 : spec.items.length;
+      spec.items.slice(0, shown).forEach((it, i) => {
         c.fillStyle = i % 2 === 0 ? p.bone : p.muted;
         const line = wrapLines((s) => c.measureText(s).width, it, S - pad * 2 - 50, 1)[0] ?? "";
-        c.fillText(`${String(i + 1).padStart(2, "0")}  ${line}`, pad, y);
+        c.fillText(`${String(i + 1).padStart(2, "0")}  ${line}`, pad, top + 70 + i * 64);
       });
+      if (shown < spec.items.length) {
+        c.fillStyle = p.phosphor;
+        c.fillText(`+${spec.items.length - shown}`, pad, top + 70 + shown * 64);
+      }
     } else {
       c.fillStyle = p.bone;
       c.font = `400 48px ${f.text}`;

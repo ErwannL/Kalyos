@@ -8,6 +8,7 @@ import {
   nextStop,
   progressToStop,
   stopToProgress,
+  stopToRestore,
   swipeStep,
   wheelDeltaPx,
   wheelStep,
@@ -108,5 +109,26 @@ describe("arrêts du cube", () => {
     expect(nextStop(0, -1)).toBeNull();
     expect(nextStop(LAST_STOP, 1)).toBeNull();
     expect(nextStop(2, 0)).toBeNull();
+  });
+});
+
+describe("arrêt à rétablir quand la 3D apparaît sur une page déjà défilée", () => {
+  it("l'arrêt noté dans l'historique l'emporte sur une position tombée en plein zoom (retour depuis un jeu)", () => {
+    const midZoom = (stopToProgress(4) + stopToProgress(5)) / 2;
+    expect(stopToRestore(LAST_STOP, midZoom)).toBe(LAST_STOP);
+    expect(stopToRestore(2, midZoom)).toBe(2);
+    expect(stopToRestore(LAST_STOP, 0)).toBe(LAST_STOP);
+  });
+
+  it("sans arrêt noté : le plus proche", () => {
+    expect(stopToRestore(undefined, stopToProgress(2) + 0.03)).toBe(2);
+    expect(stopToRestore("5", stopToProgress(1))).toBe(1);
+    expect(stopToRestore(42, stopToProgress(1))).toBe(1);
+  });
+
+  it("ne touche à rien en haut de page ni plus bas que le cube", () => {
+    expect(stopToRestore(undefined, 0)).toBeNull();
+    expect(stopToRestore(0, 0)).toBeNull();
+    expect(stopToRestore(5, 1)).toBeNull();
   });
 });

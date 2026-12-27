@@ -59,16 +59,17 @@ const smooth = (x: number, a: number, b: number) => {
 /** Place prise par le bandeau, dans le repère de la scène (bandeau masqué, comme dans les vidéos : tout l'écran est libre). */
 function readHud(host: HTMLElement, hud: HTMLElement | null): HudBoxes {
   const o = host.getBoundingClientRect();
-  const box = (selector: string): Box | null => {
-    const r = hud?.querySelector(selector)?.getBoundingClientRect();
-    if (!r || r.width === 0 || r.height === 0) return null;
-    return { left: r.left - o.left, top: r.top - o.top, right: r.right - o.left, bottom: r.bottom - o.top };
-  };
+  /** Rectangle ramené au repère de la scène, dont le coin haut gauche est en (`left`, `top`) à l'écran ; `null` si masqué. */
+  const toBox = (r: DOMRect | undefined, left: number, top: number): Box | null =>
+    r && r.width > 0 && r.height > 0 ? { left: r.left - left, top: r.top - top, right: r.right - left, bottom: r.bottom - top } : null;
+  const box = (selector: string) => toBox(hud?.querySelector(selector)?.getBoundingClientRect(), o.left, o.top);
   const boxes = (...selectors: string[]) => selectors.map(box).filter((b): b is Box => b !== null);
+  // Bouton flottant de l'assistant : hors du bandeau et fixe à l'écran, dont la scène occupe le bas une fois collée.
+  const launcher = hud ? toBox(document.querySelector(".agent-launcher")?.getBoundingClientRect(), 0, window.innerHeight - host.clientHeight) : null;
   return {
     top: Math.max(0, ...boxes(".cube-wordmark", ".cube-counter").map((b) => b.bottom)),
     bottom: box(".cube-caption--inside")?.top ?? host.clientHeight,
-    sides: boxes(".cube-dots", ".cube-bar"),
+    sides: [...boxes(".cube-dots", ".cube-bar"), ...(launcher ? [launcher] : [])],
   };
 }
 
@@ -266,9 +267,6 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
     camZ0 = Math.max(dH, dW) + HALF;
     placePanels(w, h);
     vh = window.innerHeight;
-    const r = track.getBoundingClientRect();
-    trackTop = r.top + window.scrollY;
-    trackH = track.offsetHeight;
     readScroll();
     invalidate();
   };
@@ -343,6 +341,9 @@ function initScene(host: HTMLDivElement, track: HTMLElement, hud: HTMLElement | 
   let snapTimer = 0;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function readScroll() {
+    // Relu à chaque fois : la piste se déplace sans changer de taille quand un bandeau au-dessus d'elle se ferme (choix de langue).
+    trackTop = track.getBoundingClientRect().top + window.scrollY;
+    trackH = track.offsetHeight;
     const p = trackProgress(window.scrollY, trackTop, trackH, vh);
     const s = scrollToState(p);
     tgt.pos = s.position;

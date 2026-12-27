@@ -379,6 +379,7 @@
   max-height: 70vh;
   margin: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   clip-path: none;
   white-space: normal;
   background: var(--cube-ink);

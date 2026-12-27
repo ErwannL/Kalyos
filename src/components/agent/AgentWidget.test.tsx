@@ -64,10 +64,11 @@ describe("AgentWidget", () => {
     expect(launcher().getAttribute("aria-controls")).toBeTruthy();
   });
 
-  it("porte data-tour=assistant et data-cube-ignore", async () => {
+  it("porte data-tour=assistant ; data-cube-ignore seulement ouvert (fermé, le cube répond même souris ou focus sur le bouton)", async () => {
     await mount();
     expect(launcher().getAttribute("data-tour")).toBe("assistant");
-    expect(host!.querySelector("[data-cube-ignore]")).toBeTruthy();
+    expect(host!.querySelector("[data-cube-ignore]")).toBeNull();
+    await openByClick();
     expect(host!.querySelector("[data-cube-ignore]")!.contains(launcher())).toBe(true);
   });
 

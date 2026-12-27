@@ -187,6 +187,59 @@ test.describe("Cube Kalyos en 3D (WebGL logiciel)", () => {
     }
   });
 
+  /** Arrêt du cube, en segments de piste (0 à 4 = faces, 5 = scène intérieure), d'après le défilement réel. */
+  const segment = (page: Page) =>
+    page.evaluate((total) => {
+      const track = document.querySelector<HTMLElement>(".cube-track")!;
+      return (-track.getBoundingClientRect().top / (track.offsetHeight - window.innerHeight)) * total;
+    }, SEGMENTS);
+
+  test("retour depuis un jeu : le cube reprend à l'intérieur, pas à moitié ouvert, et la molette en sort", async () => {
+    const browser = await launch(GL_ARGS);
+    try {
+      const { page, home } = await open3d(browser);
+      test.skip((await home.getAttribute("data-render-mode")) !== "3d", "WebGL indisponible dans ce navigateur");
+      await page.route("https://ascendrya.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Ascendrya</title>" }));
+      await scrollToSegment(page, 5);
+      await expect(home).toHaveAttribute("data-cube-inside", "true");
+      await page.evaluate(() => window.location.assign("https://ascendrya.com/"));
+      await page.waitForURL("https://ascendrya.com/**");
+      await page.goBack();
+      await expect(page.locator(".cube-canvas canvas")).toBeAttached();
+      await expect(home).toHaveAttribute("data-cube-inside", "true");
+      expect(await segment(page)).toBeCloseTo(5, 1);
+      await page.mouse.move(400, 300);
+      await page.mouse.wheel(0, -120);
+      await expect(home).toHaveAttribute("data-cube-face", "4");
+      await expect.poll(() => segment(page)).toBeCloseTo(4, 1);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test("panneau d'inscription : la molette arrivée au bout n'entraîne pas la page, et le cube répond une fois fermé", async () => {
+    const browser = await launch(GL_ARGS);
+    try {
+      const { page, home } = await open3d(browser);
+      test.skip((await home.getAttribute("data-render-mode")) !== "3d", "WebGL indisponible dans ce navigateur");
+      await scrollToSegment(page, 4);
+      await expect(home).toHaveAttribute("data-cube-face", "4");
+      await page.locator(".cube-cta").click();
+      await expect(page.locator(".cube-a11y")).toHaveAttribute("data-open", "true");
+      await expect.poll(() => segment(page)).toBeCloseTo(4, 1);
+      await page.mouse.move(640, 700);
+      for (let i = 0; i < 25; i++) await page.mouse.wheel(0, 400);
+      await page.waitForTimeout(600);
+      expect(await segment(page)).toBeCloseTo(4, 1);
+      await page.locator(".cube-close").click();
+      await page.mouse.move(400, 300);
+      await page.mouse.wheel(0, -120);
+      await expect(home).toHaveAttribute("data-cube-face", "3");
+    } finally {
+      await browser.close();
+    }
+  });
+
   test("aucune violation CSP ni erreur de page en 3D", async () => {
     const browser = await launch(GL_ARGS);
     try {
