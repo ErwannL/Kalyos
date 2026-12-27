@@ -6,10 +6,16 @@ import type { Dictionary } from "./fr";
 /** Traduction anglaise. Typée `Dictionary` (forme de `fr.ts`) : une clé manquante ou en trop est une erreur de typage. */
 export const en: Dictionary = {
   meta: {
-    siteDescription:
-      "Kalyos, the independent studio of Erwann, Pierre and Akan: Ascendrya (idle RPG), Ghostline (racing against AIs), Deep Sweep (underwater co-op), Octorail (co-op trains), Tuer Hier (time-attack action) and Lumiraw (manga translation).",
+    /** `list` : les éléments de l'accueil, jeux et dossiers, déjà mis en liste dans la langue. */
+    siteDescription: (total: number, list: string) =>
+      `Kalyos, the independent studio of Erwann, Pierre and Akan. ${total} ${total > 1 ? "games" : "game"}: ${list}.`,
+    siteDescriptionEmpty: "Kalyos, the independent studio of Erwann, Pierre and Akan.",
     ogTitle: "Kalyos — independent video game studio",
-    ogImageAlt: "Kalyos, independent video game studio: Ascendrya and Lumiraw",
+    ogImageAlt: (description: string) => `Kalyos, independent video game studio. ${description}`,
+    ogImageKicker: "Independent video game studio",
+    ogImageTagline: "Worlds to explore, built by three.",
+    ogImageFolder: "Folder",
+    ogImageGames: (count: number) => `${count} ${count > 1 ? "games" : "game"}`,
     notFoundTitle: "Page not found",
     pressDescription: "Press area: studio presentation, game fact sheets and press kit.",
     loginTitle: "Log in to your Kalyos account",

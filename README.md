@@ -86,6 +86,11 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
 | `/compte/*`, `/abonnement/*` | Compte joueur ; confirmation et désinscription de la newsletter |
 | `/en/...` | Version anglaise du site public (voir « Internationalisation ») |
 
+**Aperçu des liens partagés** : la description et l'image `/og-image.png` (1200×630, dessinée par `next/og`) montrent les mêmes
+éléments que l'accueil, sans rien à écrire à la main. L'adresse de l'image porte l'empreinte de son contenu (`?v=`, plus `lang=en`),
+ce qui force Discord à la redemander quand il change ; un message déjà posté peut garder l'aperçu que Discord a mis en cache.
+Le domaine affiché vient de `SITE_URL`. Après un changement du dessin, augmenter `DESIGN_VERSION` (`src/lib/share/preview.ts`).
+
 - Données : la base (voir « Contenu et CRUD »). `src/content/games.ts` et `src/content/seed-pages.ts` ne sont
   plus que la source du seed. Projets réels : Ascendrya (projet 1), Lumiraw (projet 2), Ghostline (projet 3, code dans `jeux/ghostline`),
   Deep Sweep (projet 4, code dans le dépôt `ErwannL/deep-sweep`), Octorail (projet 5, à télécharger pour Windows) et Tuer Hier (projet 6),

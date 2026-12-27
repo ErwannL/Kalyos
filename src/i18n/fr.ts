@@ -10,10 +10,16 @@ import type { Widen } from "./types";
  */
 export const fr = {
   meta: {
-    siteDescription:
-      "Kalyos, studio indépendant d'Erwann, Pierre et Akan : Ascendrya (idle RPG), Ghostline (course contre des IA), Deep Sweep (coop sous-marine), Octorail (trains en coop), Tuer Hier (action contre la montre) et Lumiraw (traduction de mangas).",
+    /** `list` : les éléments de l'accueil, jeux et dossiers, déjà mis en liste dans la langue. */
+    siteDescription: (total: number, list: string) =>
+      `Kalyos, studio indépendant d'Erwann, Pierre et Akan. ${total} ${total > 1 ? "jeux" : "jeu"} : ${list}.`,
+    siteDescriptionEmpty: "Kalyos, studio indépendant d'Erwann, Pierre et Akan.",
     ogTitle: "Kalyos — studio de jeux vidéo indépendant",
-    ogImageAlt: "Kalyos, studio de jeux vidéo indépendant : Ascendrya et Lumiraw",
+    ogImageAlt: (description: string) => `Kalyos, studio de jeux vidéo indépendant. ${description}`,
+    ogImageKicker: "Studio de jeux vidéo indépendant",
+    ogImageTagline: "Des mondes à explorer, construits à trois.",
+    ogImageFolder: "Dossier",
+    ogImageGames: (count: number) => `${count} ${count > 1 ? "jeux" : "jeu"}`,
     notFoundTitle: "Page introuvable",
     pressDescription: "Espace presse : présentation du studio, fiches des jeux et kit de presse.",
     loginTitle: "Connexion au compte Kalyos",
