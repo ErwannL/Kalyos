@@ -24,6 +24,7 @@ step "Décor : Kalyos, faux Tailscale, dépôt local"
 useradd --system --user-group --home-dir /srv/kalyos --shell /usr/sbin/nologin kalyos
 install -d -o kalyos -g kalyos -m 750 /srv/kalyos /srv/kalyos/data
 install -o kalyos -g kalyos -m 640 "$KALYOS_SEED" /srv/kalyos/data/kalyos.db
+CARD="$(card | cut -d" " -f1) Ghostline https://kalyos.unicorn-geological.ts.net/ghostline/"   # la place du catalogue, que la carte provisoire doit garder
 runuser -u kalyos -- node --disable-warning=ExperimentalWarning -e '
   new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec("UPDATE games SET slug = \x27projet-3\x27, name = \x27Projet 3\x27, placeholder = 1, external_url = NULL WHERE slug = \x27ghostline\x27")' /srv/kalyos/data/kalyos.db
 cat > /usr/local/bin/tailscale << 'STUB'
@@ -58,7 +59,7 @@ bash "$HERE/install.sh"
 [ "$(cat /tmp/faux-tailscale-10000)" = "$LOCAL" ] || die "Funnel mal configuré"
 systemctl --quiet is-enabled ghostline ghostline-update.timer ghostline-backup.timer || die "unités non activées"
 systemctl --quiet is-active ghostline-update.timer ghostline-backup.timer || die "minuteries arrêtées"
-[ "$(card)" = "2 Ghostline https://kalyos.unicorn-geological.ts.net/ghostline/" ] || die "carte Kalyos : $(card)"
+[ "$(card)" = "$CARD" ] || die "carte Kalyos : $(card)"
 node "$HERE/smoke.mjs" "$LOCAL" "$GAME" "Pilote Un"
 [ "$(times)" = 1 ] || die "temps absent"
 
