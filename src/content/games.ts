@@ -85,7 +85,7 @@ export const GAMES: Game[] = [
   {
     slug: "tuer-hier",
     nom: "Tuer Hier",
-    pitch: "Tuez la cible. Remontez le temps. Battez celui que vous étiez hier. Seul ou jusqu'à huit, sur ordinateur.",
+    pitch: "Tuez la cible. Remontez le temps. Battez celui que vous étiez hier. Seul ou jusqu'à huit, sur ordinateur ou téléphone.",
     statut: "en-cours",
     genre: "Action 3D contre la montre",
     couleur: "#ff4b1f",
