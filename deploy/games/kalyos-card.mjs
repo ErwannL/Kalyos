@@ -52,7 +52,7 @@ const CARDS = [
     card: {
       slug: "tuer-hier",
       name: "Tuer Hier",
-      pitch: "Tuez la cible. Remontez le temps. Battez celui que vous étiez hier. Seul ou jusqu'à huit, sur ordinateur.",
+      pitch: "Tuez la cible. Remontez le temps. Battez celui que vous étiez hier. Seul ou jusqu'à huit, sur ordinateur ou téléphone.",
       status: "en-cours",
       genre: "Action 3D contre la montre",
       accent_color: "#ff4b1f",

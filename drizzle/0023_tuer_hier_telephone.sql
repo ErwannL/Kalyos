@@ -1,0 +1,3 @@
+-- Tuer Hier se joue aussi sur téléphone depuis la 0.6.10 : son accroche ne dit plus « sur ordinateur » seulement. Le seed n'est pas
+-- relancé en production, d'où cette migration. Seule cette phrase exacte change : un texte déjà réécrit dans l'admin reste intact.
+UPDATE `games` SET `pitch` = replace(`pitch`, 'Seul ou jusqu''à huit, sur ordinateur.', 'Seul ou jusqu''à huit, sur ordinateur ou téléphone.'), `description` = replace(`description`, 'Seul ou jusqu''à huit, sur ordinateur.', 'Seul ou jusqu''à huit, sur ordinateur ou téléphone.'), `updated_at` = CAST(strftime('%s', 'now') AS integer) * 1000 WHERE `slug` = 'tuer-hier' AND (instr(`pitch`, 'Seul ou jusqu''à huit, sur ordinateur.') > 0 OR instr(`description`, 'Seul ou jusqu''à huit, sur ordinateur.') > 0);

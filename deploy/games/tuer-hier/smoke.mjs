@@ -31,10 +31,13 @@ assert.equal(new URL(bare.headers.get("location"), bare.url).href, url.href, "sa
 // 2. Ses fichiers, et un exemple de chaque sorte parmi ceux que le jeu charge ensuite.
 const links = [...html.matchAll(/(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
 assert.ok(links.includes("main.js") && links.includes("style.css"), `fichiers de la page : ${links}`);
-const js = await (await get("main.js")).text();
-const sample = (ext) => js.match(new RegExp(`assets/[\\w/-]+\\.${ext}\\b`))?.[0] ?? assert.fail(`aucun fichier .${ext} dans main.js`);
+const text = async (f) => (await get(f)).text();
+const js = await text("main.js");
+// Depuis la 0.6.10, les .bin arrivent en paquets, nommés dans avant.js ; main.js garde leurs noms d'origine, qui ne sont plus servis.
+const packs = links.includes("avant.js") ? await text("avant.js") : js;
+const sample = (code, ext) => code.match(new RegExp(`assets/[\\w/-]+\\.${ext}\\b`))?.[0] ?? assert.fail(`aucun fichier .${ext} dans le code du jeu`);
 const TYPES = { js: "text/javascript", css: "text/css", webp: "image/webp", bin: "application/octet-stream" };
-const files = [...new Set([...links, sample("bin"), sample("webp")])];
+const files = [...new Set([...links, sample(packs, "bin"), sample(js, "webp")])];
 for (const f of files) {
   assert.ok(!/^(\/|[a-z]+:)/i.test(f), `adresse non relative : ${f}`);
   const res = await get(f);
