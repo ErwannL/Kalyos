@@ -186,25 +186,38 @@ carte sur l'accueil de Kalyos (`kalyos-card.mjs` : « Projet 3 » encore proviso
 
 ### Mise à jour
 
-Le jeu se développe dans son artifact claude.ai (« Ghostline », privé) ; `jeux/ghostline/SOURCE.json` dit quelle version de
-l'artifact est ici. Une tâche planifiée de Claude compare les deux et, quand l'artifact a changé, fait tout le chemin :
+Le jeu, page et serveur, se développe dans le dépôt [ErwannL/ghostline](https://github.com/ErwannL/ghostline) (branche `main`) ;
+`jeux/ghostline` en est la copie exacte et `jeux/ghostline/SOURCE.json` dit quel commit est ici. Une tâche planifiée de Claude compare les
+deux et, quand le dépôt a une nouvelle version, fait tout le chemin :
 
-1. `node deploy/games/ghostline/import.mjs <fichiers de l'artifact> <version de l'artifact> [version du jeu]` remplace
-   `jeux/ghostline/public` (sauf `lib/`), branche le mode serveur et refuse ce que le serveur ne saurait pas servir ;
+1. `node deploy/games/ghostline/import.mjs <clone du dépôt> <commit>` remplace `jeux/ghostline`, contrôle chaque fichier avec
+   `empreintes.json` et refuse ce que le serveur ou la CSP ne sauraient pas servir ;
 2. essais, PR, CI, puis fusion sur `main` ;
 3. `.github/workflows/ghostline-games.yml` rejoue l'installation complète sur une machine jetable (`test-install.sh`) puis
    publie la branche **`ghostline-games`** (réécrite à chaque fois : ne pas y travailler) ;
 4. `ghostline-update.timer` la récupère en 5 minutes environ, avec sauvegarde avant et retour à la version précédente si le
    jeu ne répond pas.
 
-`confidentialite.html` et `confidentialite.js` n'existent qu'ici : `import.mjs` les garde et ajoute les liens vers cette page (choix
-du pseudo, accueil, réglages). Un joueur y récupère ou efface ses données avec son code (`POST /api/export` et
-`/api/supprimer`). Si le jeu enregistre autre chose sur le serveur, mettre cette page à jour.
+`server.js`, `package.json` et `public/` vont toujours ensemble : les adresses de la page portent l'empreinte de la version
+(`v/<empreinte>/…`) et le serveur rejoue les tours avec le `public/sim.js` de la page. Ne rien corriger à la main ici : la correction se
+fait dans le dépôt du jeu, sinon la version suivante l'efface.
 
-Une fusion qui ne touche que le jeu ne redéploie pas Kalyos (`paths-ignore` dans `deploy-games.yml`). Une correction du jeu
-doit aussi être faite dans l'artifact, sinon la version suivante l'efface. `server.js` n'existe qu'ici : il lit ses circuits
-et ses durées dans `public/sim.js`. Les scripts et unités de `deploy/games/ghostline/`, eux, ne changent sur le serveur qu'en
-relançant `install.sh`.
+Sur `confidentialite.html`, un joueur récupère ou efface ses données avec son code (`POST /api/export` et `/api/supprimer`). Si le jeu
+enregistre autre chose sur le serveur, cette page doit le dire.
+
+À partir de la 9.9, frotter les murs ne fait plus gagner de temps. Au premier démarrage, le serveur retire une seule fois les anciens
+temps qui en profitaient (ou les corrige, selon `MURS` dans `public/scores.js`), après avoir copié temps, pistes et ligue dans
+`/srv/ghostline/data/avant-murs`, copie que le serveur efface au bout de 30 jours. `data/regles.json` note que c'est fait. Pour tout
+remettre avant cela, avec une version du jeu d'avant la 9.8 :
+
+```sh
+sudo systemctl stop ghostline
+cd /srv/ghostline/data && sudo rm -rf temps pistes ligue regles.json && sudo -u ghostline cp -r avant-murs/. .
+sudo systemctl start ghostline
+```
+
+Une fusion qui ne touche que le jeu ne redéploie pas Kalyos (`paths-ignore` dans `deploy-games.yml`). Les scripts et unités de
+`deploy/games/ghostline/` ne changent sur le serveur qu'en relançant `install.sh`.
 
 ### Au quotidien
 
