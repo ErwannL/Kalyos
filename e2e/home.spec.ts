@@ -50,13 +50,14 @@ test("navigation accueil -> studio ; les jeux de l'accueil et des dossiers mène
   await page.goto("/?render=lite");
   const nav = page.getByRole("navigation", { name: "Navigation principale" });
   await expect(nav.getByRole("link", { name: "Jeux" })).toHaveAttribute("href", "/jeux");
-  for (const [name, slug] of [["Ascendrya", "ascendrya"], ["Lumiraw", "lumiraw"], ["Deep Sweep", "deep-sweep"], ["Octorail", "octorail"], ["Tuer Hier", "tuer-hier"]]) {
+  for (const [name, slug] of [["Ascendrya", "ascendrya"], ["Lumiraw", "lumiraw"], ["Deep Sweep", "deep-sweep"], ["Octorail", "octorail"]]) {
     await expect(page.getByRole("link", { name: new RegExp(name!) })).toHaveAttribute("href", `/jeux/${slug}`);
   }
-  await expect(page.getByRole("link", { name: /Ghostline/ })).toHaveCount(0);
+  for (const name of ["Jeux de voitures", "Jeux de tir"]) await expect(page.getByRole("link", { name: new RegExp(`^Ouvrir le dossier ${name}`) })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ghostline|Tuer Hier|Ricochet/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Voir les \d+ jeux$/ })).toHaveAttribute("href", "/jeux");
   await expect(page.getByRole("link", { name: /GitHub/ })).toHaveCount(0);
-  // Plus de carte provisoire dans le catalogue.
+  // Pas de carte provisoire à l'accueil.
   await expect(page.getByText(/Projet \d|Bientôt dévoilé/)).toHaveCount(0);
   await nav.getByRole("link", { name: "Studio" }).click();
   await expect(page).toHaveURL(/\/studio$/);
@@ -129,7 +130,7 @@ test.describe("accueil léger à 390 px : dossiers", () => {
 
     await page.goto("/en?render=lite");
     await expect(page.locator("[data-render-mode]")).toHaveAttribute("data-render-ready", "true");
-    await page.getByRole("link", { name: /^Open the folder/ }).click();
+    await page.getByRole("link", { name: /^Open the folder Jeux de voitures/ }).click();
     await expect(page).toHaveURL(/\/en\?render=lite&dossier=jeux-de-voitures$/);
     await expect(page.getByRole("link", { name: /Ghostline/ })).toHaveAttribute("href", "/en/jeux/ghostline");
     expect(await page.evaluate(() => document.documentElement.dataset.cubeTransitions ?? null)).toBeNull();

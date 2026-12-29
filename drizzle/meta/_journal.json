@@ -169,6 +169,13 @@
       "when": 1797034785000,
       "tag": "0023_tuer_hier_telephone",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797034790000,
+      "tag": "0024_jeux_de_tir",
+      "breakpoints": true
     }
   ]
 }

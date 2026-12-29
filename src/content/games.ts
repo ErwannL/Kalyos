@@ -3,8 +3,8 @@
  *
  * Source du seed uniquement (`npm run db:seed`) : la vitrine lit la base. Projets réels : Ascendrya (projet 1), Lumiraw (projet 2,
  * dépôt ErwannL/Manga), Ghostline (projet 3, code dans jeux/ghostline), Deep Sweep (projet 4, dépôt ErwannL/deep-sweep),
- * Octorail (projet 5, à télécharger pour Windows), Tuer Hier (projet 6) et NORDLYS (projet 7, le jeu d'Akan). Plus aucune entrée
- * n'est provisoire : `placeholder` reste disponible pour annoncer un prochain projet avant son contenu.
+ * Octorail (projet 5, à télécharger pour Windows), Tuer Hier (projet 6), NORDLYS (projet 7, le jeu d'Akan) et Ricochet (projet 8,
+ * le jeu de tir de Pierre). `placeholder` annonce un projet avant son contenu : c'est le cas de Ricochet tant qu'il n'est pas en ligne.
  * En production, le seed n'est pas relancé : les cartes Ghostline, Deep Sweep, Octorail et Tuer Hier y sont posées par
  * deploy/games/kalyos-card.mjs, avec les mêmes textes (vérifié par kalyos-card.test.ts).
  */
@@ -28,7 +28,10 @@ export type Game = {
 };
 
 /** L'accueil montre 6 éléments au plus : au-delà, les jeux se rangent en dossiers. */
-export const GAME_FOLDERS = [{ slug: "jeux-de-voitures", nom: "Jeux de voitures" }] as const;
+export const GAME_FOLDERS = [
+  { slug: "jeux-de-voitures", nom: "Jeux de voitures" },
+  { slug: "jeux-de-tir", nom: "Jeux de tir" },
+] as const;
 
 export const STUDIO_TEXTE =
   "Kalyos est un studio indépendant de jeux vidéo formé par Erwann, Pierre et Akan. " +
@@ -90,6 +93,7 @@ export const GAMES: Game[] = [
     genre: "Action 3D contre la montre",
     couleur: "#ff4b1f",
     lien: "https://kalyos.unicorn-geological.ts.net/tuer-hier/",
+    dossier: "jeux-de-tir",
   },
   {
     slug: "nordlys",
@@ -101,5 +105,16 @@ export const GAMES: Game[] = [
     // Sa page de téléchargement est servie par Kalyos, sans barre finale.
     lien: "https://kalyos.unicorn-geological.ts.net/nordlys",
     dossier: "jeux-de-voitures",
+  },
+  {
+    // Annonce : ni lien, ni infos pratiques avant sa mise en ligne. À compléter avec `lien`, game-facts.ts et game-updates/sources.ts.
+    slug: "ricochet",
+    nom: "Ricochet",
+    pitch: "Le jeu de tir de Pierre arrive bientôt.",
+    statut: "en-cours",
+    genre: "Jeu de tir",
+    couleur: "#9be15d",
+    placeholder: true,
+    dossier: "jeux-de-tir",
   },
 ];

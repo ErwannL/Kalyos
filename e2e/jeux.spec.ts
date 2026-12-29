@@ -1,8 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-// Catalogue du seed : 7 jeux, dont Ghostline et NORDLYS dans le dossier « Jeux de voitures ».
-const SLUGS = ["ascendrya", "lumiraw", "ghostline", "nordlys", "deep-sweep", "octorail", "tuer-hier"];
+// Catalogue du seed : 8 jeux, dont deux dans « Jeux de voitures » et deux dans « Jeux de tir ». Ricochet n'est qu'annoncé.
+const PLAYABLE = ["ascendrya", "lumiraw", "ghostline", "nordlys", "deep-sweep", "octorail", "tuer-hier"];
+const SLUGS = [...PLAYABLE, "ricochet"];
 
 async function wcagViolations(page: Page) {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
@@ -22,6 +23,7 @@ test("navigation vers « Tous les jeux », puis la fiche d'un jeu et retour au d
   await expect(cars.getByRole("heading", { level: 2, name: /Jeux de voitures/ })).toBeVisible();
   // D'autres specs rangent leur jeu de test dans ce dossier : on vérifie la présence des deux jeux, pas le nombre.
   for (const slug of ["ghostline", "nordlys"]) await expect(cars.locator(`a[href="/jeux/${slug}"]`)).toBeVisible();
+  for (const slug of ["tuer-hier", "ricochet"]) await expect(page.locator("section#jeux-de-tir").locator(`a[href="/jeux/${slug}"]`)).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /Hors dossier/ })).toBeVisible();
 
   await cars.getByRole("link", { name: /Ghostline/ }).click();
@@ -45,6 +47,16 @@ test("un jeu à l'accueil : pas de dossier ; bouton selon le mode de jeu", async
   await expect(main(page).getByRole("link", { name: "Télécharger", exact: true })).toBeVisible();
   await page.goto("/jeux/deep-sweep");
   await expect(main(page).getByRole("link", { name: "Jouer", exact: true })).toBeVisible();
+});
+
+test("Ricochet, annoncé avant sa mise en ligne : ni bouton ni adresse courte, mais son dossier et l'autre jeu de tir", async ({ page, request }) => {
+  await page.goto("/jeux/ricochet");
+  await expect(page.getByRole("heading", { level: 1, name: "Ricochet" })).toBeVisible();
+  await expect(main(page).getByText("Ce projet sera bientôt dévoilé.")).toBeVisible();
+  await expect(main(page).locator(".btn")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Fil d'Ariane" }).getByRole("link", { name: "Jeux de tir" })).toHaveAttribute("href", "/jeux#jeux-de-tir");
+  await expect(page.getByRole("region", { name: "Dans le même dossier" }).getByRole("link", { name: /Tuer Hier/ })).toHaveAttribute("href", "/jeux/tuer-hier");
+  expect((await request.get("/ricochet", { maxRedirects: 0 })).status()).toBe(404);
 });
 
 test("fiche en anglais : interface traduite, liens préfixés, aperçu et hreflang", async ({ page }) => {
@@ -94,7 +106,7 @@ test("sans JavaScript, la page montre tous les jeux", async ({ browser, baseURL 
 
 test.describe("téléphone 390×844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  for (const slug of SLUGS) {
+  for (const slug of PLAYABLE) {
     test(`fiche ${slug} : bouton visible sans défiler`, async ({ page }) => {
       await page.goto(`/jeux/${slug}`);
       await expect(main(page).locator(".fiche-action .btn")).toBeInViewport({ ratio: 1 });

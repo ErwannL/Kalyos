@@ -44,7 +44,7 @@ describe("espace presse : seed et lecture", () => {
     const [first] = await listAllGames(db);
     await setGamePublished(db, first!.id, false);
     const pub = await getPressPublic(db);
-    expect(pub.games).toHaveLength(6);
+    expect(pub.games).toHaveLength(7);
     expect(pub.games.map((g) => g.id)).not.toContain(first!.id);
     expect(pub.kit).toEqual([]);
   });

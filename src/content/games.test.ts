@@ -73,17 +73,27 @@ describe("games", () => {
     expect(g?.lien).toBe("https://kalyos.unicorn-geological.ts.net/nordlys");
   });
 
-  it("compte 7 jeux : 3 sortis, 4 en cours, plus aucun en projet ni provisoire", () => {
-    expect(GAMES).toHaveLength(7);
-    expect(GAMES.filter((g) => g.statut === "sorti")).toHaveLength(3);
-    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(4);
-    expect(GAMES.filter((g) => g.statut === "en-projet")).toHaveLength(0);
-    expect(GAMES.filter((g) => g.placeholder)).toHaveLength(0);
+  it("annonce Ricochet en projet 8, sans lien tant que le jeu n'est pas en ligne", () => {
+    expect(GAMES[7]?.slug).toBe("ricochet");
+    const g = getGame("ricochet");
+    expect(g?.nom).toBe("Ricochet");
+    expect(g?.genre).toBe("Jeu de tir");
+    expect(g?.placeholder).toBe(true);
+    expect(g?.lien).toBeUndefined();
   });
 
-  it("range Ghostline et NORDLYS dans « Jeux de voitures » : l'accueil tient en 6 éléments", () => {
-    expect(GAME_FOLDERS.map((f) => f.nom)).toEqual(["Jeux de voitures"]);
+  it("compte 8 jeux : 3 sortis, 5 en cours, aucun en projet, un seul provisoire", () => {
+    expect(GAMES).toHaveLength(8);
+    expect(GAMES.filter((g) => g.statut === "sorti")).toHaveLength(3);
+    expect(GAMES.filter((g) => g.statut === "en-cours")).toHaveLength(5);
+    expect(GAMES.filter((g) => g.statut === "en-projet")).toHaveLength(0);
+    expect(GAMES.filter((g) => g.placeholder).map((g) => g.slug)).toEqual(["ricochet"]);
+  });
+
+  it("range les jeux de voitures et les jeux de tir par deux : l'accueil tient en 6 éléments", () => {
+    expect(GAME_FOLDERS.map((f) => f.nom)).toEqual(["Jeux de voitures", "Jeux de tir"]);
     expect(GAMES.filter((g) => g.dossier === "jeux-de-voitures").map((g) => g.slug)).toEqual(["ghostline", "nordlys"]);
+    expect(GAMES.filter((g) => g.dossier === "jeux-de-tir").map((g) => g.slug)).toEqual(["tuer-hier", "ricochet"]);
     expect(GAMES.filter((g) => !g.dossier).length + GAME_FOLDERS.length).toBeLessThanOrEqual(6);
   });
 

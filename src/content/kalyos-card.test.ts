@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDb, type Db } from "@/db/client";
@@ -20,6 +20,7 @@ const CARDS = [
   { slug: "octorail", nom: "Octorail", index: 4, old: { slug: "projet-5", name: "Projet 5" } },
   { slug: "tuer-hier", nom: "Tuer Hier", index: 5, old: { slug: "projet-6", name: "Projet 6" } },
 ];
+const OTHERS = ["nordlys", "ricochet"];
 let dir: string;
 let file: string;
 let db: Db;
@@ -42,8 +43,8 @@ beforeEach(async () => {
   await migrate(db, { migrationsFolder: "drizzle" });
   await seedContent(db);
   // Base de production d'avant ces jeux : « Projet 3 » à « Projet 6 » provisoires, de la troisième à la sixième place.
-  // NORDLYS est arrivé après eux, sans ce script.
-  await db.delete(games).where(eq(games.slug, "nordlys"));
+  // NORDLYS et Ricochet sont arrivés après eux, sans ce script.
+  await db.delete(games).where(inArray(games.slug, OTHERS));
   for (const { slug, old } of CARDS) {
     await db
       .update(games)
@@ -106,7 +107,7 @@ describe("carte en production : les quatre jeux", () => {
     [["deep-sweep", "tuer-hier", "ghostline", "octorail"]],
   ])("posés dans l'ordre %j, ils donnent l'accueil du catalogue", async (order) => {
     for (const slug of order) run(slug);
-    expect((await list()).map((g) => g.slug)).toEqual(GAMES.map((g) => g.slug).filter((s) => s !== "nordlys"));
+    expect((await list()).map((g) => g.slug)).toEqual(GAMES.map((g) => g.slug).filter((s) => !OTHERS.includes(s)));
   });
 
   it("slug inconnu ou manquant : erreur claire, code 1, base intacte", async () => {

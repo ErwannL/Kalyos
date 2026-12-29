@@ -95,9 +95,11 @@ Le domaine affiché vient de `SITE_URL`. Après un changement du dessin, augment
 - Données : la base (voir « Contenu et CRUD »). `src/content/games.ts` et `src/content/seed-pages.ts` ne sont
   plus que la source du seed. Projets réels : Ascendrya (projet 1), Lumiraw (projet 2), Ghostline (projet 3, code dans `jeux/ghostline`),
   Deep Sweep (projet 4, code dans le dépôt `ErwannL/deep-sweep`), Octorail (projet 5, à télécharger pour Windows) et Tuer Hier (projet 6),
-  tous quatre servis par `deploy/games/`, et NORDLYS (projet 7, le jeu d'Akan, sa page de téléchargement servie par Kalyos à `/nordlys`).
-  L'accueil montre 6 éléments au plus par niveau : Ghostline et NORDLYS sont rangés dans le dossier « Jeux de voitures ». Plus aucune carte n'est provisoire (`placeholder`) ni « En projet » : aucune préinscription de jeu
-  n'est ouverte tant qu'un jeu n'a pas ce statut dans l'admin.
+  tous quatre servis par `deploy/games/`, NORDLYS (projet 7, le jeu d'Akan, sa page de téléchargement servie par Kalyos à `/nordlys`)
+  et Ricochet (projet 8, le jeu de tir de Pierre, annoncé par une carte provisoire (`placeholder`) sans lien jusqu'à sa mise en ligne).
+  L'accueil montre 6 éléments au plus par niveau : Ghostline et NORDLYS sont rangés dans le dossier « Jeux de voitures », Tuer Hier et
+  Ricochet dans « Jeux de tir ». Aucun jeu n'est « En projet » : aucune préinscription de jeu n'est ouverte tant qu'un jeu n'a pas ce
+  statut dans l'admin.
 - Cube Kalyos (accueil) : `src/components/CubeHome.tsx` (HUD, contenu HTML réel) et `src/components/CubeScene.tsx`
   (Three.js, chargé via `next/dynamic` avec `ssr: false` uniquement en mode `3d`). Cinq faces (logo, studio, jeux,
   presse, newsletter) pilotées par le scroll, puis zoom dans le cube et scène intérieure avec les jeux. Kalyos n'est que
@@ -192,7 +194,7 @@ Répéter pour Pierre et Akan (un mot de passe par compte, jamais en argument ni
 ## Contenu et CRUD (carte 199, partie 2)
 
 - Tables : `games`, `pages`, `media` (migration `drizzle/0001_*`). Le seed (`npm run db:seed`) crée Ascendrya,
-  Lumiraw, Ghostline, Deep Sweep, Octorail, Tuer Hier, NORDLYS (avec le dossier « Jeux de voitures », table `game_folders`) et les pages `studio`, `mentions-legales`, `confidentialite`.
+  Lumiraw, Ghostline, Deep Sweep, Octorail, Tuer Hier, NORDLYS, Ricochet (avec les dossiers « Jeux de voitures » et « Jeux de tir », table `game_folders`) et les pages `studio`, `mentions-legales`, `confidentialite`.
 - Couche de lecture : `src/lib/content/` (`games.ts`, `pages.ts` pour les requêtes, `public.ts` pour la vitrine,
   `validation.ts` pour les schémas zod). Les pages publiques sont rendues à la demande (le layout racine
   lit les en-têtes de la requête : nonce CSP, langue) : ni `revalidate`, ni `generateStaticParams`, sinon une page
@@ -401,7 +403,7 @@ après avoir exporté `DATABASE_URL` et `DATABASE_AUTH_TOKEN`.
    - `DATABASE_URL` : l'URL `libsql://<base>-<org>.turso.io` (tableau de bord Turso > la base > URL, ou `turso db show kalyos --url`).
    - `DATABASE_AUTH_TOKEN` : `turso db tokens create kalyos` (jeton secret, jamais committé).
    - Appliquer le schéma : `DATABASE_URL=… DATABASE_AUTH_TOKEN=… npm run db:migrate`.
-   - Pré-remplir le contenu : `npm run db:seed` (idempotent : Ascendrya, Lumiraw, Ghostline, Deep Sweep, Octorail, Tuer Hier, NORDLYS, dossier « Jeux de voitures », pages studio, mentions légales, confidentialité).
+   - Pré-remplir le contenu : `npm run db:seed` (idempotent : Ascendrya, Lumiraw, Ghostline, Deep Sweep, Octorail, Tuer Hier, NORDLYS, Ricochet, dossiers « Jeux de voitures » et « Jeux de tir », pages studio, mentions légales, confidentialité).
 3. **Comptes admin : `admin:create` trois fois** (Erwann `owner`, Pierre et Akan `editor` ou `owner` selon décision). Un mot de passe de
    12 caractères minimum par compte, lu uniquement dans l'environnement :
    `ADMIN_PASSWORD='…' npm run admin:create -- --email … --name "Erwann" --role owner`, puis idem pour les deux autres.
