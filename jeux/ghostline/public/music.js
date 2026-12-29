@@ -57,7 +57,9 @@ const Music = (() => {
   /* ---------- 2. instruments ---------- */
   const saturer = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 3.2));
   const memo = {};
-  const cher = (cle, f) => memo[cle] ||= f();
+  const reserve = new Map(); // sons déjà calculés dans le worker, transformés en tampons à leur premier emploi seulement
+  const cher = (cle, f) => { const v = memo[cle]; if (v) return v; const r = reserve.get(cle); if (r) reserve.delete(cle); return memo[cle] = r?.() || f(); };
+  let delegue = null; // fonction de Son qui fait calculer les instruments dans un worker ; rend faux si c'est impossible
   // Version téléphone : le calcul se fait à demi-cadence et le résultat tient sur une voie (quatre fois moins de travail et de mémoire)
   function alleger(f) {
     if (!leger) return f(); const s = SR; SR = s / 2; try { const b = f(); if (b.numberOfChannels < 2) return b; const m = x.createBuffer(1, b.length, SR), d = m.getChannelData(0), l = b.getChannelData(0), r = b.getChannelData(1); for (let i = 0; i < d.length; i++) d[i] = (l[i] + r[i]) * .62; return m; } finally { SR = s; }
@@ -575,12 +577,13 @@ const Music = (() => {
   }
   // Calcule les instruments petit à petit pour que le premier changement de musique ne saccade pas
   function prechauffer() {
-    const L = Object.keys(FRAPPES).map(n => () => frappe(n)); for (const n in INST) for (const m of INST[n][0]) L.push(() => instrument(n, m));
+    if (delegue?.()) return; const L = Object.keys(FRAPPES).map(n => () => frappe(n)); for (const n in INST) for (const m of INST[n][0]) L.push(() => instrument(n, m));
     const ctx = x, un = () => { const f = L.shift(); if (!f || x !== ctx) return; if (!x || x.state === 'suspended' && document.hidden) { L.unshift(f); setTimeout(un, 500); return; } f(); setTimeout(un, leger ? 60 : 30); }; setTimeout(un, 400);
   }
   // Réverbération prête à brancher ; courte et sur une seule voie en version téléphone
   function reverbDe(duree, ...o) { const b = impulsion(leger ? Math.min(.8, duree * .5) : duree, ...o); if (!leger) return b; const m = x.createBuffer(1, b.length, b.sampleRate); m.copyToChannel(b.getChannelData(0), 0); return m; }
-  function salle() { reverb = x.createConvolver(); reverb.normalize = false; reverb.buffer = cher('salle', () => reverbDe(1.9, .55, [], .018)); const g = x.createGain(); g.gain.value = .9; reverb.connect(g); g.connect(sortie); }
+  const echoSalle = () => cher('salle', () => reverbDe(1.9, .55, [], .018));
+  function salle() { reverb = x.createConvolver(); reverb.normalize = false; reverb.buffer = echoSalle(); const g = x.createGain(); g.gain.value = .9; reverb.connect(g); g.connect(sortie); }
   const M = {
     // Un filtre est tombé : voies et réverbération neuves vers `dst`, et le morceau reprend là où il en était
     refaire(dst) {
@@ -594,6 +597,9 @@ const Music = (() => {
       const o = x.createOscillator(); vibrato = x.createGain(); o.frequency.value = 5.6; o.connect(vibrato); o.start();
       clearInterval(minuterie); minuterie = 0; if (auto) { minuterie = setInterval(battre, 90); prechauffer(); }
     },
+    // Atelier : le même code dans un worker, sans contexte audio. `faux` ne sait que créer des tampons.
+    salle: echoSalle, atelier(faux, allege) { x = faux; SR = faux.sampleRate; leger = allege; for (const k in memo) delete memo[k]; }, memo, reserve,
+    set delegue(f) { delegue = f; }, cles: () => [...Object.keys(FRAPPES).map(n => 'f:' + n), ...Object.keys(INST).flatMap(n => INST[n][0].map(m => `i:${n}:${m}`))],
     // Fondu enchaîné calé sur la mesure du morceau en cours
     jouer(nom) {
       if (!x) return; if (nom && !MORCEAUX[nom]) nom = null; const cour = lecteurs[lecteurs.length - 1];

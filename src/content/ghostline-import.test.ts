@@ -95,6 +95,13 @@ describe("import.mjs", () => {
     expect(run().stderr).toContain("eval(");
   });
 
+  it("accepte l'atelier du son relu d'audio.js, pas un autre code interdit dans ce fichier", () => {
+    write("audio.js", 'if (typeof document === "undefined") importScripts("music.js"); else new Worker("audio.js");\n');
+    expect(run().stderr).toBe("");
+    write("audio.js", 'new Worker("audio.js"); new WebSocket("wss://ailleurs.example/ws");\n');
+    expect(run().stderr).toContain("audio.js : « new WebSocket( »");
+  });
+
   it("accepte le lien direct relu de reseau.js, pas celui d'un autre fichier", () => {
     write("reseau.js", "const w = new WebSocket(`wss://${location.host}/ws`);\n");
     expect(run().stderr).toBe("");
