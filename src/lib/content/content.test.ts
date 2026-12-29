@@ -25,23 +25,22 @@ const newGame = (slug: string, extra: Record<string, unknown> = {}) =>
   });
 
 describe("seed", () => {
-  it("insère 7 jeux publiés (aucun provisoire) et 3 pages, et est idempotent", async () => {
-    expect(await seedContent(db)).toEqual({ games: 7, pages: 3 });
+  it("insère 8 jeux publiés (Ricochet seul provisoire) et 3 pages, et est idempotent", async () => {
+    expect(await seedContent(db)).toEqual({ games: 8, pages: 3 });
     expect(await seedContent(db)).toEqual({ games: 0, pages: 0 });
     const all = await listAllGames(db);
-    expect(all.map((g) => g.slug)).toEqual(["ascendrya", "lumiraw", "ghostline", "nordlys", "deep-sweep", "octorail", "tuer-hier"]);
+    expect(all.map((g) => g.slug)).toEqual(["ascendrya", "lumiraw", "ghostline", "nordlys", "deep-sweep", "octorail", "tuer-hier", "ricochet"]);
     expect(all.every((g) => g.published)).toBe(true);
-    expect(all.filter((g) => g.placeholder)).toHaveLength(0);
+    expect(all.filter((g) => g.placeholder).map((g) => g.slug)).toEqual(["ricochet"]);
     expect(all[0]?.externalUrl).toBe("https://ascendrya.com");
     expect(await listPublishedPageSlugs(db)).toEqual(expect.arrayContaining(["studio", "mentions-legales", "confidentialite"]));
   });
 
-  it("crée « Jeux de voitures » à la place de Ghostline : l'accueil montre 5 jeux et 1 dossier", async () => {
+  it("crée chaque dossier à la place de son premier jeu : l'accueil montre 4 jeux et 2 dossiers", async () => {
     await seedContent(db);
     const tree = await publicGameTree(db);
-    expect(tree.map((i) => (i.kind === "game" ? i.game.slug : i.name))).toEqual(["ascendrya", "lumiraw", "Jeux de voitures", "deep-sweep", "octorail", "tuer-hier"]);
-    const folder = tree[2]!;
-    expect(folder.kind === "folder" && flattenGames(folder.items).map((g) => g.slug)).toEqual(["ghostline", "nordlys"]);
+    expect(tree.map((i) => (i.kind === "game" ? i.game.slug : i.name))).toEqual(["ascendrya", "lumiraw", "Jeux de voitures", "deep-sweep", "octorail", "Jeux de tir"]);
+    expect(tree.flatMap((i) => (i.kind === "folder" ? [flattenGames(i.items).map((g) => g.slug)] : []))).toEqual([["ghostline", "nordlys"], ["tuer-hier", "ricochet"]]);
     const folders = await listFolders(db);
     await seedContent(db);
     expect(await listFolders(db)).toEqual(folders);
