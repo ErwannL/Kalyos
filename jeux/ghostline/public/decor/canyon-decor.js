@@ -710,7 +710,7 @@
     essais.sort((a, b) => a[0] - b[0]); let choix = null;
     const refus = {}; for (const [note, s] of essais.slice(0, 26)) for (const biais of [0, .3, -.3]) {
       const a = ctx.at(s, 0), h = a.h + PI / 2 + biais, dx = cos(h), dy = sin(h); if ((S.canyon && S.canyon.arches || []).some(q => abs(q.s - s) < 45)) continue; let zc = a.z, ok = true, ext = [0, 0];
-      for (const d of [-1, 1]) for (let t = 0; t < RAY; t += 5) { const x = a.x + dx * t * d, y = a.y + dy * t * d; if (!K.loin(x, y, HW + 2)) { let m = 1e9, z = 0; for (let i = 0; i < N; i += 2) { const e = (T.X[i] - x) ** 2 + (T.Y[i] - y) ** 2; if (e < m) { m = e; z = T.Z[i]; } } zc = max(zc, z); } }
+      for (const d of [-1, 1]) for (let t = 0; t < RAY; t += 5) { const x = a.x + dx * t * d, y = a.y + dy * t * d; if (!K.loin(x, y, HW + 2)) { let m = 1e9, z = 0; for (let i = 0; i < N; i += 2) { const e = (T.X[i] - x) ** 2 + (T.Y[i] - y) ** 2; if (e < m) { m = e; z = T.Z[i]; } if (T.dessus && e < (HW + 6) ** 2) zc = max(zc, T.dessus[i]); } zc = max(zc, z); } }
       const z = zc + 11.2; if (!ok || z - a.z > 40) { refus.haut = (refus.haut || 0) + 1; continue; } let cache = 0; for (const [i, d] of [[0, -1], [1, 1]]) { ext[i] = RAY; for (let t = 24; t < RAY; t += 4) if (ground(a.x + dx * t * d, a.y + dy * t * d) > z + 5) { ext[i] = t + 6; cache++; break; } } if (ext[0] < 34 || ext[1] < 34) { refus.court = (refus.court || 0) + 1; continue; }
       const n = note + abs(biais) * .5 + (z - a.z - 11) * .05 - cache * .5 + (ext[0] + ext[1] < 150 ? .4 : 0); if (!choix || n < choix.n) choix = { n, s, x: a.x, y: a.y, z, h, dx, dy, ext };
     }

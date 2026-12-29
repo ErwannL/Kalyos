@@ -65,6 +65,7 @@ const Decor = (() => {
      Les `max` objets les plus proches des caméras (à moins de `dist` m) prennent le modèle détaillé. */
   const poids = L => L.reduce((s, [g]) => s + (g.index ? g.index.count : g.attributes.position.count) / 3, 0);
   function lod(ctx, list, near, far, dist = 60, max = 24) {
+    if (ctx.garde) list = list.filter(ctx.garde); // routes en l'air (ponts.js)
     if (far.length || near.length) (ctx.grp.userData.lods = ctx.grp.userData.lods || []).push([list, far.length ? far : near]); // relu par gens.js, qui cherche où tenir debout
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), white = new THREE.Color(1, 1, 1);
     const mk = (defs, n) => defs.map(([g, m, o = {}]) => { const q = new THREE.InstancedMesh(g, m, Math.max(1, n)); q.frustumCulled = false; q.userData.mobile = true; q.castShadow = !!o.cast; q.receiveShadow = o.recv !== false; for (let i = 0; i < q.count; i++) q.setColorAt(i, white); q.count = 0; ctx.grp.add(q); return q; });

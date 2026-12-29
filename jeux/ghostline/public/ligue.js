@@ -31,9 +31,12 @@ const Ligue = (() => {
     ['glisse', ['tokyo', 'touge', 'port', 'derive', 'montee', 'derivecol', 'descente', 'neons', 'derivemesa']],
     ['pièges', ['tremplins', 'chicanes', 'barrages', 'fondrieres', 'casse', 'cascade', 'scierie', 'marche', 'carriere', 'convoi', 'bonshommes', 'foret']],
   ];
+  // Circuits qui se croisent : ils entrent dans les listes à partir de cette semaine-là, celles d'avant ne bougent pas
+  const CROIX_DES = '2027-01-11', CROIX = [['huit', 'spirale', 'rosace'], ['parking', 'tirebouchon', 'noeud'], ['colimacon']];
   const melange = (L, s) => { const r = hasard(s), M = [...L]; for (let i = M.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [M[i], M[j]] = [M[j], M[i]]; } return M; };
   function circuits(s) {
-    const n = numero(s); return POTS.map(([nom, L]) => {
+    const n = numero(s); return POTS.map(([nom, L0], k) => {
+      const L = s < CROIX_DES ? L0 : [...L0, ...CROIX[k]];
       const tour = Math.floor(n / L.length), M = melange(L, `${nom}:${tour}`), avant = melange(L, `${nom}:${tour - 1}`);
       if (M[0] === avant[L.length - 1]) [M[0], M[1]] = [M[1], M[0]]; // jamais deux semaines de suite le même
       return M[n - tour * L.length];

@@ -486,7 +486,7 @@ const RouteKit = (() => {
         g.setIndex(new THREE.BufferAttribute(new Uint32Array(t.I), 1)); const m = ctx.add(g, mat, { cast: o.cast }); if (o.detail) ctx.detail(m); if (o.plat) m.userData.reflet = false; L.push(m);
       } return L;
     }
-    return { pos, place, profil, pose, dalle, livre };
+    return { N, HW, pos, place, profil, pose, dalle, livre };
   }
 
   /* ---------- congères : vraie épaisseur de neige au pied des bords et sur le dessus des murets ----------
