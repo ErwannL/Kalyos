@@ -1,4 +1,6 @@
 /* Sons de Ghostline : moteurs, pneus, vent, chocs, ambiances, menus. Tout est calculé, aucun fichier.
+   Les calculs longs se font dans un Web Worker qui relit ce même fichier (voir « Atelier ») : la page ne les sent pas.
+   S'il est refusé, tout se calcule ici par petits morceaux, comme avant, avec des matières un peu plus simples.
    Pas d'AudioWorklet : la CSP du serveur refuserait un Blob. Chaque moteur est une série de courtes boucles
    (cycles d'allumage simulés à plusieurs régimes, avec et sans charge) lues en phase et fondues selon le régime.
 
@@ -14,15 +16,18 @@
        pts, mult (1..5), chaine, hold (s avant de perdre la chaîne) : mode drift au score
        fini   course terminée pour cette voiture
    Son.tas(genre, peau, force 0..1, pan -1..1, distance en m) : tas percuté ; distance 0 : la voiture du joueur. Peaux : Son.peaux.
+     piste  T, le circuit (facultatif) : tunnels (T.toits), vibreurs (T.K), murs (T.hw). voitures[].idx et .off : c.idx et c.off
    Son.leger(true | false | 'auto') : version téléphone. Son.leger() dit si elle est active. */
 const Son = (() => {
-  let x = null, O = null;                       // contexte audio, outils de Music
+  /* x : contexte audio, ou un faux dans le worker */ let x = null, O = null;                       // contexte audio, outils de Music
   let N = {};                                   // noeuds du mixage
   let voix = [], theme = null, amb = null, conduite = null, reactionFoule = 0;
-  let minuterie = 0, elan = 0, derniere = 0, acc = 0, pause = false, cache = false, horsLigne = false, prochainEvt = 0, suiteXp = 0, tXp = -9, palier = 0, joueurs = 1;
+  let minuterie = 0, elan = 0, derniere = 0, acc = 0, pause = false, cache = false, horsLigne = false, prochainEvt = 0, ICI = typeof document === 'undefined' ? '' : document.currentScript?.src || '', suiteXp = 0, tXp = -9, palier = 0, joueurs = 1;
   const volumes = { general: .8, musique: .6, moteurs: .7, effets: .8, menus: .7 };
   const HOLD = .55;                             // temps de grâce d'une chaîne de drift (sim.js)
   const allege = { choix: 'auto', oui: false };
+  const usine = typeof document === 'undefined' && typeof importScripts === 'function'; // vrai dans le worker
+  const riche = () => usine || horsLigne;       // calcul hors de la page : on peut se permettre plus de voix et des boucles plus longues
   const dernierSon = {}, avant = new Map(), oreille = { x: 0, y: 0, vx: 0, vy: 0, pret: false };
   const TAU = 2 * Math.PI, borne = (v, a = 0, b = 1) => v > a ? v < b ? v : b : a /* une valeur illisible donne a, jamais NaN : un filtre qui en reçoit une se tait pour de bon */;
   const maintenant = () => x.currentTime;
@@ -51,10 +56,13 @@ const Son = (() => {
     N.menus = gain(0, N.general);
     N.revDst = gain(1, N.pauseF); N.rev = gain(1); // envoi vers la réverbération du lieu
     N.moteursRev = gain(.12, N.rev); N.moteurs.connect(N.moteursRev);
-    if (allege.oui) N.menusRev = gain(.2, N.rev); else { const rm = x.createConvolver(); rm.normalize = false; rm.buffer = O.cher('menus', () => O.impulsion(1.3, .4, [], .008, 3)); rm.connect(gain(.55, N.menus)); N.menusRev = gain(.36, rm); }
+    if (allege.oui) N.menusRev = gain(.2, N.rev); else { const rm = x.createConvolver(); rm.normalize = false; rm.buffer = salleMenus(); rm.connect(gain(.55, N.menus)); N.menusRev = gain(.36, rm); }
     N.menusSec = gain(.62, N.menus); N.menusSec.connect(N.menusRev);
     N.jeu = gain(1, N.effets); N.jeuRev = gain(.25, N.rev); N.jeuEnv = gain(1, N.jeuRev); N.effetsVol = N.jeuRev;
     N.ambiance = gain(0, N.effets);
+    if (!allege.oui) { // tunnel : parois proches et dures, échos serrés. Branché seulement quand on y roule, voir tunnel()
+      N.tunE = gain(.8); N.moteurs.connect(N.tunE); N.effets.connect(N.tunE); N.tunG = gain(0, N.pauseF); N.tun = null; N.tunFin = 0;
+    }
     for (const k in volumes) appliquer(k, 0); N.general.gain.setValueAtTime(0, c); N.general.gain.linearRampToValueAtTime(volumes.general, c + .15); lieu('menu');
   }
   function appliquer(k, tau = .05) {
@@ -64,9 +72,17 @@ const Son = (() => {
   }
   // La réverbération de chaque lieu : tribunes, rues, forêt et parois, canyon et ses échos lointains
   const LIEUX = { menu: [1.2, .4, [], .5], stade: [1.7, .42, [[.09, 9], [.17, 6]], .8], tokyo: [1.3, .3, [[.045, 10], [.08, 8], [.13, 5]], .85], touge: [1.5, .7, [[.36, 4]], .55], canyon: [2.7, .6, [[.29, 13], [.47, 10], [.78, 7], [1.15, 4]], .8], boue: [1.6, .62, [[.11, 5], [.27, 4]], .6] };
+  const salleMenus = () => O.cher('menus', () => O.impulsion(1.3, .4, [], .008, 3));
+  const salle = nom => nom === 'menus' ? salleMenus() : nom === 'salle' ? Music.salle() : O.cher('lieu' + nom, () => nom === 'tunnel' ? O.reverbDe(1.5, .34, [[.023, 11], [.047, 8], [.072, 6], [.104, 4]], .007, 31) : (([d, s, e]) => O.reverbDe(d, s, allege.oui ? e.filter(q => q[0] < .5) : e, .014, nom.length))(LIEUX[nom]));
   function lieu(nom) {
-    const [d, s, e, v] = LIEUX[nom] || LIEUX.menu, c = x.createConvolver(), g = gain(0, N.revDst), t = maintenant(); c.normalize = false; c.buffer = O.cher('lieu' + nom, () => O.reverbDe(d, s, allege.oui ? e.filter(q => q[0] < .5) : e, .014, nom.length)); c.connect(g); N.rev.connect(c); g.gain.setTargetAtTime(v, t, .15);
+    if (!LIEUX[nom]) nom = 'menu'; const v = LIEUX[nom][3], c = x.createConvolver(), g = gain(0, N.revDst), t = maintenant(); c.normalize = false; c.buffer = salle(nom); c.connect(g); N.rev.connect(c); g.gain.setTargetAtTime(v, t, .15);
     const a = N.conv; if (a) { a.g.gain.setTargetAtTime(0, t, .15); N.rev.disconnect(a.c); if (!horsLigne) setTimeout(() => a.g.disconnect(), 4000); } N.conv = { c, g };
+  }
+
+  // u : 0 à ciel ouvert, 1 au milieu d'un tunnel. La réverbération ne coûte du calcul que pendant la traversée.
+  function tunnel(u, t) {
+    if (!N.tunE) return; if (u > .01) { N.tunFin = 0; if (!N.tun && demander('l:tunnel')) { const c = N.tun = x.createConvolver(); c.normalize = false; c.buffer = salle('tunnel'); c.connect(N.tunG); N.tunE.connect(c); } } else if (N.tun) { N.tunFin ||= t; if (t - N.tunFin > 2.5) { N.tunE.disconnect(N.tun); N.tun.disconnect(); N.tun = null; } }
+    viser(N.tunG.gain, .8 * u, .07);
   }
 
   /* ---------- moteurs ---------- */
@@ -87,7 +103,7 @@ const Son = (() => {
   };
   let NR = 7; // nombre de régimes calculés (5 sur téléphone)
   function rendreCycle(M, regime, charge, graine) {
-    const sr = O.sr, K = Math.max(2, Math.round((allege.oui ? .42 : .62) * regime / 120)), n = Math.round(K * 120 / regime * sr), r = O.hasard(graine), bancs = [new Float32Array(n), new Float32Array(n)], coq = M.cogne ? new Float32Array(n) : null;
+    const sr = O.sr, K = Math.max(2, Math.round((allege.oui ? .42 : riche() ? .85 : .62) * regime / 120)), n = Math.round(K * 120 / regime * sr), r = O.hasard(graine), bancs = [new Float32Array(n), new Float32Array(n)], coq = M.cogne ? new Float32Array(n) : null;
     const T = n / K, ecart = T / M.feux.length, cyl = M.feux.map(() => [1 + (r() - .5) * M.ecart * 2, (r() - .5) * .05 * ecart]);
     const large = ecart * M.dur * (charge ? 1 : 1.5) + sr * .00022, monteeP = large * (charge ? .16 : .4), porte = Math.round(large * 5);
     for (let k = 0; k < K; k++) M.feux.forEach(([deg, b], c) => {
@@ -113,10 +129,11 @@ const Son = (() => {
     return plan ? [1, 0].flatMap(ch => I.map(i => () => un(ch, i))) : [1, 0].map(ch => I.map(i => un(ch, i)));
   }
 
+  const th0 = th => th === 'stade' || th === 'tokyo' || th === 'touge'; // bitume qui accroche
   class Voix {
     constructor(th, moi) {
       const M = this.M = MOTEURS[th], B = banque(th), t = maintenant() + .02; this.th = th; this.moi = moi; this.id = null; this.libre = true; this.sources = [];
-      this.sortie = gain(0, N.moteurs); this.pan = x.createStereoPanner(); this.pan.connect(this.sortie); this.lp = biquad('lowpass', 16000, .6, this.pan); this.caisse = biquad('peaking', M.cockpit[1], 1.1, this.lp); this.entree = gain(1, this.caisse); this.hache = gain(1, this.entree);
+      this.sortie = gain(0, N.moteurs); this.pan = x.createStereoPanner(); this.pan.connect(this.sortie); this.lp = biquad('lowpass', 16000, .6, this.pan); this.caisse = biquad('peaking', M.cockpit[1], 1.1, this.lp); this.bouche = moi && !allege.oui ? biquad('peaking', 500, 1.3, this.caisse) : null; this.entree = gain(1, this.bouche || this.caisse); this.hache = gain(1, this.entree);
       // un seul signal règle la hauteur de toutes les boucles : elles restent en phase
       this.cents = x.createConstantSource(); this.cents.offset.value = 0; this.cents.start(t); this.sources.push(this.cents); this.ref = M.ralenti * 3;
       this.couches = B.map((liste, k) => { if (k && !moi) return null; const g = gain(0, this.hache); return { g, b: liste.filter((_, i) => moi || i % 2 === 0).map(({ buf, regime }) => { const s = x.createBufferSource(), w = gain(0, g); s.buffer = buf; s.loop = true; s.playbackRate.value = this.ref / regime; this.cents.connect(s.detune); s.connect(w); s.start(t); this.sources.push(s); return { w: w.gain, regime }; }) }; });
@@ -138,7 +155,7 @@ const Son = (() => {
     maj(v, dt, p) {
       // en vol, plus rien ne retient les roues ; dans la boue elles patinent et le moteur peine
       const sol = v.sol, envol = v.envol || 0; this.force += ((sol ? borne(Math.max(0, v.gaz || 0) * (sol === 'eau' ? .6 : .55 + .45 * (v.patine || 0))) * (1 - envol) : 0) - this.force) * Math.min(1, dt * 7); const F = this.force;
-      const M = this.M, t = maintenant(), V = Math.abs(v.vf || 0) * (1 + .16 * (v.drift || 0)), gaz = v.gaz || 0, G = M.allures; let c = Math.max(0, gaz);
+      this.enAir = envol > .1; const M = this.M, t = maintenant(), V = Math.abs(v.vf || 0) * (1 + .16 * (v.drift || 0)), gaz = v.gaz || 0, G = M.allures; let c = Math.max(0, gaz);
       // boîte de vitesses
       this.attente -= dt; this.passe -= dt; const g = this.rapport, dernier = G.length - 1;
       if (this.attente <= 0 && this.passe <= 0 && envol < .3) {
@@ -170,6 +187,8 @@ const Son = (() => {
       for (const C of this.couches) if (C) C.b.forEach((b, i) => { const d = Math.abs((i === 0 && pos < 0 || i === L.length - 1 && pos > L.length - 1) ? 0 : pos - i); viser(b.w, d >= 1 ? 0 : Math.cos(d * Math.PI / 2) ** 1.4, .015); });
       const niveau = (.62 + .38 * n) * (.62 + .38 * ch) * (1 + .22 * F) * (1 + this.vie * .05 + this.vie2 * .07) * recul * (v.depart !== undefined ? .8 : 1) * M.vol * p.g * (v.mort ? 0 : 1); if (this.ringG) viser(this.ringG.gain, M.ring[1] * (1.1 + 1.5 * ch) * (1 + this.vie2 * .3), .03); viser(this.sortie.gain, niveau, .03); viser(this.pan.pan, p.pan, .05);
       viser(this.lp.frequency, (sol === 'eau' ? .55 : 1) * (p.cockpit ? M.cockpit[0] * (.75 + .5 * ch) : p.sourd * (this.moi ? 5000 + 11000 * ch : 9000)), .05); viser(this.caisse.gain, (p.cockpit ? M.cockpit[2] : 0) + 4 * F, .1);
+      // l'admission s'ouvre avec les gaz : sa résonance monte avec le régime, le moteur passe du « o » au « a »
+      if (this.bouche) { viser(this.bouche.frequency, M.formants[1][0] * (.75 + 1.7 * n), .03); viser(this.bouche.gain, -2 + 7.5 * ch * (.45 + .55 * n), .04); }
       if (this.moi) {
         if (M.transfert) { viser(this.eng.frequency, regime * .31, .02); viser(this.tra.frequency, 120 + V * 27 * (1 + .3 * F), .03); viser(this.traG.gain, M.transfert * (p.cockpit ? 2.2 : 1) * borne(V / 18) * (gaz < 0 ? 1.3 : .8) * (1 - .6 * envol), .06); } else viser(this.eng.frequency, 180 + V * 34 + this.rapport * 60, .02); viser(this.engG.gain, M.engrenage * (p.cockpit ? 2.6 : 1) * borne(V / 30) * (.5 + .5 * Math.abs(gaz)), .05);
         if (M.turbo) {
@@ -188,7 +207,7 @@ const Son = (() => {
       const M = this.M; this.monte = g > this.rapport; this.rapport = g; this.passe = this.monte ? M.passage : M.passage * .7; this.attente = this.monte ? .28 : .16; this.choc = this.monte ? .035 : .05; this.tChoc = -this.passe * .5;
       if (!this.moi || !this.audible) return; const n = borne((this.regime - M.ralenti) / (M.rouge - M.ralenti));
       jouerTampon(frapper('levier'), { t, v: .1, taux: M.passage < .1 ? 1.5 : 1 + Math.random() * .1, dst: this.pan });
-      if (this.monte && n > .6 && this.charge > .6) { this.petard(t + M.passage * .5, .5 + .35 * Math.random()); if (M.turbo && this.turbo > .4) this.soupape(t, this.turbo * .7); }
+      if (this.monte && n > .6 && this.charge > .6) { this.petard(t + M.passage * .5, .5 + .35 * Math.random()); if (M.turbo && this.turbo > .4) this.soupape(t, this.turbo * .7); if (g <= 2 && !this.enAir && !hiver() && th0(this.th)) jouerTampon(frapper('couine'), { t: t + M.passage, v: .1 + .06 * Math.random(), taux: .85 + Math.random() * .25, dst: this.pan }); } // la motricité lâche un instant sur les premiers rapports
     }
     petard(t, v) { if (this.audible) jouerTampon(frapper('petard' + (Math.random() * 4 | 0)), { t, v: v * .5, taux: this.M.gravePet * (.85 + Math.random() * .35), dst: this.entree }); }
     soupape(t, f) { if (t - (this.tSoup || -9) < .22) return; this.tSoup = t; const s = this.M.soupir; if (this.audible) jouerTampon(frapper(f > .75 && !s ? 'soupapeLongue' : 'soupape'), { t, v: (s ? .09 : .15) * f, taux: (s ? .55 : .85) + Math.random() * .14, dst: this.pan }); this.turbo *= .3; }
@@ -249,6 +268,24 @@ const Son = (() => {
     foret: () => enBoucle(9, 2, c => { const r = O.hasard(360 + c), a = O.filtre('bande', 1100, .6), b = O.filtre('haut', 3000, .6), u = lente(r, 9, 9), v = lente(r, 14, 9), g = bulles(r, 1.6, 900, 2400, -2600, 34), p = bulles(r, 3, 1900, 4200, 3000, 90); let k = 0; return t => { const n = r() * 2 - 1, w = .25 + u(t) * u(t) * 1.3; k += (n - k) * .02; return a(n) * .8 * w + b(n) * .3 * w * (.4 + v(t)) + k * .5 + g() * .2 + p() * .1; }; }),
     torrent: () => enBoucle(5, 2, c => { const r = O.hasard(370 + c), a = O.filtre('bande', 620, .7), b = O.filtre('bande', 1900, .7), g = bulles(r, 60, 380, 1300, 900, 46), u = lente(r, 40, 5); return t => { const n = r() * 2 - 1; return a(n) * .8 + b(n) * .35 * (.5 + u(t)) + g() * .2; }; }),
   });
+  const tourne = (duree, f) => { const n = Math.round(duree * O.sr), a = new Float32Array(n), g = f(n); for (let q = 0; q < 2; q++) for (let i = 0; i < n; i++) a[i] = g(i / n, i); let m = 0; for (const v of a) m += v / n; for (let i = 0; i < n; i++) a[i] -= m; return O.tampon(O.fondreBoucle(a), .8); };
+  Object.assign(BOUCLES, {
+    // vibreur : trois dents par mètre, la jante et la caisse répondent. Une boucle = 16 m, soit 48 dents
+    vibreur: () => tourne(1, () => { const r = O.hasard(600), P = 48, K = Array.from({ length: P }, () => .75 + r() * .5), a = O.filtre('bande', 95, 1.6), b = O.filtre('bande', 240, 2.2), c = O.filtre('bande', 780, 1.6), l = O.filtre('bas', 2600, .7); return u => { const k = u * P | 0, w = u * P - k, e = K[k] * Math.exp(-w * 6) * (1 + .7 * (r() * 2 - 1)); return Math.tanh(1.4 * l(a(e) * 2.4 + b(e) * 1.8 + c(e) * 1.1)); }; }),
+    // murs et poteaux qui défilent tout près : l'air claque sur chacun. Une boucle = 16 passages
+    bord: () => tourne(2, () => { const r = O.hasard(610), P = 16, K = Array.from({ length: P }, () => [.55 + r() * .75, .35 + r() * .3]), a = O.filtre('bande', 620, .6), b = O.filtre('bande', 2100, .7); return u => { const k = u * P | 0, w = u * P - k, [v, d] = K[k], e = .16 + v * Math.exp(-(((w - d) / .13) ** 2)), n = r() * 2 - 1; return a(n) * e * 1.3 + b(n) * e * e * .8; }; }),
+    // plaquettes : la garniture frotte, le disque chante par moments
+    plaquettes: () => enBoucle(4, 2, c => { const r = O.hasard(620 + c), a = O.filtre('bande', 2900, .8), b = O.filtre('bande', 900, .8), u = lente(r, 18, 4), v = lente(r, 11, 4), w = lente(r, 40, 4), sr = O.sr; let p = 0, q = 0; return t => { const n = r() * 2 - 1, s = Math.max(0, u(t) - .52) * 2; p += TAU * (2240 + 60 * w(t)) / sr; q += TAU * (3610 + 90 * v(t)) / sr; return a(n) * .5 + b(n) * .5 * (.6 + .5 * w(t)) + s * s * (.34 * Math.sin(p + .5 * Math.sin(q * .5)) + .16 * Math.sin(q)); }; }),
+    // pluie sur la tôle du toit, entendue de l'intérieur
+    pluieToit: () => enBoucle(4, 2, c => { const r = O.hasard(630 + c), A = [[310, 7, 1.4], [720, 8, 1.1], [1650, 6, .7]].map(([f, q, g]) => [O.filtre('bande', f * (1 + .06 * c), q), g]), k = crepite(r, 95, 520), l = O.filtre('bas', 1500, .7); return () => { const n = r() * 2 - 1, e = n * k(); let s = l(n) * .07 + e * .25; for (const [f, g] of A) s += f(e) * g; return s; }; }),
+    // gradins tout proches : on distingue des voix, des mains, un sifflet
+    gradins: () => enBoucle(7, 2, c => {
+      const r = O.hasard(640 + c), sr = O.sr, F = [[480, 4, 1], [820, 5, 1], [1300, 5, .7], [2600, 6, .3]].map(([f, q, g]) => [O.filtre('bande', f, q), g]), G = Array.from({ length: riche() ? 16 : 6 }, () => ({ f: 130 * 2 ** (r() * 1.3), p: r(), e: 0, but: 0, d: 0, v: .4 + .6 * r() })), k = crepite(r, 26, 95), h = O.filtre('bande', 1500, .8), B = O.filtre('bande', 700, .7), u = lente(r, 20, 7); let sif = 0, ps = 0;
+      return () => { let s = 0; for (const g of G) { if (--g.d < 0) { g.d = (.12 + .5 * r()) * sr; g.but = r() < .5 ? g.v : 0; g.h = g.f * (.9 + .5 * r()); } g.e += (g.but - g.e) * .0009; g.p += (g.h || g.f) / sr; if (g.p >= 1) g.p -= 1; s += (2 * g.p - 1) * g.e; } if (r() < .32 / sr) sif = 1; sif *= 1 - 3.2 / sr; ps += TAU * (2300 + 900 * Math.sin(Math.PI * (1 - sif))) / sr; const n = r() * 2 - 1, q = s * .33 + n * .5; let o = 0; for (const [f, g] of F) o += f(q) * g; return o + B(n) * .5 + h(n) * k() * .8 + .035 * Math.sin(ps) * (sif > .3 ? 1 : sif / .3); };
+    }),
+    // garage : ventilation, néon, compresseur au fond
+    atelier: () => enBoucle(8, 2, c => { const r = O.hasard(650 + c), l = O.filtre('bas', 240, .8), b = O.filtre('bande', 1100, .6), u = lente(r, 9, 8); let ph = 0; return t => { const n = r() * 2 - 1, z = t > 3 && t < 6 ? Math.sin(Math.PI * (t - 3) / 3) ** .4 : 0; ph += 27.5 / O.sr; return l(n) * (1.1 + .4 * u(t)) + b(n) * .12 + .05 * Math.sin(TAU * 50 * t) + .014 * Math.sin(TAU * 200 * t) + z * .16 * Math.sin(TAU * ph + 1.5 * Math.sin(TAU * ph * 2)); }; }),
+  });
   for (const n in BOUCLES) { const f = BOUCLES[n]; BOUCLES[n] = () => O.alleger(f); }
   const boucle = nom => O.cher('b:' + nom, BOUCLES[nom]);
   // corps métallique frappé : modes inharmoniques, coup sourd, tôle froissée, débris
@@ -267,7 +304,7 @@ const Son = (() => {
     clameur: () => {
       const r = O.hasard(240), sr = O.sr, n = Math.round(3 * sr); return O.tampon((allege.oui ? [0] : [0, 1]).map(() => {
         const a = new Float32Array(n), F = [[760, 5, 1], [1250, 6, .8], [2650, 7, .3]].map(([f, q, g]) => [O.filtre('bande', f, q), g]);
-        for (let v = 0; v < 12; v++) { const f = 170 * 2 ** (r() * 1.35), t0 = r() * .35, fin = 1.6 + r() * 1.6, vb = 4 + r() * 3, am = .5 + r() * .5; let p = r(); for (let i = Math.round(t0 * sr); i < Math.min(n, fin * sr); i++) { const u = (i / sr - t0) / (fin - t0), d = f * (.82 + .3 * Math.min(1, u * 4) - .22 * u + .012 * Math.sin(TAU * vb * i / sr)) / sr; p += d; if (p >= 1) p -= 1; a[i] += (2 * p - 1) * am * Math.min(1, u * 9) * (1 - u) ** .7; } }
+        for (let v = 0; v < (riche() ? 30 : 12); v++) { const f = 170 * 2 ** (r() * 1.35), t0 = r() * .35, fin = 1.6 + r() * 1.6, vb = 4 + r() * 3, am = .5 + r() * .5; let p = r(); for (let i = Math.round(t0 * sr); i < Math.min(n, fin * sr); i++) { const u = (i / sr - t0) / (fin - t0), d = f * (.82 + .3 * Math.min(1, u * 4) - .22 * u + .012 * Math.sin(TAU * vb * i / sr)) / sr; p += d; if (p >= 1) p -= 1; a[i] += (2 * p - 1) * am * Math.min(1, u * 9) * (1 - u) ** .7; } }
         for (let i = 0; i < n; i++) { const t = i / sr, e = Math.min(1, t * 5) * Math.exp(-t * .9), s = a[i] * .5 + (r() * 2 - 1) * 2.6 * e; let o = 0; for (const [f, g] of F) o += f(s) * g; a[i] = o; } return O.finir(a);
       }));
     },
@@ -316,7 +353,34 @@ const Son = (() => {
     // corde de la pile qui lâche : sifflement bref puis claquement sec
     tasCorde: () => coup(550, .2, () => { const h = O.filtre('haut', 1900), b = O.filtre('bande', 2700, 2.5); return (t, n) => Math.tanh(t < .035 ? b(n) * 1.3 * (t / .035) ** 3 : h(n) * 2 * Math.exp(-(t - .035) * 110) + b(n) * 1.6 * Math.exp(-(t - .035) * 60)); }),
   });
-  const frapper = nom => O.cher('s:' + nom, () => ['clameur', 'applaudir', 'explosion'].includes(nom) ? O.alleger(FRAPPES[nom]) : FRAPPES[nom]());
+  // Choeur de gorges qui part de `f0`, suit la courbe `melodie(u)` et passe par la voyelle donnée
+  const gorges = (g, d, nb, F, melodie, env) => () => { const r = O.hasard(g), sr = O.sr, n = Math.round(d * sr); return O.tampon((allege.oui ? [0] : [0, 1]).map(() => { const a = new Float32Array(n), B = F.map(([f, q, v]) => [O.filtre('bande', f, q), v]); for (let v = 0; v < (riche() ? nb : 10); v++) { const f = 120 * 2 ** (r() * 1.4), t0 = r() * .22, am = .4 + .6 * r(), vb = 4 + 3 * r(); let p = r(); for (let i = Math.round(t0 * sr); i < n; i++) { const u = (i / sr - t0) / (d - t0); p += f * melodie(u) * (1 + .013 * Math.sin(TAU * vb * i / sr)) / sr; if (p >= 1) p -= 1; a[i] += (2 * p - 1) * am * env(u); } } for (let i = 0; i < n; i++) { const s = a[i] * .5 + (r() * 2 - 1) * env(i / n) * 1.6; let o = 0; for (const [f, v] of B) o += f(s) * v; a[i] = o; } return O.finir(a); })); };
+  Object.assign(FRAPPES, {
+    // un tour de gomme qui décroche, très bref
+    couine: () => coup(700, .22, r => { const b = O.filtre('bande', 1500, 1.4), h = O.filtre('cloche', 1200, 2, 7); let p = 0, n1 = 0; return (t, n) => { n1 += (n - n1) * .1; const e = Math.min(1, t / .012) * Math.exp(-t * 15); p = (p + (930 - 900 * t + n1 * 500) / O.sr) % 1; return Math.tanh(h(O.scie(p, .02) * .5 + b(n) * .9) * e * 1.4); }; }),
+    // choc lourd : le verre s'étoile, puis les morceaux de carrosserie retombent et roulent
+    verre: () => coup(710, .9, r => { const h = O.filtre('haut', 3200), G = Array.from({ length: 34 }, () => [r() ** 2 * .5, 3100 + 6200 * r(), .15 + .6 * r(), 26 + 60 * r()]); return (t, n) => { let s = h(n) * 1.1 * Math.exp(-t * 55); for (const [d, f, v, k] of G) if (t > d && t < d + .2) s += Math.sin(TAU * f * (t - d)) * v * Math.exp(-(t - d) * k) * .3; return Math.tanh(s); }; }),
+    debris: () => coup(720, 1.7, r => { const G = []; for (let k = 0; k < 6; k++) { let d = .12 + r() * .35, s = .12 + r() * .2; const f = 380 + 1500 * r(), v = .4 + .6 * r(); for (let j = 0; j < 8 && s > .018; j++) { G.push([d, f, v * .74 ** j]); d += s; s *= .68; } } const a = O.filtre('bande', 1700, .9); return (t, n) => { let e = 0, s = 0; for (const [d, f, v] of G) if (t > d && t < d + .09) { const u = t - d; e += v * Math.exp(-u * 210); s += v * Math.exp(-u * 60) * (Math.sin(TAU * f * u) + .6 * Math.sin(TAU * f * 2.71 * u)) * .35; } return Math.tanh(s + a(n) * e * 1.5); }; }),
+    // démarreur : la couronne mouline contre la compression, puis les cylindres prennent
+    demarreur: () => coup(730, .85, r => { const a = O.filtre('bande', 520, 2), b = O.filtre('bande', 1900, 2), k = O.filtre('bande', 150, 1.2); let p = 0, q = 0; return (t, n) => { const e = Math.min(1, t / .02) * (t > .66 ? Math.exp(-(t - .66) * 26) : 1), c = .5 + .5 * Math.sin(TAU * 9.5 * t); p = (p + (168 + 26 * c) / O.sr) % 1; q = (q + (610 + 90 * c) / O.sr) % 1; return Math.tanh(e * (a(O.scie(p, .01)) * 1.2 + b(O.scie(q, .03)) * .5 + k(n) * 2 * c + (t < .02 ? n * .5 : 0)) * 1.3); }; }),
+    // frein à main : crans de la crémaillère ; purge d'air du camion ; clé à chocs du garage
+    cliquet: () => coup(740, .2, () => { const b = O.filtre('bande', 2600, 3), c = O.filtre('bande', 1150, 4); return (t, n) => { const u = t % .027, e = t < .15 ? Math.exp(-u * 420) : 0; return b(n * e) * 2 + c(n * e) * 1.6; }; }),
+    purge: () => coup(750, .75, () => { const h = O.filtre('haut', 1900), b = O.filtre('bande', 5200, .7); return (t, n) => (h(n) * .5 + b(n)) * (t < .01 ? t / .01 : Math.exp(-(t - .01) * 6)) ; }),
+    visseuse: () => coup(760, .95, r => { const a = O.filtre('bande', 1900, 3), b = O.filtre('bande', 4300, 3), k = O.filtre('bande', 700, 2); let p = 0; return (t, n) => { const frap = t > .3 && t < .8, f = t < .3 ? 260 + 900 * t : 330; p = (p + f / O.sr) % 1; const u = (t * 29) % 1, e = frap ? Math.exp(-u * 9) : 0, g = Math.min(1, t / .02) * (t > .8 ? Math.exp(-(t - .8) * 30) : 1); return Math.tanh(g * (k(O.scie(p, .01)) * .7 + (a(n) * 2 + b(n) * 1.4) * e + n * .05)); }; }),
+    outil: () => { const a = Float32Array.from(O.partiels(69, .8, [[4.1, 1, 9, 1], [6.7, .7, 12], [10.3, .5, 18, 2], [15.2, .3, 28]], .0006)), k = Math.round(.13 * O.sr), b = Float32Array.from(a); for (let i = k; i < a.length; i++) b[i] += a[i - k] * .5; return O.tampon(O.finir(b)); },
+    // public : déception, « olé » de drift, sifflets
+    ohhh: gorges(770, 1.9, 28, [[430, 5, 1], [800, 6, .8], [2500, 7, .16]], u => 1.22 - .42 * Math.min(1, u * 1.5), u => u < 0 ? 0 : Math.min(1, u * 9) * (1 - u) ** 1.3),
+    ouais: gorges(780, 1.3, 28, [[620, 5, 1], [1450, 6, .9], [2600, 7, .35]], u => .95 + .5 * Math.sin(Math.PI * Math.min(1, u * 1.25)), u => u < 0 ? 0 : Math.min(1, u * 14) * (1 - u) ** .9),
+    siffler: () => coup(790, .75, () => { let ph = 0; const b = O.filtre('bande', 2600, 3); return (t, n) => { const f = t < .22 ? 1900 + 5600 * t : t < .3 ? 0 : 3150 - 2300 * (t - .3), e = t < .22 ? Math.sin(Math.PI * t / .22) ** .5 : t < .3 ? 0 : Math.sin(Math.PI * (t - .3) / .45) ** .6; ph += (f || 2000) / O.sr; return (Math.sin(TAU * ph) + b(n) * .35) * e * .8; }; }),
+    // lointains
+    tonnerre: () => { const v = c => { const r = O.hasard(800 + c), l = O.filtre('bas', 190, .7), b = O.filtre('bande', 480, .6), G = Array.from({ length: 9 }, () => [r() ** 1.6 * 2.8, .35 + .65 * r(), 1.6 + 3 * r()]); return O.finir(O.calcul(5.5, t => { const n = r() * 2 - 1; let e = 0; for (const [d, q, k] of G) if (t > d) e += q * Math.min(1, (t - d) / .05) * Math.exp(-(t - d) * k); return Math.tanh(2.4 * l(n) * e + b(n) * e * e * .16); })); }; return O.tampon([v(0), v(1)]); },
+    helico: () => coup(810, 7, () => { const l = O.filtre('bas', 420, .8), b = O.filtre('bande', 1300, .8); return (t, n) => { const u = t * 11.5 % 1, e = Math.exp(-u * 7), g = Math.sin(Math.PI * t / 7) ** 2; return g * Math.tanh(l(n) * e * 3 + b(n) * e * .5 + .3 * Math.sin(TAU * 23 * t) + .04 * Math.sin(TAU * 610 * t)); }; }),
+    tronconneuse: () => coup(820, 5, r => { const a = O.filtre('bande', 900, 1), b = O.filtre('bas', 2400, .7), v = lente(r, 11, 5); let p = 0; return (t, n) => { p = (p + (95 + 70 * v(t)) / O.sr) % 1; return b(a(Math.tanh(4 * O.scie(p, .01) + n * .8))) * Math.sin(Math.PI * t / 5) ** .7; }; }),
+    gong: () => O.tampon(O.finir(Float32Array.from(O.partiels(45, 6, [[1, 1, .55], [1.012, .6, .6, 1], [2.02, .5, 1], [2.74, .55, 1.5, 2], [4.1, .3, 2.4], [5.6, .2, 4]], .012)))),
+    // rame de métro sur viaduc : deux coups par essieu, le souffle passe d'une oreille à l'autre
+    metro: () => { const r = O.hasard(830), v = c => { const l = O.filtre('bas', 520, .7), b = O.filtre('bande', 1500, .7), m = O.filtre('bande', 260, 3); return O.finir(O.calcul(6.5, t => { const n = r() * 2 - 1, g = Math.exp(-(((t - (c ? 3.6 : 2.8)) / 1.35) ** 2)), u = t * 1.7 % 1, e = Math.exp(-u * 26) + (u > .17 ? .8 * Math.exp(-(u - .17) * 26) : 0); return g * Math.tanh(l(n) * 1.3 + b(n) * .28 + m(n) * e * 4); })); }; return O.tampon([v(0), v(1)]); },
+  });
+  const frapper = nom => O.cher('s:' + nom, () => ['clameur', 'applaudir', 'explosion', 'ohhh', 'ouais', 'tonnerre', 'helico', 'tronconneuse', 'metro'].includes(nom) ? O.alleger(FRAPPES[nom]) : FRAPPES[nom]());
 
   /* ---------- briques d'effets ---------- */
   function sortieDe(o) { const d = o.dst || N.menusSec; if (!o.pan) return d; const p = x.createStereoPanner(); p.pan.value = borne(o.pan, -1, 1); p.connect(d); if (d === N.jeu) p.connect(N.jeuEnv); return p; }
@@ -332,15 +396,18 @@ const Son = (() => {
   const accordI = (inst, notes, o) => notes.forEach((m, i) => noteI(inst, m, { ...o, t: (o.t ?? maintenant()) + i * (o.roule || 0) }));
   function creuser(force, duree) { const g = N.musique.gain, t = maintenant(); g.cancelScheduledValues(t); g.setTargetAtTime(force, t, .03); g.setTargetAtTime(1, t + duree, .35); }
   const monde = () => typeof Decor !== 'undefined' && Decor.public ? Decor.public.proche : .6; // 0..1 : public autour de la caméra (decor/gens.js)
-  function foule(f, applaudir) { const k = { stade: .5, tokyo: .24, boue: .32, canyon: .2, touge: .14 }[theme]; if (!amb || !k) return; f *= .55 + .7 * monde(); tFoule = maintenant(); reactionFoule = Math.max(reactionFoule, f); const v = f * k; if (theme === 'boue') sonnailles(f); jouerTampon(frapper('clameur'), { v, taux: .94 + Math.random() * .14, dst: N.jeu, pan: (Math.random() - .5) * .5 }); if (applaudir) jouerTampon(frapper('applaudir'), { t: maintenant() + .3, v: v * .6, dst: N.jeu }); }
+  function foule(f, applaudir) { const k = { stade: .5, tokyo: .24, boue: .32, canyon: .2, touge: .14 }[theme]; if (!amb || !k) return; f *= .55 + .7 * monde(); tFoule = maintenant(); reactionFoule = Math.max(reactionFoule, f); const v = f * k; if (theme === 'boue') sonnailles(f); jouerTampon(frapper('clameur'), { v, taux: .94 + Math.random() * .14, dst: N.jeu, pan: (Math.random() - .5) * .5 }); if (f > .45 && Math.random() < .6) jouerTampon(frapper('siffler'), { t: maintenant() + .2 + Math.random() * .7, v: v * .16, taux: .85 + Math.random() * .3, pan: Math.random() * 1.4 - .7, dst: N.jeu }); if (applaudir) jouerTampon(frapper('applaudir'), { t: maintenant() + .3, v: v * .6, dst: N.jeu }); }
 
+  // La foule retient son souffle devant un gros choc, ou siffle d'admiration
+  function soupirer(f) { const k = { stade: .42, tokyo: .24, boue: .28, canyon: .18, touge: .14 }[theme]; if (!amb || !k || maintenant() - tOh < 3) return; tOh = maintenant(); jouerTampon(frapper('ohhh'), { t: tOh + .12, v: f * k * (.4 + .8 * monde()), taux: .94 + Math.random() * .12, pan: (Math.random() - .5) * .5, dst: N.jeu }); }
+  let tOh = -9;
   // Supporters de rallye : cloches secouées et corne de brume
   function sonnailles(f, t = maintenant()) { const p = Math.random() * 1.2 - .6, n = 5 + Math.round(f * 9); for (let k = 0; k < n; k++) jouerTampon(frapper('sonnaille'), { t: t + .1 + k * .105 + Math.random() * .03, v: .05 * f * (k % 2 ? .6 : 1), taux: [.78, 1, 1.22][k % 3] * (.98 + Math.random() * .04), pan: p + (k % 3 - 1) * .3, fc: 5200, dst: N.jeu }); if (f > .55) corne(t + .35, .05 * f, -p); }
   function corne(t, v, pan) { for (const [f, d] of [[311, 0], [370, .02], [466, .03]]) ton({ t: t + d, f: f * .97, f2: f, df: .08, d: .22, tenue: .55, v: v * .4, type: 'sawtooth', a: .04, pan, dst: N.jeu }); }
 
   /* ---------- effets nommés ---------- */
   const EFFETS = {
-    survol(t) { noteI('pince', gamme(7, 72), { t, d: .02, r: .03, v: .13 }); ton({ t, f: 2600, d: .025, v: .025 }); },
+    survol(t) { noteI('pince', gamme(7, 72), { t, d: .02, r: .03, v: .115 + Math.random() * .03 }); ton({ t, f: 2450 + Math.random() * 300, d: .025, v: .025 }); },
     valider(t) { ton({ t, f: 150, f2: 70, d: .1, v: .3 }); noteI('pince', gamme(5), { t, d: .05, v: .26 }); noteI('pince', gamme(8), { t: t + .06, d: .14, v: .32 }); noteI('duo', gamme(8), { t: t + .06, d: .05, v: .07, r: .06 }); souffle({ t, f: 5200, f2: 9000, d: .06, v: .05 }); },
     retour(t) { noteI('pince', gamme(7), { t, d: .04, v: .22 }); noteI('pince', gamme(4), { t: t + .06, d: .1, v: .24 }); ton({ t, f: 120, f2: 60, d: .08, v: .18 }); },
     erreur(t) { for (const k of [0, .11]) { ton({ t: t + k, f: 138, d: .07, v: .13, type: 'sawtooth', tenue: .03 }); ton({ t: t + k, f: 146, d: .07, v: .13, type: 'square', tenue: .03 }); } },
@@ -382,7 +449,10 @@ const Son = (() => {
     frole(t, { force = .5, gros = 0, pan = 0 }) { const f = borne(force); souffle({ t, f: gros ? 900 : 1700, f2: gros ? 260 : 620, q: .5, a: .05, d: .2 + .16 * gros, v: .4 + .8 * f, pan, dst: N.jeu }); if (gros) souffle({ t, f: 210, f2: 90, type: 'lowpass', a: .05, d: .24, v: 1.1 * f, pan, dst: N.jeu }); },
     choc(t, { force = .5, pan = 0, type = matiereProche() }) {
       const f = borne(force), k = f < .3 ? 'chocLeger' : f < .65 ? 'chocMoyen' : 'chocLourd', m = MATIERES[type] || 'metal', J = (n, v, taux) => jouerTampon(frapper(n), { t, v: v * (.16 + .5 * f), taux: taux * (.92 + Math.random() * .16), pan, dst: N.jeu }), h = Math.random() * 2 | 0;
-      if (m === 'bois') { J('chocBois' + h, 1.15, 1.15 - .3 * f); if (f > .4) J(k + h, .4, .9); } else if (m === 'pierre') { J('chocPierre', 1.2, 1.15 - .3 * f); J(k + h, .5, 1); } else if (m === 'pneus') { J('chocPneus', 1.3, 1.1 - .2 * f); if (f > .5) J('chocLeger' + h, .5, .8); } else { J(k + h, 1, 1); if (m === 'tole') J('chocTole', .75, type === 'baril' ? 1.9 : 1.1 - .2 * f); } if (f > .5) { creuser(.55, .12); if (theme === 'canyon') souffle({ t, f: 1400, f2: 300, d: .7, v: .2, dst: N.jeu }); } if (f > .7) foule(.7); },
+      if (m === 'bois') { J('chocBois' + h, 1.15, 1.15 - .3 * f); if (f > .4) J(k + h, .4, .9); } else if (m === 'pierre') { J('chocPierre', 1.2, 1.15 - .3 * f); J(k + h, .5, 1); } else if (m === 'pneus') { J('chocPneus', 1.3, 1.1 - .2 * f); if (f > .5) J('chocLeger' + h, .5, .8); } else { J(k + h, 1, 1); if (m === 'tole') J('chocTole', .75, type === 'baril' ? 1.9 : 1.1 - .2 * f); } if (f > .5) { creuser(.55, .12); if (theme === 'canyon') souffle({ t, f: 1400, f2: 300, d: .7, v: .2, dst: N.jeu }); } if (f > .62) { if (m === 'metal' || m === 'tole') J('verre', .5, 1.05); J('debris', .55, 1); ton({ t, f: 64, f2: 31, d: .3, v: .3 * f, pan, dst: N.jeu }); } if (f > .55) soupirer(f); },
+    departBon(t) { noteI('vibra', gamme(7), { t, d: .12, v: .24, dst: N.jeu }); noteI('vibra', gamme(9), { t: t + .07, d: .2, v: .26, dst: N.jeu }); foule(.4); },
+    // on passe sous une passerelle ou un pylône : l'air se referme puis se rouvre
+    sousPont(t, { force = .5 }) { const f = borne(force); souffle({ t, f: 1100, f2: 320, q: .6, a: .05, d: .16, v: .3 * f, dst: N.jeu }); ton({ t, f: 78, f2: 52, d: .14, v: .12 * f, dst: N.jeu }); },
     turbo(t) { souffle({ t, f: 350, f2: 5200, q: .9, d: .8, a: .12, v: .3, dst: N.jeu }); ton({ t, f: 70, f2: 38, d: .5, v: .4, dst: N.jeu }); const r = racine(48); for (const d of [0, 12]) ton({ t, f: O.hz(r + d), f2: O.hz(r + d + 12), df: .45, d: .5, v: .055, type: 'sawtooth', a: .02, dst: N.jeu }); jouerTampon(frapper('soupape'), { t: t + .75, v: .07, dst: N.jeu }); },
     feuArtifice(t) { const pan = (Math.random() - .5) * 1.4, m = .55 + Math.random() * .3; ton({ t, f: 700, f2: 2300, df: m, d: .2, tenue: m - .15, a: .1, v: .03, pan, dst: N.jeu }); souffle({ t, f: 900, f2: 3000, q: 3, a: m - .1, d: .12, v: .05, pan, dst: N.jeu }); jouerTampon(frapper('explosion'), { t: t + m, v: .34, taux: .8 + Math.random() * .5, pan, dst: N.jeu }); },
     deblocage(t) { creuser(.35, 1.8); jouerTampon(frapper('levier'), { t, v: .4, taux: .8 }); jouerTampon(frapper('chocLeger1'), { t: t + .12, v: .16, taux: .8 }); souffle({ t: t + .15, f: 300, f2: 5000, a: .3, d: .1, v: .14 }); const r = racine(60), u = t + .5; accordI('choeur', [r, r + 7, r + 11, r + 14], { t: u, d: 1.1, v: .1, a: .05, r: .5 }); accordI('vibra', [r + 12, r + 14, r + 19, r + 23, r + 26], { t: u, d: .7, v: .16, roule: .07 }); accordI('scies', [r - 12, r + 4], { t: u, d: .9, v: .07, r: .4 }); jouerTampon(frapper('scintille'), { t: u, v: .16 }); jouerTampon(O.frappe('kElec'), { t: u, v: .5, taux: .8 }); },
@@ -419,7 +489,7 @@ const Son = (() => {
     return true;
   }
 
-  const ECART = { palier: .1, banque: .3, cassure: .3, gue: .25, plouf: .25, reception: .12, frole: .16, envol: .3, survol: .035, xp: .03, choc: .13, turbo: .7, depassement: .4, feuArtifice: .05 };
+  const ECART = { palier: .1, banque: .3, cassure: .3, gue: .25, plouf: .25, reception: .12, frole: .16, envol: .3, sousPont: .25, survol: .035, xp: .03, choc: .13, turbo: .7, depassement: .4, feuArtifice: .05 };
   const LIMITES = { force: [0, 1], pan: [-1, 1], n: [0, 20], rang: [0, 3], gros: [0, 1] };
   function jouer(nom, options) {
     if (!x || !EFFETS[nom] || cache || !horsLigne && x.state !== 'running' && performance.now() - tReveil > 1500) return; const o = { ...options }; for (const k in LIMITES) if (o[k] !== undefined) { if (Number.isFinite(o[k])) o[k] = borne(o[k], ...LIMITES[k]); else delete o[k]; }
@@ -429,7 +499,7 @@ const Son = (() => {
   }
 
   /* ---------- ambiance et conduite ---------- */
-  const AMBIANCES = { stade: [['foule', .31]], tokyo: [['pluie', .18], ['ville', .18]], touge: [['grillons', .075]], canyon: [['desert', .22]], boue: [['foret', .15], ['torrent', .05]], neige: [['ville', .17]], nuit: [['desert', .13]] }; // neige et nuit : l'hiver, sans pluie ni grillons
+  const AMBIANCES = { stade: [['foule', .31]], tokyo: [['pluie', .18], ['ville', .18]], touge: [['grillons', .075]], canyon: [['desert', .22]], boue: [['foret', .15], ['torrent', .05]], neige: [['ville', .17]], nuit: [['desert', .13]], garage: [['atelier', .2]] }; // neige et nuit : l'hiver, sans pluie ni grillons
   const hiver = () => typeof Saison !== 'undefined' && Saison.actuelle === 'hiver';
   /* Une boucle qui ne tourne que lorsqu'on l'entend : même muette, une source coûte du calcul.
      Si sa matière n'est pas encore calculée, elle entre dès qu'elle est prête. */
@@ -444,15 +514,40 @@ const Son = (() => {
   }
   function changerTheme(th) {
     theme = MOTEURS[th] ? th : 'stade'; for (const v of voix) v.fermer(); voix = []; lieu(theme); const t = maintenant();
-    demander('m:' + theme); suivis.clear(); if (amb) for (const a of amb) a.l.fermer(); amb = (AMBIANCES[hiver() && theme === 'tokyo' ? 'neige' : hiver() && theme === 'touge' ? 'nuit' : theme]).map(([n, v]) => ({ l: new Lit(n, N.ambiance), v }));
+    demander('m:' + theme); suivis.clear(); couvert = 0; ambiancer();
     prochainEvt = t + 3; if (!conduite) monterConduite();
   }
-  const DUR = ['vent', 'roul', 'cris', 'gomme', 'grav', 'gerbe', 'racle', 'crampons', 'neige', 'autre', 'autreG'], MOU = ['succion', 'eclabousse', 'gue', 'caillasse'], LITS = [...DUR, ...MOU];
+  // Ambiance du lieu, ou celle du garage. `pres` : public proche, entendu seulement devant les gradins et les grappes de spectateurs
+  function ambiancer() {
+    if (amb) for (const a of amb) a.l.fermer(); const L = auGarage ? AMBIANCES.garage : [...AMBIANCES[hiver() && theme === 'tokyo' ? 'neige' : hiver() && theme === 'touge' ? 'nuit' : theme], ['gradins', { stade: .26, tokyo: .15, touge: .12, canyon: .13, boue: .17 }[theme], 1]];
+    amb = L.map(([n, v, pres]) => ({ l: new Lit(n, N.ambiance), v, pres, n }));
+  }
+  let auGarage = false, vitrine = null, tCourse = -99, couvert = 0, sous = null, joint = 0;
+  /* Ce que dit le circuit autour du joueur : dans = 0..1 sous un long toit, vib = -1, 0 ou 1 (côté du vibreur), mur = 0..1 (proximité d'un bord) */
+  function autour(T, v, V, t) {
+    const R = { dans: 0, vib: 0, mur: 0, cote: 0 }; if (!T || !Number.isFinite(v.idx) || !T.N) return R; const i = v.idx, off = Number.isFinite(v.off) ? v.off : 0, hw = T.hw || 7.5; let pont = null;
+    for (const k in T.toits || {}) { const [a, b] = T.toits[k], d = ((i - a) % T.N + T.N) % T.N, l = b - a; if (l > 14) { if (d <= l) R.dans = Math.max(R.dans, monter(0, 9, Math.min(d, l - d))); } else if (d <= l + 2) pont = k; }
+    if (pont && pont !== sous && V > 14 && (v.alt || 0) < 3) jouer('sousPont', { force: borne(V / 55) }); sous = pont;
+    R.cote = Math.sign(off); R.mur = v.alt > 1 ? 0 : monter(hw - 4.4, hw - 1.3, Math.abs(off)); if (theme === 'stade' && !v.air && Math.abs(off) > hw - 1.75 && Math.abs(T.K?.[i] || 0) > .012) R.vib = R.cote; // les roues mordent le bord intérieur
+    // Tokyo : dalles de béton, un joint tous les 24 m, l'avant puis l'arrière
+    if (theme === 'tokyo' && !v.air) { const q = Math.floor(i / 24); if (q !== joint) { joint = q; if (V > 6) for (const [d, a] of [[0, 1], [2.65 / V, .8]]) jouerTampon(frapper('tasBloc0'), { t: t + d, v: a * .13 * borne(V / 35), taux: .8 + Math.random() * .08, dst: N.effets }); } }
+    return R;
+  }
+  /* Garage : on change de voiture, elle démarre, prend deux coups de gaz et se tait. Un vrai moteur du jeu, conduit par une petite partition. */
+  function exposer(th) { finVitrine(); vitrine = { t: -.15, th, v: null, dem: false }; }
+  function finVitrine() { if (vitrine?.v) { vitrine.v.audible = false; vitrine.v.couper(); vitrine.v.id = null; } vitrine = null; }
+  function jouerVitrine(dt, t) {
+    const q = vitrine; if (!q || pause) return; q.t += dt; if (!q.v) { if (q.t < 0 || !demander('m:' + q.th)) return; if (!q.dem) { q.dem = true; q.t = 0; jouerTampon(frapper('demarreur'), { t, v: .2, taux: DEMARREUR[q.th], dst: N.moteurs }); return; } if (q.t < .55) return; let v = voix.find(v => v.moi && v.th === q.th); if (!v) { v = new Voix(q.th, true); voix.push(v); } v.raz(); v.id = 'vitrine'; v.libre = false; v.audible = true; v.regime = v.M.ralenti * .6; q.v = v; }
+    const u = q.t - .55, coup = (a, d, h) => u > a && u < a + d ? h : 0, j = Math.max(.12, coup(.06, .2, .4), coup(1, .32, .72), coup(1.75, .5, .95)); if (u > 4.2) return finVitrine();
+    q.v.maj({ vf: 0, vl: 0, gaz: j > .12 ? 1 : 0, depart: j }, dt, { g: .46 * (1 - monter(2.9, 4.1, u)), pan: 0, doppler: 1, cockpit: false, sourd: 1 });
+  }
+  const DEMARREUR = { stade: 1.5, tokyo: 1.05, touge: 1.18, canyon: .9, boue: .72 };
+  const DUR = ['vibreur', 'bord', 'plaq', 'toit', 'vent', 'roul', 'cris', 'gomme', 'grav', 'gerbe', 'racle', 'crampons', 'neige', 'autre', 'autreG'], MOU = ['succion', 'eclabousse', 'gue', 'caillasse'], LITS = [...DUR, ...MOU];
   function monterConduite() {
     const c = conduite = {}; c.ventF = biquad('lowpass', 500, .7, N.effets); c.vent = new Lit('vent', c.ventF); c.roulF = biquad('lowpass', 900, .5, N.effets); c.roul = new Lit('roulement', c.roulF);
     c.pan = x.createStereoPanner(); c.pan.connect(N.effets); c.pan.connect(N.jeuEnv); c.crisF = biquad('lowpass', 9000, .6, c.pan); c.cris = new Lit('crissement', c.crisF); for (const [k, n] of [['gomme'], ['grav', 'gravier'], ['racle']]) c[k] = new Lit(n || k, c.pan);
     c.autreP = x.createStereoPanner(); c.autreP.connect(biquad('lowpass', 4200, .5, N.effets)); c.autre = new Lit('crissement', c.autreP); c.autreG = new Lit('gravier', c.autreP);
-    for (const k of ['gerbe', 'crampons', 'neige', ...MOU]) c[k] = new Lit(k, N.effets);
+    c.vibP = x.createStereoPanner(); c.vibP.connect(N.effets); c.vibreur = new Lit('vibreur', c.vibP); c.bord = new Lit('bord', c.vibP); c.plaq = new Lit('plaquettes', N.effets); c.toit = new Lit('pluieToit', N.effets); for (const k of ['gerbe', 'crampons', 'neige', ...MOU]) c[k] = new Lit(k, N.effets);
   }
   // Petits événements lointains, au hasard
   const LOINTAINS = {
@@ -464,6 +559,11 @@ const Son = (() => {
     boue: [() => { const t = maintenant(), p = Math.random() * 1.6 - .8; let u = 0; for (let k = 0; k < 6; k++) { const f = 1700 + Math.random() * 1300, d = .07 + Math.random() * .1; ton({ t: t + u, f, f2: f * (.8 + Math.random() * .5), df: d, d: .06, tenue: d * .7, v: .016, a: .012, pan: p, dst: N.jeu }); u += d + .05 + Math.random() * .06; } }, () => { const t = maintenant(), p = Math.random() * 1.6 - .8; for (let k = 0; k < 3; k++) for (const [d, f] of [[0, 698], [.3, 554]]) ton({ t: t + k * 1.1 + d, f, d: .16, tenue: .1, v: .02, a: .02, pan: p, dst: N.jeu }); }, () => jouerTampon(frapper('pivert'), { v: .07, pan: -.6, fc: 3000, dst: N.jeu }),
       () => { const t = maintenant(); for (let k = 0; k < 3; k++) souffle({ t: t + k * .42, f: 1250, f2: 900, q: 5, a: .03, d: .2, v: .045, pan: .7, dst: N.jeu }); }, () => { const t = maintenant(); for (let k = 0; k < 7; k++) jouerTampon(frapper('goutte'), { t: t + Math.random() * 2.4, v: .02 + Math.random() * .04, taux: .7 + Math.random() * .9, pan: Math.random() * 1.6 - .8, dst: N.jeu }); }, () => sonnailles(.4), () => corne(maintenant(), .02, .6), () => foule(.3)],
   };
+
+  const loin = (nom, v, o = {}) => () => { if (demander('s:' + nom)) jouerTampon(frapper(nom), { v, taux: .92 + Math.random() * .16, pan: Math.random() * 1.4 - .7, dst: N.jeu, ...o }); };
+  LOINTAINS.stade.push(loin('helico', .1), loin('siffler', .035), loin('ouais', .1, { fc: 3000 })); LOINTAINS.tokyo.push(() => (hiver() ? loin('metro', .13) : loin('tonnerre', .3, { pan: 0 }))(), loin('metro', .15, { pan: 0 }));
+  LOINTAINS.touge.push(loin('gong', .09), loin('tonnerre', .07, { fc: 260, pan: 0 })); LOINTAINS.canyon.push(loin('helico', .05, { fc: 900 })); LOINTAINS.boue.push(loin('tronconneuse', .035, { fc: 2200 }));
+  LOINTAINS.garage = [loin('visseuse', .07), loin('visseuse', .05, { taux: .8 }), loin('outil', .05), loin('outil', .035, { taux: 1.4 }), loin('cliquet', .09, { taux: .75 }), loin('purge', .04)];
 
   function taire() { for (const v of voix) v.couper(); if (conduite) for (const k of LITS) conduite[k].regler(0, .1); finTension(); if (N.ambiance) viser(N.ambiance.gain, 0, .5); }
 
@@ -519,14 +619,15 @@ const Son = (() => {
     if (!x || !e) return; if (!horsLigne && x.state !== 'running') { derniere = performance.now(); return; } // contexte suspendu : rien ne s'empile, rien n'éclate au retour
     derniere = horsLigne ? 0 : performance.now(); const tension = borne(e.tension); Music.tension = Math.max(tension, elan); if (e.course) Music.final = !!e.final; acc += borne(e.dt, 0, .25);
     if (acc < (allege.oui ? .024 : .011)) { for (const v of e.voitures || []) if (v.bump > 1 || v.choc > 0) { const r = recus.get(v.id) || recus.set(v.id, { bump: 0, choc: 0 }).get(v.id); r.bump = Math.max(r.bump, v.bump || 0); r.choc = Math.max(r.choc, v.choc || 0); } return; } const dt = Math.min(.1, acc); acc = 0;
-    const th = MOTEURS[e.theme] ? e.theme : 'stade'; if (th !== theme) changerTheme(th);
-    const t = maintenant(), L = (e.voitures || []).map(v => { const r = recus.get(v.id); const o = { ...v, drift: angle(v), bump: Math.max(v.bump || 0, r?.bump || 0), choc: Math.max(v.choc || 0, r?.choc || 0) }; return borner(o); }), E = borner({ x: 0, y: 0, h: 0, ...(e.oreille || L.find(v => v.moi)) }), roule = !!e.course; recus.clear(); objets = e.objets || []; if (!roule) elan = 0;
-    if (!roule) { for (const v of voix) v.couper(); for (const k of LITS) conduite[k].regler(0, .12); finTension(); suivis.clear(); }
+    const th = MOTEURS[e.theme] ? e.theme : 'stade', gar = !e.course && Music.nom === 'garage', change = th !== theme; if (gar !== auGarage) { auGarage = gar; if (!gar) finVitrine(); if (!change) ambiancer(); } if (change) { vitrine = null; changerTheme(th); if (gar) exposer(th); }
+    const t = maintenant(), L = (e.voitures || []).map(v => { const r = recus.get(v.id); const o = { ...v, drift: angle(v), bump: Math.max(v.bump || 0, r?.bump || 0), choc: Math.max(v.choc || 0, r?.choc || 0) }; return borner(o); }), E = borner({ x: 0, y: 0, h: 0, ...(e.oreille || L.find(v => v.moi)) }), roule = !!e.course; if (roule) { if (maintenant() - tCourse > 4 && !horsLigne) { const m = L.find(v => v.moi); if (m && Math.abs(m.vf || 0) < 1) jouerTampon(frapper('demarreur'), { v: .13, taux: DEMARREUR[th], dst: N.moteurs }); } tCourse = maintenant(); } recus.clear(); objets = e.objets || []; if (!roule) elan = 0;
+    if (!roule) { for (const v of voix) if (v !== vitrine?.v) v.couper(); if (gar) jouerVitrine(dt, maintenant()); tunnel(0, maintenant()); for (const k of LITS) conduite[k].regler(0, .12); finTension(); suivis.clear(); }
     viser(N.ambiance.gain, pause ? .3 : roule ? 1 : .45, .6);
     if (typeof Decor !== 'undefined' && Decor.public && !Decor.public.reaction) Decor.public.reaction = (nom, f) => { if (amb && nom === 'drift' && f > .3 && maintenant() - tFoule > 3) foule(f * .7, f > .75); }; // un beau dérapage devant le public
+    const pres = monde(); if (!roule) couvert = 0;
     const mv = allege.oui ? .72 : 1; // boucles sur une seule voie : elles s'ajoutent dans les deux oreilles
-    reactionFoule *= Math.exp(-dt * .45); amb.forEach(a => a.l.regler(a.v * mv * (th === 'stade' ? .75 + .5 * tension + reactionFoule * .9 : 1) * (E.cockpit ? .6 : 1) * (roule ? 1 - .5 * borne((moiAvant - 8) / 40) : 1), .25)); // à grande vitesse, le vent couvre le lieu
-    if (t > prochainEvt && !pause) { const l = LOINTAINS[th]; l[Math.random() * l.length | 0](); prochainEvt = t + 5 + Math.random() * 9; }
+    reactionFoule *= Math.exp(-dt * .45); amb.forEach(a => a.l.regler(a.v * mv * (1 - .85 * couvert) * (a.pres ? (roule ? pres ** 1.5 * (.8 + .6 * reactionFoule) : 0) : a.n === 'foule' ? .5 + .35 * pres + .5 * tension + reactionFoule * .9 : 1) * (E.cockpit ? .6 : 1) * (roule ? 1 - .5 * borne((moiAvant - 8) / 40) : 1), .25)); // à grande vitesse, le vent couvre le lieu
+    if (t > prochainEvt && !pause) { const l = LOINTAINS[gar ? 'garage' : th]; if (couvert < .3) l[Math.random() * l.length | 0](); prochainEvt = t + (gar ? 3 : 5) + Math.random() * 9; }
     if (!roule) { oreille.pret = false; moiAvant = 0; return; }
 
     // vitesse de l'oreille, pour l'effet Doppler
@@ -555,16 +656,22 @@ const Son = (() => {
     for (const q of voix) if (!vus.has(q)) q.couper(); if (avant.size > 80) avant.clear();
 
     // pneus, vent, route : ce que vit la voiture du joueur (ou la plus rapide des deux)
-    let V = 0, Vsol = 0, glisse = 0, bump = 0, combo = 0, gl = 0, long = 0, boue = 0, eau = 0, vase = 0, haut = 0, danger = 0, multi = 0; elan = 0;
+    let V = 0, Vsol = 0, glisse = 0, bump = 0, combo = 0, gl = 0, long = 0, serre = 0, vib = 0, mur = 0, cote = 0, dans = 0, boue = 0, eau = 0, vase = 0, haut = 0, danger = 0, multi = 0; elan = 0;
     for (const v of moi) {
       if (v.mort) continue; const S = v.suivi, a = Math.hypot(v.vf || 0, v.vl || 0), terre = 1 - v.envol, lat = monter(2.2, 11, Math.abs(v.vl || 0)), pat = v.gaz > .8 && a > .4 && a < 10 ? .45 * (1 - a / 10) : v.gaz < -.7 && a > 14 ? .22 : 0; V = Math.max(V, a); haut = Math.max(haut, v.envol * borne(a / 25)); bump = Math.max(bump, v.bump || 0);
       let g = Math.max(v.drift || 0, lat, v.hb && a > 8 ? .7 : 0) * monter(3, 13, a) * terre; if (v.brule > .05 && v.sol !== 'boue') g = Math.max(g, .32 + .5 * v.brule); S.glisse = g > .25 ? S.glisse + dt : Math.max(0, S.glisse - dt * 3); const roue = v.gaz > .3 ? v.gaz * (1 - borne(a / 26)) : 0;
       if (v.sol === 'boue') { boue = Math.max(boue, monter(.5, 24, a) * .75 + .25 * g, roue * .7); vase = Math.max(vase, g, roue); } else if (v.sol === 'eau') eau = Math.max(eau, monter(1, 24, a) * (.85 + .15 * g), roue * .3); else { Vsol = Math.max(Vsol, a * terre); gl = Math.max(gl, g, pat * terre); if (Math.sign(v.vl || 0) * g !== 0 && Math.abs(g) > Math.abs(glisse)) glisse = Math.sign(v.vl) * g; long = Math.max(long, S.glisse); }
+      const A = autour(moi.indexOf(v) ? null : e.piste, v, a, t); dans = Math.max(dans, A.dans); if (A.mur > mur) { mur = A.mur; cote = A.cote; } if (A.vib) { vib = 1; cote = A.vib; }
+      if (terre > .5 && v.sol !== 'boue') { const f = v.gaz < -.2 && (v.vf || 0) > 1.5 ? borne(-v.gaz) : 0; serre = Math.max(serre, f); S.serre = f > .3 && a > 12 ? S.serre + dt || dt : f > .3 ? S.serre || 0 : (S.serre > .5 && th === 'boue' && jouerTampon(frapper('purge'), { t, v: .09, dst: N.effets }), 0); } if (v.hb && !S.hb && a > 3) jouerTampon(frapper('cliquet'), { t, v: E.cockpit ? .2 : .1, dst: N.effets }); S.hb = !!v.hb;
+      if (th === 'tokyo' && !hiver() && !v.air && a > 14 && dans < .2 && Math.random() < dt * a * .009) jouerTampon(frapper('gerbeEau'), { t, v: .035 + .06 * Math.random() * borne(a / 45), taux: 1.5 + Math.random() * .5, pan: Math.random() < .5 ? -.45 : .45, dst: N.effets }); // une flaque
       if (objets.length) froler(v, a, t, S); danger = Math.max(danger, compter(v, S, dt, t)); if (S.chaine) { multi = Math.max(multi, S.idx); elan = Math.max(elan, .4 + .6 * S.idx / 8); } else if (v.chaine === undefined || !v.chaine) combo = Math.max(combo, v.combo || 0);
       const id = 'pad' + v.id, p = avant.get(id); if (v.pad && !p) jouer('turbo'); avant.set(id, v.pad ? 1 : 0);
     }
     tendre(danger, t); moiAvant = V;
     const c = conduite, u = borne(V / 75), w = borne(Vsol / 75), ck = E.cockpit ? 1 : 0, froid = hiver(), piste = th === 'boue' ? [.03, froid ? .3 : .5, .1] : froid ? { stade: [.16, .16, .05], tokyo: [.2, .12, .22], touge: [.14, .18, 0], canyon: [.1, .3, 0] }[th] : { stade: [1, 0, 0], tokyo: [.6, 0, .85], touge: [1, .1, 0], canyon: [.3, .85, 0] }[th]; // [gomme qui crie, gravier, eau projetée]
+    couvert += (dans - couvert) * Math.min(1, dt * 14); tunnel(couvert, t); viser(N.revDst.gain, 1 - .55 * couvert, .1);
+    c.vibreur.regler(vib ? mv * .22 * monter(2, 14, V) * (ck ? 1.35 : 1) : 0, .025, borne(V / 16, .2, 4.5), .04); const pres2 = Math.max(mur, .5 * couvert); c.bord.regler(mv * .85 * pres2 * u ** 1.6 * (ck ? .55 : 1) * (th === 'boue' ? .6 : 1), .07, borne(V / 26, .35, 2.6), .06); viser(c.vibP.pan, borne(-cote * .5 * Math.max(vib, mur) * (1 - couvert * .5), -.6, .6), .08); // off > 0 : à gauche
+    c.plaq.regler(serre * (.075 + .09 * (1 - u)) * (ck ? 1.3 : 1), serre ? .04 : .05, { stade: 1.22, tokyo: 1, touge: 1.05, canyon: .92, boue: .74 }[th] * (.9 + .16 * w)); c.toit.regler(ck && th === 'tokyo' && !froid ? .22 * (1 - couvert) : 0, .1);
     c.neige.regler(froid ? .2 * monter(1.5, 22, Vsol) + .34 * gl : 0, .06, .72 + .45 * w + .2 * gl);
     c.vent.regler(mv * .36 * u ** 1.9 * (ck ? .75 : 1) + mv * .2 * haut * (ck ? .6 : 1), .08); viser(c.ventF.frequency, (260 + 3400 * u ** 1.5 + 900 * haut) * (ck ? .45 : 1), .1);
     c.roul.regler(mv * .2 * w ** .8 * (th === 'canyon' ? 1.35 : 1) * (ck ? 1.35 : 1), .06, .7 + .7 * u); viser(c.roulF.frequency, 260 + 1500 * u, .1);
@@ -602,7 +709,7 @@ const Son = (() => {
     const v = N, a = amb, c = conduite, L = voix; if (tens) for (const o of [tens.o, tens.p]) o.stop();
     v.av.disconnect(); v.clip.disconnect(); v.general.disconnect(); for (const q of L) for (const s of q.sources) try { s.stop(); } catch { /* pas commencée */ }
     for (const l of [...(a || []).map(q => q.l), ...(c ? LITS.map(k => c[k]) : [])]) l.arreter();
-    N = {}; voix = []; theme = null; amb = conduite = tens = null; const e = gain(1); Music.refaire(e); construire(); e.connect(N.musique); if (pause) Son.pause(true);
+    N = {}; voix = []; theme = null; amb = conduite = tens = vitrine = null; const e = gain(1); Music.refaire(e); construire(); e.connect(N.musique); if (pause) Son.pause(true);
   }
   // Repart d'un contexte neuf, avec la même musique
   function renaitre() { const m = Music.nom, c = x; x = null; c.onstatechange = null; c.close()?.catch?.(() => {}); attente = m; montre = { t: -1, fige: 0, essai: 0 }; reveiller(); }
@@ -610,18 +717,50 @@ const Son = (() => {
      Son.silencieux(true) : le son sort quand même. Depuis iOS 16.4 ; sans effet ailleurs. */
   let forcer = false; function seance() { try { if (typeof navigator !== 'undefined' && navigator.audioSession) navigator.audioSession.type = forcer ? 'playback' : 'ambient'; } catch { /* refusé */ } }
   /* Chantier : tout ce qui est long à calculer, par petits morceaux. Ce qui est demandé passe devant.
-     demander('m:touge') ou demander('b:vent') : vrai si c'est prêt, sinon c'est mis en tête de file. */
+     demander('m:touge') ou demander('b:vent') : vrai si c'est prêt, sinon c'est mis en tête de file.
+     Clés : m moteur, b boucle, s frappe, l lieu (réverbération), f et i batterie et instruments de la musique. */
   const faits = new Set(); let chantier = [], ouvrier = 0;
-  const taches = cle => { const [g, n] = cle.split(':'); return g === 'm' ? banque(n, true) : [() => g === 'b' ? boucle(n) : frapper(n)]; };
-  function demander(cle) { if (horsLigne || faits.has(cle)) return true; const i = chantier.findIndex(c => c.cle === cle); if (i < 0) chantier.unshift({ cle, T: taches(cle), presse: true }); else if (!chantier[i].presse) { const [c] = chantier.splice(i, 1); c.presse = true; chantier.unshift(c); } if (!ouvrier) ouvrier = setTimeout(travailler, 5); return false; }
+  const taches = cle => { const [g, n, m] = cle.split(':'); return g === 'm' ? banque(n, true) : [() => g === 'b' ? boucle(n) : g === 'l' ? salle(n) : g === 'f' ? O.frappe(n) : g === 'i' ? O.instrument(n, +m) : frapper(n)]; };
+  const lancerOuvrier = ms => { if (!ouvrier) ouvrier = setTimeout(travailler, ms); };
+  function demander(cle) { if (horsLigne || faits.has(cle)) return true; const i = chantier.findIndex(c => c.cle === cle); if (i < 0) { if (!enCours.has(cle)) chantier.unshift({ cle, T: taches(cle), presse: true }); } else if (!chantier[i].presse) { const [c] = chantier.splice(i, 1); c.presse = true; chantier.unshift(c); } if (atelier) distribuer(); else lancerOuvrier(5); return false; }
   function travailler() {
-    ouvrier = 0; const c = chantier[0]; if (!c || !x) return; if (!cache) { c.T.shift()?.(); if (!c.T.length) { faits.add(c.cle); chantier = chantier.filter(q => q !== c); } }
+    ouvrier = 0; if (atelier) return distribuer(); const c = chantier[0]; if (!c || !x) return; if (!cache) { c.T.shift()?.(); if (!c.T.length) { faits.add(c.cle); chantier = chantier.filter(q => q !== c); } }
     if (chantier.length) ouvrier = setTimeout(travailler, cache ? 400 : c.presse ? 12 : allege.oui ? 70 : 25);
+  }
+
+  /* Atelier : un Web Worker relit audio.js et music.js et fait ces calculs sur un autre coeur. La page ne reçoit que des tableaux finis.
+     Il ouvre dès le chargement et prépare le menu avant même le premier geste ; il ferme quand tout est prêt.
+     Sans réponse ou refusé : `atelier` reste nul et travailler() fait tout ici. */
+  const enCours = new Set(), avance = []; let atelier = null, lancee = 0;
+  const cles = () => { const L = [...Music.cles(), ...['vent', 'roulement', 'crissement', 'gomme', 'bruit', 'gravier', 'racle'].map(n => 'b:' + n), ...Object.keys(FRAPPES).map(n => 's:' + n)]; if (!allege.oui) L.push(...Object.keys(MOTEURS).map(n => 'm:' + n), ...Object.keys(BOUCLES).map(n => 'b:' + n), 'l:tunnel'); return [...new Set(L)]; };
+  function distribuer() { while (x && atelier && enCours.size < 2 && chantier.length) { const c = chantier.shift(); enCours.add(c.cle); atelier.w.postMessage({ k: 'fais', cle: c.cle, sr: x.sampleRate, leger: allege.oui, lancee }); } if (atelier && x && !allege.oui && !chantier.length && !enCours.size) { atelier.w.terminate(); atelier = null; ouvrirPlusTard = true; } }
+  let ouvrirPlusTard = false;
+  // une réverbération n'accepte que la cadence exacte du contexte : sinon elle est refaite ici
+  function ranger(P) { for (const { cle, voies, sr, regime } of P) if (!Music.memo[cle]) Music.reserve.set(cle, () => { if (sr !== x.sampleRate && /^(lieu|menus$|salle$)/.test(cle)) return null; const b = x.createBuffer(voies.length, voies[0].length, sr); voies.forEach((v, k) => b.copyToChannel(v, k)); return regime ? { buf: b, regime } : b; }); }
+  // Avant de brancher le contexte : ce que l'atelier a préparé pendant le chargement
+  let avanceFaite = [], legerRange = null;
+  function deballer() { avanceFaite = []; if (legerRange !== allege.oui) Music.reserve.clear(); legerRange = allege.oui; for (const m of avance) if (m.leger === allege.oui && !m.erreur) { ranger(m.P); avanceFaite.push(m.cle); } avance.length = 0; }
+  function recevoir(m) {
+    if (m.k !== 'fait') return; if (!x) { if (m.lancee === lancee) avance.push(m); return; } if (m.lancee !== lancee) return; enCours.delete(m.cle);
+    try { if (m.erreur) throw Error(m.erreur); ranger(m.P); faits.add(m.cle); } catch (e) { console.warn('atelier du son', e.message); perdre(m.cle); return; } distribuer();
+  }
+  // L'atelier est tombé : ce qu'il faisait revient dans la page
+  function perdre(cle) { try { atelier?.w.terminate(); } catch { /* déjà fermé */ } atelier = null; for (const c of new Set([...enCours, ...(cle ? [cle] : [])])) chantier.unshift({ cle: c, T: taches(c) }); enCours.clear(); if (x) lancerOuvrier(25); }
+  async function embaucher() {
+    if (usine || horsLigne || atelier || typeof Worker === 'undefined' || typeof document === 'undefined' || !ICI) return; const mus = document.querySelector('script[src*="music.js"]')?.src; if (!mus) return;
+    const essayer = (source, charge) => new Promise(ok => { let w, fini = false; const rendre = v => { if (fini) return; fini = true; clearTimeout(d); if (!v) try { w?.terminate(); } catch { /* déjà fermé */ } ok(v); }, d = setTimeout(() => rendre(null), 6000); try { w = new Worker(source); w.onerror = q => { q.preventDefault?.(); rendre(null); }; w.onmessage = q => { if (q.data.k === 'pret') rendre(w); }; w.postMessage({ k: 'debut', mus: charge }); } catch { rendre(null); } });
+    // comme l'équipe des IA : le fichier du site, un petit script qui le charge, ou tout le code recopié
+    const bout = L => URL.createObjectURL(new Blob(L, { type: 'text/javascript' })); let w = await essayer(ICI, mus);
+    if (!w) try { const u = bout([`importScripts(${JSON.stringify(ICI)})`]); w = await essayer(u, mus); URL.revokeObjectURL(u); } catch { /* refusé */ }
+    if (!w) try { const L = await Promise.all([mus, ICI].map(a => fetch(a).then(r => { if (!r.ok) throw 0; return r.text(); }))), u = bout([L[0], '\n', L[1]]); w = await essayer(u, ''); URL.revokeObjectURL(u); } catch { /* refusé */ }
+    if (!w) return; atelier = { w }; w.onmessage = q => recevoir(q.data); w.onerror = q => { q.preventDefault?.(); perdre(); };
+    // pas encore de contexte : on prépare d'avance à 48 kHz. Un tampon porte sa propre cadence, il sera juste même si la carte son en a une autre.
+    if (!x) { allege.oui = allege.choix === 'auto' ? telephone() : allege.choix; w.postMessage({ k: 'avance', cles: ['l:salle', 'l:menus', 'l:menu', ...cles()], sr: 48000, leger: allege.oui, lancee }); } else distribuer();
   }
   // Sur téléphone, on ne prépare que ce qui sert partout ; chaque monde se calcule à l'entrée
   function prechauffer() {
-    chantier = []; faits.clear(); const L = [...['vent', 'roulement', 'crissement', 'gomme', 'bruit', 'gravier', 'racle'].map(n => 'b:' + n), ...Object.keys(FRAPPES).map(n => 's:' + n)]; if (!allege.oui) L.unshift(...Object.keys(MOTEURS).map(n => 'm:' + n)), L.push(...Object.keys(BOUCLES).map(n => 'b:' + n));
-    chantier = [...new Set(L)].map(cle => ({ cle, T: taches(cle) })); clearTimeout(ouvrier); ouvrier = setTimeout(travailler, 250);
+    faits.clear(); enCours.clear(); for (const c of avanceFaite) faits.add(c); avanceFaite = []; lancee++; atelier?.w.postMessage({ k: 'stop' });
+    chantier = cles().filter(c => !faits.has(c)).map(cle => ({ cle, T: taches(cle) })); clearTimeout(ouvrier); ouvrier = 0; if (atelier) distribuer(); else { lancerOuvrier(250); if (ouvrirPlusTard) { ouvrirPlusTard = false; embaucher(); } }
   }
 
   /* Déverrouillage : iOS n'accepte le son que depuis la fin d'un toucher, un clic ou une touche, et le coupe
@@ -639,9 +778,9 @@ const Son = (() => {
   function reveiller(ctx) {
     try {
       if (!x) {
-        if (ctx && typeof ctx.createGain !== 'function') ctx = null; horsLigne = !!ctx; tReveil = performance.now(); allege.oui = allege.choix === 'auto' ? !horsLigne && telephone() : allege.choix; NR = allege.oui ? 5 : 7;
+        if (ctx && typeof ctx.createGain !== 'function') ctx = null; horsLigne = !!ctx; tReveil = performance.now(); allege.oui = allege.choix === 'auto' ? !horsLigne && telephone() : allege.choix; NR = allege.oui ? 5 : 7; Music.delegue = horsLigne ? null : () => true; if (horsLigne) Music.reserve.clear(); else deballer();
         if (!horsLigne) seance(); x = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: allege.oui ? 'balanced' : 'interactive' }); O = Music.outils; const file = attente; attente = null;
-        N = {}; voix = []; theme = null; amb = conduite = tens = null; elan = 0; tBanque = tFoule = tTas = tTasAutre = tTasFoule = -9; palier = 0; acc = 0; avant.clear(); suivis.clear(); recus.clear(); for (const k in dernierSon) delete dernierSon[k];
+        N = {}; voix = []; theme = null; amb = conduite = tens = vitrine = null; auGarage = false; couvert = 0; sous = null; tCourse = tOh = -99; elan = 0; tBanque = tFoule = tTas = tTasAutre = tTasFoule = -9; palier = 0; acc = 0; avant.clear(); suivis.clear(); recus.clear(); for (const k in dernierSon) delete dernierSon[k];
         const e = gain(1); Music.brancher(x, e, !horsLigne, allege.oui); construire(); e.connect(N.musique); // Music fournit les outils, il faut donc le brancher avant de construire
         if (!horsLigne) { const c = x; c.onstatechange = () => { if (c === x && c.state !== 'running' && !cache) armer(); }; clearInterval(minuterie); minuterie = setInterval(veiller, 200); prechauffer(); }
         if (pause) Son.pause(true); if (file) Music.jouer(file);
@@ -654,6 +793,12 @@ const Son = (() => {
     if (oui === undefined) return allege.oui; allege.choix = oui === 'auto' || oui === null ? 'auto' : !!oui; const v = allege.choix === 'auto' ? telephone() : allege.choix;
     if (!x || horsLigne || v === allege.oui) { if (!x) allege.oui = v; return v; } renaitre(); return allege.oui;
   }
+  /* Dans le worker : calcule une clé et rend les tableaux nouveaux, avec leur nom de mémoire */
+  function fabriquer(cle, sr, leg) {
+    if (!x || x.sampleRate !== sr || allege.oui !== leg) { allege.oui = leg; NR = leg ? 5 : 7; O = Music.outils; x = { sampleRate: sr, createBuffer: (n, length, q) => { const V = Array.from({ length: n }, () => new Float32Array(length)); return { numberOfChannels: n, length, sampleRate: q, duration: length / q, getChannelData: k => V[k], copyToChannel: (a, k) => V[k].set(a), voies: V }; } }; Music.atelier(x, leg); }
+    const M = Music.memo; for (const k in M) delete M[k]; for (const f of taches(cle)) f(); return Object.entries(M).map(([k, v]) => { const b = v.buf || v; return { cle: k, voies: b.voies, sr: b.sampleRate, regime: v.regime || 0 }; });
+  }
+  if (typeof document !== 'undefined') setTimeout(embaucher, 0);
   let attente = null; // musique demandée avant le premier geste
 
   return {
@@ -669,8 +814,21 @@ const Son = (() => {
     pause(oui) { pause = !!oui; if (!x) return; const t = maintenant(); N.pauseF.frequency.cancelScheduledValues(t); N.pauseF.frequency.setTargetAtTime(pause ? 420 : 19000, t, pause ? .06 : .1); N.pauseG.gain.setTargetAtTime(pause ? .6 : 1, t, .08); },
     silence(oui) { cache = !!oui; if (!x) return; appliquer('general', cache ? .02 : .06); if (horsLigne) return; if (cache) setTimeout(() => cache && x?.suspend()?.catch?.(() => {}), 160); else { tReveil = performance.now(); armer(); deverrouiller(); } },
     get pret() { return !!x; }, get contexte() { return x; },
-    // pour les essais
+    // pour le worker et les essais
+    fabriquer, get atelier() { return { ouvert: !!atelier, enCours: enCours.size, faits: faits.size, avance: avance.length }; },
     soigner, get soins() { return soins; }, get sortie() { return N.av; }, get noeuds() { return { ...N, voix, conduite, amb }; }, empoisonner() { const s = x.createBufferSource(), b = x.createBuffer(1, 128, x.sampleRate); b.getChannelData(0).fill(NaN); s.buffer = b; s.connect(biquad('lowpass', 900, 1, N.moteurs)); s.start(); },
-    oublier() { clearInterval(minuterie); clearTimeout(ouvrier); ouvrier = 0; x = null; }, noms: Object.keys(EFFETS), matieres: () => Object.fromEntries(Object.keys(BOUCLES).map(n => [n, boucle(n)])), chantier: () => chantier.length, lits: () => LITS.filter(k => conduite?.[k].s), cout: () => { const r = {}, T = (n, f) => { const t = performance.now(); f(); r[n] = Math.round(performance.now() - t); }; for (const n in BOUCLES) T(n, () => boucle(n)); for (const n in FRAPPES) T(n, () => frapper(n)); for (const n in MOTEURS) T(n, () => banque(n)); for (const n in LIEUX) T('lieu ' + n, () => lieu(n)); return r; }, etat: () => voix.filter(v => !v.libre).map(v => ({ id: v.id, regime: Math.round(v.regime), rapport: v.rapport + 1, charge: v.charge, turbo: v.turbo })),
+    oublier() { finVitrine(); clearInterval(minuterie); clearTimeout(ouvrier); ouvrier = 0; x = null; }, noms: Object.keys(EFFETS), matieres: () => Object.fromEntries(Object.keys(BOUCLES).map(n => [n, boucle(n)])), chantier: () => chantier.length, lits: () => LITS.filter(k => conduite?.[k].s), cout: () => { const r = {}, T = (n, f) => { const t = performance.now(); f(); r[n] = Math.round(performance.now() - t); }; for (const n in BOUCLES) T(n, () => boucle(n)); for (const n in FRAPPES) T(n, () => frapper(n)); for (const n in MOTEURS) T(n, () => banque(n)); for (const n in LIEUX) T('lieu ' + n, () => lieu(n)); return r; }, etat: () => voix.filter(v => !v.libre).map(v => ({ id: v.id, regime: Math.round(v.regime), rapport: v.rapport + 1, charge: v.charge, turbo: v.turbo })),
   };
 })();
+
+/* ---------- dans le worker : voir « Atelier » ---------- */
+if (typeof document === 'undefined' && typeof importScripts === 'function') {
+  let file = [], tour = 0; const faire = m => { let r; try { const P = Son.fabriquer(m.cle, m.sr, m.leger); r = { k: 'fait', cle: m.cle, lancee: m.lancee, leger: m.leger, P }; } catch (e) { r = { k: 'fait', cle: m.cle, lancee: m.lancee, leger: m.leger, erreur: e.message || 'panne' }; } postMessage(r, r.P ? [...new Set(r.P.flatMap(p => p.voies.map(v => v.buffer)))] : []); };
+  // les calculs d'avance laissent toujours passer une demande de la page
+  const suite = () => { tour = 0; const m = file.shift(); if (m) faire(m); if (file.length) tour = setTimeout(suite, 0); };
+  onmessage = ({ data: m }) => {
+    if (m.k === 'debut') { if (m.mus && typeof Music === 'undefined') importScripts(m.mus); postMessage({ k: 'pret' }); }
+    else if (m.k === 'avance') { file = m.cles.map(cle => ({ ...m, cle })); if (!tour) tour = setTimeout(suite, 0); }
+    else if (m.k === 'stop') file = []; else if (m.k === 'fais') faire(m);
+  };
+}
