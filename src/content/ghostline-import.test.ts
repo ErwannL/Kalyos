@@ -1,111 +1,155 @@
 // @vitest-environment node
-// deploy/games/ghostline/import.mjs adapte au serveur une version du jeu faite sur claude.ai : ce test lance le vrai script sur
-// une copie du dossier du jeu, avec un petit artifact.
+// deploy/games/ghostline/import.mjs reprend une version du jeu, page et serveur, depuis le dépôt ErwannL/ghostline : ce test lance le
+// vrai script sur une copie du dossier du jeu, avec un petit dépôt.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-const THREE = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>';
+const BUILD = "9.9.0-0123456789";
+const COMMIT = "ee7ddec65fdcf5e969bf580968135a96268731a9";
+const LINK = '<a href="confidentialite.html">Données et confidentialité</a>';
 const page = (scripts: string) =>
-  `<!DOCTYPE html>\n<html lang="fr"><head><title>Ghostline</title>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Saira:wght@450;600&display=swap">\n<style>body{margin:0}</style></head><body><form id="nForm"><p id="nErr" role="alert"></p></form><footer id="aide" hidden></footer>${scripts}</body></html>`;
+  `<!DOCTYPE html>\n<html lang="fr" data-server="1" data-build="${BUILD}"><head><title>Ghostline</title><link rel="stylesheet" href="v/${BUILD}/lib/polices.css"></head><body>${LINK}<form>${LINK}</form>${scripts}</body></html>`;
+const SIM = `<script src="v/${BUILD}/sim.js"></script>`;
 
 let root: string;
-let artifact: string;
+let depot: string;
 const game = (f: string) => path.join(root, "jeux/ghostline", f);
 const write = (f: string, text: string) => {
-  mkdirSync(path.dirname(path.join(artifact, f)), { recursive: true });
-  writeFileSync(path.join(artifact, f), text);
+  mkdirSync(path.dirname(path.join(depot, f)), { recursive: true });
+  writeFileSync(path.join(depot, f), text);
 };
-const run = (...args: string[]) =>
-  spawnSync(process.execPath, [path.join(root, "deploy/games/ghostline/import.mjs"), artifact, "1798027915-7216", ...args], { encoding: "utf8" });
+// Comme build.py du dépôt : l'empreinte de chaque fichier servi, plus server.js et package.json
+const sign = () => {
+  const files = readdirSync(path.join(depot, "public"), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => path.relative(depot, path.join(f.parentPath, f.name)));
+  const fichiers = Object.fromEntries(["server.js", "package.json", ...files].map((f) => [f, createHash("sha256").update(readFileSync(path.join(depot, f))).digest("hex")]));
+  write("empreintes.json", JSON.stringify({ version: "9.9.0", build: BUILD, fichiers }));
+};
+const run = (commit = COMMIT) => spawnSync(process.execPath, [path.join(root, "deploy/games/ghostline/import.mjs"), depot, commit], { encoding: "utf8" });
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), "ghostline-import-"));
-  artifact = path.join(root, "artifact");
+  depot = path.join(root, "depot");
   cpSync("deploy/games/ghostline/import.mjs", path.join(root, "deploy/games/ghostline/import.mjs"));
-  cpSync("jeux/ghostline/public/lib", game("public/lib"), { recursive: true });
-  writeFileSync(game("package.json"), '{ "name": "ghostline", "version": "4.1.1" }\n');
+  mkdirSync(game("public"), { recursive: true });
+  writeFileSync(game("package.json"), '{ "name": "ghostline", "version": "9.6.0" }\n');
   writeFileSync(game("public/ancien.js"), "0;\n");
-  writeFileSync(game("public/confidentialite.html"), "page du serveur");
-  write("index.html", page(`${THREE}<script src="decor/kit.js"></script>`));
-  write("decor/kit.js", "const Kit = 1;\n");
+  write("package.json", '{ "name": "ghostline", "version": "9.9.0" }\n');
+  write("server.js", "'use strict';\n");
+  write("README.md", "# Ghostline\n");
+  write("maj.sh", "#!/bin/sh\n");
+  write("public/index.html", page(SIM));
+  write("public/sim.js", "const Sim = 1;\n");
+  write("public/confidentialite.html", '<p>Tes données. <a href="https://kalyos.example/confidentialite">Kalyos</a></p>');
+  write("public/lib/polices.css", "@font-face{unicode-range:U+4e00-9fff}\n");
+  sign();
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+const refused = (message: string) => {
+  const r = run();
+  expect(r.stderr).toContain(message);
+  expect(r.status).toBe(1);
+  expect(existsSync(game("public/ancien.js"))).toBe(true);
+  expect(existsSync(game("server.js"))).toBe(false);
+};
+
 describe("import.mjs", () => {
-  it("branche le mode serveur, remplace les CDN par lib/ et note la version", () => {
+  it("copie la page, le serveur et ses outils sans rien retoucher, et note le commit", () => {
     const r = run();
     expect(r.stderr).toBe("");
-    const html = readFileSync(game("public/index.html"), "utf8");
-    expect(html).toContain('<html lang="fr" data-server="1">');
-    expect(html).toContain('<link rel="stylesheet" href="lib/polices.css">');
-    expect(html.indexOf('href="lib/mobile.css"')).toBeGreaterThan(html.indexOf("</style>")); // après les styles de la page
-    expect(html).toContain('<script src="lib/three.min.js">');
-    expect(html).toContain('<link rel="icon" href="lib/icone.svg" type="image/svg+xml">');
-    expect(html).not.toContain("https://");
-    expect(existsSync(game("public/decor/kit.js"))).toBe(true);
-    expect(existsSync(game("public/lib/three.min.js"))).toBe(true);
+    for (const f of ["server.js", "package.json", "README.md", "maj.sh", "empreintes.json", "public/index.html", "public/sim.js", "public/confidentialite.html", "public/lib/polices.css"])
+      expect(readFileSync(game(f), "utf8")).toBe(readFileSync(path.join(depot, f), "utf8"));
     expect(existsSync(game("public/ancien.js"))).toBe(false);
-    expect(readFileSync(game("public/confidentialite.html"), "utf8")).toBe("page du serveur");
-    expect(html.match(/href="confidentialite\.html"/g)).toHaveLength(2); // formulaire du pseudo, accueil et réglages
-    expect(JSON.parse(readFileSync(game("package.json"), "utf8")).version).toBe("4.2.0");
-    expect(JSON.parse(readFileSync(game("SOURCE.json"), "utf8"))).toEqual({ artifact: "1798027915-7216", version: "4.2.0" });
+    expect(JSON.parse(readFileSync(game("SOURCE.json"), "utf8"))).toEqual({ depot: "ErwannL/ghostline", commit: COMMIT, version: "9.9.0" });
   });
 
-  it("signale les caractères japonais que lib/polices.css ne couvre pas, sans bloquer", () => {
-    write("decor/kit.js", 'const enseignes = ["夜の峠", "鱻"];\n');
-    const r = run();
-    expect(r.status).toBe(0);
-    expect(r.stderr).toContain("lib/polices.css : 鱻");
+  it("ne reprend pas un fichier du dépôt qui ne sert pas au jeu", () => {
+    write("notes.txt", "à moi");
+    expect(run().status).toBe(0);
+    expect(existsSync(game("notes.txt"))).toBe(false);
+  });
+
+  it("demande un commit entier", () => {
+    expect(run("ee7ddec").status).toBe(1);
+    expect(existsSync(game("public/ancien.js"))).toBe(true);
+  });
+
+  it("refuse un fichier modifié, manquant ou en trop par rapport à la version", () => {
+    write("server.js", "'use strict'; // changé\n");
+    refused("fichier différent de celui de la version : server.js");
+    sign();
+    rmSync(path.join(depot, "public/sim.js"));
+    refused("fichier manquant : public/sim.js");
+    write("public/sim.js", "const Sim = 1;\n");
+    write("public/oubli.js", "1;\n");
+    refused("fichier absent d'empreintes.json : public/oubli.js");
+  });
+
+  it("refuse une page et un serveur de versions différentes", () => {
+    write("package.json", '{ "name": "ghostline", "version": "9.8.0" }\n');
+    sign();
+    refused("n'ont pas la même version");
   });
 
   it.each([
-    ["une bibliothèque inconnue", page('<script src="https://cdn.jsdelivr.net/npm/cannon@0.6.2/build/cannon.min.js"></script>'), "bibliothèque inconnue"],
-    ["un fichier manquant", page(`${THREE}<script src="absent.js"></script>`), "absent : absent.js"],
-    ["un script dans la page", page(`${THREE}<script>alert(1)</script>`), "refusé par la CSP"],
-    ["une page sans polices connues", page(THREE).replace("Dela+Gothic+One", "Orbitron"), "police absente"],
+    ["une adresse extérieure", page('<script src="https://cdn.jsdelivr.net/npm/cannon@0.6.2/build/cannon.min.js"></script>'), "adresse extérieure"],
+    ["une adresse absolue", page(`<script src="/v/${BUILD}/sim.js"></script>`), "adresse absolue"],
+    ["un fichier manquant", page(`<script src="v/${BUILD}/absent.js"></script>`), "absent : v/"],
+    ["un script dans la page", page("<script>alert(1)</script>"), "refusé par la CSP"],
+    ["une page sans classement commun", page(SIM).replace(' data-server="1"', ""), "mode serveur"],
+    ["une page d'une autre version", page(SIM).replace(`data-build="${BUILD}"`, 'data-build="9.8.0-0"'), "empreinte de la version"],
+    ["une page sans lien vers la confidentialité", page(SIM).replaceAll(LINK, ""), "confidentialité absent"],
   ])("refuse %s sans rien écrire", (_, html, message) => {
-    write("index.html", html);
+    write("public/index.html", html);
+    sign();
+    refused(message);
+  });
+
+  it("refuse une version sans page de confidentialité", () => {
+    rmSync(path.join(depot, "public/confidentialite.html"));
+    sign();
+    refused("fichier manquant : public/confidentialite.html");
+  });
+
+  it("signale les caractères japonais que lib/polices.css ne couvre pas, sans bloquer", () => {
+    write("public/sim.js", 'const enseignes = ["夜の峠"];\n');
+    sign();
     const r = run();
-    expect(r.status).toBe(1);
-    expect(r.stderr).toContain(message);
-    expect(existsSync(game("public/ancien.js"))).toBe(true);
-    expect(existsSync(game("public/index.html"))).toBe(false);
-    expect(JSON.parse(readFileSync(game("package.json"), "utf8")).version).toBe("4.1.1");
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("lib/polices.css : の");
   });
 
-  it("refuse un artifact qui remplacerait la page de confidentialité", () => {
-    write("confidentialite.html", "autre");
-    expect(run().stderr).toContain("nom réservé");
-    expect(readFileSync(game("public/confidentialite.html"), "utf8")).toBe("page du serveur");
-  });
-
-  it("refuse un script que la CSP du serveur bloquerait", () => {
-    write("decor/route.js", 'const w = new Worker("w.js");\n');
-    expect(run().stderr).toContain("decor/route.js : « new Worker( »");
-  });
-
-  it("accepte les workers déjà relus d'equipe.js et de decor/kit.js, mais rien d'autre dans ces fichiers", () => {
-    write("decor/kit.js", "const w = new Worker(URL.createObjectURL(new Blob([code])));\n");
-    write("equipe.js", 'if (typeof document === "undefined") importScripts("sim.js"); else new Worker("equipe.js");\n');
+  it("accepte les workers et le lien direct déjà relus, pas un autre code interdit", () => {
+    write("public/equipe.js", 'if (typeof document === "undefined") importScripts("sim.js"); else new Worker("equipe.js");\n');
+    write("public/audio.js", 'if (typeof document === "undefined") importScripts("music.js"); else new Worker("audio.js");\n');
+    write("public/decor/kit.js", "const w = new Worker(URL.createObjectURL(new Blob([code])));\n");
+    write("public/reseau.js", "const w = new WebSocket(`wss://${location.host}/ws`);\n");
+    sign();
     expect(run().stderr).toBe("");
-    write("equipe.js", 'new Worker("equipe.js"); eval("1");\n');
-    expect(run().stderr).toContain("eval(");
+    writeFileSync(game("public/ancien.js"), "0;\n");
+    rmSync(game("server.js"));
+    for (const [f, code, found] of [
+      ["public/decor/kit.js", 'new WebSocket("wss://ailleurs.example/ws");\n', "new WebSocket("],
+      ["public/equipe.js", 'eval("1");\n', "eval("],
+      ["public/sim.js", 'fetch("https://ailleurs.example");\n', "fetch("],
+    ] as const) {
+      const old = existsSync(path.join(depot, f)) ? readFileSync(path.join(depot, f), "utf8") : "";
+      write(f, code);
+      sign();
+      refused(`${f} : « ${found}`);
+      write(f, old);
+    }
   });
 
-  it("accepte l'atelier du son relu d'audio.js, pas un autre code interdit dans ce fichier", () => {
-    write("audio.js", 'if (typeof document === "undefined") importScripts("music.js"); else new Worker("audio.js");\n');
-    expect(run().stderr).toBe("");
-    write("audio.js", 'new Worker("audio.js"); new WebSocket("wss://ailleurs.example/ws");\n');
-    expect(run().stderr).toContain("audio.js : « new WebSocket( »");
-  });
-
-  it("accepte le lien direct relu de reseau.js, pas celui d'un autre fichier", () => {
-    write("reseau.js", "const w = new WebSocket(`wss://${location.host}/ws`);\n");
-    expect(run().stderr).toBe("");
-    write("decor/kit.js", 'const w = new WebSocket("wss://ailleurs.example/ws");\n');
-    expect(run().stderr).toContain("decor/kit.js : « new WebSocket( »");
+  it("refuse une adresse absolue dans le code : le jeu est dans un sous-dossier", () => {
+    write("public/sim.js", "fetch('/api/info');\n");
+    sign();
+    refused("public/sim.js : adresse absolue");
   });
 });

@@ -116,7 +116,7 @@ const Menu = (() => {
     if (getComputedStyle(D).position !== 'absolute') return; const haut = Math.min(B.getBoundingClientRect().top, ...[...B.children].map(e => e.offsetTop - B.scrollTop + B.getBoundingClientRect().top));
     for (let k = 1; k < 5 && D.offsetTop + D.offsetHeight > haut - 4; k++) D.classList.add('t' + k);
   }
-  addEventListener('resize', () => { if (ecran === 'circuits') tasser(); }); document.fonts?.ready.then(() => { if (ecran === 'circuits') tasser(); });
+  const retailler = () => { if (ecran === 'circuits') tasser(); if (ecran) rentrer(); }; addEventListener('resize', retailler); document.fonts?.ready.then(retailler);
   function code(v) { v = v.trim().toLowerCase(); if (!/^[rncb][1-9]\d{0,3}$/.test(v)) { J.jouer('erreur'); $('eCode').textContent = 'Un code, c\'est r (stade), n (Tokyo), c (canyon) ou b (forêt), puis un numéro de 1 à 9999.'; return; } C.hasard[v[0]] = +v.slice(1); C.filtre = C.genre = 'tous'; C.monde = Circuits.fiche(v).monde; choisir(v, true); maj(true); }
   // Le décor 3D ne se charge que si le joueur s'arrête sur un circuit
   function choisir(id, force) {
@@ -371,18 +371,23 @@ const Menu = (() => {
   function agir(el, d) { const a = el.dataset.a; if (!a) return; const i = a.indexOf(':'), nom = i < 0 ? a : a.slice(0, i), v = i < 0 ? '' : a.slice(i + 1); if (el.getAttribute('aria-disabled')) { J.jouer('erreur'); return; } if (!['monde', 'genre', 'classe', 'cat', 'pong', 'opt'].includes(nom)) J.jouer(d && el.dataset.cyc !== undefined ? 'survol' : 'valider'); if (nom === 'opt') J.jouer('valider'); ACTIONS[nom](v, d || 1, el); }
 
   /* ---------- changement d'écran ---------- */
+  // Un pseudo de 16 lettres rétrécit pour tenir en entier, au lieu de finir par des points
+  function rentrer() {
+    const L = [...document.querySelectorAll('#ecran :is(.pilote .nom b,.ligne>span,.tab span,.amisL b,.amisPod b,.liste span,.choix .v b),#fiche .qui b')].filter(e => e.offsetParent); for (const e of L) if (e.style.fontSize) e.style.fontSize = '';
+    const M = L.map(e => [e, e.clientWidth, e.scrollWidth]).filter(x => x[1] > 0 && x[2] > x[1]).map(x => [...x, parseFloat(getComputedStyle(x[0]).fontSize)]); for (const [e, l, v, t] of M) e.style.fontSize = Math.max(8, Math.floor(t * l / v * 9.7) / 10) + 'px';
+  }
   function aller(nom, a = {}) {
     const e = S[nom]; if (!e) return;
     // Depuis les résultats : le profil s'ouvre par-dessus et y ramène ; tout autre écran quitte vraiment la course
     if (J.phase === 'fin' && J.race && !J.race.salon) { if (nom === 'profil') a = { de: 'resultats', ...a }; else if (nom === 'resultats') a = { deja: ecran === 'profil', ...a }; else if (nom !== 'edFin') J.quitter(); }
     if (typeof Salon !== 'undefined') Salon.ecran(nom); const avant = ecran; if (avant && avant !== nom) Passage.quitterEcran($('ecran'), avant); if (ecran && S[ecran].sort) S[ecran].sort(nom); ecran = nom; arg = a; ouvert = performance.now(); retenues = new Set(Object.keys(bas).filter(k => bas[k])); e.entre?.(a);
-    if (!['circuits', 'defi', 'carriere'].includes(nom)) monde(J.track.theme); Passage.voile(() => { document.body.dataset.ecran = nom; }); const M = $('ecran'), nu = $('haut').hidden; M.hidden = false; M.className = 'e-' + nom; M.innerHTML = e.html(); e.apres?.(); if (avant !== nom) { clearTimeout(entreT); M.classList.add('entre'); if (a.deja) M.classList.add('deja'); entreT = setTimeout(() => M.classList.remove('entre', 'deja'), nom === 'resultats' && !a.deja ? 1300 : 420); } tete(); $('haut').classList.toggle('arrive', nu); aide(); viser(M.querySelector('[data-d]') || focusables()[0]);
+    if (!['circuits', 'defi', 'carriere'].includes(nom)) monde(J.track.theme); Passage.voile(() => { document.body.dataset.ecran = nom; }); const M = $('ecran'), nu = $('haut').hidden; M.hidden = false; M.className = 'e-' + nom; M.innerHTML = e.html(); e.apres?.(); if (avant !== nom) { clearTimeout(entreT); M.classList.add('entre'); if (a.deja) M.classList.add('deja'); entreT = setTimeout(() => M.classList.remove('entre', 'deja'), nom === 'resultats' && !a.deja ? 1300 : 420); } tete(); rentrer(); $('haut').classList.toggle('arrive', nu); aide(); viser(M.querySelector('[data-d]') || focusables()[0]);
   }
   let entreT = 0; function fermer() { Passage.quitterEcran($('ecran'), ecran); if (ecran && S[ecran].sort) S[ecran].sort(null); ecran = null; anim = null; Passage.voile(() => { delete document.body.dataset.ecran; }); $('ecran').hidden = true; $('ecran').innerHTML = ''; $('haut').hidden = $('aide').hidden = true; }
   // Redessine l'écran en gardant le focus et les défilements
   function maj(entier) {
-    if (!ecran || S[ecran].racine) { if (ecran) tete(); return; } const M = $('ecran'), k = document.activeElement?.dataset?.k; M.classList.remove('entre', 'deja'); const D = [...M.querySelectorAll('[data-defile]')].map(x => [x.scrollTop, x.scrollLeft]); M.innerHTML = S[ecran].html(); S[ecran].apres?.();
-    M.querySelectorAll('[data-defile]').forEach((x, i) => { if (D[i]) [x.scrollTop, x.scrollLeft] = D[i]; }); tete(); if (!$('who').hidden) return; const c = k && M.querySelector(`[data-k="${CSS.escape(k)}"]`); viser(c || M.querySelector('[data-d]') || focusables()[0], !!c && !entier);
+    if (!ecran || S[ecran].racine) { if (ecran) { tete(); rentrer(); } return; } const M = $('ecran'), k = document.activeElement?.dataset?.k; M.classList.remove('entre', 'deja'); const D = [...M.querySelectorAll('[data-defile]')].map(x => [x.scrollTop, x.scrollLeft]); M.innerHTML = S[ecran].html(); S[ecran].apres?.();
+    M.querySelectorAll('[data-defile]').forEach((x, i) => { if (D[i]) [x.scrollTop, x.scrollLeft] = D[i]; }); tete(); rentrer(); if (!$('who').hidden) return; const c = k && M.querySelector(`[data-k="${CSS.escape(k)}"]`); viser(c || M.querySelector('[data-d]') || focusables()[0], !!c && !entier);
   }
   const parentDe = n => n === ecran && arg.de && S[arg.de] ? arg.de : S[n].parent;
   function tete() {
@@ -400,12 +405,14 @@ const Menu = (() => {
 
   /* ---------- focus et navigation dans l'espace ---------- */
   const racines = () => !$('who').hidden ? [$('nForm')] : S[ecran]?.racine ? S[ecran].racine() : [$('ecran')];
-  const focusables = () => racines().flatMap(r => [...r.querySelectorAll('button,input,summary,[tabindex="0"]')]).filter(e => !e.disabled && e.dataset.hors === undefined && e.offsetParent !== null && !e.closest('[hidden]'));
+  const focusables = () => racines().flatMap(r => [...r.querySelectorAll('button,input,summary,[tabindex="0"]')]).filter(e => !e.disabled && e.dataset.hors === undefined && e.offsetParent !== null && !e.closest('[hidden]') && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])')));
   function viser(e, muet) { if (!e) return; const doux = !muet && !document.body.classList.contains('calme'); e.focus({ preventScroll: true }); const d = e.closest('[data-defile],#panel') || $('ecran'); if (d && d.contains(e)) { const a = d.getBoundingClientRect(), r = e.getBoundingClientRect(), m = 12, y = r.top < a.top + m ? r.top - a.top - m : r.bottom > a.bottom - m ? r.bottom - a.bottom + m : 0, x = r.left < a.left + m ? r.left - a.left - m * 4 : r.right > a.right - m ? r.right - a.right + m * 4 : 0; if (x || y) d.scrollBy({ left: x, top: y, behavior: doux && ecran === 'circuits' ? 'smooth' : 'auto' }); } }
+  const colle = e => { for (let x = e; x && x.id !== 'ecran' && x !== document.body; x = x.parentElement) if (getComputedStyle(x).position === 'sticky') return true; return false; };
   function bouger(dx, dy) {
     const a = document.activeElement, F = focusables(); if (!F.length) return; if (!F.includes(a)) { viser($('ecran').querySelector('[data-d]') || F[0]); return; }
     if (dx && a.dataset.cyc !== undefined) { agir(a, dx); return; }
-    const r = a.getBoundingClientRect(); let m = null, mv = 1e9; for (const e of F) { if (e === a) continue; const q = e.getBoundingClientRect(), p = dx ? dx > 0 ? q.left - r.right : r.left - q.right : dy > 0 ? q.top - r.bottom : r.top - q.bottom, avance = dx ? dx * (q.left + q.width / 2 - r.left - r.width / 2) : dy * (q.top + q.height / 2 - r.top - r.height / 2); if (p < -Math.min(dx ? r.width : r.height, dx ? q.width : q.height) * .5 || avance < 3) continue; const c = dx ? Math.max(0, q.top - r.bottom, r.top - q.bottom) : Math.max(0, q.left - r.right, r.left - q.right), centre = dx ? Math.abs(q.top + q.height / 2 - r.top - r.height / 2) : Math.abs(q.left + Math.min(q.width, 80) / 2 - r.left - Math.min(r.width, 80) / 2), v = Math.max(0, p) + c * (dx ? 4 : 2.2) + centre * .12; if (v < mv) { mv = v; m = e; } }
+    const r = a.getBoundingClientRect(); let m = null, mv = 1e9; for (const e of F) { if (e === a) continue; const q = e.getBoundingClientRect(), p = dx ? dx > 0 ? q.left - r.right : r.left - q.right : dy > 0 ? q.top - r.bottom : r.top - q.bottom, avance = dx ? dx * (q.left + q.width / 2 - r.left - r.width / 2) : dy * (q.top + q.height / 2 - r.top - r.height / 2); if (p < -Math.min(dx ? r.width : r.height, dx ? q.width : q.height) * .5 || avance < 3) continue; const c = dx ? Math.max(0, q.top - r.bottom, r.top - q.bottom) : Math.max(0, q.left - r.right, r.left - q.right), centre = dx ? Math.abs(q.top + q.height / 2 - r.top - r.height / 2) : Math.abs(q.left + Math.min(q.width, 80) / 2 - r.left - Math.min(r.width, 80) / 2), v = Math.max(0, p) + c * (dx ? 4 : 2.2) + centre * .12 - (dx && !c && e.parentElement === a.parentElement ? 400 : 0); /* à gauche et à droite, d'abord le voisin de la même rangée */ if (v < mv) { mv = v; m = e; } }
+    if (m && dy > 0 && colle(m) && !colle(a)) { const q = m.getBoundingClientRect(); for (const e of F) { if (e === a || colle(e)) continue; const t = e.getBoundingClientRect(); if (t.top >= r.bottom - 3 && t.top < q.bottom && t.left < r.right && t.right > r.left) { m = e; break; } } } // la barre du bas recouvre la suite de la liste : la suite d'abord
     if (m) { J.jouer('survol'); viser(m); } else if (dy) { const d = a.closest('[data-defile]'); d?.scrollBy(0, dy * 80); }
   }
   function appareil(d) { if (dev === d) return; dev = d; document.body.dataset.dev = d; if (ecran) aide(); }
@@ -462,7 +469,7 @@ const Menu = (() => {
 
   let vuJour = 0, leJour = Profil.jour();
   const api = {
-    init(j) { J = j; document.body.dataset.dev = dev; if (typeof Editeur !== 'undefined') Editeur.init(j); if (typeof Salon !== 'undefined') Salon.init(j); if (typeof Ecole !== 'undefined') Ecole.init(j); if (typeof Chasse !== 'undefined') Chasse.init(j); if (typeof Envie !== 'undefined') Envie.init(); if (typeof LigueEcran !== 'undefined') LigueEcran.init(j); if (typeof Carriere !== 'undefined') Carriere.init(j); }, aller,
+    init(j) { J = j; document.body.dataset.dev = dev; if (typeof Editeur !== 'undefined') Editeur.init(j); if (typeof Salon !== 'undefined') Salon.init(j); if (typeof Ecole !== 'undefined') Ecole.init(j); if (typeof Chasse !== 'undefined') Chasse.init(j); if (typeof Avis !== 'undefined') Avis.init(j); if (typeof Envie !== 'undefined') Envie.init(); if (typeof LigueEcran !== 'undefined') LigueEcran.init(j); if (typeof Carriere !== 'undefined') Carriere.init(j); }, aller,
     outils: { salon, ecrans: S, actions: ACTIONS, lancer, sur, b, cyc, onglets, trace, medaille, coupeSvg, longueur, deux, rem, esc }, fermer, maj, touche, retour, medaille, chargement, progres,
     occupe(t) { occupe = t; if (ecran === 'salon') maj(); }, fiche(id, xp) { if (xp && ecran && ecran !== 'resultats') tete(); if (ecran === 'accueil' && id === Circuits.TOUS[Circuits.TOUS.length - 1]) maj(); },
     image(now, dt) { manettes(now); animer(dt); if (now - vuJour > 2000) { vuJour = now; const j = Profil.jour(); if (j !== leJour) { leJour = j; if (ecran === 'defi') aller('defi', arg); else if (ecran === 'accueil') maj(); } } }, /* minuit passé : le nouveau défi s'affiche */ cadre() { return S[ecran]?.cadre?.() || [0, 0]; },

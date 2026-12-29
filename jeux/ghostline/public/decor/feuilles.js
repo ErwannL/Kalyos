@@ -153,23 +153,34 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
 
     /* ---------- sol ---------- */
     const fine = th === 'touge' || th === 'canyon' || th === 'boue'; // le sol monte et descend
-    // Altitude du sol visible ; d = distance à l'axe
-    function sol(x, z, d) {
-      const y = -z;
+    /* Route qui se croise (T.dessus : sa vraie altitude, T est le circuit vu du sol) : une feuille repose sur le premier tablier sous elle, sinon par terre.
+       lieu(x, z, h) cherche ce qu'il y a sous la hauteur h : tZ (altitude du tablier, ou null au sol) et tD (distance à l'axe). Circuit plat : rien de tout cela ne sert. */
+    let tZ = null, tD = 0; const dessus = T.dessus || null, leve = i => dessus[i] - (T.Z ? T.Z[i] : 0) > .2, autour = new Map();
+    if (dessus) for (let i = 0; i < N; i++) { const m = Math.ceil((HW + 1) / CASE), a = floor((T.X[i] - bx) / CASE), b = floor((T.Y[i] - by) / CASE); for (let u = -m; u <= m; u++) for (let v = -m; v <= m; v++) { const k = (b + v) * 8192 + a + u, l = autour.get(k); l ? l.push(i) : autour.set(k, [i]); } }
+    function lieu(x, z, h) {
+      const y = -z, L = autour.get(floor((y - by) / CASE) * 8192 + floor((x - bx) / CASE)); tZ = null; let m = -1, dm = 1e9, bas = 1e9, un = false; if (!L) return Sim.dist(T, x, y);
+      for (let n = 0; n < L.length; n++) { const i = L[n], dx = x - T.X[i], dy = y - T.Y[i], d = dx * dx + dy * dy; if (!leve(i)) { if (d < bas) bas = d; continue; } un = true; if (d > (HW + .6) * (HW + .6) || dessus[i] > h + .6) continue; const e = m < 0 ? 9 : dessus[i] - dessus[m]; if (e > 4 || e > -4 && d < dm) { m = i; dm = d; } }
+      if (m >= 0) { const dx = x - T.X[m], dy = y - T.Y[m]; tD = abs(dy * T.TX[m] - dx * T.TY[m]); if (tD < HW + .3) { tZ = dessus[m] + (dessus[(m + 1) % N] - dessus[(m + N - 1) % N]) / 2 * max(-1, min(1, dx * T.TX[m] + dy * T.TY[m])); return tD; } }
+      return un ? bas < 1e8 ? sqrt(bas) : HW + 9 : Sim.dist(T, x, y); // sous un pont, la route du dessus ne compte pas
+    }
+    const dist = dessus ? lieu : (x, z) => Sim.dist(T, x, -z);
+    // Altitude du sol visible ; d = distance à l'axe ; h = hauteur d'où l'on regarde (étages)
+    function sol(x, z, d, h) {
+      const y = -z; if (dessus) { d = lieu(x, z, h); if (tZ !== null) return tZ + (th === 'touge' && d > HW - .35 ? .07 : 0); if (d > HW + 8) return ctx.ground(x, y) + .015; }
       if (!T.Z) { if (th === 'stade') return d < HW + .7 ? 0 : d < HW + 1.4 ? .012 : -.11; return d < HW ? 0 : d < HW + .55 ? .02 : .075; }
       const a = Sim.zAt(T, x, y), e = d - HW; if (a === null) return ctx.ground(x, y);
       if (th === 'canyon' || th === 'boue') return e < 0 ? a : ctx.ground(x, y) + .01;
       if (e < .1) return a + (e > -.35 ? .07 : 0); if (e < .5) return a + .03; return max(ctx.ground(x, y), a + (e < 1.6 ? -.12 * e / 1.6 : -.12 - (e - 1.6) * .855)) + .015;
     }
     let nx = 0, ny = 1, nz = 0; // normale du sol, laissée par pente()
-    function pente(x, z, d) { if (!fine) { nx = nz = 0; ny = 1; return; } const e = .25, a = sol(x - e, z, d), b = sol(x + e, z, d), c = sol(x, z - e, d), f = sol(x, z + e, d); nx = max(-.8, min(.8, (a - b) / (2 * e))); nz = max(-.8, min(.8, (c - f) / (2 * e))); const l = 1 / sqrt(nx * nx + 1 + nz * nz); nx *= l; ny = l; nz *= l; }
+    function pente(x, z, d, h) { if (!fine) { nx = nz = 0; ny = 1; return; } const e = .25, a = sol(x - e, z, d, h), b = sol(x + e, z, d, h), c = sol(x, z - e, d, h), f = sol(x, z + e, d, h); nx = max(-.8, min(.8, (a - b) / (2 * e))); nz = max(-.8, min(.8, (c - f) / (2 * e))); const l = 1 / sqrt(nx * nx + 1 + nz * nz); nx *= l; ny = l; nz *= l; }
 
     /* ---------- semis ---------- */
-    const long = N * (F.milieu + 2 * (F.bord + F.dehors) + F.tas * 4), dens = min(1, 210000 / long), S = []; // S : x, z, hauteur au-dessus du sol, forme, d
+    const long = N * (F.milieu + 2 * (F.bord + F.dehors) + F.tas * 4), dens = min(1, 210000 / long), S = []; // S : x, z, hauteur au-dessus du sol, forme, d, étage (hauteur d'où chercher le sol)
     let total = 0; for (const e of F.especes) total += e[1]; const tire = () => { let u = r() * total; for (const [e, p] of F.especes) if ((u -= p) < 0) return e; return F.especes[0][0]; };
     const bruit = (u, k) => .5 + .5 * sin(u * .071 + k) * sin(u * .023 + k * 2.3) + .35 * sin(u * .31 + k * 5);
     const loinBout = i => T.coupe < 0 || min(abs(i - T.coupe), N - abs(i - T.coupe)) > 4;
-    const pose = (u, off, h, e) => { const i = floor(u) % N, f = u - floor(u), x = T.X[i] + T.TX[i] * f - T.TY[i] * off, y = T.Y[i] + T.TY[i] * f + T.TX[i] * off, d = Sim.dist(T, x, y); if (abs(d - abs(off)) > .6) return; S.push(x, -y, h, e, d); };
+    const pose = (u, off, h, e) => { const i = floor(u) % N, f = u - floor(u), x = T.X[i] + T.TX[i] * f - T.TY[i] * off, y = T.Y[i] + T.TY[i] * f + T.TX[i] * off, z = dessus ? dessus[i] + .5 : 0, d = dist(x, -y, z); if (abs(d - abs(off)) > .6) return; S.push(x, -y, h, e, d, z); };
     const murs = F.mur > 0, sources = [];
     // Les arbres du décor : ceux que d'autres morceaux ont demandés et ceux de la flore
     const arbres = []; for (const q of ctx.S.trees) if (/sakura|erable|chene|peuplier|hetre/.test(q.kind)) arbres.push(q); grp.traverse(m => { const a = m.userData.arbres; if (a && /sakura|erable|chene|peuplier|hetre/.test(a[0])) for (const q of a[1]) arbres.push(q); });
@@ -189,10 +200,10 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
       }
     }
     // Tapis sous les arbres du bord de route
-    for (let k = 0; k < sources.length; k += 4) { const d = Sim.dist(T, sources[k], -sources[k + 2]); if (d > HW + 5.5 || S.length > 1e6) continue; for (let n = 70 * dens; n > 0; n--) { const a = r() * TOUR, e = sqrt(r()) * sources[k + 3] * 1.3, x = sources[k] + cos(a) * e, z = sources[k + 2] + sin(a) * e, q = Sim.dist(T, x, -z); if (murs && q > HW - .05 && q < HW + .6) continue; S.push(x, z, r() * .03, tire(), q); } }
+    for (let k = 0; k < sources.length; k += 4) { const zb = dessus ? ctx.ground(sources[k], -sources[k + 2]) + 1 : 0, d = dist(sources[k], sources[k + 2], zb); if (d > HW + 5.5 || S.length > 1.2e6) continue; for (let n = 70 * dens; n > 0; n--) { const a = r() * TOUR, e = sqrt(r()) * sources[k + 3] * 1.3, x = sources[k] + cos(a) * e, z = sources[k + 2] + sin(a) * e, q = dist(x, z, zb); if (murs && q > HW - .05 && q < HW + .6) continue; S.push(x, z, r() * .03, tire(), q, zb); } }
 
     /* ---------- tableaux : une case par feuille ---------- */
-    const ns = S.length / 5, CAP = ns + 4500, f32 = n => new Float32Array(CAP * n), P = f32(3), Q = f32(4), V = f32(3), W = f32(3), G = f32(3), COL = f32(3), TAI = f32(1), COU = f32(1), HS = f32(1), DP = f32(1), REP = f32(1), FA = f32(1);
+    const ns = S.length / 6, CAP = ns + 4500, f32 = n => new Float32Array(CAP * n), P = f32(3), Q = f32(4), V = f32(3), W = f32(3), G = f32(3), COL = f32(3), TAI = f32(1), COU = f32(1), HS = f32(1), DP = f32(1), REP = f32(1), FA = f32(1);
     const ET = new Uint8Array(CAP), RG = new Uint8Array(CAP), EAU = new Uint8Array(CAP), AUX = new Uint8Array(CAP), LENT = new Uint8Array(CAP), SUIV = new Int32Array(CAP).fill(-1), PREC = new Int32Array(CAP).fill(-1), CA = new Int32Array(CAP).fill(-1), RV = new Int32Array(CAP).fill(-1);
     const libres = new Int32Array(CAP); let nl = 0; const vives = new Int32Array(MAXVIVES + 200); let nv = 0;
     const lier = i => { const c = caseDe(P[i * 3], P[i * 3 + 2]); if (c === CA[i]) return; delier(i); if (c < 0) return; CA[i] = c; SUIV[i] = tete[c]; PREC[i] = -1; if (tete[c] >= 0) PREC[tete[c]] = i; tete[c] = i; };
@@ -210,9 +221,9 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
     }
     const epais = i => TAI[i] * (.03 + abs(COU[i]) * .07) + .004;
     { // rangement par case, pour que les feuilles voisines soient voisines en mémoire
-      const ordre = new Int32Array(ns), cl = new Int32Array(ns), nb = new Int32Array(NX * NY + 2); for (let k = 0; k < ns; k++) { cl[k] = caseDe(S[k * 5], S[k * 5 + 1]) + 1; nb[cl[k] + 1]++; } for (let k = 1; k < nb.length; k++) nb[k] += nb[k - 1]; for (let k = 0; k < ns; k++) ordre[nb[cl[k]]++] = k;
+      const ordre = new Int32Array(ns), cl = new Int32Array(ns), nb = new Int32Array(NX * NY + 2); for (let k = 0; k < ns; k++) { cl[k] = caseDe(S[k * 6], S[k * 6 + 1]) + 1; nb[cl[k] + 1]++; } for (let k = 1; k < nb.length; k++) nb[k] += nb[k - 1]; for (let k = 0; k < ns; k++) ordre[nb[cl[k]]++] = k;
       for (let i = 0; i < ns; i++) {
-        const o = ordre[i] * 5, x = S[o], z = S[o + 1], h = S[o + 2], d = S[o + 4]; habiller(i, S[o + 3], r); P[i * 3] = x; P[i * 3 + 2] = z; DP[i] = d; const y = HS[i] = sol(x, z, d); pente(x, z, d);
+        const o = ordre[i] * 6, x = S[o], z = S[o + 1], h = S[o + 2], d = S[o + 4]; habiller(i, S[o + 3], r); P[i * 3] = x; P[i * 3 + 2] = z; DP[i] = d; const y = HS[i] = sol(x, z, d, S[o + 5]); pente(x, z, d, S[o + 5]);
         const v = h > .04 ? 1.1 : .28; coucher(i, r() * TOUR, (r() - .5) * v, (r() - .5) * v, r() < .4); P[i * 3 + 1] = y + h + epais(i) * (.6 + r() * .6); ET[i] = POSEE; lier(i);
         if (r() < .035 && d < HW) { ET[i] = ECRASEE; aplatir(i); P[i * 3 + 1] = y + .005; } // quelques-unes sont déjà passées sous des roues
       }
@@ -240,7 +251,7 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
         const co = cos(c.h), si = sin(c.h); let vx, vz; if (c.vf !== undefined) { vx = c.vf * co - (c.vl || 0) * si; vz = -(c.vf * si + (c.vl || 0) * co); } else { vx = dt > .001 && !nouveau ? (c.x - a.sx) / dt : 0; vz = dt > .001 && !nouveau ? (-c.y - a.sz) / dt : 0; if (hypot(vx, vz) > 110) vx = vz = 0; }
         a.sx = c.x; a.sz = -c.y; const x = c.x + vx * dt, z = -c.y + vz * dt, saut = nouveau || hypot(x - a.x, z - a.z) > 14 || a.vu < image - 3; // la voiture dessinée a une image d'avance sur ce que l'on lit
         a.av = saut ? 0 : max(0, (x - a.x) * co - (z - a.z) * si); a.x = x; a.z = z; a.c = co; a.s = si; a.vx = vx; a.vz = vz; a.vf = vx * co - vz * si; a.vl = -vx * si - vz * co; a.v = hypot(vx, vz); a.vu = image;
-        a.gl = min(1.5, abs(a.vl) / 5 + (c.hb ? .8 : 0) + (c.gaz < -.6 && a.v > 12 ? .25 : 0)); a.y = ctx.zT(x, c.y - vz * dt) + .03; a.p = fine ? (ctx.zT(x + co * 1.2, -z + si * 1.2) - ctx.zT(x - co * 1.2, -z - si * 1.2)) / 2.4 : 0;
+        a.gl = min(1.5, abs(a.vl) / 5 + (c.hb ? .8 : 0) + (c.gaz < -.6 && a.v > 12 ? .25 : 0)); if (dessus) { const k = c.idx || 0, G = (dessus[(k + 1) % N] - dessus[(k + N - 1) % N]) / 2, q = T.coupe >= 0 && abs(k - T.coupe) < 2 ? 0 : G; a.y = dessus[k] + q * max(-3, min(3, (x - T.X[k]) * T.TX[k] + (-z - T.Y[k]) * T.TY[k])) + .03; a.p = q * (co * T.TX[k] + si * T.TY[k]); } else { a.y = ctx.zT(x, c.y - vz * dt) + .03; a.p = fine ? (ctx.zT(x + co * 1.2, -z + si * 1.2) - ctx.zT(x - co * 1.2, -z - si * 1.2)) / 2.4 : 0; }
         const j = autos.indexOf(a); if (j !== na) { autos[j] = autos[na]; autos[na] = a; renommer(j, na); } na++;
       }
       for (let j = na; j < MAXV; j++) if (autos[j].vu < image - 30) autos[j].ref = null;
@@ -271,7 +282,7 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
       }
       if (u < pd) { dechirer(i, A, gl); return; }
       if (u > (gl > .25 ? .78 - gl * .06 : .82 + eau * .14)) { if (reveilleOuVive(i)) jeter(i, A, gl); return; } // éjectée par le pneu
-      const etait = ET[i]; if (etait === VIVE) endormir(RV[i], ECRASEE); else ET[i] = ECRASEE; suivi.ecrasees++; const d = DP[i] = Sim.dist(T, P[o], -P[o + 2]); HS[i] = sol(P[o], P[o + 2], d); pente(P[o], P[o + 2], d); aplatir(i); P[o + 1] = HS[i] + .005 + (i % 13) * .0006; REP[i] = 0; lier(i);
+      const etait = ET[i]; if (etait === VIVE) endormir(RV[i], ECRASEE); else ET[i] = ECRASEE; suivi.ecrasees++; const d = DP[i] = dist(P[o], P[o + 2], P[o + 1]); HS[i] = sol(P[o], P[o + 2], d, P[o + 1]); pente(P[o], P[o + 2], d, P[o + 1]); aplatir(i); P[o + 1] = HS[i] + .005 + (i % 13) * .0006; REP[i] = 0; lier(i);
       if (v.sec > .6) for (let n = floor(random() * 3.5); n > 0; n--) miette(i, A, .3); // une feuille sèche craque
     }
     const reveilleOuVive = i => ET[i] === VIVE || reveiller(i);
@@ -299,7 +310,7 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let k = 0; k < 4; k++) { const lx = k & 1 ? av : arr, ly = k & 2 ? lar : -lar, x = A.x + c * lx - s * ly, z = A.z - s * lx - c * ly; x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z); }
       const i0 = max(0, floor((x0 - bx) / CASE)), i1 = min(NX - 1, floor((x1 - bx) / CASE)), j0 = max(0, floor((-z1 - by) / CASE)), j1 = min(NY - 1, floor((-z0 - by) / CASE)), recule = A.vf < 0;
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (let k = tete[j * NX + i]; k >= 0;) {
-        const f = k; k = SUIV[k]; const e = ET[f]; if (e === COLLEE || e === LIBRE) continue; const o = f * 3, dx = P[o] - A.x, dz = P[o + 2] - A.z, lx = dx * c - dz * s, ly = -dx * s - dz * c; if (lx > av || lx < arr || ly > lar || ly < -lar) continue;
+        const f = k; k = SUIV[k]; const e = ET[f]; if (e === COLLEE || e === LIBRE || dessus && abs(P[f * 3 + 1] - A.y) > 4) continue; const o = f * 3, dx = P[o] - A.x, dz = P[o + 2] - A.z, lx = dx * c - dz * s, ly = -dx * s - dz * c; if (lx > av || lx < arr || ly > lar || ly < -lar) continue;
         const h = P[o + 1] - HS[f], al = abs(ly), glR = A.gl; if (h < .32 && abs(al - K.voie) < K.pneu) { // la roue avant puis la roue arrière ont-elles roulé dessus pendant cette image ?
           let touche = 0; for (let w = 0; w < 2; w++) { const q = lx - K.ro[w]; if (recule ? q > -.05 && q < .3 : q <= .05 && q > -A.av - .05) touche = w + 1; }
           if (touche) { sousRoue(f, A, touche === 2 ? glR : glR * .6); continue; }
@@ -318,7 +329,7 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
         P[o] = A.x + A.c * lx - A.s * ly; P[o + 1] = A.y + V[o + 1] + lx * A.p + .008; P[o + 2] = A.z - A.s * lx - A.c * ly; const t = W[o] + sin(temps * 31 + i) * .1 * min(1, A.v / 20), pi = W[o + 1]; nx = -A.c * pi + sin(temps * 23 + i) * .06; ny = 1; nz = A.s * pi; const l = 1 / hypot(nx, ny, nz); nx *= l; ny *= l; nz *= l; coucher(i, t + Math.atan2(A.s, A.c), 0, 0, false); lier(i); return;
       }
       if ((i + image & 7) === 0 && (LENT[i] = loinDesYeux(P[o], P[o + 2], 20) ? 1 : 0) && (loinDesYeux(P[o], P[o + 2], 58) || !ctx.vu(P[o], -P[o + 2], 2))) { // personne ne regarde : elle se pose tout de suite
-        if (AUX[i]) { endormir(k, LIBRE); AUX[i] = 0; liberer(i); return true; } const d = DP[i] = Sim.dist(T, P[o], -P[o + 2]); HS[i] = sol(P[o], P[o + 2], d); pente(P[o], P[o + 2], d); coucher(i, random() * TOUR, (random() - .5) * .3, (random() - .5) * .3, random() < .4); P[o + 1] = HS[i] + epais(i); endormir(k, POSEE); suivi.retombees++; lier(i); return true;
+        if (AUX[i]) { endormir(k, LIBRE); AUX[i] = 0; liberer(i); return true; } const d = DP[i] = dist(P[o], P[o + 2], P[o + 1]); HS[i] = sol(P[o], P[o + 2], d, P[o + 1]); pente(P[o], P[o + 2], d, P[o + 1]); coucher(i, random() * TOUR, (random() - .5) * .3, (random() - .5) * .3, random() < .4); P[o + 1] = HS[i] + epais(i); endormir(k, POSEE); suivi.retombees++; lier(i); return true;
       }
       // plus loin, une feuille n'est calculée qu'une image sur deux, avec un pas double
       let aH = amortH, aV = amortV; if (LENT[i]) { if ((i + image & 1) === 0) return false; dt *= 2; aH *= aH; aV *= aV; }
@@ -326,7 +337,7 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
       // air local : la bouffée de la voiture suit la feuille puis s'éteint
       let gx = G[o] * aH, gy = G[o + 1] * aV, gz = G[o + 2] * aH, tb = 0;
       for (let a = 0; a < na; a++) {
-        const A = autos[a], dx = x - A.x, dz = z - A.z; if (A.v < 1.5 || dx * dx + dz * dz > 300) continue; const lx = dx * A.c - dz * A.s, ly = -dx * A.s - dz * A.c, h = y - A.y; if (abs(ly) > 4 || lx > 3.6) continue;
+        const A = autos[a], dx = x - A.x, dz = z - A.z; if (A.v < 1.5 || dx * dx + dz * dz > 300) continue; const lx = dx * A.c - dz * A.s, ly = -dx * A.s - dz * A.c, h = y - A.y; if (abs(ly) > 4 || lx > 3.6 || dessus && abs(h) > 4) continue;
         souffle(A.v, lx, ly, h); const f = ax * ax + ay * ay + ah * ah; if (f > .2) { const u = min(1, dt * 26), fx = A.c * ax - A.s * ay, fz = -A.s * ax - A.c * ay; gx += (fx - gx) * u; gy += (ah - gy) * u; gz += (fz - gz) * u; tb = max(tb, atb); }
         // caisse
         const al = abs(ly), I = (2.1 - lx) / .3; if (al < K.lg && I > 0 && I < 14 && h < 1.45) {
@@ -352,11 +363,11 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
       const am2 = 1 / (1 + (1.1 + rm * .9) * dt); wx *= am2; wy *= am2; wz *= am2;
 
       // murets
-      const hs = HS[i], bas = y - hs < 1.1; let d = bas || (i + image) % 5 === 0 ? Sim.dist(T, x + vx * dt, -(z + vz * dt)) : DP[i]; if (F.mur && y - hs < F.mur && d > HW - .1 && d < HW + .7 && !(h0 < .22 && (i & 7) === 0 && th === 'touge')) {
-        const dd = DP[i], dedans = dd < HW + .28, u = .4, gX = Sim.dist(T, x + u, -z) - Sim.dist(T, x - u, -z), gZ = Sim.dist(T, x, -z - u) - Sim.dist(T, x, -z + u), l = 1 / (sqrt(gX * gX + gZ * gZ) || 1), sg = dedans ? 1 : -1, n1 = gX * l * sg, n2 = gZ * l * sg, vn = vx * n1 + vz * n2, bord = dedans ? HW - .1 : HW + .7, pen = (d - bord) * sg;
+      const hs = HS[i], bas = y - hs < 1.1; let d = bas || (i + image) % 5 === 0 ? dist(x + vx * dt, z + vz * dt, y) : DP[i]; if (F.mur && y - hs < F.mur && d > HW - .1 && d < HW + .7 && !(h0 < .22 && (i & 7) === 0 && th === 'touge')) {
+        const dd = DP[i], dedans = dd < HW + .28, u = .4, gX = dist(x + u, z, y) - dist(x - u, z, y), gZ = dist(x, z + u, y) - dist(x, z - u, y), l = 1 / (sqrt(gX * gX + gZ * gZ) || 1), sg = dedans ? 1 : -1, n1 = gX * l * sg, n2 = gZ * l * sg, vn = vx * n1 + vz * n2, bord = dedans ? HW - .1 : HW + .7, pen = (d - bord) * sg;
         if (vn > 0) { vx -= n1 * vn * 1.25; vz -= n2 * vn * 1.25; const gn = gx * n1 + gz * n2; if (gn > 0) { gx -= n1 * gn; gz -= n2 * gn; gy += gn * .25; } wx += n2 * vn * 2; wz -= n1 * vn * 2; } if (pen > 0) { const p = min(pen, .4); x -= n1 * p; z -= n2 * p; } d = dedans ? min(d, bord) : max(d, bord);
       }
-      x += vx * dt; y += vy * dt; z += vz * dt; DP[i] = d; if (fine ? (y - hs < .35 || (i + image) % 4 === 0) : bas || (i + image) % 5 === 0) HS[i] = sol(x, z, d);
+      x += vx * dt; y += vy * dt; z += vz * dt; DP[i] = d; if (fine ? (y - hs < .35 || (i + image) % 4 === 0) : bas || (i + image) % 5 === 0) HS[i] = sol(x, z, d, y);
 
       // sol
       const ep = epais(i) + T1 * .3 * sqrt(max(0, 1 - my * my)) * (vol.rond > .8 ? .5 : 1), ys = HS[i] + ep; let fini = false;
@@ -382,8 +393,8 @@ if(!gl_FrontFacing)tn=mix(tn,vec3(dot(tn,vec3(.4,.5,.1)))+.03,.13)*1.06;diffuseC
       const lv = ctx.level(); aTomber += F.chute * dt * [0, .4, .75, 1][lv]; while (aTomber >= 1) {
         aTomber--; const c = cams[floor(random() * cams.length)]; if (!c || nv > maxVives * .8) return; let x = 0, y = 0, z = 0, ok = false;
         for (let k = 0; k < 8 && sources.length && !ok; k++) { const s = floor(random() * sources.length / 4) * 4; if ((sources[s] - c.x) ** 2 + (sources[s + 2] - c.z) ** 2 < 2500) { const a = random() * TOUR, d = sqrt(random()) * sources[s + 3]; x = sources[s] + cos(a) * d; z = sources[s + 2] + sin(a) * d; y = sources[s + 1] + random() * 2.5; ok = true; } }
-        if (!ok || random() < .5) { const a = random() * TOUR, d = 5 + random() * 34; x = c.x + cos(a) * d; z = c.z + sin(a) * d; if (F.rare && !ok) continue; const dd = Sim.dist(T, x, -z); if (dd > HW + 5.5) continue; y = sol(x, z, dd) + 3 + random() * 6; }
-        const i = neuve(); if (i < 0) return; habiller(i, tire(), random); AUX[i] = LENT[i] = 0; const o = i * 3; P[o] = x; P[o + 1] = y; P[o + 2] = z; const d = DP[i] = Sim.dist(T, x, -z); HS[i] = sol(x, z, d); quat(i, 0, 0, 0, 1); if (!reveiller(i)) { ET[i] = LIBRE; libres[nl++] = i; return; } REP[i] = -1; tournoyer(i, 8); lier(i);
+        if (!ok || random() < .5) { const a = random() * TOUR, d = 5 + random() * 34; x = c.x + cos(a) * d; z = c.z + sin(a) * d; if (F.rare && !ok) continue; const dd = dist(x, z, c.y); if (dd > HW + 5.5) continue; y = sol(x, z, dd, c.y) + 3 + random() * 6; }
+        const i = neuve(); if (i < 0) return; habiller(i, tire(), random); AUX[i] = LENT[i] = 0; const o = i * 3; P[o] = x; P[o + 1] = y; P[o + 2] = z; const d = DP[i] = dist(x, z, y); HS[i] = sol(x, z, d, y); quat(i, 0, 0, 0, 1); if (!reveiller(i)) { ET[i] = LIBRE; libres[nl++] = i; return; } REP[i] = -1; tournoyer(i, 8); lier(i);
       }
       // une rafale fait courir quelques feuilles
       if ((rafale -= dt) < 0) { rafale = .25 + random() * .5; const c = cams[floor(random() * cams.length)]; if (!c) return; const a = random() * TOUR, d = 4 + random() * 24, k = caseDe(c.x + cos(a) * d, c.z + sin(a) * d); if (k < 0) return; let n = 0; for (let i = tete[k]; i >= 0 && n < 5;) { const j = i; i = SUIV[i]; if (ET[j] === POSEE && !EAU[j] && random() < .3 && reveiller(j)) { n++; const o = j * 3, u = 2 + random() * 3; G[o] = ventX * u; G[o + 1] = .6; G[o + 2] = ventZ * u; V[o + 1] = .5 + random() * .7; } } }

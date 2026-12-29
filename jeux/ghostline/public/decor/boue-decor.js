@@ -150,24 +150,34 @@
   Decor.part('boue', 'bords', 40, function* (ctx) {
     LEG = ctx.level() < 2 ? 'l' : ''; const { T, HW, S, r, lin, occupy, ground, curve } = ctx, B = S.boue, N = T.N, fin = T.open ? T.coupe - 4 : N, L = { piquet: [], rubalise: [], paille: [], barriere: [], bordure: [], balise: [], fleche: [], danger: [] }, ROUGE = lin('#e0301c'), ORANGE = lin('#ff8a14'), BLEU = lin('#2a7fd0'), rail = [];
     const pont = i => B.ponts.some(p => abs(p.s - i) < p.demi + 3), place = (i, c) => B.places.some(p => p.c === c && abs(p.s - i) < p.r + 2);
+    const haut = i => !!T.dessus && T.dessus[((i % N) + N) % N] - T.Z[((i % N) + N) % N] > .2, tete = () => Object.values(L).map(a => a.length); // route en l'air : elle a son garde-corps de bois (decor/ponts.js), rien à poser au sol dessous
     const debut = T.open ? -60 : 0;
     for (const c of [1, -1]) {
-      if (Decor.souffle()) yield; let genre = '', reste = 0;
+      if (Decor.souffle()) yield; let genre = '', reste = 0; const plein = new Uint8Array(N), couvre = (a, l) => { for (let e = 0; e <= l; e++) plein[((a + e) % N + N) % N] = 1; }; // mètres où quelque chose marque le bord
       for (let i = debut; i < fin; i += 3) {
-        const j = ((i % N) + N) % N, k = curve(j), ext = abs(k) > .009 && k * c < 0, int = abs(k) > .009 && k * c > 0, vide = B.genre(j, c) < 0, zone = (T.sauts || []).some(s => !s.bosse && i > s.s - 6 && i < s.s + s.len + 3 && s.plein); if (pont(j)) { reste = 0; continue; }
+        const j = ((i % N) + N) % N, k = curve(j), ext = abs(k) > .009 && k * c < 0, int = abs(k) > .009 && k * c > 0, vide = B.genre(j, c) < 0, zone = (T.sauts || []).some(s => !s.bosse && i > s.s - 6 && i < s.s + s.len + 3 && s.plein), avant = haut(j) && tete(); if (pont(j)) { reste = 0; couvre(i, 3); continue; }
         if (reste <= 0) { genre = ext ? (r() < .55 ? 'paille' : 'rubalise') : place(j, c) ? 'rubalise' : vide ? 'barriere' : int ? 'bordure' : r() < .38 ? 'bordure' : r() < .4 ? 'rubalise' : 'balise'; reste = 18 + r() * 24; } reste -= 3; if (zone) continue;
         const z0 = o => B.relief(j, c * (HW + o));
-        if (genre === 'rubalise') { const q = travee(T, i, 3, c, 1.05, z0(1.05)); L.rubalise.push({ ...q, sz: 1, sy: 1, s: q.long / 3, c: ext ? ROUGE : (floor(i / 90) % 2 ? ORANGE : ROUGE) }); L.piquet.push({ ...ctx.at(i, c * (HW + 1.05)), z: T.Z[j] + z0(1.05), p: (r() - .5) * .12, ro: (r() - .5) * .12, c: ROUGE }); }
-        else if (genre === 'paille') { for (let e = 0; e < 3; e++) { const a = ctx.at(i + e, c * (HW + 1.5 + r() * .12)); L.paille.push({ x: a.x, y: a.y, z: a.z + B.relief(a.i, c * (HW + 1.5)) + .22, h: a.h + (r() - .5) * .22, ro: (r() - .5) * .08, p: 0, s: 1 }); if (e % 2 && r() < .7) L.paille.push({ x: a.x, y: a.y, z: a.z + B.relief(a.i, c * (HW + 1.5)) + .7, h: a.h + (r() - .5) * .5, s: 1 }); } }
-        else if (genre === 'barriere') { const q = travee(T, i, 3, c, 1.25, z0(1.25)); L.barriere.push({ ...q, s: 1, c: i % 6 ? lin('#f2efe4') : ROUGE }); }
-        else if (genre === 'bordure') { if (floor(i / 3) % 4 !== 3) { const q = travee(T, i, 4, c, .95, z0(.95) + .02); if (i % 4 < 3) L.bordure.push({ ...q, s: .98 }); } }
+        if (genre === 'rubalise') { couvre(i, 3); const q = travee(T, i, 3, c, 1.05, z0(1.05)); L.rubalise.push({ ...q, sz: 1, sy: 1, s: q.long / 3, c: ext ? ROUGE : (floor(i / 90) % 2 ? ORANGE : ROUGE) }); L.piquet.push({ ...ctx.at(i, c * (HW + 1.05)), z: T.Z[j] + z0(1.05), p: (r() - .5) * .12, ro: (r() - .5) * .12, c: ROUGE }); }
+        else if (genre === 'paille') { couvre(i, 3); for (let e = 0; e < 3; e++) { const a = ctx.at(i + e, c * (HW + 1.5 + r() * .12)); L.paille.push({ x: a.x, y: a.y, z: a.z + B.relief(a.i, c * (HW + 1.5)) + .22, h: a.h + (r() - .5) * .22, ro: (r() - .5) * .08, p: 0, s: 1 }); if (e % 2 && r() < .7) L.paille.push({ x: a.x, y: a.y, z: a.z + B.relief(a.i, c * (HW + 1.5)) + .7, h: a.h + (r() - .5) * .5, s: 1 }); } }
+        else if (genre === 'barriere') { couvre(i, 3); const q = travee(T, i, 3, c, 1.25, z0(1.25)); L.barriere.push({ ...q, s: 1, c: i % 6 ? lin('#f2efe4') : ROUGE }); }
+        else if (genre === 'bordure') { if (floor(i / 3) % 4 !== 3) { const q = travee(T, i, 4, c, .95, z0(.95) + .02); if (i % 4 < 3) { couvre(i, 4); L.bordure.push({ ...q, s: .98 }); } } }
         if (i % 12 === 0 && genre !== 'rubalise') { const a = ctx.at(i, c * (HW + 1.75)); L.balise.push({ x: a.x, y: a.y, z: a.z + B.relief(a.i, c * (HW + 1.75)), h: a.h + (r() - .5) * .1, ro: (r() - .5) * .1, c: c > 0 ? ORANGE : BLEU }); }
+        if (avant) { couvre(i, 3); Object.values(L).forEach((a, k) => { a.length = avant[k]; }); }
+      }
+      // Aucun bord ne reste vide : la voiture y est arrêtée, il faut donc y voir quelque chose. Rondins ou rubalise dans chaque trou de 5 m ou plus
+      for (const z of T.sauts || []) if (!z.bosse && z.plein) couvre(floor(z.s) - 1, Math.ceil(z.len) + 2);
+      if (T.dessus) for (let i = 0; i < N; i++) if (haut(i)) plein[i] = 1;
+      for (let i = 0; i < fin; i++) {
+        if (plein[i]) continue; let l = 1; while (i + l < fin && !plein[i + l]) l++; const a = i, corde = (floor(a / 7) + (c > 0 ? 0 : 1)) % 3 === 0; i += l; if (l < 5) continue; const n = Math.max(1, Math.round(l / (corde ? 3 : 4)));
+        for (let k = 0; k < n; k++) { const u = a + Math.round(l * k / n), v = a + Math.round(l * (k + 1) / n), z = o => B.relief(u % N, c * (HW + o)); if (corde) { const q = travee(T, u, v - u, c, 1.05, z(1.05)); L.rubalise.push({ ...q, sz: 1, sy: 1, s: q.long / 3, c: ORANGE }); } else { const q = travee(T, u, v - u, c, .95, z(.95) + .02); L.bordure.push({ ...q, sz: 1, sy: 1, s: q.long / 4 }); } }
+        if (corde) for (let k = 0; k <= n; k++) { const u = a + Math.round(l * k / n), w = ((k * 7 + a) % 5 - 2) * .03; L.piquet.push({ ...ctx.at(u, c * (HW + 1.05)), z: T.Z[u % N] + B.relief(u % N, c * (HW + 1.05)), p: w, ro: -w, c: ORANGE }); }
       }
       // panneaux fléchés à l'extérieur des virages : la flèche montre le côté où tourne la route
-      for (let i = 40; i < fin; i += 1) { const k = curve(i % N); if (abs(k) < .012 || k * c > 0 || pont(i)) continue; for (let e = 0; e < 5; e++) { const q = i + e * 9; if (q >= fin || abs(curve(q % N)) < .009) break; const a = ctx.at(q, c * (HW + 3.1)), z = T.Z[a.i] + B.relief(a.i, c * (HW + 3.1)); if (!ctx.clear(a.x, a.y, HW + 2.2)) continue; L.fleche.push({ x: a.x, y: a.y, z: max(z, ground(a.x, a.y)) - .05, h: a.h, sz: k > 0 ? -1 : 1, s: 1, mi: k > 0 }); occupy(a.x, a.y, 1.2); } i += 70; }
+      for (let i = 40; i < fin; i += 1) { const k = curve(i % N); if (abs(k) < .012 || k * c > 0 || pont(i)) continue; for (let e = 0; e < 5; e++) { const q = i + e * 9; if (q >= fin || abs(curve(q % N)) < .009) break; const a = ctx.at(q, c * (HW + 3.1)), z = T.Z[a.i] + B.relief(a.i, c * (HW + 3.1)); if (haut(a.i) || !ctx.clear(a.x, a.y, HW + 2.2)) continue; L.fleche.push({ x: a.x, y: a.y, z: max(z, ground(a.x, a.y)) - .05, h: a.h, sz: k > 0 ? -1 : 1, s: 1, mi: k > 0 }); occupy(a.x, a.y, 1.2); } i += 70; }
     }
-    if (Decor.souffle()) yield; for (const s of T.sauts || []) if (!s.bosse) for (const c of [1, -1]) { const a = ctx.at(s.s - 34, c * (HW + 2.2)); L.danger.push({ x: a.x, y: a.y, z: a.z + B.relief(a.i, c * (HW + 2.2)), h: a.h }); }
-    for (const z of T.zones || []) { const c = r() < .5 ? 1 : -1, a = ctx.at(z.s - 24, c * (HW + 2.2)); L.danger.push({ x: a.x, y: a.y, z: a.z + B.relief(a.i, c * (HW + 2.2)), h: a.h }); }
+    if (Decor.souffle()) yield; for (const s of T.sauts || []) if (!s.bosse) for (const c of [1, -1]) { const a = ctx.at(s.s - 34, c * (HW + 2.2)); if (!haut(a.i)) L.danger.push({ x: a.x, y: a.y, z: a.z + B.relief(a.i, c * (HW + 2.2)), h: a.h }); }
+    for (const z of T.zones || []) { const c = r() < .5 ? 1 : -1, a = ctx.at(z.s - 24, c * (HW + 2.2)); if (!haut(a.i)) L.danger.push({ x: a.x, y: a.y, z: a.z + B.relief(a.i, c * (HW + 2.2)), h: a.h }); }
     if (World.log) console.warn('triangles ' + Object.entries(L).map(([k, v]) => k + ' ' + modele(k).attributes.position.count / 3 + 'x' + v.length).join(', '));
     for (const nom of ['piquet', 'rubalise', 'barriere', 'bordure', 'balise', 'danger', 'paille']) { if (Decor.souffle()) yield; const m = semer(ctx, modele(nom), L[nom]); if (m && /piquet|balise/.test(nom)) ctx.detail(m); }
     // flèches : une symétrie retournerait les faces, on fait deux modèles

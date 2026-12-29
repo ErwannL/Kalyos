@@ -40,7 +40,7 @@ const Race = (() => {
     const c = Sim.newCar(track), d = driver(track, e), split = [], tas = [], touches = e.r && !e.w && !e.brain ? e.r.reduce((a, v, i) => i % 4 ? a : a + v, 0) * Sim.DT : 0; let m = 0, still = 0;
     // une voiture arrêtée longtemps ne repartira pas, sauf si le joueur a encore des touches à jouer
     while (!c.done && !c.dead && c.t < max) { d(c); if (c.tasN > tas.length) tas.push([c.tasK, Math.floor(c.s / track.L)]); while (m <= c.s) split[m++] = track.points ? c.pts : c.t - c.bonus; still = Math.abs(c.vf) < .5 && c.t > Math.max(5, touches) ? still + 1 : 0; if (still > 240) break; }
-    return { time: c.done ? c.time : 0, pts: c.pts, bonus: c.bonus, split, tas };
+    return { time: c.done ? c.time : 0, pts: c.pts, bonus: c.bonus, mange: c.mange, split, tas };
   }
   /* Trajectoire de course : la plus tendue possible entre les bords, qui passe au milieu des tas `L` (numéros) et contourne les autres du côté de la voie conseillée.
      On écarte le moins possible la courbure de zéro (somme des carrés), un point tous les PASV mètres, chacun corrigé à son tour. */
@@ -112,6 +112,13 @@ const Race = (() => {
     return [...L].sort((a, b) => a.t - b.t);
   }
   // Un temps de joueur est valable si ses touches redonnent bien ce temps
+  /* Jusqu'à la 9.7, glisser contre un mur rendait du temps comme un vrai drift. La conduite n'a pas changé : on rejoue l'ancien tour et on retire ce que les murs avaient donné.
+     Rend { t, b } corrigés, ou null si ce temps n'a rien à corriger (déjà bon, ou rejoué autrement sur cette machine). */
+  const rendTemps = T => !!T.drift && !T.points && T.bonus !== 0;
+  function murs(track, e) {
+    if (!rendTemps(track) || !e.r && !e.w || e.t0) return null; const r = run(track, e); if (!r.time || r.mange < 1e-9) return null;
+    const vieux = Math.abs(r.time - r.mange - e.t); return vieux > .05 || vieux > Math.abs(r.time - e.t) ? null : { t: vieux < 1e-6 ? r.time : e.t + r.mange, b: Math.max(0, (e.b || 0) - r.mange) };
+  }
   const verify = (track, e) => { const r = run(track, e); return !!r.time && Math.abs(r.time - e.t) < 1e-6; };
 
   const ARRET = 720; // écran partagé : pas de course (12 s) sans toucher aux commandes, à l'arrêt, avant l'abandon
@@ -152,6 +159,6 @@ const Race = (() => {
       return [...this.all].sort((a, b) => a.res && b.res ? a.res - b.res : a.res ? -1 : b.res ? 1 : (b.c.s + (b.c.av || 0) + b.c.bonus * 28) - (a.c.s + (a.c.av || 0) + a.c.bonus * 28));
     }
   }
-  return { Session, ARRET, Allumage, qualite, driver, run, verify, essai, voieTas, tasPayants, poseTas: pose, essaisDe, fantome, b64, f32 };
+  return { Session, ARRET, Allumage, qualite, driver, run, murs, rendTemps, verify, essai, voieTas, tasPayants, poseTas: pose, essaisDe, fantome, b64, f32 };
 })();
 if (typeof module !== 'undefined') module.exports = Race;

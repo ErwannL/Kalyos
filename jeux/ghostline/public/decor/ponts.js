@@ -112,7 +112,7 @@ const Ponts = (() => {
   // Une colonne : fût d'un mètre de haut étiré (sy), pied et chapiteau à part
   function poserColonnes(ctx, L, C, th) {
     if (!L.length) return; const m = RouteKit.brute(matiere(th)), n = th === 'boue' ? 7 : th === 'canyon' ? 8 : 14, g = new THREE.CylinderGeometry(th === 'boue' ? .62 : 1, th === 'boue' ? .75 : 1.06, 1, n, 1, true).translate(0, .5, 0), f = Decor.tint([[g, '#ffffff', { rough: .9, tint: 1 }]]); ctx.many(f, m, L, { cast: 1, recv: 1 });
-    const pied = Decor.tint([[new THREE.CylinderGeometry(1.35, 1.6, .7, n).translate(0, .35, 0), '#ffffff', { rough: .95, tint: 1 }]]); ctx.many(pied, m, L.map(q => ({ ...q, z: q.z + .45, sy: 1 })), { cast: 1, recv: 1 });
+    const pied = Decor.tint([[new THREE.CylinderGeometry(1.35, 1.6, .7, n).translate(0, .35, 0), '#ffffff', { rough: .95, tint: 1 }]]); ctx.many(pied, m, L.map(q => ({ ...q, z: q.z + .25 - .35 * Math.min(1, q.s), sy: 1 })), { cast: 1, recv: 1 });
     if (C.neons && th === 'tokyo') { const an = Decor.tint([[new THREE.CylinderGeometry(1.05, 1.05, .16, n, 1, true), '#ffffff', { tint: 1, em: 2.2 }]]), A = []; for (const q of L) for (let z = 3; z < q.sy - 1; z += 8.4) A.push({ ...q, z: q.z + z, sy: 1, c: ctx.lin(C.neons[Math.round(z / 8.4) % 3]) }); if (A.length) ctx.many(an, m, A, {}); }
   }
   function bracon(ctx, CH, i, s, HW, K) { const b = Decor.tint([[ctx.box(.5, .7, 1.7, 0, -.95, .55), '#ffffff', { rough: .8, tint: 1 }], [ctx.box(.34, .34, 2.2, 0, 0, 0).rotateX(.55).translate(0, -1.75, .35), '#ffffff', { rough: .7, tint: 1 }]]); CH.pose(b, i, s * HW, s, { nom: 'piles', c: K.bracon }); }

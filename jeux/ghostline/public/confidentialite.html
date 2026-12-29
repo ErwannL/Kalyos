@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
-<link rel="icon" href="lib/icone.svg" type="image/svg+xml">
+<link rel="icon" href="v/9.9.2-deee2c9e4c/lib/icone.svg" type="image/svg+xml">
 <title>Données et confidentialité – Ghostline</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="lib/polices.css">
+<link rel="stylesheet" href="v/9.9.2-deee2c9e4c/lib/polices.css">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;background:#0a0c12;color:#f5f3ee;font:400 1.0625rem/1.6 Saira,system-ui,sans-serif}
@@ -27,13 +27,14 @@ label{display:grid;gap:.3rem;font-weight:600}input{font:inherit;color:inherit;ba
 <li><b>Ta ligue de la semaine</b> : ta division, tes places des 12 dernières semaines et, pour la semaine en cours et les 4 précédentes, ton meilleur tour sur chaque circuit de la ligue avec ses touches.</li>
 <li><b>Les pistes que tu publies</b> : leur nom, leur tracé, leur date et le temps de ton tour d'essai. Une piste publiée ne se modifie plus. Les brouillons restent dans ton navigateur.</li>
 <li><b>Les IA entraînées dans ton navigateur</b> qui entrent au classement, avec ton pseudo.</li>
+<li><b>La liste de tes temps supprimés</b> par un changement de règle du jeu, jusqu'à ce que tu aies lu le message qui te prévient.</li>
 </ul>
 <p>Ces données servent à faire fonctionner le classement, la ligue, les pistes et les fantômes. Le jeu s'en sert aussi pour dire à un joueur que tu as battu son temps. Le pseudo, les temps, les scores, la division et les pistes publiées sont visibles par tous les joueurs : ne choisis pas ton vrai nom si tu ne veux pas qu'il apparaisse.</p>
-<p>Ton adresse IP sert à limiter le nombre de demandes. Le jeu la garde en mémoire une minute au plus, ou le temps que tu restes dans un salon (jusqu'à sa fermeture si tu l'as créé), et ne l'écrit pas.</p>
+<p>Ton adresse IP sert à limiter le nombre de demandes. Le jeu la garde en mémoire une minute au plus, ou le temps que tu restes dans un salon, et ne l'écrit pas.</p>
 
 <h2>Quand tu joues en direct avec des amis</h2>
 <p>Dans un salon, le serveur transmet aux autres pilotes ton pseudo, le tracé de la piste choisie si un joueur l'a dessinée, l'allure de ta voiture, sa position et tes commandes pendant la course, ton équipe, tes temps de passage, tes résultats, ta façon de conduire à l'arrivée (chocs, frôlements, vitesse, drift, virages gagnés), tes victoires de la soirée, tes réactions et le délai de ta connexion. Toute personne qui a le code du salon peut y entrer et les voir : ne le donne qu'à tes amis.</p>
-<p>Rien de tout cela n'est écrit sur le serveur. Ces informations restent en mémoire tant que tu es dans le salon, et 45 secondes au plus après une coupure. Seul ton temps entre au classement, comme pour une course normale.</p>
+<p>Rien de tout cela n'est écrit sur le serveur. Ces informations restent en mémoire tant que tu es dans le salon, et moins de quatre minutes après une coupure. Seul ton temps entre au classement, comme pour une course normale.</p>
 
 <h2>Ce que ton navigateur garde</h2>
 <p>Ton pseudo et son code, tes réglages, ta progression (niveau, médailles, coupes, carrière, contrats), tes pistes et tes brouillons, celles que tu as reçues, l'entraînement de tes IA et, jusqu'à la fermeture de l'onglet, le code de ton dernier salon. La progression, les brouillons et les réglages ne sont pas envoyés au serveur.</p>
@@ -41,6 +42,7 @@ label{display:grid;gap:.3rem;font-weight:600}input{font:inherit;color:inherit;ba
 
 <h2>Combien de temps</h2>
 <p>Tes données restent jusqu'à ce que tu les effaces. Les 14 dernières sauvegardes du serveur sont conservées : une donnée effacée disparaît aussi des sauvegardes à mesure qu'elles sont remplacées, en deux semaines environ.</p>
+<p>Quand un changement de règle supprime d'anciens temps, une copie de tous les temps, des pistes et de la ligue est gardée 30 jours, puis effacée. Effacer ton pseudo l'efface aussi de cette copie.</p>
 
 <h2>Récupérer ou effacer tes données</h2>
 <form id="f" autocomplete="off">
@@ -50,10 +52,10 @@ label{display:grid;gap:.3rem;font-weight:600}input{font:inherit;color:inherit;ba
 <div class="actions"><button type="submit">Télécharger mes données</button><button type="button" id="sup" class="danger">Effacer mon pseudo et mes temps</button></div>
 <p id="etat" role="status"></p>
 </form>
-<p style="margin-top:1rem">Effacer un pseudo est définitif. Les IA déjà au classement y restent, sans ton nom. Tes pistes aussi si d'autres ont couru dessus : elles perdent alors ton nom. Les autres sont effacées.</p>
+<p style="margin-top:1rem">Effacer un pseudo est définitif. Les IA déjà au classement y restent, sans ton nom. Tes pistes aussi si un autre pilote y a encore un temps : elles perdent alors ton nom, et partent quand le dernier de ces pilotes s'efface. Les autres sont effacées.</p>
 <div class="actions"><button type="button" id="nav">Effacer aussi ce que garde ce navigateur</button></div>
 <p id="etatNav" role="status" style="margin-top:.6rem"></p>
 
 <h2>Le studio et tes droits</h2>
 <p>Le responsable de ces données et tes autres droits sont décrits dans la <a href="https://games.unicorn-geological.ts.net/confidentialite">politique de confidentialité de Kalyos</a>.</p>
-</main><script src="confidentialite.js"></script></body></html>
+</main><script src="v/9.9.2-deee2c9e4c/confidentialite.js"></script></body></html>
