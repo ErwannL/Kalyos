@@ -34,11 +34,11 @@ const Sauts = (() => {
   // Matière standard dont le shader lit la position dans le monde et l'attribut sa. corps : code qui remplit c, ru, me, lueur, a et nW
   function matiere(cle, corps, o = {}) {
     return garder(cle, () => {
-      const { traces, uni = {}, ...p } = o, m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, envMapIntensity: .7, ...p });
+      const { traces, et, uni = {}, ...p } = o, m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, envMapIntensity: .7, ...p });
       m.onBeforeCompile = s => {
         Object.assign(s.uniforms, Boue.uniformes(), traces && Traces.u, uni);
         s.vertexShader = 'attribute vec4 sa,sb;varying vec4 vS,vB;varying vec3 vMo,vNo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvS=sa;vB=sb;vMo=position;vNo=normal;');
-        s.fragmentShader = 'varying vec4 vS,vB;varying vec3 vMo,vNo;\n' + Boue.GLSL + Boue.TERRE + OUTILS + (traces ? Traces.LIRE + Traces.BOUE : '') + s.fragmentShader
+        s.fragmentShader = 'varying vec4 vS,vB;varying vec3 vMo,vNo;\n' + Boue.GLSL + Boue.TERRE + OUTILS + (traces ? Traces.lire(et) + Traces.BOUE : '') + s.fragmentShader
           .replace('#include <map_fragment>', `vec3 P=vMo,N0=normalize(vNo),nW=N0,c=vec3(.5),lueur=vec3(0.);float dC=length(P-cameraPosition),ru=.8,me=0.,a=1.;\n${corps}\ndiffuseColor=vec4(c,a);`)
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(ru,.04,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=me;')
           .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(nW,0.)).xyz);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=lueur;');
@@ -94,8 +94,8 @@ const Sauts = (() => {
       c=bl;c=mix(c,vif,max(zeb,fl));c=mix(c,mix(bl,vec3(.03),ca),dam);a=max(max(zeb,fl*.85),max(dam,bout))*use*.92;ru=.6;
       lueur=c*${(MONDES[th].nuit * .35).toFixed(3)}*max(zeb,fl);if(a<.01)discard;`, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 
-  /* Boue profonde. sa : mètre, écart, distance au bord (m, positive dedans), hauteur par rapport au niveau moyen */
-  const matBoue = () => matiere('boue', `vec4 g=texture2D(uBr,P.xz*.16),g2=texture2D(uBr,P.xz*.9),g3=texture2D(uBr,P.xz*.047),t=texture2D(uTe,P.xz*.19),t2=texture2D(uTe,P.zx*.47+.3);vec2 pe;
+  /* Boue profonde. sa : mètre, écart, distance au bord (m, positive dedans), hauteur par rapport au niveau moyen ; sb : mètre du circuit */
+  const matBoue = et => matiere('boue' + (et ? 'E' : ''), `${Traces.ici(et, 'vB.x')}vec4 g=texture2D(uBr,P.xz*.16),g2=texture2D(uBr,P.xz*.9),g3=texture2D(uBr,P.xz*.047),t=texture2D(uTe,P.xz*.19),t2=texture2D(uTe,P.zx*.47+.3);vec2 pe;
       float e=vS.z+(g2.r-.5)*.5+(g.r-.5)*.7,h=vS.w+(t.b-.4)*.05,V0=clamp(-(P-cameraPosition).y/dC,0.,1.);vec3 V=(P-cameraPosition)/dC;
       vec3 te=terreB(P.xz,dC,1.,.15,pe,ru);
       // pâte épaisse : brun chocolat, mottes plus claires en haut, creux presque noirs
@@ -110,7 +110,7 @@ const Sauts = (() => {
       lueur=re*mix(vec3(.022,.016,.011)+vec3(.13,.095,.065)*gr,vec3(.045,.038,.030)+vec3(.66,.58,.48)*gr,eau)*smoothstep(-.1,.5,e);ru=mix(ru,.05,eau);
       // gel et neige sur les bourrelets
       float nei=uNeigeB*smoothstep(.02,.10,h+(g2.r-.5)*.08+(1.-smoothstep(0.,1.2,e))*.07);c=mix(c,vec3(.74,.79,.86),nei*.9);lueur*=1.-nei;ru=mix(ru,.8,nei);
-      a=smoothstep(-.35,.25,e);if(a<.01)discard;`, { traces: true, envMapIntensity: .3, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      a=smoothstep(-.35,.25,e);if(a<.01)discard;`, { traces: true, et, envMapIntensity: .3, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
   /* Gué. sa : mètre, écart, distance au bord de l'eau (positive dedans, négative sur la berge), remous (0..1) ; sb : tangente (x, z), profondeur, sens du courant */
   const matEau = () => matiere('eau', `vec3 V=(P-cameraPosition)/dC;vec2 T=vB.xy,F=vec2(vS.x,vS.y*vB.w);float pr=smoothstep(75.,12.,dC),t=uT;
@@ -340,8 +340,8 @@ const Sauts = (() => {
       const orniere = (u, v) => { let h = 0; for (const [k, am] of [[-.36, 1], [.32, .85], [.02, .5]]) { const c = a * k + Math.sin(u * .16 + ph + k * 9) * a * .13 + Math.sin(u * .41 + ph * 2) * .22; for (const e of [-.84, .84]) { const d = v - c - e; if (d < -1.8 || d > 1.8) continue; h += am * (-.15 * gauss(d / .26) + .075 * (gauss((d - .45) / .2) + gauss((d + .45) / .2))); } } return h; };
       const g = nappe(nx, ny, (i, k) => { const u = u0 + (z.len + marge * 2) * i / nx, v = -W + 2 * W * k / ny, off = borne(c0 + v, -HW - 3, HW + 3), e = bord(u, off - c0), sol = rel(z.s + u, off), s = z.s + u;
         if (eau) { const [q] = lire(s), dehors = doux(HW - .2, HW + .5, Math.abs(off)), niv = mix(.045, sol + .05, dehors), h = e > 0 ? Math.max(sol + .02, niv) : Math.max(sol + .02, Math.min(niv, sol + .03)); return { p: pt(s, off, mix(sol + .02, h, doux(-.4, .5, e))), sa: [u, v, e, Math.min(1, remous(u, off) + dehors * .22)], sb: [T.TX[q], -T.TY[q], .2, sens] }; }
-        const [X, Y] = xy(s, off), d = doux(0, .9, e), h = d === 0 ? 0 : (orniere(u, v) + (F(X * 1.3, Y * 1.3, 3) - .5) * .17 + (F(X * .35 + 3, Y * .35, 2) - .5) * .10) * d; return { p: pt(s, off, Math.max(sol + .015, mix(sol + .02, .035 + h, d))), sa: [u, v, e, h], sb: [0, 0, 0, 0] }; }, (a, b, c, d) => Math.max(a, b, c, d) < (eau ? -2.6 : -1));
-      const m = ctx.add(g, eau ? matEau() : matBoue()); g.computeBoundingSphere(); m.frustumCulled = true; m.material.userData.sansNeige = true; m.renderOrder = 1; m.name = eau ? 'gué' : 'boue profonde'; if (!eau && Traces.brancher) Traces.brancher(m);
+        const [X, Y] = xy(s, off), d = doux(0, .9, e), h = d === 0 ? 0 : (orniere(u, v) + (F(X * 1.3, Y * 1.3, 3) - .5) * .17 + (F(X * .35 + 3, Y * .35, 2) - .5) * .10) * d; return { p: pt(s, off, Math.max(sol + .015, mix(sol + .02, .035 + h, d))), sa: [u, v, e, h], sb: [((s % T.N) + T.N) % T.N, 0, 0, 0] }; }, (a, b, c, d) => Math.max(a, b, c, d) < (eau ? -2.6 : -1));
+      const m = ctx.add(g, eau ? matEau() : matBoue(Traces.etages(T))); g.computeBoundingSphere(); m.frustumCulled = true; m.material.userData.sansNeige = true; m.renderOrder = 1; m.name = eau ? 'gué' : 'boue profonde'; if (!eau && Traces.brancher) Traces.brancher(m);
       annonce(eau ? 'gue' : 'boue', z.s - 42, 1.5, 2.3); for (const u of [0, z.len]) for (const c of [1, -1]) if (eau || c * z.off >= 0) balises.push(pose(z.s + u, c * (HW + .8), { s: 1.5 }));
       // paquets de boue rejetés sur les bords
       if (!eau) for (let k = 0; k < z.len * 2.2; k++) { const u = r() * z.len, c = r() < .5 ? 1 : -1, v = c * (a + (r() - .3) * 1.1), off = c0 + v; if (Math.abs(off) > HW + 1.4) continue; const q = pose(z.s + u, off, { s: .07 + r() * r() * .2, h: r() * 6.3 }); q.z = zs(z.s + u) + rel(z.s + u, off) + .02; q.c = new THREE.Color(.16, .085, .04); cailloux.push(q); }

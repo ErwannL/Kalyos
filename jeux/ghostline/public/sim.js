@@ -417,7 +417,7 @@ const Sim = (() => {
   /* ---------- voiture ---------- */
   function newCar(t, at) {
     const i = at ?? t.N - 6, h = Math.atan2(t.TY[i], t.TX[i]);
-    return { x: t.X[i], y: t.Y[i], h, vx: 0, vy: 0, vf: 0, vl: 0, r: 0, st: 0, gas: 0, tst: 0, idx: i, i0: i, off: 0, s: at == null ? t.S[i] - t.L : 0, t: 0, tick: 0, dead: false, done: false, time: 0, best: -9, s0: t.S[i], hb: 0, slip: 0, bonus: 0, combo: 0, bestT: 0, hits: 0, pad: false, inp: new Float32Array(NI2), hid: new Float32Array(Math.max(NH, NH2)), alt: 0, vz: 0, air: false, vol: 0, sol: null, pts: 0, mult: 1, chaine: 0, perdu: 0, dep: 0, fixe: 0, tasN: 0, tasK: -1, tasF: 0, tasE: 0, tasG: 0, tasA: 1, tasTour: t.tas ? new Array(t.tas.length).fill(-9) : [] };
+    return { x: t.X[i], y: t.Y[i], h, vx: 0, vy: 0, vf: 0, vl: 0, r: 0, st: 0, gas: 0, tst: 0, idx: i, i0: i, off: 0, s: at == null ? t.S[i] - t.L : 0, t: 0, tick: 0, dead: false, done: false, time: 0, best: -9, s0: t.S[i], hb: 0, slip: 0, bonus: 0, mur: 0, mange: 0, combo: 0, bestT: 0, hits: 0, pad: false, inp: new Float32Array(NI2), hid: new Float32Array(Math.max(NH, NH2)), alt: 0, vz: 0, air: false, vol: 0, sol: null, pts: 0, mult: 1, chaine: 0, perdu: 0, dep: 0, fixe: 0, tasN: 0, tasK: -1, tasF: 0, tasE: 0, tasG: 0, tasA: 1, tasTour: t.tas ? new Array(t.tas.length).fill(-9) : [] };
   }
   /* Qualité du départ, décidée pendant le compte à rebours : 2 parfait, 1 bon, 0 normal, -1 moteur noyé.
      `lancer` la pose une fois, sur une voiture arrêtée. L'effet dure moins d'une seconde, et seulement pied au plancher.
@@ -430,6 +430,9 @@ const Sim = (() => {
     const [k, n] = ELAN[c.dep], u = c.tick / n; if (u >= 1) { c.dep = 0; return vf; } if (gas <= 0 || c.hb || c.air || vf < 0) return vf;
     return vf + k * gas * eng * Math.min(1, 1.6 * (1 - u)) * DT;
   }
+  /* Toucher un mur ou un obstacle coupe le temps rendu par le drift, pendant le contact et juste après : sinon, glisser le long d'un mur rapportait. La conduite ne change pas : un ancien replay
+     refait la même course. c.mange : ce que l'ancienne règle aurait donné en plus, pour corriger les anciens temps (voir Race.murs). */
+  const MUR = .25;
   // solid : true = le mur freine et repousse (course) ; false = le mur élimine (entraînement)
   function step(t, c, steer, gas, solid, hb = 0) {
     if (c.dead) return; if (t.plus) return pas2(t, c, steer, gas, solid, hb); const HW = t.hw;
@@ -450,11 +453,11 @@ const Sim = (() => {
     c.x += c.vx * DT; c.y += c.vy * DT; c.t += DT; c.tick++;
     if (t.drift) { // chaque seconde de drift rend du temps
       c.slip = vf > 9 ? at2(c, vl, vf) : 0; const q = Math.abs(c.slip);
-      if (q > .12 && !c.done) { const b = BONUS * Math.min(1, (q - .08) / .4) * DT; c.bonus += b; c.combo += b; c.hold = .45; } else if ((c.hold -= DT) <= 0) c.combo = 0;
+      if (c.mur > 0) c.mur -= DT; if (q > .12 && !c.done && c.mur > 0) c.mange += BONUS * Math.min(1, (q - .08) / .4) * DT; else if (q > .12 && !c.done) { const b = BONUS * Math.min(1, (q - .08) / .4) * DT; c.bonus += b; c.combo += b; c.hold = .45; } else if ((c.hold -= DT) <= 0) c.combo = 0;
     }
     const d = dist(t, c.x, c.y, c.idx);
     if (d > HW - CAR - (solid ? 0 : .3)) { // marge en plus à l'entraînement : évite les lignes trop fragiles
-      c.hits++;
+      c.hits++; c.mur = MUR;
       if (!solid) { c.dead = true; return; }
       const nx = (dist(t, c.x + .5, c.y, c.idx) - dist(t, c.x - .5, c.y, c.idx)), ny = (dist(t, c.x, c.y + .5, c.idx) - dist(t, c.x, c.y - .5, c.idx)), l = HYP(nx, ny) || 1, vn = (c.vx * nx + c.vy * ny) / l;
       c.x -= nx / l * (d - HW + CAR + .02); c.y -= ny / l * (d - HW + CAR + .02);
@@ -488,7 +491,7 @@ const Sim = (() => {
   function choc(c, nx, ny, prof, co, si) { // rebond sur un mur ou un obstacle ; n : vers l'obstacle
     c.x -= nx * prof; c.y -= ny * prof; const vn = c.vx * nx + c.vy * ny;
     if (vn > 0) { const f = (1 - Math.min(.35, vn * .02)) * .994; c.vx = (c.vx - nx * vn * 1.25) * f; c.vy = (c.vy - ny * vn * 1.25) * f; c.vf = c.vx * co + c.vy * si; c.vl = -c.vx * si + c.vy * co; }
-    c.bump = Math.max(c.bump, vn, 0); if (vn > 1.5) { c.combo = 0; c.mult = 1; c.chaine = 0; }
+    c.bump = Math.max(c.bump, vn, 0); c.mur = MUR; if (vn > 1.5) { c.combo = 0; c.mult = 1; c.chaine = 0; }
   }
   function pas2(t, c, steer, gas, solid, hb) {
     const HW = t.hw, F = t.phy, z = c.air ? null : t.zones.length ? zoneAt(t, c.s0, c.off) : null, adh = (z ? z.g : 1) * (c.tasG > 0 ? c.tasA : 1); c.sol = z; if (c.tasG > 0) c.tasG -= DT; c.bump = 0; c.choc = 0;
@@ -529,7 +532,7 @@ const Sim = (() => {
       if (t.points) { // le score monte avec l'angle, la vitesse et la distance parcourue ; la chaîne multiplie jusqu'à 5
         if (q > .14 && vf > 9 && !c.bump) { const p = Math.max(0, ds) * Math.min(1, (q - .1) / .45) * (.35 + vf / 28) * 10; c.chaine += p; c.mult = Math.min(5, 1 + Math.floor(c.chaine / 700) * .5); c.pts += p * c.mult; c.combo = c.chaine; c.hold = .55; }
         else if ((c.hold -= DT) <= 0) { c.chaine = 0; c.mult = 1; c.combo = 0; }
-      } else if (t.bonus) { if (q > .12 && vf > 9 && !(c.tasG > 0)) { const b = t.bonus * Math.min(1, (q - .08) / .4) * DT; c.bonus += b; c.combo += b; c.hold = .45; } else if ((c.hold -= DT) <= 0) c.combo = 0; }
+      } else if (t.bonus) { if (c.mur > 0) c.mur -= DT; const glisse = q > .12 && vf > 9 && !(c.tasG > 0); if (glisse && c.mur > 0) c.mange += t.bonus * Math.min(1, (q - .08) / .4) * DT; else if (glisse) { const b = t.bonus * Math.min(1, (q - .08) / .4) * DT; c.bonus += b; c.combo += b; c.hold = .45; } else if ((c.hold -= DT) <= 0) c.combo = 0; }
     }
     if (!c.done && (c.s >= t.LR || t.points && c.t >= t.limite)) { c.done = true; c.time = t.points ? cleDe(c.pts) : c.t - DT * (c.s - t.LR) / Math.max(1e-6, c.s - prev) - c.bonus; }
     if (c.s > c.best + 5) { c.best = c.s; c.bestT = c.t; }
@@ -705,7 +708,7 @@ const Sim = (() => {
     ...(typeof process !== 'undefined' && process.env.PP ? JSON.parse(process.env.PP) : {}),
   };
   const gauss = r => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
-  const ETAT = ['x', 'y', 'h', 'vx', 'vy', 'vf', 'vl', 'r', 'st', 'gas', 'idx', 'off', 's', 's0', 'sr', 'alt', 'vz', 'air', 'vol', 'sol', 'cap', 'allure', 'angle', 'hb', 'slip', 'hold']; // ce qui décrit la voiture à un instant, sans son chrono ni ses points
+  const ETAT = ['x', 'y', 'h', 'vx', 'vy', 'vf', 'vl', 'r', 'st', 'gas', 'idx', 'off', 's', 's0', 'sr', 'alt', 'vz', 'air', 'vol', 'sol', 'cap', 'allure', 'angle', 'hb', 'slip', 'hold', 'mur']; // ce qui décrit la voiture à un instant, sans son chrono ni ses points
   class Trainer {
     constructor(track, o = {}) {
       const uni = this.uni = !!o.uni, NW = this.nw = uni ? NWA : track.nw, v2 = this.v2 = uni || NW === NW2, lisible = w => w && w.length === NW && (uni ? w[NWA - 1] === UNIV.v : !v2 || gen3(w));

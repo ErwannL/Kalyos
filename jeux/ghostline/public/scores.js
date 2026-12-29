@@ -1,7 +1,9 @@
 /* Pilotes (pseudos) et classements. Deux modes, choisis tout seuls :
    - seul : tout reste dans le navigateur ;
    - serveur : la page est servie par server.js, qui garde les pseudos et les temps de tout le monde.
-   Une entrée : { id, who, t, b, date, rules, gen?, by? (IA : pseudo de la machine), w? (cerveau IA), r? (touches), d? (qualité du départ, -1 à 2 ; absent : départ normal), m? (1 : calculs identiques partout, voir Sim.fixer), l? (semaine de la ligue où il compte, voir ligue.js), p? (ancien tracé v2) } */
+   Une entrée : { id, who, t, b, date, rules, gen?, by? (IA : pseudo de la machine), w? (cerveau IA), r? (touches), d? (qualité du départ, -1 à 2 ; absent : départ normal), m? (1 : calculs identiques partout, voir Sim.fixer), l? (semaine de la ligue où il compte, voir ligue.js), p? (ancien tracé v2),
+   t0? (temps d'avant la 9.8, quand les murs rendaient du temps, voir Race.murs), dit? (1 : corrigé, et le pilote en est prévenu) } */
+const MURS = 'supprimer';   // anciens temps gonflés par les murs : 'supprimer', ou 'corriger' (gardés, avec le temps que le tour vaut sans les murs). Le serveur et avis.js lisent ce réglage ; avant la première ouverture en 9.9 seulement
 const RULES = 2;   // à augmenter si la physique change : les anciens replays ne seraient plus valables
 const Scores = (() => {
   const TOP = 10, SEATS = 4, online = typeof document !== 'undefined' && document.documentElement.dataset.server === '1';
@@ -73,8 +75,33 @@ const Scores = (() => {
   // Un autre onglet a gardé un temps ou un pseudo : on relit au lieu de l'écraser à la prochaine sauvegarde
   if (typeof document !== 'undefined') addEventListener('storage', e => { if (!online && e.key?.startsWith('mcia:lb:')) { delete cache[e.key.slice(8)]; onchange(e.key.slice(8)); } else if (e.key === 'mcia:names') Object.assign(names, lireNoms()); });
 
+  /* Une seule fois par navigateur : supprime (ou corrige, voir MURS) les anciens temps gonflés par les murs (Race.murs), y compris ceux que la 9.8 avait recalculés (t0).
+     Un tour à la fois, seulement quand `libre()` : jamais pendant une course. Avec un serveur, c'est lui qui s'en charge.
+     La liste des temps supprimés va dans « avis:<pilote> », montrée par avis.js. Les temps des IA sont recalculés et gardés. Rend le nombre de temps touchés. */
+  async function nettoyer(libre = () => true) {
+    if (online || backend.get('murs') >= 2) return 0; const pause = ms => new Promise(ok => setTimeout(ok, ms)); let n = 0, L = [];
+    try { L = Object.keys(localStorage).filter(k => k.startsWith('mcia:lb:')).map(k => k.slice(8)); } catch { return 0; }
+    for (const tr of L) {
+      const o = Sim.TRACKS[tr]; if (o && (!o.drift || o.points) || typeof Circuits !== 'undefined' && !Circuits.valable(tr)) continue; const C = new Map(); let T = null;
+      for (const e of all(tr)) { if (!e.r && !e.w || e.dit) continue; if (e.t0) { C.set(e.id, { t: e.t, b: e.b }); continue; } while (!libre()) await pause(1500); await pause(30); try { T ||= Sim.makeTrack(tr); if (!Race.rendTemps(T)) break; const x = Race.murs(T, e); if (x) C.set(e.id, x); } catch { /* replay abîmé : il reste tel quel */ } }
+      if (!C.size) continue; while (!libre()) await pause(1500); const B = board(tr), auteur = typeof Pistes !== 'undefined' && Pistes.infos(tr); // relu maintenant : un temps a pu arriver entre-temps
+      for (const w of Object.keys(B)) {
+        const garde = [], partis = []; for (const e of B[w]) {
+          const x = C.get(e.id); if (!x) { garde.push(e); continue; } const avant = e.t0 || e.t; if (auteur && (auteur.t === avant || auteur.t === e.t) && auteur.t !== x.t) Pistes.noter(tr, { t: x.t }); // temps de l'auteur : le même tour sans les murs
+          if (w !== 'ia' && x.t - avant > .0005) { const corr = MURS === 'corriger'; partis.push({ id: e.id, c: tr, t: avant, e: e.t, ...(corr ? { n: x.t } : {}) }); if (corr) garde.push({ ...e, t0: avant, t: x.t, b: x.b, dit: 1 }); } else garde.push({ ...e, t0: avant, t: x.t, b: x.b });
+        }
+        if (partis.length) { // l'avis d'abord : coupé ici, le temps est encore là la prochaine fois
+          const A = [backend.get('avis:' + w) || []].flat(), N = partis.filter(p => !A.some(a => a.id === p.id)).map(({ e, ...p }) => p); if (N.length && !backend.set('avis:' + w, [...A, ...N])) return n;
+          if (typeof Ligue !== 'undefined') for (const p of partis) Ligue.retirer?.(tr, w, [p.t, p.e], p.n); n += partis.length;
+        }
+        if (garde.length) B[w] = garde.sort((a, b) => a.t - b.t); else delete B[w];
+      }
+      if (!backend.set('lb:' + tr, B)) return n; onchange(tr);
+    } backend.set('murs', 2); return n;
+  }
+
   return {
-    TOP, SEATS, RULES, backend, api, piste, online, names, seats, uid, clean, key, nameError, insert, list, all, sync, flush, saveSeats,
+    MURS, nettoyer, TOP, SEATS, RULES, backend, api, piste, online, names, seats, uid, clean, key, nameError, insert, list, all, sync, flush, saveSeats,
     get state() { return state; }, set onchange(f) { onchange = f; }, get pending() { return queue.length; },
     // Installe un pilote sur une place. code : seulement pour reprendre un pseudo déjà créé ailleurs (mode serveur)
     async claim(i, name, code) {
@@ -95,4 +122,4 @@ const Scores = (() => {
     },
   };
 })();
-if (typeof module !== 'undefined') module.exports = { Scores, RULES };
+if (typeof module !== 'undefined') module.exports = { Scores, RULES, MURS };

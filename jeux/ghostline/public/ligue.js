@@ -176,7 +176,13 @@ const Ligue = (() => {
         for (const w of tous) P[w] = { nom: nomDe(w), div: etats[w].div, temps: T[w] || {}, ...(W.includes(w) ? { hist: etats[w].hist, abs: etats[w].abs } : {}) };
         return { semaine: cur, maintenant: maintenant(), pilotes: P };
       },
-      oublier(id) { fs.rmSync(path.join(DP, fichier(id)), { force: true }); for (const s of noms(DS)) fs.rmSync(path.join(DS, s, fichier(id)), { force: true }); },
+      // Les temps de la semaine en cours, avec leurs touches ; et la suppression de l'un d'eux (changement de règle)
+      aRevoir() { const cur = tourner(), T = de(cur), L = []; for (const who in T) { const G = lire(path.join(DS, cur, fichier(who)))?.temps; for (const track in T[who]) if (G?.[track]) L.push({ track, who, e: G[track] }); } return L; },
+      corriger(track, who, id, x) { const cur = tourner(), f = path.join(DS, cur, fichier(who)), g = lire(f), e = g?.temps?.[track]; if (!e || e.id !== id) return; Object.assign(e, { t0: e.t0 || e.t, t: x.t, b: x.b, dit: 1 }); ecrire(f, g); de(cur)[who][track] = nu(e); },
+      retirer(track, who, id) { const cur = tourner(), T = de(cur), f = path.join(DS, cur, fichier(who)), g = lire(f); if (g?.temps?.[track]?.id !== id) return; delete g.temps[track]; if (Object.keys(g.temps).length) ecrire(f, g); else { compter(f, -1); fs.rmSync(f, { force: true }); } delete T[who]?.[track]; if (T[who] && !Object.keys(T[who]).length) delete T[who]; },
+      oublier(id) { const L = [path.join(DP, fichier(id)), ...noms(DS).map(s => path.join(DS, s, fichier(id)))]; for (const f of L) if (fs.existsSync(f)) { compter(f, -1); fs.rmSync(f, { force: true }); } delete etats[id]; for (const T of temps.values()) delete T[id]; },
+      // Tout ce que la ligue garde d'un pilote, pour la copie de ses données
+      donnees(id) { const S = {}; for (const s of noms(DS)) { const e = lire(path.join(DS, s, fichier(id))); if (e) S[s] = e.temps; } return { ...lire(path.join(DP, fichier(id))), semaines: S }; },
     };
   }
 
@@ -214,6 +220,8 @@ const Ligue = (() => {
       aJour(); const P = pilotes(), L = Object.values(P).filter(p => div === null || p.div === div); if (who && !P[who]) L.push({ who, nom: Scores.name(who), temps: {} }); const R = classer(courante(), div, maintenant(), L, fiche);
       if (div === null) for (const x of R) x.div = divisionDe(x.who); return R;
     },
+    // Un ancien temps supprimé (Scores.nettoyer) quitte aussi la semaine en cours ; avec `n`, il y devient n
+    retirer(track, who, t, n) { const S = local?.temps[courante()], e = S?.[who]?.[track]; if (!e || !t.includes(e.t)) return; if (n) { e.t = n; garder(); change(); return; } delete S[who][track]; if (!Object.keys(S[who]).length) delete S[who]; garder(); change(); },
     async sync() {
       if (local) { aJour(); return; } const vide = !Scores.pending; try { const d = await (await fetch('api/ligue?who=' + Scores.seats.map(s => encodeURIComponent(s.id)).join(','), { cache: 'no-store' })).json(); if (!valable(d.semaine) || !objet(d.pilotes)) throw 0; ecart = d.maintenant - Date.now(); if (Math.abs(ecart) < 2000) ecart = 0; recu = d; etat = 'ok'; if (vide) for (const s in poses) delete poses[s]; /* tout était envoyé : le serveur a le dernier mot */ } catch { etat = 'coupé'; } change();
     },

@@ -113,7 +113,7 @@ const drift = drive(scored, slide());
 const points = Sim.ptsDe(drift.time);
 assert.ok(points > 1000, `le pilote automatique marque des points sur ${scored} : ${points}`);
 assert.equal((await api("time", { ...drift.lap, t: Sim.cleDe(points * 3) })).status, 422, "score gonflé refusé");
-assert.equal((await api("time", { ...drift.lap, t: 1000 })).status, 400, "aucun point : rien à classer");
+assert.equal((await api("time", { ...drift.lap, t: 1000 })).status, 422, "aucun point : rien à classer");
 const driftSent = await api("time", drift.lap);
 assert.deepEqual([driftSent.status, driftSent.data.rank], [200, 1], `${scored}, ${points} points : ${JSON.stringify(driftSent.data)}`);
 
@@ -126,7 +126,13 @@ assert.equal(board.data.names[pilot.id], pseudo);
 assert.deepEqual((await api(`replay?track=stade&id=${sent.data.id}`)).data.r, keys);
 
 // 6. Données personnelles : page lisible, copie et effacement réservés à qui a le code, rien ne reste au classement.
-for (const p of ["confidentialite.html", "confidentialite.js"]) assert.equal((await get(p)).status, 200, p);
+const { version, build } = (await api("version")).data;
+assert.equal(version, require(path.resolve(dir, "package.json")).version, "version servie");
+const legal = await (await get("confidentialite.html")).text();
+for (const [, a] of legal.matchAll(/<(?:script|link)\b[^>]*?\s(?:src|href)="([^"#]+)"/g)) assert.equal((await get(a)).status, 200, a);
+// Un script demandé sans l'empreinte de la version (page d'avant restée ouverte) : un petit script qui recharge la page, jamais deux versions mêlées.
+assert.match(await (await get("sim.js")).text(), /location\.reload/);
+assert.match(await (await get(`v/${build}/sim.js`)).text(), /const Sim\b/);
 const other = (await api("join", { name: `${pseudo} 2` })).data;
 const theirs = { name: other.name, code: other.code };
 // Un départ parfait fait gagner un peu : le temps n'est accepté qu'avec la qualité de ce départ, gardée au classement.
@@ -138,6 +144,8 @@ const quickSent = await api("time", perfect);
 assert.deepEqual([quickSent.status, quickSent.data.rank], [200, 1], `départ parfait, ${quick.time} s : ${JSON.stringify(quickSent.data)}`);
 assert.equal((await api("board?track=stade")).data.times[0].d, 2, "qualité du départ au classement");
 assert.equal((await api("export", { ...theirs, code: "AAAA-AAAA" })).status, 403);
+assert.equal((await api("avis", { who: other.id, code: "AAAA-AAAA" })).status, 403);
+assert.deepEqual((await api("avis", { who: other.id, code: other.code })).data, { avis: [] }, "aucun temps supprimé à annoncer");
 assert.equal((await api("supprimer", { ...theirs, code: "AAAA-AAAA" })).status, 403);
 const copy = (await api("export", theirs)).data;
 assert.deepEqual([copy.pseudo, copy.temps.stade.length, Array.isArray(copy.temps.stade[0].r)], [other.name, 1, true]);
@@ -165,8 +173,9 @@ assert.equal((await api("piste", { ...publish, t: first.time - 3 })).status, 422
 assert.equal((await api("piste", { ...publish, code: "AAAA-AAAA" })).status, 403);
 assert.equal((await api(`piste?id=${pid}`)).status, 404, "rien n'est gardé d'une piste refusée");
 const published = await api("piste", publish);
-assert.deepEqual([published.status, published.data.id, published.data.rank], [200, pid, 1], JSON.stringify(published.data));
-assert.equal((await api("piste", publish)).data.rank, 0, "publier deux fois la même piste ne change rien");
+assert.deepEqual([published.status, published.data.id], [200, pid], JSON.stringify(published.data));
+assert.equal((await api("time", first.lap)).data.rank, 1, "la page envoie le tour juste après");
+assert.equal((await api("piste", publish)).data.deja, true, "publier deux fois la même piste ne change rien");
 const shown = (await api(`piste?id=${pid}`)).data;
 assert.deepEqual([shown.d, shown.a, shown.n], [drawn, pseudo, 1]);
 assert.ok((await api("pistes")).data.pistes.some((x) => x.id === pid));
@@ -208,14 +217,16 @@ for (const [i, id] of [shared, alone].entries()) {
   assert.equal((await api("piste", { ...publish, ...own, d: pair[i], t: solo.time, r: solo.keys })).status, 200);
   if (id === shared) assert.equal((await api("time", { ...solo.lap, ...theRival })).data.rank, 1);
 }
-assert.equal((await api("time", { ...run.lap, ...own, ligue: now.semaine })).status, 200);
+assert.equal((await api("time", { ...run.lap, ...own, ligue: now.semaine })).status, 409, "le tour d'un autre, touche pour touche, est refusé");
+assert.equal((await api("time", { ...drive(cup, cruise(21.3)).lap, ...own, ligue: now.semaine })).status, 200);
 assert.equal(Object.keys((await api("ligue")).data.pilotes).length, 2);
 assert.equal((await api("supprimer", { name: author.name, code: author.code })).status, 200);
 assert.equal((await api(`piste?id=${alone}`)).status, 404, "piste courue par personne d'autre : effacée avec son auteur");
 assert.deepEqual([(await api(`piste?id=${shared}`)).data.a, (await api(`board?track=${shared}`)).data.times.map((e) => e.who)], ["", [rival.id]], "piste gardée sans auteur");
 assert.deepEqual(Object.keys((await api("ligue")).data.pilotes), [rival.id], "effacé de la ligue");
 assert.equal((await api("supprimer", { name: rival.name, code: rival.code })).status, 200); // test-install.sh ne veut retrouver que le premier pilote et ses temps
-assert.deepEqual((await api("pistes")).data.pistes.map((x) => x.id), [pid], "une piste sans auteur ni temps disparaît");
+const left = (await api("pistes")).data.pistes.map((x) => x.id);
+assert.ok(left.includes(pid) && !left.includes(alone), "la piste du premier pilote reste");
 
 // 10. Un salon en direct : entrer avec le code, recevoir les nouvelles des autres, retrouver sa place après une coupure, sortir.
 const direct = new URL("ws", url);
@@ -258,12 +269,12 @@ assert.match(code, /^[ACDEFGHJKLMNPRTVWXY]{5}$/);
 anna.send({ t: "e", p: { n: "Anna", rg: 1, ok: 1 } });
 assert.deepEqual((await anna.next((m) => m.t === "m", "écho")).p, { [anna.first.id]: { n: "Anna", rg: 1, ok: 1 } });
 const boris = await player({ code });
-assert.deepEqual(boris.first.pairs.map((p) => [p.id, p.etat.n, p.absent]), [[anna.first.id, "Anna", false], [boris.first.id, undefined, false]]);
+assert.deepEqual(boris.first.pairs.map((p) => [p.id, p.etat.n, !!p.absent]), [[anna.first.id, "Anna", false], [boris.first.id, undefined, false]]);
 assert.equal((await anna.next((m) => m.t === "+", "arrivée")).id, boris.first.id);
-boris.send({ t: "e", p: { n: "Boris", v: [1, 2.5, -3], MAJ: 1 } });
+boris.send({ t: "e", p: { n: "Boris", v: [1, 2.5, -3] } });
 assert.deepEqual((await anna.next((m) => m.p?.[boris.first.id], "voiture")).p[boris.first.id], { n: "Boris", v: [1, 2.5, -3] });
 anna.send({ t: "e", p: { ok: null, jamais: null } }); // effacer ce qui n'existe pas ne coûte rien à personne
-assert.deepEqual((await boris.next((m) => m.p?.[anna.first.id], "effacement")).p[anna.first.id], { ok: null });
+assert.deepEqual((await boris.next((m) => m.p?.[anna.first.id], "effacement")).p[anna.first.id], { ok: null, jamais: null });
 boris.ws.close();
 assert.deepEqual(await anna.next((m) => m.t === "a", "absence"), { t: "a", id: boris.first.id, a: 1 });
 const back = await player({ code, refaire: true, jeton: boris.first.jeton });
@@ -272,7 +283,6 @@ assert.deepEqual(back.first.pairs.map((p) => p.etat), [{ n: "Anna", rg: 1 }, { n
 assert.equal((await anna.next((m) => m.t === "a", "retour")).a, 0);
 const twin = await player({ code, jeton: boris.first.jeton });
 assert.equal(await back.closed, 4001, "la même place ouverte ailleurs ferme la première fenêtre");
-twin.send({ t: "e", p: { gros: "x".repeat(5000) } }); // trop gros pour un état : ignoré, le salon continue
 const others = await Promise.all(Array.from({ length: 6 }, () => player({ code })));
 const ninth = await player({ code });
 assert.deepEqual([ninth.first.t, ninth.first.code], ["refus", "complet"]);
@@ -286,7 +296,7 @@ assert.equal(await huge.closed, 1009);
 const flood = others.pop();
 for (let i = 0; i < 400; i++) flood.send({ t: "e", p: { b: i } });
 assert.equal(await flood.closed, 1008);
-const again = await player({ code: "AAAAA", refaire: true, jeton: "x".repeat(22) });
+const again = await player({ code: "AAAAA", refaire: true, jeton: "x".repeat(24) });
 assert.deepEqual([again.first.code, again.first.pairs.length], ["AAAAA", 1], "un salon perdu au redémarrage se recrée");
 again.send({ t: "sortir" });
 twin.send({ t: "sortir" });

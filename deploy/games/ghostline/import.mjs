@@ -1,114 +1,95 @@
-// Reprend une version du jeu faite sur claude.ai (l'artifact « Ghostline ») et l'adapte au serveur :
-//   node deploy/games/ghostline/import.mjs <dossier des fichiers de l'artifact> <version de l'artifact> [version du jeu]
-// Remplace tout jeux/ghostline/public sauf lib/ et la page de confidentialité, qui n'existent que sur le serveur. L'artifact charge three.js et ses polices sur des CDN : ici tout vient de
-// lib/, et <html data-server="1"> branche le classement commun. S'arrête avant de rien écrire si le jeu demande quelque
-// chose que le serveur ne fournit pas (nouvelle bibliothèque, fichier manquant, code refusé par la CSP).
+// Reprend une version de Ghostline, page et serveur ensemble, depuis son dépôt (ErwannL/ghostline, branche main) :
+//   node deploy/games/ghostline/import.mjs <clone du dépôt> <commit>
+// jeux/ghostline devient la copie exacte de ce dépôt, plus SOURCE.json qui dit quel commit est ici. Rien n'est retouché : server.js,
+// la page et ses fichiers vont ensemble, les adresses portent l'empreinte de la version (v/<empreinte>/...). S'arrête avant de rien
+// écrire si un fichier ne correspond pas à empreintes.json, ou si le jeu demande quelque chose que son serveur refuserait.
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const [src, artifactVersion, wanted] = process.argv.slice(2);
-if (!src || !artifactVersion) {
-  console.error("Usage : node import.mjs <dossier de l'artifact> <version de l'artifact> [version du jeu]");
+const [src, commit] = process.argv.slice(2);
+if (!src || !/^[0-9a-f]{40}$/.test(commit ?? "")) {
+  console.error("Usage : node import.mjs <clone du dépôt ErwannL/ghostline> <commit, 40 signes>");
   process.exit(1);
 }
 const GAME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../jeux/ghostline");
-const PUBLIC = path.join(GAME, "public");
 const fail = (message) => {
   console.error(`import : ${message}`);
   process.exit(1);
 };
-
-const OURS = ["lib", "confidentialite.html", "confidentialite.js"];
-
-// 1. Les fichiers du jeu : une page, des scripts, rien d'autre que ce que server.js sait servir.
-const files = fs
-  .readdirSync(src, { recursive: true, withFileTypes: true })
-  .filter((f) => !f.isDirectory())
-  .map((f) => path.relative(src, path.join(f.parentPath, f.name)).split(path.sep).join("/"))
-  .sort();
-if (!files.includes("index.html")) fail("index.html manque");
-for (const f of files) {
-  if (!/^[\w/-]+\.(html|js|css|woff2|txt)$/.test(f)) fail(`type de fichier que server.js ne sert pas : ${f}`);
-  if (OURS.includes(f.split("/")[0])) fail(`nom réservé aux fichiers du serveur : ${f}`);
-}
-
-// 2. La page : CDN remplacés par lib/, mode serveur.
-const once = (text, from, to, what) => {
-  const parts = text.split(from);
-  if (parts.length !== 2) fail(`${what} : ${parts.length - 1} occurrence(s) dans index.html au lieu d'une`);
-  return parts.join(to);
+const read = (f) => fs.readFileSync(path.join(src, f), "utf8");
+const json = (f) => {
+  try {
+    return JSON.parse(read(f));
+  } catch {
+    return fail(`${f} absent ou illisible`);
+  }
 };
-let html = fs.readFileSync(path.join(src, "index.html"), "utf8");
-html = once(html, '<html lang="fr">', '<html lang="fr" data-server="1">', "balise html");
-const FONTS = /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?([^"]+)">/;
-const fonts = html.match(FONTS)?.[1] ?? fail("lien des polices introuvable");
-const css = fs.readFileSync(path.join(PUBLIC, "lib/polices.css"), "utf8");
-for (const [, family] of fonts.matchAll(/family=([^:&]+)/g)) {
-  if (!css.includes(`'${family.replaceAll("+", " ")}'`)) fail(`police absente de lib/polices.css : ${family}`);
-}
-html = html.replace(FONTS, '<link rel="stylesheet" href="lib/polices.css">');
-const THREE = "r128"; // version de lib/three.min.js et des modules qui vont avec (three@0.128.0)
-html = html.replace(/<script src="(https:\/\/[^"]+)">/g, (_, url) => {
-  const name = path.basename(new URL(url).pathname);
-  if (!/three(\.js\/r128|@0\.128\.0)\//.test(url)) fail(`bibliothèque inconnue ou autre que three ${THREE} : ${url}`);
-  if (!fs.existsSync(path.join(PUBLIC, "lib", name))) fail(`bibliothèque absente de lib/ : ${name}`);
-  return `<script src="lib/${name}">`;
-});
 
-// Le serveur garde des pseudos et des temps : la page le dit là où on choisit son pseudo, à l'accueil et dans les réglages.
-const LINK = 'href="confidentialite.html" target="_blank" rel="noopener"';
-html = once(html, "</style>", `#nForm a{color:inherit}#conf{position:fixed;left:1.6rem;bottom:.9rem;z-index:6;color:var(--mu);font-size:.95rem;display:none}#conf:hover,#conf:focus-visible{color:#fff}body:is([data-ecran=titre],[data-ecran=reglages]) #conf{display:block}\n</style>`, "fin des styles");
-html = once(html, '<p id="nErr" role="alert"></p>', `<p>Ton pseudo et tes temps sont gardés sur le serveur et visibles par les autres joueurs. <a ${LINK} tabindex="0">Données et confidentialité</a></p><p id="nErr" role="alert"></p>`, "formulaire du pseudo");
-html = once(html, '<footer id="aide"', `<a id="conf" ${LINK}>Données et confidentialité</a>\n<footer id="aide"`, "pied de page");
-
-// Retouches pour téléphone : après les styles de la page, pour passer devant à égalité.
-html = once(html, "</head>", '<link rel="stylesheet" href="lib/mobile.css">\n</head>', "fin de l'en-tête");
-
-if (!html.includes('rel="icon"')) html = once(html, "<title>Ghostline</title>", '<link rel="icon" href="lib/icone.svg" type="image/svg+xml">\n<title>Ghostline</title>', "titre");
-
-// 3. Rien ne doit partir ailleurs, ni demander plus que la CSP du serveur (script-src et connect-src 'self').
-for (const [, url] of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
-  if (/^(https?:)?\/\//.test(url)) fail(`adresse extérieure dans la page : ${url}`);
-  if (!files.includes(url) && !fs.existsSync(path.join(PUBLIC, url))) fail(`fichier appelé par la page mais absent : ${url}`);
-}
-if (/<[^>]+\son[a-z]+=/i.test(html.replace(/<style[\s\S]*?<\/style>/g, ""))) fail("gestionnaire onclick=… dans la page, refusé par la CSP");
-if (/<script(?![^>]*\ssrc=)[^>]*>/i.test(html)) fail("script écrit dans la page, refusé par la CSP");
-// Relu à la main (23 déc. 2026) : equipe.js entraîne les IA dans un worker ouvert sur son propre fichier, qui charge sim.js.
-// La CSP accepte les deux, puisqu'ils viennent du même serveur ; tout autre script qui ouvre un worker reste à regarder.
-// Relu le 24 déc. 2026 : reseau.js n'ouvre qu'un WebSocket, vers /ws du serveur qui a donné la page (salons de server.js).
-// decor/kit.js prépare le décor dans un worker fait d'un blob, avec le seul code du jeu : worker-src l'autorise dans server.js.
-// Relu le 29 déc. 2026 : audio.js se relit lui-même, avec music.js, dans un worker qui calcule les sons hors de la page (« Atelier »).
-const REVIEWED = { "equipe.js": ["new Worker(", "importScripts("], "audio.js": ["new Worker(", "importScripts("], "decor/kit.js": ["new Worker("], "reseau.js": ["new WebSocket("] };
-for (const f of files.filter((n) => n.endsWith(".js"))) {
+// 1. Les fichiers : ceux d'empreintes.json, entiers, et rien d'autre dans public/. À côté, ce qui sert à installer le jeu seul.
+const TOOLS = [".dockerignore", "Dockerfile", "README.md", "docker-compose.yml", "empreintes.json", "install.sh", "maj.sh", "sonde.js"];
+const { version, build, fichiers = {} } = json("empreintes.json");
+if (!/^\d+\.\d+\.\d+$/.test(version ?? "")) fail(`version du jeu illisible : ${version}`);
+if (json("package.json").version !== version) fail("package.json et empreintes.json n'ont pas la même version");
+const listed = Object.keys(fichiers);
+for (const f of ["server.js", "package.json", "public/index.html", "public/sim.js", "public/confidentialite.html"]) if (!listed.includes(f)) fail(`fichier manquant : ${f}`);
+for (const f of listed) {
+  if (!/^(server\.js|package\.json|public\/([\w-]+\/)*[\w.-]+\.(html|js|css|woff2|svg|txt))$/.test(f)) fail(`nom de fichier refusé : ${f}`);
   const full = path.join(src, f);
-  const check = spawnSync(process.execPath, ["--check", full], { encoding: "utf8" });
+  if (!fs.lstatSync(full, { throwIfNoEntry: false })?.isFile()) fail(`fichier manquant : ${f}`);
+  if (createHash("sha256").update(fs.readFileSync(full)).digest("hex") !== fichiers[f]) fail(`fichier différent de celui de la version : ${f}`);
+}
+const served = fs
+  .readdirSync(path.join(src, "public"), { recursive: true, withFileTypes: true })
+  .filter((f) => !f.isDirectory())
+  .map((f) => path.relative(src, path.join(f.parentPath, f.name)).split(path.sep).join("/"));
+for (const f of served) if (!listed.includes(f)) fail(`fichier absent d'empreintes.json : ${f}`);
+
+// 2. Les pages : mode serveur, tout vient d'ici, rien que la CSP du serveur refuserait (script-src et connect-src 'self').
+const pages = { "index.html": read("public/index.html"), "confidentialite.html": read("public/confidentialite.html") };
+if (!pages["index.html"].includes(`data-server="1"`)) fail("la page n'est pas en mode serveur");
+if (!pages["index.html"].includes(`data-build="${build}"`)) fail("la page ne porte pas l'empreinte de la version");
+// Le serveur garde des pseudos et des temps : la page le dit là où on choisit son pseudo, à l'accueil et dans les réglages.
+if (pages["index.html"].split('href="confidentialite.html"').length < 3) fail("lien vers la page de confidentialité absent (formulaire du pseudo, accueil et réglages)");
+for (const [name, html] of Object.entries(pages)) {
+  for (const [, url] of html.matchAll(/<(?:script|link|img|iframe|source|audio|video)\b[^>]*?\s(?:src|href)="([^"#]+)"/g)) {
+    if (/^(https?:)?\/\//.test(url)) fail(`adresse extérieure dans ${name} : ${url}`);
+    if (url.startsWith("/")) fail(`adresse absolue dans ${name}, le jeu est dans un sous-dossier : ${url}`);
+    if (!listed.includes(`public/${url.replace(`v/${build}/`, "")}`)) fail(`fichier appelé par ${name} mais absent : ${url}`);
+  }
+  if (/<[^>]+\son[a-z]+=/i.test(html.replace(/<style[\s\S]*?<\/style>/g, ""))) fail(`gestionnaire onclick=… dans ${name}, refusé par la CSP`);
+  if (/<script(?![^>]*\ssrc=)[^>]*>/i.test(html)) fail(`script écrit dans ${name}, refusé par la CSP`);
+}
+
+// 3. Le code. Relu à la main : equipe.js entraîne les IA dans un worker ouvert sur son propre fichier, qui charge sim.js. audio.js se
+// relit lui-même, avec music.js, dans un worker qui calcule les sons. decor/kit.js prépare le décor dans un worker fait d'un blob, avec
+// le seul code du jeu. reseau.js n'ouvre qu'un WebSocket, vers /ws du serveur qui a donné la page (salons). Le reste est à regarder.
+const REVIEWED = { "public/equipe.js": ["new Worker(", "importScripts("], "public/audio.js": ["new Worker(", "importScripts("], "public/decor/kit.js": ["new Worker("], "public/reseau.js": ["new WebSocket("] };
+for (const f of listed.filter((n) => n.endsWith(".js"))) {
+  const check = spawnSync(process.execPath, ["--check", path.join(src, f)], { encoding: "utf8" });
   if (check.status !== 0) fail(`${f} ne se lit pas : ${check.stderr.trim().split("\n").at(-1)}`);
-  const found = fs.readFileSync(full, "utf8").match(/\bnew (?:Shared)?Worker\(|\bnew Function\(|\beval\(|\bimportScripts\(|\bnew WebSocket\(|\bWebAssembly\.|\bfetch\(\s*[`'"]https?:/g) ?? [];
-  const bad = found.find((code) => !REVIEWED[f]?.includes(code));
+  if (!f.startsWith("public/") || f.startsWith("public/lib/")) continue;
+  const code = read(f);
+  const found = code.match(/\bnew (?:Shared)?Worker\(|\bnew Function\(|\beval\(|\bimportScripts\(|\bnew WebSocket\(|\bWebAssembly\.|\bfetch\(\s*[`'"]https?:/g) ?? [];
+  const bad = found.find((c) => !REVIEWED[f]?.includes(c));
   if (bad) fail(`${f} : « ${bad} » serait refusé par la CSP du serveur, à regarder à la main`);
+  if (/[`'"]\/(?:api|v|lib)\//.test(code)) fail(`${f} : adresse absolue, le jeu est dans un sous-dossier`);
 }
 
 // Les enseignes en japonais : un caractère hors des tranches de lib/polices.css s'affiche avec une police du système.
-const ranges = [...css.matchAll(/U\+([0-9a-f]+)(?:-([0-9a-f]+))?/gi)].map(([, a, b]) => [parseInt(a, 16), parseInt(b ?? a, 16)]);
-const signs = new Set(files.flatMap((f) => (/\.(html|js)$/.test(f) ? (fs.readFileSync(path.join(src, f), "utf8").match(/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/g) ?? []) : [])));
+const ranges = [...read("public/lib/polices.css").matchAll(/U\+([0-9a-f]+)(?:-([0-9a-f]+))?/gi)].map(([, a, b]) => [parseInt(a, 16), parseInt(b ?? a, 16)]);
+const signs = new Set(listed.flatMap((f) => (/^public\/(?!lib\/).*\.(html|js)$/.test(f) ? (read(f).match(/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/g) ?? []) : [])));
 const missing = [...signs].filter((c) => !ranges.some(([a, b]) => c.codePointAt(0) >= a && c.codePointAt(0) <= b));
 if (missing.length) console.warn(`import : caractères sans police dans lib/polices.css : ${missing.join("")}`);
 
-// 4. Écriture : la version du jeu monte d'un cran si elle n'est pas donnée.
-const pkgPath = path.join(GAME, "package.json");
-const pkgText = fs.readFileSync(pkgPath, "utf8");
-const current = JSON.parse(pkgText).version;
-const next = wanted ?? current.replace(/(\d+)\.\d+$/, (_, minor) => `${+minor + 1}.0`);
-if (!/^\d+\.\d+\.\d+$/.test(next)) fail(`version du jeu illisible : ${next}`);
-for (const f of fs.readdirSync(PUBLIC)) if (!OURS.includes(f)) fs.rmSync(path.join(PUBLIC, f), { recursive: true });
-for (const f of files) {
-  const to = path.join(PUBLIC, f);
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  if (f === "index.html") fs.writeFileSync(to, html);
-  else fs.copyFileSync(path.join(src, f), to);
+// 4. Écriture : tout l'ancien dossier est remplacé.
+const before = fs.existsSync(path.join(GAME, "package.json")) ? JSON.parse(fs.readFileSync(path.join(GAME, "package.json"), "utf8")).version : "rien";
+fs.rmSync(GAME, { recursive: true, force: true });
+for (const f of [...listed, ...TOOLS.filter((t) => fs.existsSync(path.join(src, t)))]) {
+  fs.mkdirSync(path.dirname(path.join(GAME, f)), { recursive: true });
+  fs.copyFileSync(path.join(src, f), path.join(GAME, f));
 }
-fs.writeFileSync(pkgPath, pkgText.replace(`"version": "${current}"`, `"version": "${next}"`));
-fs.writeFileSync(path.join(GAME, "SOURCE.json"), `${JSON.stringify({ artifact: artifactVersion, version: next }, null, 2)}\n`);
-console.log(`import : Ghostline ${current} -> ${next}, ${files.length} fichiers, artifact ${artifactVersion}`);
+fs.writeFileSync(path.join(GAME, "SOURCE.json"), `${JSON.stringify({ depot: "ErwannL/ghostline", commit, version }, null, 2)}\n`);
+console.log(`import : Ghostline ${before} -> ${version}, ${listed.length} fichiers, commit ${commit.slice(0, 7)}`);

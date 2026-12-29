@@ -292,11 +292,11 @@ const RouteKit = (() => {
 
   /* Bitume. Attributs : va = (écart à l'axe, mètre, écart de la trajectoire, quantité de gomme),
      vb = (distance au passage piéton, distance à la bande rugueuse, courbure, distance avant le départ). */
-  const bitume = (th, sais = temps(th)) => garde('bitume' + th + sais, () => {
-    const uni = { ...Traces.u, ...Rendu.ecran, uCielH: { value: new THREE.Color() }, uCielB: { value: new THREE.Color() }, tFiss: { value: texFissures() }, tMir: { value: null }, uMir: { value: new THREE.Matrix4() }, uMirOn: { value: 0 }, uHW: { value: 7.5 } };
+  const bitume = (th, sais = temps(th), et = false) => garde('bitume' + th + sais + (et && sais ? 'E' : ''), () => {
+    const uni = et ? bitume(th, sais).userData.uni /* mêmes réglages et même miroir que la route à plat : l'eau du port les lit */ : { ...Traces.u, ...Rendu.ecran, uCielH: { value: new THREE.Color() }, uCielB: { value: new THREE.Color() }, tFiss: { value: texFissures() }, tMir: { value: null }, uMir: { value: new THREE.Matrix4() }, uMirOn: { value: 0 }, uHW: { value: 7.5 } };
     const m = monde(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: .3, }), th, 'bitume', uni,
       { tete: 'attribute vec4 va,vb;varying vec4 vA,vB;\n', corps: 'vA=va;vB=vb;\n' }, {
-      tete: `#define ECLAT vec3(${th === 'stade' ? '2.6' : '.7'})\n#define SILLAGE 1.7\n` + (sais ? Traces.LIRE : '') + (sais === 'N' ? NEIGE_TETE : '') + `#include <sain_pars>
+      tete: `#define ECLAT vec3(${th === 'stade' ? '2.6' : '.7'})\n#define SILLAGE 1.7\n` + (sais ? Traces.lire(et) : '') + (sais === 'N' ? NEIGE_TETE : '') + `#include <sain_pars>
         uniform vec3 uCielH,uCielB;
         varying vec4 vA,vB;uniform sampler2D tFiss,tMir;uniform mat4 uMir;uniform sampler2D eC,eZ;uniform mat4 eVP;uniform vec3 eNF;uniform float uMirOn,uHW;
         float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -306,7 +306,7 @@ const RouteKit = (() => {
         // ronds de pluie : une goutte par case, qui recommence à chaque période
         vec2 ronds(vec2 p,float ech,float dec){vec2 q=p*ech,i=floor(q),f=fract(q)-.5;float a=hs(i+dec),k=uT*(.9+a*.5)+a*7.,n=floor(k),t=k-n;vec2 c=(vec2(hs(i+n*.37+dec),hs(i+n*.71+3.+dec))-.5)*.45,d=f-c;float r=length(d),e=(r-t*.42)*26.;return d/max(r,.02)*sin(e)*exp(-e*e*.12)*(1.-t)*step(.25,hs(i+n*1.3));}\n`,
       couleur: `
-        vec2 P=vW.xz; float off=vA.x,s=vA.y,ao=abs(off),wo=fwidth(off)+1e-4,ws=fwidth(s)+1e-4,loin=length(vViewPosition);
+        ${sais ? Traces.ici(et, 'vA.y') : ''}vec2 P=vW.xz; float off=vA.x,s=vA.y,ao=abs(off),wo=fwidth(off)+1e-4,ws=fwidth(s)+1e-4,loin=length(vViewPosition);
         vec4 mc1=texture2D(tMacro,P*.0113),mc2=texture2D(tMacro,P*.061+.37),mc3=texture2D(tMacro,P.yx*.33);
         vec4 g1=texture2D(tGrain,P*.7),g2=texture2D(tGrain,mat2(.8,.6,-.6,.8)*P*.17+.21),fi=texture2D(tFiss,vec2(off,s)/16.);
         vec2 r2=g2.rg-.5; vec3 pente=vec3(g1.r-.5,0.,g1.g-.5)*1.15+vec3(.8*r2.x+.6*r2.y,0.,-.6*r2.x+.8*r2.y)*.3;
@@ -512,7 +512,7 @@ const RouteKit = (() => {
     for (let i = 0; i <= N; i++) { const j = i % N, dp = ecart(i, passages), dr = ecart(i, rugueux); for (let k = 0; k <= L; k++) { const f = HW * (1 - 2 * k / L); P.push(T.X[j] - T.TY[j] * f, T.Z ? T.Z[j] : 0, -(T.Y[j] + T.TX[j] * f)); NO.push(0, 1, 0); A.push(f, i, ligne[j], gomme[j]); B.push(dp, dr, ctx.curve(j), N - i); } }
     for (let i = 0; i < N; i++) for (let k = 0; k < L; k++) { const a = i * (L + 1) + k, b = a + 1, c = a + L + 1; I.push(a, b, c, b, c + 1, c); }
     const g = new THREE.BufferGeometry(), set = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); set('position', P, 3); set('normal', NO, 3); set('va', A, 4); set('vb', B, 4); g.setIndex(I); if (T.Z) g.computeVertexNormals();
-    const mat = bitume(th); mat.userData.uni.uHW.value = HW; mat.userData.uni.uMirOn.value = 0; const m = add(g, mat); m.frustumCulled = false; Traces.brancher(m);
+    const mat = bitume(th, undefined, Traces.etages(T)); mat.userData.uni.uHW.value = HW; mat.userData.uni.uMirOn.value = 0; const m = add(g, mat); m.frustumCulled = false; Traces.brancher(m);
     { const c = ctx.TH.sky.map(ctx.lin), u = mat.userData.uni; u.uCielH.value.copy(c[0]).lerp(c[1], .55); u.uCielB.value.copy(c[2]); } return { mesh: m, ligne, gomme };
   }
   // Grille de caniveau en fonte (x = avance), posée sur le béton

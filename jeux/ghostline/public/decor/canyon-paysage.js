@@ -472,7 +472,8 @@
     const semer = (g, n, taille, min, part, o = {}) => {
       const L = []; for (let k = 0, m = n * long | 0; k < m * 5 && L.length < m; k++) {
         const e = taille * (min + r() * r() * 1.2), a = pieds.length && r() < part ? tirer(.2, 9) : at(r() * T.N, (r() < .5 ? 1 : -1) * (HW + 4.6 + e * 1.5 + r() * r() * 60));
-        F.proche(a.x, a.y); if (F.A.d < HW + 3.9 + e * 1.6) continue; let z = assise(a.x, a.y, e * .7); if (z === null) continue; if (a.sur) z = Math.max(z, a.sur(a.x, a.y) - e * .3);
+        F.proche(a.x, a.y); if (F.A.d < HW + 3.9 + e * 1.6) continue; let z = assise(a.x, a.y, e * .7); if (z === null) continue; if (a.sur) { const u = e; z = Math.max(z, Math.min(a.sur(a.x, a.y), a.sur(a.x + u, a.y), a.sur(a.x - u, a.y), a.sur(a.x, a.y + u), a.sur(a.x, a.y - u)) - e * .3); } // au bord du cône, un bloc resterait en l'air d'un côté
+        { const u = e * 1.15; z = Math.max(z - e * .6, Math.min(z, sol(a.x + u, a.y), sol(a.x - u, a.y), sol(a.x, a.y + u), sol(a.x, a.y - u))); } // dans une pente, le côté bas du bloc touche aussi le sol
         L.push({ x: a.x, y: a.y, z: z + e * (o.pose ?? .22), h: r() * 6.28, s: e, sy: e * (.75 + r() * .5) }); if (o.place && e > .8) occupy(a.x, a.y, e * 1.1);
       }
       if (World.log && taille > 1) { const n = L.filter(q => q.s > 1).map(q => { F.proche(q.x, q.y); return [F.A.i, F.A.d * Math.sign(F.A.cote) | 0, +q.s.toFixed(1)].join(':'); }).filter(t => Math.abs(t.split(':')[1]) < 24); console.warn('éboulis blocs', taille, L.length, n.slice(0, 12).join(' ')); }
@@ -529,17 +530,17 @@
   });
 
   /* ================================ ROUTE ================================ */
-  function matiereRoute(tx, uTouge, neige) { // neige : fine couche d'hiver, avec les traces des pneus (voir RouteKit et Traces)
+  function matiereRoute(tx, uTouge, neige, et) { // neige : fine couche d'hiver, avec les traces des pneus (voir RouteKit et Traces)
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: .32 }); m.extensions = { derivatives: true };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, uniformes(tx), { tMacro: { value: RouteKit.texMacro() }, tFiss: uTouge.tFiss, tGrain: uTouge.tGrain, uHW: uTouge.uHW }, neige ? { ...Saison.uniformes(), ...Traces.u } : {});
       s.vertexShader = 'attribute vec4 va,vb;varying vec4 vA,vB;varying vec3 vMonde;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=va;vB=vb;vMonde=(modelMatrix*vec4(transformed,1.)).xyz;');
-      s.fragmentShader = 'varying vec4 vA,vB;varying vec3 vMonde;uniform sampler2D tMacro,tFiss,tGrain;uniform float uHW;vec3 NM=vec3(0.,1.,0.);\n' + (neige ? '#define NEIGE\n#define FINE\n#define ECLAT vec3(1.8,1.4,1.)\n' + Traces.LIRE + RouteKit.NEIGE_TETE : '') + TETE + `
+      s.fragmentShader = 'varying vec4 vA,vB;varying vec3 vMonde;uniform sampler2D tMacro,tFiss,tGrain;uniform float uHW;vec3 NM=vec3(0.,1.,0.);\n' + (neige ? '#define NEIGE\n#define FINE\n#define ECLAT vec3(1.8,1.4,1.)\n' + Traces.lire(et) + RouteKit.NEIGE_TETE : '') + TETE + `
         float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
         float bande(float d,float l,float w){return clamp((l-abs(d))/w+.5,0.,1.)*min(1.,2.*l/w);}
         float gau(float x){return exp(-x*x);}\n` + ECLAIRAGE(s.fragmentShader
         .replace('#include <map_fragment>', `
-          vec2 P=vMonde.xz;float off=vA.x,s=vA.y,ao=abs(off),wo=fwidth(off)+1e-4,ws=fwidth(s)+1e-4,loin=length(vViewPosition);
+          ${neige ? Traces.ici(et, 'vA.y') : ''}vec2 P=vMonde.xz;float off=vA.x,s=vA.y,ao=abs(off),wo=fwidth(off)+1e-4,ws=fwidth(s)+1e-4,loin=length(vViewPosition);
           vec4 mc1=texture2D(tMacro,P*.0113),mc2=texture2D(tMacro,P*.061+.37),mc3=texture2D(tMacro,P.yx*.33),g1=texture2D(tGrain,P*.7),g2=texture2D(tGrain,mat2(.8,.6,-.6,.8)*P*.17+.21),fi=texture2D(tFiss,vec2(off,s)/16.);
           vec2 r2=g2.rg-.5;vec3 pente=vec3(g1.r-.5,0.,g1.g-.5)*1.1+vec3(.8*r2.x+.6*r2.y,0.,-.6*r2.x+.8*r2.y)*.3;float rugo=.93;
           // bitume brûlé par le soleil, gravillons apparents
@@ -582,12 +583,12 @@
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rugo;').replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(viewMatrix*vec4(pente,0.)).xyz);')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=mirage*ras*.6+lueur;'));
     };
-    m.customProgramCacheKey = () => 'route-canyon' + (neige ? 'N' : ''); return m;
+    m.customProgramCacheKey = () => 'route-canyon' + (neige ? et ? 'NE' : 'N' : ''); return m;
   }
   Decor.part('canyon', 'route', 10, function* (ctx) {
     const tx = outils(), { mesh } = RouteKit.chaussee(ctx, 'touge'), vieux = mesh.material, uni = vieux.userData.uni, faux = { uniforms: {}, vertexShader: '', fragmentShader: '' };
     if (Decor.souffle()) yield; const hiver = RouteKit.temps('canyon') === 'N';
-    vieux.onBeforeCompile(faux); if (Decor.souffle()) yield; mesh.material = matiere('route' + (hiver ? 'N' : ''), () => matiereRoute(tx, { tFiss: uni.tFiss, tGrain: faux.uniforms.tGrain, uHW: uni.uHW }, hiver));
+    vieux.onBeforeCompile(faux); if (Decor.souffle()) yield; mesh.material = matiere('route' + (hiver ? Traces.etages(ctx.T) ? 'NE' : 'N' : ''), () => matiereRoute(tx, { tFiss: uni.tFiss, tGrain: faux.uniforms.tGrain, uHW: uni.uHW }, hiver, Traces.etages(ctx.T)));
   });
 
   /* ================================ EAU ET PLAINE LOINTAINE ================================ */

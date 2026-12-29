@@ -3,10 +3,11 @@ services:
   jeu:
     build: .
     restart: unless-stopped
-    ports: ["${PORT:-8080}:8080"]
+    # avec un nom de domaine, seul Caddy est ouvert sur l'extérieur
+    ports: ["${DOMAINE:+127.0.0.1:}${PORT:-8080}:8080"]
     volumes: ["donnees:/data"]
     environment:
-      TRUST_PROXY: ${DOMAINE:+1}
+      TRUST_PROXY: ${TRUST_PROXY:-${DOMAINE:+1}}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

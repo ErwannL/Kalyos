@@ -414,12 +414,12 @@ const Boue = (() => {
   });
 
   /* ================================ CHEMIN ================================ */
-  const matiereChemin = hiver => garder('chemin' + hiver, () => {
+  const matiereChemin = (hiver, et) => garder('chemin' + hiver + (et ? 'E' : ''), () => {
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: .75 });
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, uniformes(), Traces.u);
       s.vertexShader = 'attribute vec4 va,vb;varying vec4 vA,vB;varying vec3 vMo,vNo;\n' + s.vertexShader.replace('#include <worldpos_vertex>', MONDE + 'vA=va;vB=vb;');
-      s.fragmentShader = (hiver ? '#define NEIGE\n' : '') + 'varying vec4 vA,vB;varying vec3 vMo,vNo;\n' + GLSL + SOL + TERRE + Traces.LIRE + (hiver ? '' : Traces.BOUE || 'void ornieres(vec2 P,float loin,float mou,float grain,inout vec3 col,inout float rugo,inout vec3 pente){}\n') + s.fragmentShader
+      s.fragmentShader = (hiver ? '#define NEIGE\n' : '') + 'varying vec4 vA,vB;varying vec3 vMo,vNo;\n' + GLSL + SOL + TERRE + Traces.lire(et) + (hiver ? '' : Traces.BOUE || 'void ornieres(vec2 P,float loin,float mou,float grain,inout vec3 col,inout float rugo,inout vec3 pente){}\n') + s.fragmentShader
         // va : écart, mètre, hauteur, ornière ; vb : herbe, zone de boue, pont, carrière
         .replace('#include <map_fragment>', `vec3 P=vMo,N0=normalize(vNo);float dC=length(P-cameraPosition),pr=smoothstep(60.,6.,dC),off=vA.x,ao=abs(off),ru,ru2;vec2 pe,p2;
           vec4 a1=texture2D(uBr,P.xz*.029),a2=texture2D(uBr,P.xz*.16),a3=texture2D(uBr,P.xz*.9);float dehors=smoothstep(-.1,1.3,ao-uHW);
@@ -433,7 +433,7 @@ const Boue = (() => {
           float hk=smoothstep(.30,.62,vB.x*1.05+(a2.r-.5)*.55+(a3.r-.5)*.4);vec3 hb=solForet(P.xz,dC,mix(.75,1.,dehors),.4,.3*(1.-dehors),p2,ru2);
           c=mix(c,hb,hk);pe=mix(pe,p2,hk);ru=mix(ru,ru2,hk);
           // passages de roues récents
-float dt0=trBord(P.xz);
+${Traces.ici(et, 'vA.y')}float dt0=trBord(P.xz);
           #ifndef NEIGE
             if(vB.z<.5){vec3 pt=vec3(pe.x,0.,pe.y);ornieres(P.xz,dC,mix(.55,.25,hk)*(1.-dehors),a3.r,c,ru,pt);pe=pt.xz;}
           #endif
@@ -467,13 +467,13 @@ float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,r
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=lueur;')
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular*=1.-eau;');
     };
-    m.customProgramCacheKey = () => 'boue-chemin' + hiver; return m;
+    m.customProgramCacheKey = () => 'boue-chemin' + hiver + (et ? 'E' : ''); return m;
   });
 
   function* chemin(ctx, orn, plan) {
     const { T, HW, add, grp } = ctx, N = T.N, COLS = [], BLOC = ctx.level() < 2 ? 224 : 96; // téléphones : moins de tronçons, donc moins d'appels
     for (const e of [5.1, 4.7, 4, 3.3, 2.6, 1.9, 1.1, .45]) COLS.push(-HW - e); const n = Math.round(HW * 2 / (ctx.level() < 2 ? .6 : .36)); for (let k = 0; k <= n; k++) COLS.push(-HW + HW * 2 * k / n); for (const e of [.45, 1.1, 1.9, 2.6, 3.3, 4, 4.7, 5.1]) COLS.push(HW + e);
-    const nc = COLS.length, H = new Float32Array(N * nc), O = new Float32Array(N * nc * 3), mat = matiereChemin(ctx.saison === 'hiver'), blocs = [];
+    const nc = COLS.length, H = new Float32Array(N * nc), O = new Float32Array(N * nc * 3), mat = matiereChemin(ctx.saison === 'hiver', Traces.etages(T)), blocs = [];
     for (let i = 0; i < N; i++) { if (!(i & 15) && Decor.souffle()) yield; for (let k = 0; k < nc; k++) { const q = orn.relief(i, COLS[k]), j = i * nc + k; H[j] = q.h; O[j * 3] = q.orn; O[j * 3 + 1] = q.herbe; O[j * 3 + 2] = q.zone; } }
     // colonnes gardées au loin
     const larges = []; for (let k = 0; k < nc; k++) if (k < 8 ? k % 3 === 0 || k === 7 : k >= nc - 8 ? (nc - 1 - k) % 3 === 0 || k === nc - 8 : (k - 8) % 4 === 0) larges.push(k);
@@ -606,6 +606,8 @@ float rive=smoothstep(.045,.0,bo-niv)*(1.-dehors);c*=1.-.35*rive;ru=mix(ru,.28,r
     if (T.open) for (const [i, d] of [[T.coupe, 1], [T.coupe + 1, -1]]) for (let k = 0, n = 0; k < 900 && n < 110; k++) { const u = 17 + 62 * r(), v = (r() - .5) * 130, x = T.X[i] + T.TX[i] * d * u - T.TY[i] * v, y = T.Y[i] + T.TY[i] * d * u + T.TX[i] * v; if (!loin(x, y, HW + 7) || !libre(x, y, 1.6)) continue; n++; const q = { x, y, z: ground(x, y) - .25, h: r() * TOUR, s: 1.05 + r() * .6, c: nuance(r, 1.2) }; q.sy = q.s * (1 + r() * .3); (r() < .4 ? cedre : r() < .5 ? sapin : hetre).push(q); occupy(x, y, 1.1); }
     for (let k = 0; k < 3000 && petit.length < 260 * long * (car ? .3 : 1); k++) { const a = ctx.at(r() * N, (r() < .5 ? 1 : -1) * (HW + 4.6 + r() * 26)), t = .16 + r() * .24; if (!loin(a.x, a.y, HW + 3.4 + t * 2.7) || !libre(a.x, a.y, .8)) continue; petit.push({ x: a.x, y: a.y, z: ground(a.x, a.y) - .08, s: t, sy: t * (.8 + r() * .5), h: r() * TOUR, c: nuance(r, 1.3).multiplyScalar(1.15) }); }
     for (let k = 0; k < 4000 && buisson.length < 330 * long * (car ? .4 : 1); k++) { const a = ctx.at(r() * N, (r() < .5 ? 1 : -1) * (HW + 3.7 + r() * r() * 26)); if (!loin(a.x, a.y, HW + 3.4) || !libre(a.x, a.y, .7)) continue; buisson.push({ x: a.x, y: a.y, z: ground(a.x, a.y) - .08, s: .55 + r() * .75, h: r() * TOUR, c: nuance(r, 1.4) }); }
+    // aucun arbre ne pousse dans le lac ni dans le torrent
+    const sec = q => !(B.lac && hyp(q.x - B.lac.x, q.y - B.lac.y) < B.lac.r * 1.25 && ground(q.x, q.y) < B.lac.z + .1) && B.dEau(q.x, q.y) > 1.2; for (const L of [cedre, sapin, hetre, petit, buisson]) { let n = 0; for (const q of L) if (sec(q)) L[n++] = q; L.length = n; }
     sapin.push(...petit); Flore.demandes(ctx, { buisson, epicea: sapin, hetre });
     if (Decor.souffle()) yield; foret(ctx, 'cedre', cedre, { n1: 6, D1: 34, D2: 78, D3: 140, n2: 30, ombres: 12, balance: .09 }); if (Decor.souffle()) yield; foret(ctx, 'epicea', sapin, { n1: 5, D1: 30, D2: 70, D3: 140, n2: 26, ombres: 12, balance: .09 });
     if (Decor.souffle()) yield; foret(ctx, 'hetre', hetre, { n1: 5, D1: 36, D2: 88, D3: 160, n2: 26, ombres: 12, balance: .1 }); if (Decor.souffle()) yield; foret(ctx, 'buisson', buisson, { n1: 6, D1: 20, D2: 44, n2: 26, ombres: 0, balance: .4 });
