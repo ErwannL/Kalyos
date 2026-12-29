@@ -196,8 +196,8 @@
   /* Panneau : contour projeté sur la surface F.
      o : { tas, mat, contour, trous: [[points] ou { pts, tunnel: [dx, dy, dz], c }], maille, jeu, bord, d (décalage), lignes (points forcés), doublure (matière du revers), sans } */
   function* panneau(A, F, carte, o) {
-    const jeu = o.jeu ?? (Cars.net ? .0006 : .0022), /* Cars.net : version téléphone, joints dessinés par la matière (car-leger.js) */ maille = o.maille || .05, trous = (o.trous || []).map(t => t.pts ? t : { pts: t });
-    const boucles = [preparer(o.contour, false, o.fin || .045, jeu), ...trous.map(t => preparer(t.pts, true, t.fin || o.fin || .024, t.pts.jeu ?? jeu))];
+    const jeu = o.jeu ?? (Cars.net ? .0006 : .003), /* Cars.net : version téléphone, joints dessinés par la matière (car-leger.js) */ maille = o.maille || .05, trous = (o.trous || []).map(t => t.pts ? t : { pts: t });
+    const boucles = [preparer(o.contour, false, o.fin || .045, jeu), ...trous.map(t => preparer(t.pts, true, t.fin || o.fin || .024, t.pts.jeu ?? Math.min(jeu, .0022)))];
     const pts = boucles.flat().map(p => [p[0], p[1]]), nb = pts.length, B = boucles[0];
     if (souffle()) yield; const x0 = min(...B.map(p => p[0])), x1 = max(...B.map(p => p[0])), y0 = min(...B.map(p => p[1])), y1 = max(...B.map(p => p[1])), marge = maille * .6;
     for (const l of o.lignes || []) for (const p of l) if (interieur(boucles, p[0], p[1]) && loin(boucles, p[0], p[1], .009)) pts.push(p);
@@ -376,7 +376,7 @@
     // joints en caoutchouc
     if (souffle()) yield; const trait3 = (carte, L, d = 0) => L.map(q => sur(cabine, carte, q[0], q[1], d)), dense = (L, n = 3) => L.flatMap((q, i) => i < L.length - 1 ? suite(n, k => [mix(q[0], L[i + 1][0], k / n), mix(q[1], L[i + 1][1], k / n)]) : [q]);
     for (const P of [VITRE1, VITRE2]) A.prop.add(cordon(trait3('cote', P), .009, .004), joint, 1);
-    if (souffle()) yield; A.prop.add(cordon(trait3('dessus', rive), .009, .006, false), joint, 1);
+    if (souffle()) yield; A.prop.add(cordon(trait3('dessus', rive), Cars.net ? .009 : .012, .006, false), joint, 1);
     for (const f of [hautVitre, hautLunette, baseVitre]) A.prop.add(cordon(trait3('dessus', suite(17, i => { const z = mix(-.57, .57, i / 16); return [f(z), z]; })), .011, .004, false), joint);
     // bande sérigraphiée noire en haut du pare-brise
     if (souffle()) yield; yield* panneau(A, cabine, 'dessus', { tas: 'prop', mat: { c: '#08090c', rough: .2 }, d: -.0025, sansBord: 1, jeu: 0, maille: .06, seul: 1, contour: entierD([[hautVitre(0) + .085, 0], [hautVitre(.57) + .08, .572], [hautVitre(.57), .572], [hautVitre(0), 0]]) });

@@ -31,16 +31,87 @@ const Flore = (() => {
     gl_Position=projectionMatrix*mvPosition;
     if(vFondu.x<=0.||vFondu.y>=1.||taille<=0.)gl_Position=vec4(2.,2.,2.,1.);`;
 
+  /* ---------- planche de rameaux ----------
+     Une image dessinée ici même (aucun fichier) : huit motifs de 256 points. Un grand triangle de feuillage y prend la découpe d'un vrai rameau.
+     Rouge : clair-obscur (moyenne ramenée à 128) ; vert : part de bois ; alpha : découpe. Les réductions sont calculées à la main
+     pour que le feuillage garde la même densité au loin au lieu de s'effacer. */
+  const MOTIF = { feuillu: 0, conifere: 1, palme: 2, aiguilles: 3, ramure: 4, fleurs: 5, sapin: 6, houppier: 7 }, COTE = 256, BORD = 7;
+  let planche = null;
+  function* dessiner(g, r) {
+    const cadre = (m, f) => { g.save(); g.beginPath(); g.rect(m % 4 * COTE + BORD, (m >> 2) * COTE + BORD, COTE - 2 * BORD, COTE - 2 * BORD); g.clip(); g.translate(m % 4 * COTE + BORD, (m >> 2) * COTE + BORD); g.scale((COTE - 2 * BORD) / 100, (COTE - 2 * BORD) / 100); f(); g.restore(); };
+    const ton = (v, bois = 0) => `rgb(${Math.round(borne(v, .08, 1) * 255)},${Math.round(bois * 255)},0)`;
+    const trait = (x, y, a, b, w, v, bois) => { g.strokeStyle = ton(v, bois); g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.lineTo(a, b); g.stroke(); };
+    // feuille ovale : deux moitiés de clarté différente et une nervure
+    const limbe = (x, y, a, L, W, v) => {
+      g.save(); g.translate(x, y); g.rotate(a);
+      for (const c of [1, -1]) { g.fillStyle = ton(v * (c > 0 ? 1.13 : .87)); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(L * .25, c * W * .62, L * .7, c * W * .55, L, 0); g.closePath(); g.fill(); }
+      g.strokeStyle = ton(v * 1.35); g.lineWidth = W * .07; g.beginPath(); g.moveTo(0, 0); g.lineTo(L * .9, 0); g.stroke(); g.restore();
+    };
+    // rameau feuillu : tige du bas (y = 0) vers le haut, feuilles sombres dessous, claires dessus
+    const tige = (x, y, a, b, w) => { trait(x, y, a, b, w, .5, 1); };
+    cadre(MOTIF.feuillu, () => {
+      const T = [[50, 0, 50, 78], [50, 16, 20, 48], [50, 22, 80, 52], [50, 42, 26, 76], [50, 46, 76, 78]]; for (const t of T) tige(...t, 1.3);
+      for (let c = 0; c < 2; c++) for (const [x, y, a, b] of T) { const L = Math.sqrt((a - x) ** 2 + (b - y) ** 2), d = Math.atan2(b - y, a - x), n = Math.round(L / 8.5); for (let i = 1; i <= n; i++) { const t = i / n, k = i % 2 ? 1 : -1; limbe(x + (a - x) * t, y + (b - y) * t, d + (i === n ? 0 : k * (.75 + r() * .5)) + (r() - .5) * .5, 17 + r() * 6, 11 + r() * 3, (c ? .62 : .36) + r() * .22); } }
+    });
+    const aiguillee = (x, y, a, b, l, pas, v) => { const L = Math.sqrt((a - x) ** 2 + (b - y) ** 2), ux = (a - x) / L, uy = (b - y) / L; for (let t = 0; t < L; t += pas) for (const c of [1, -1]) { const q = l * (1 - .45 * t / L) * (.75 + r() * .45), e = .55 + r() * .25, px = x + ux * t, py = y + uy * t; trait(px, py, px + (ux * e - uy * c * .8) * q, py + (uy * e + ux * c * .8) * q, 1.15, v * (.72 + r() * .6)); } trait(x, y, a, b, 1.1, .45, .8); };
+    cadre(MOTIF.conifere, () => { // branche de conifère : axe, brindilles en arêtes, toutes garnies d'aiguilles
+      // brindilles espacées et inégales : le jour passe entre elles et le bord reste déchiqueté
+      for (let i = 0; i < 7; i++) for (const k of [1, -1]) { const y = 6 + i * 11.6 + r() * 5, l = 46 * (1 - i / 9) * (.62 + r() * .5); aiguillee(50, y, 50 + k * l, y + l * (.55 + r() * .4), 5.6, 1.9, .42 + r() * .28); }
+      aiguillee(50, 2, 50, 95, 6, 1.8, .66);
+    });
+    yield; cadre(MOTIF.palme, () => { // rameau d'érable : feuilles à cinq lobes
+      for (const t of [[50, 0, 50, 70], [50, 20, 22, 48], [50, 26, 78, 54]]) tige(...t, 1.2);
+      const palme = (x, y, a, R, v) => { for (let i = 0; i < 5; i++) { const t = a + (i - 2) * .72; limbe(x, y, t, R * (1 - .13 * abs(i - 2)), R * .34, v * (.9 + .1 * (i % 2))); } };
+      for (let i = 0; i < 26; i++) palme(12 + r() * 76, 12 + r() * 72, Math.PI / 2 + (r() - .5) * 2.2, 14 + r() * 5, (i < 13 ? .36 : .6) + r() * .22);
+    });
+    yield; cadre(MOTIF.aiguilles, () => { // bouquets d'aiguilles de pin
+      for (const [x, y] of [[50, 30], [24, 48], [76, 46], [38, 66], [64, 68], [50, 50]]) { trait(50, 0, x, y, 1.6, .5, 1); for (let i = 0; i < 54; i++) { const a = Math.PI / 2 + (r() - .5) * 4.4, l = 17 + r() * 11; trait(x, y, x + cos(a) * l, y + sin(a) * l, 1, .3 + r() * .55); } }
+    });
+    yield; cadre(MOTIF.ramure, () => { // brindilles d'hiver
+      const p = (x, y, a, l, w, n) => { const X = x + cos(a) * l, Y = y + sin(a) * l; trait(x, y, X, Y, w, .4 + r() * .35, .0); if (n) for (let i = 0; i < 3; i++) p(mixe(x, X, .45 + i * .27), mixe(y, Y, .45 + i * .27), a + (i % 2 ? 1 : -1) * (.35 + r() * .45), l * (.6 + r() * .15), max(.9, w * .62), n - 1); }; p(50, 0, Math.PI / 2, 32, 3.2, 4);
+    });
+    yield; cadre(MOTIF.fleurs, () => { // branche en fleurs
+      for (const t of [[50, 0, 50, 76], [50, 18, 20, 50], [50, 26, 80, 58]]) tige(...t, 1.5);
+      for (let i = 0; i < 74; i++) { const x = 9 + r() * 82, y = 9 + r() * 80, R = 6.2 + r() * 2.6, v = (i < 34 ? .4 : .62) + r() * .2, a = r() * 6; if ((x - 50) ** 2 + (y - 48) ** 2 > 1850) continue; for (let k = 0; k < 5; k++) { g.fillStyle = ton(v * (.93 + r() * .14)); g.beginPath(); g.ellipse(x + cos(a + k * 1.2566) * R * .55, y + sin(a + k * 1.2566) * R * .55, R * .5, R * .42, a + k * 1.2566, 0, 7); g.fill(); } g.fillStyle = ton(v * .55); g.beginPath(); g.arc(x, y, R * .18, 0, 7); g.fill(); }
+    });
+    yield; cadre(MOTIF.sapin, () => { // sapin entier, pour les versants éloignés : étages inégaux, le ciel passe entre les branches
+      trait(50, 0, 50, 92, 2.4, .3, 1); for (let i = 0; i < 11; i++) { const t = i / 10, y = 15 + 77 * t; for (const c of [1, -1]) { const R = (42 * (1 - t) ** .95 + 4) * (.62 + r() * .5), y0 = y + (r() - .5) * 3, y1 = y0 - 4 - R * (.2 + r() * .16), n = 3 + Math.round(R / 4); for (let k = 0; k < n; k++) { const u = (k + .5) / n, x = 50 + c * R * u, yy = mixe(y0, y1, u ** .8); trait(x, yy, x + c * 2.2, yy - (2 + 2.5 * (1 - u)) * (.5 + r()), 1.8, .2 + .26 * r() + .2 * u); } trait(50, y0, 50 + c * R, y1, 1.7, .55 + .25 * r()); } }
+      trait(50, 88, 50, 99, 1.3, .6);
+    });
+    yield; cadre(MOTIF.houppier, () => { // feuillu entier : masses de feuillage séparées, chacune claire dessus et sombre dessous
+      trait(50, 0, 50, 48, 3.6, .4, 1); for (const [a, b] of [[24, 50], [76, 52], [36, 66], [64, 68], [50, 80]]) trait(50, 26 + r() * 8, a, b, 1.8, .4, 1);
+      const B = [[50, 50, 13], [20, 47, 13], [80, 49, 13], [35, 60, 14], [66, 62, 14], [15, 62, 9], [86, 64, 9], [28, 75, 13], [73, 76, 13], [50, 74, 15], [41, 88, 10], [60, 89, 10]];
+      for (const [x, y, R] of B) { for (let i = 0; i < 74; i++) { const a = r() * 6.283, d = R * r() ** .42 * (.8 + r() * .42), py = y + sin(a) * d * .8, h = borne((py - y) / R * .5 + .5); limbe(x + cos(a) * d, py, r() * 6.283, 4 + r() * 2.4, 3, .13 + .58 * h ** 1.3 + r() * .15); } }
+    });
+  }
+  function* batir() { // rend la main entre deux motifs et deux réductions
+    if (planche) return planche; const W = COTE * 4, H = COTE * 2, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); yield* dessiner(g, Sim.rng(77)); yield; const src = g.getImageData(0, 0, W, H).data;
+    // couleurs prémultipliées pour les réductions, avec la moyenne de chaque motif ramenée à 1
+    let w = W, h = H, A = new Float32Array(W * H * 4); const vise = []; for (let m = 0; m < 8; m++) { yield; let s = 0, n = 0, plein = 0; for (let y = 0; y < COTE; y++) for (let x = 0; x < COTE; x++) { const o = (((m >> 2) * COTE + y) * W + m % 4 * COTE + x) * 4, a = src[o + 3]; s += src[o] * a; n += a; if (a > 127) plein++; } const k = 127 / (s / n); vise.push(plein / COTE / COTE); for (let y = 0; y < COTE; y++) for (let x = 0; x < COTE; x++) { const o = (((m >> 2) * COTE + y) * W + m % 4 * COTE + x) * 4, a = src[o + 3] / 255; A[o] = min(255, src[o] * k) * a; A[o + 1] = src[o + 1] * a; A[o + 3] = a; } }
+    const mips = []; for (;;) {
+      const D = new Uint8Array(w * h * 4), cote = w / 4; for (let m = 0; m < 8 && cote >= 1; m++) { if (cote > 32) yield; // seuil de découpe corrigé pour garder la même part de plein
+        const x0 = m % 4 * cote, y0 = (m >> 2) * cote; let a0 = 0, b0 = 1; if (mips.length && cote >= 4) for (let e = 0; e < 9; e++) { const s = (a0 + b0) / 2; let n = 0; for (let y = 0; y < cote; y++) for (let x = 0; x < cote; x++) if (A[((y0 + y) * w + x0 + x) * 4 + 3] > s) n++; if (n / cote / cote > vise[m]) a0 = s; else b0 = s; } const k = mips.length ? cote >= 4 ? .5 / max(.05, (a0 + b0) / 2) : .5 / max(.05, vise[m]) * .95 : 1;
+        for (let y = 0; y < cote; y++) for (let x = 0; x < cote; x++) { const o = ((y0 + y) * w + x0 + x) * 4, a = A[o + 3], i = a > .004 ? 1 / a : 0; D[o] = i ? A[o] * i : 127; D[o + 1] = i ? A[o + 1] * i : 0; D[o + 2] = 0; D[o + 3] = borne(a * k) * 255; }
+      }
+      mips.push({ data: D, width: w, height: h }); if (w === 4) break; const W2 = w >> 1, H2 = h >> 1, B = new Float32Array(W2 * H2 * 4); for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) for (let j = 0; j < 4; j++) { const o = (y * 2 * w + x * 2) * 4 + j; B[(y * W2 + x) * 4 + j] = (A[o] + A[o + 4] + A[o + w * 4] + A[o + w * 4 + 4]) / 4; } A = B; w = W2; h = H2;
+    }
+    for (const [a, b] of [[2, 1], [1, 1]]) mips.push({ data: new Uint8Array(a * b * 4).fill(140), width: a, height: b });
+    const t = new THREE.DataTexture(mips[0].data, W, H, THREE.RGBAFormat); t.mipmaps = mips; t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; t.name = 'rameaux'; return planche = t;
+  }
+  const rameaux = () => planche || Decor.fini(batir());
+  // Planche dessinée par tranches avant le reste. Le nom compte : world.js tire le hasard de chaque morceau d'après son rang, et « feuilles » ne prend pas de rang ; un autre nom déplacerait tout le décor.
+  for (const th in Decor.parts) Decor.part(th, 'feuilles', -50, function* () { if (!planche) for (const _ of batir()) if (Decor.souffle()) yield; });
+
   const matieres = {};
   // nom : une matière par modèle, car chacune a ses distances de fondu. o : { balance, rayon, trans }
   function matiere(nom, o = {}) {
     if (matieres[nom]) return Saison.enneiger(matieres[nom]);
-    const u = { uFondu: { value: new THREE.Vector4(-2, -1, 1e6, 2e6) }, uRayon: { value: o.rayon || 0 }, uBalance: { value: o.balance || 0 }, uTrans: { value: o.trans ?? 1 }, uT: Decor.time };
+    const u = { uFondu: { value: new THREE.Vector4(-2, -1, 1e6, 2e6) }, uRayon: { value: o.rayon || 0 }, uBalance: { value: o.balance || 0 }, uTrans: { value: o.trans ?? 1 }, uT: Decor.time, uRam: { value: rameaux() } };
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: o.rough ?? .82, metalness: 0, envMapIntensity: .35 });
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);
-      s.vertexShader = 'attribute vec4 fl;uniform float uT,uRayon,uBalance;uniform vec4 uFondu;varying vec4 vFl;varying vec3 vLoc;varying vec2 vFondu;\n' + s.vertexShader
-        .replace('#include <color_vertex>', 'vFl=fl;vColor=color;\n#ifdef USE_INSTANCING_COLOR\nvColor*=mix(vec3(1.),instanceColor,fl.y);\n#endif')
+      s.vertexShader = 'attribute vec2 cu;varying vec2 vCu;attribute vec4 fl;uniform float uT,uRayon,uBalance;uniform vec4 uFondu;varying vec4 vFl;varying vec3 vLoc;varying vec2 vFondu;\n' + s.vertexShader
+        .replace('#include <color_vertex>', 'vFl=fl;vCu=cu;vColor=color;\n#ifdef USE_INSTANCING_COLOR\nvColor*=mix(vec3(1.),instanceColor,fl.y);\n#endif')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vec3 oMonde=vec3(0.);float taille=1.;vLoc=position;
           #ifdef USE_INSTANCING
@@ -50,10 +121,12 @@ const Flore = (() => {
           vFondu=vec2(smoothstep(uFondu.x,uFondu.y,dCam),smoothstep(uFondu.z,uFondu.w,dCam));
           if(uRayon>0.){float q=uRayon*(.4+.5*fract(sin(dot(oMonde.xz,vec2(12.98,78.23)))*4375.5));taille=1.-smoothstep(q,q+uRayon*.1,dCam);transformed*=taille;}`)
         .replace('#include <project_vertex>', VENT);
-      s.fragmentShader = 'varying vec4 vFl;varying vec3 vLoc;varying vec2 vFondu;uniform float uTrans;\n' + BRUIT + s.fragmentShader
+      s.fragmentShader = 'uniform sampler2D uRam;varying vec2 vCu;varying vec4 vFl;varying vec3 vLoc;varying vec2 vFondu;uniform float uTrans;\n' + BRUIT + s.fragmentShader
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           float tramage=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-          if(vFondu.x<=tramage||vFondu.y>tramage)discard;`)
+          if(vFondu.x<=tramage||vFondu.y>tramage)discard;
+          vec4 rameau=texture2D(uRam,vCu);if(vCu.x<=0.)rameau=vec4(.5,0.,0.,1.);if(rameau.a<.5)discard;`)
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=rameau.r*2.;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.06,.042,.028),rameau.g*.8);')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif(vFl.w<.5)normal=normalize(vNormal);')
         .replace('#include <normal_fragment_maps>', `
           if(vFl.w>.5&&vFl.w<2.5){
@@ -80,9 +153,9 @@ const Flore = (() => {
 
   /* ================= moule : écrit des triangles indexés ================= */
   function moule() {
-    const P = [], N = [], C = [], F = [], I = []; let n = 0;
-    function sommet(x, y, z, a, b, c, col, k, f) {
-      P.push(x, y, z); N.push(a, b, c); C.push(col.r * k, col.g * k, col.b * k); F.push(f[0], f[1], f[2], f[3]); return n++;
+    const P = [], N = [], C = [], F = [], I = [], U = []; let n = 0, coupe = false;
+    function sommet(x, y, z, a, b, c, col, k, f, uv) { // uv : place dans la planche de rameaux
+      P.push(x, y, z); N.push(a, b, c); C.push(col.r * k, col.g * k, col.b * k); F.push(f[0], f[1], f[2], f[3]); if (uv) { U.push(uv[0], uv[1]); coupe = true; } else U.push(0, 0); return n++;
     }
     // Repère d'une feuille : axe (ax), travers (sx), dessus (ux)
     const rep = new Float64Array(6);
@@ -99,6 +172,12 @@ const Flore = (() => {
       const c = sommet(px + ax * m + sx * w + ux * e, py + ay * m + sy * w + uy * e, pz + az * m + sz * w + uz * e, nx - sx * t, ny - sy * t, nz - sz * t, col, k, f);
       const d = sommet(px + ax * m - sx * w + ux * e, py + ay * m - sy * w + uy * e, pz + az * m - sz * w + uz * e, nx + sx * t, ny + sy * t, nz + sz * t, col, k, f);
       I.push(a, c, b, a, b, d);
+    }
+    /* Rameau découpé : un carré gauchi (2 triangles) qui porte un motif de la planche. Mêmes réglages que feuille(). */
+    function rameau(px, py, pz, ax, ay, az, hx, hy, hz, gx, gy, gz, L, W, col, k, f, motif, miroir) {
+      repere(ax, ay, az, hx, hy, hz); const [sx, sy, sz, ux, uy, uz] = rep, q = (ux * gx + uy * gy + uz * gz) < 0 ? -.3 : .3, w = W * .5, nx = gx + ux * q, ny = gy + uy * q, nz = gz + uz * q, u0 = motif % 4 / 4 + BORD / COTE / 4, v0 = (motif >> 2) / 2 + BORD / COTE / 2, lu = .25 - BORD / COTE / 2, lv = .5 - BORD / COTE, s = [];
+      for (const [e, t] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const h = L * (t ? e * .1 - .12 : -e * .06); s.push(sommet(px + ax * L * t + sx * w * e + ux * h, py + ay * L * t + sy * w * e + uy * h, pz + az * L * t + sz * w * e + uz * h, nx + sx * e * .3, ny + sy * e * .3, nz + sz * e * .3, col, k * (.88 + t * .2), f, [u0 + lu * ((miroir ? -e : e) * .5 + .5), v0 + lv * t])); }
+      I.push(s[0], s[1], s[2], s[0], s[2], s[3]);
     }
     // Feuille en éventail : érable (5 lobes sur 230°) ou fleur (5 pétales sur 360°)
     function eventail(px, py, pz, ax, ay, az, hx, hy, hz, gx, gy, gz, L, lobes, ouvert, large, col, k, f) {
@@ -128,9 +207,9 @@ const Flore = (() => {
     const tri = (a, b, c) => I.push(a, b, c);
     function finir() {
       const g = new THREE.BufferGeometry(), A = (nom, t, k) => g.setAttribute(nom, new THREE.Float32BufferAttribute(t, k));
-      A('position', P, 3); A('normal', N, 3); A('color', C, 3); A('fl', F, 4); g.setIndex(I); g.normalizeNormals(); return g;
+      A('position', P, 3); A('normal', N, 3); A('color', C, 3); A('fl', F, 4); if (coupe) A('cu', U, 2); g.setIndex(I); g.normalizeNormals(); return g;
     }
-    return { sommet, feuille, eventail, tube, tri, finir };
+    return { sommet, feuille, rameau, eventail, tube, tri, finir };
   }
 
   /* ================= squelettes ================= */
@@ -261,10 +340,11 @@ const Flore = (() => {
       let l = hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l; const L = f.L * (.72 + r() * .5), rec = L * .45, g = a.g; let px = a.p[0] + ex * R - ax * rec, py = a.p[1] + ey * R * a.ap - ay * rec, pz = a.p[2] + ez * R - az * rec;
       l = hypot(g[0], g[1], g[2]) || 1; const gx = g[0] / l + ex * .25, gy = g[1] / l + ey * .25, gz = g[2] / l + ez * .25, k = borne(a.clair + (r() - .5) * .34 + ey * .06);
       if (f.nus) { // rameaux fins : écorce et givre, pas de feuille
-        c.copy(ec).lerp(eh, r()).multiplyScalar(.75 + r() * .5); m.feuille(px, py, pz, ax, ay, az, hx_(r), 1, hx_(r), gx * .3, 1, gz * .3, L, f.W, c, 1, [.01, 0, 0, 3], .5, -.08); continue;
+        c.copy(ec).lerp(eh, r()).multiplyScalar(.75 + r() * .5); if (f.motif) m.rameau(px, py, pz, ax, ay, az, hx_(r), 1, hx_(r), gx * .3, 1, gz * .3, L, f.W, c, 1, [.01, 0, 0, 3], MOTIF[f.motif], r() < .5); else m.feuille(px, py, pz, ax, ay, az, hx_(r), 1, hx_(r), gx * .3, 1, gz * .3, L, f.W, c, 1, [.01, 0, 0, 3], .5, -.08); continue;
       }
       c.copy(S).lerp(K, k); const h = r(); if (h > .8) c.lerp(J, (h - .8) * 4 * k); else if (h < .1) c.lerp(D, .6); const o = (.8 + r() * .34) * (.62 + .45 * a.clair), hx = g[0] * .4 + (r() - .5) * .9, hy = 1, hz = g[2] * .4 + (r() - .5) * .9;
-      if (f.type === 'eventail') m.eventail(px, py, pz, ax, ay, az, hx, hy, hz, gx, gy, gz, L, 5, f.ouvert, f.W, c, o, fl); else m.feuille(px, py, pz, ax, ay, az, hx, hy, hz, gx, gy, gz, L, f.W * (.8 + r() * .4), c, o, fl);
+      if (f.motif) m.rameau(px, py, pz, ax, ay, az, hx, hy, hz, gx, gy, gz, L, f.W * (.85 + r() * .3), c, o, fl, MOTIF[f.motif], r() < .5);
+      else if (f.type === 'eventail') m.eventail(px, py, pz, ax, ay, az, hx, hy, hz, gx, gy, gz, L, 5, f.ouvert, f.W, c, o, fl); else m.feuille(px, py, pz, ax, ay, az, hx, hy, hz, gx, gy, gz, L, f.W * (.8 + r() * .4), c, o, fl);
     }
     return m;
   }
@@ -299,20 +379,22 @@ const Flore = (() => {
   /* ---------- modèles : trois niveaux par espèce, gardés en mémoire ---------- */
   const F = (type, sort, tombe, ouvert) => (n, L, W, etale) => ({ type, n, L, W, etale, sort, tombe, ouvert });
   const simple = F('feuille', .9, .3), erab = F('eventail', .8, .35, 4), fleur = F('eventail', .7, .1, TOUR), aig = F('aiguille', 0, 0), ram = F('feuille', 1.7, .25);
+  // Rameaux découpés dans la planche : même port que la feuille simple, le motif en plus
+  const cou = (motif, base) => (...a) => ({ ...base(...a), motif }), rF = cou('feuillu', simple), rC = cou('conifere', ram), rP = cou('palme', simple), rA = cou('aiguilles', aig), rS = cou('fleurs', simple);
   const RECETTES = {
-    chene: { sq: 'chene', pal: { ecorce: '#5d4a39', haute: '#6b5a48', sombre: '#1a3012', clair: '#456b29', jeune: '#6c8a3a', terne: '#6b7432', pied: 1.15 }, f: [simple(8200, .31, .18, 1), simple(1500, .68, .46, .85), simple(330, 1.35, 1, .6)] },
-    chene2: { sq: 'chene', v: 2.1, pal: { ecorce: '#584836', haute: '#6b5a48', sombre: '#213613', clair: '#54742c', jeune: '#7d9442', terne: '#7c7a38', pied: 1.3, racines: 4 }, f: [simple(8200, .31, .18, 1), simple(1500, .68, .46, .85), simple(330, 1.35, 1, .6)] },
-    peuplier: { sq: 'peuplier', pal: { ecorce: '#6d6553', haute: '#8a8570', sombre: '#213d1b', clair: '#55793a', jeune: '#7f9a52', terne: '#868a4a', pied: .8 }, f: [simple(7600, .25, .18, 1), simple(1400, .58, .42, .85), simple(280, 1.2, .85, .55)] },
-    erable: { sq: 'erable', pal: { ecorce: '#4b3a30', haute: '#5a463a', sombre: '#4a0d0a', clair: '#b3301a', jeune: '#d9762a', terne: '#c9641e', pied: 1, trans: 1.5 }, f: [erab(1750, .27, .17, 1.05), erab(420, .56, .2, .9), simple(135, 1.3, 1.02, .7)] },
-    sakura: { sq: 'sakura', pal: { ecorce: '#3f302c', haute: '#54413b', sombre: '#b9688a', clair: '#ffc6da', jeune: '#fff0f4', terne: '#f29dbd', pied: 1.1, trans: .9 }, f: [fleur(2050, .148, .3, 1.1), fleur(430, .36, .34, .95), simple(330, .95, .7, .7)] },
-    pin: { sq: 'pin', pal: { ecorce: '#5a3f31', haute: '#9a5b3a', sombre: '#10250f', clair: '#3f6a2b', jeune: '#6a8d3a', terne: '#5d6a2c', pied: .8, trans: .5 }, f: [aig(6300, .36, .055, 1), aig(1500, .5, .15, .95), simple(175, 1.25, .88, .72)] },
-    cedre: { sq: 'cedre', pal: { ecorce: '#5c3b2a', haute: '#6b4630', sombre: '#0c1f10', clair: '#35602f', jeune: '#5b8440', terne: '#6b5a2a', pied: .7, trans: .45 }, f: [ram(7200, .46, .13, 1), ram(1400, .98, .36, .9), ram(165, 1.9, 1.15, .6), ram(42, 3.2, 2.4, .5)] },
-    hetre: { sq: 'hetre', pal: { ecorce: '#46542a', haute: '#77786a', sombre: '#12260b', clair: '#3d6420', jeune: '#6b8c32', terne: '#5a662c', pied: 1.5, racines: 6 }, f: [simple(7600, .36, .22, 1), simple(1500, .82, .55, .85), simple(280, 1.8, 1.35, .6), simple(64, 3.4, 2.7, .5)] },
-    buisson: { sq: 'buisson', pal: { ecorce: '#4a3a2c', sombre: '#142b0d', clair: '#44702a', jeune: '#729a3c', terne: '#5f752c' }, f: [simple(2700, .15, .09, 1), simple(560, .32, .21, .85), { ...simple(64, .8, .62, .6), nu: 1 }] },
-    pot: { sq: 'boule', bac: 1, pal: { ecorce: '#54412f', sombre: '#163312', clair: '#4d8a37', jeune: '#86b84e', terne: '#5f8a30' }, f: [simple(4600, .11, .065, .9), simple(700, .26, .17, .8), simple(150, .5, .38, .6)] },
+    chene: { sq: 'chene', pal: { ecorce: '#5d4a39', haute: '#6b5a48', sombre: '#1a3012', clair: '#456b29', jeune: '#6c8a3a', terne: '#6b7432', pied: 1.15 }, f: [rF(4300, .62, .56, .95), rF(1350, .98, .9, .82), rF(330, 1.75, 1.6, .6)] },
+    chene2: { sq: 'chene', v: 2.1, pal: { ecorce: '#584836', haute: '#6b5a48', sombre: '#213613', clair: '#54742c', jeune: '#7d9442', terne: '#7c7a38', pied: 1.3, racines: 4 }, f: [rF(4300, .62, .56, .95), rF(1350, .98, .9, .82), rF(330, 1.75, 1.6, .6)] },
+    peuplier: { sq: 'peuplier', pal: { ecorce: '#6d6553', haute: '#8a8570', sombre: '#213d1b', clair: '#55793a', jeune: '#7f9a52', terne: '#868a4a', pied: .8 }, f: [rF(4000, .5, .44, .95), rF(1250, .82, .72, .82), rF(280, 1.5, 1.25, .55)] },
+    erable: { sq: 'erable', pal: { ecorce: '#4b3a30', haute: '#5a463a', sombre: '#4a0d0a', clair: '#b3301a', jeune: '#d9762a', terne: '#c9641e', pied: 1, trans: 1.5 }, f: [erab(1750, .27, .17, 1.05), rP(560, .8, .74, .88), rP(135, 1.55, 1.4, .7)] },
+    sakura: { sq: 'sakura', pal: { ecorce: '#3f302c', haute: '#54413b', sombre: '#b9688a', clair: '#ffc6da', jeune: '#fff0f4', terne: '#f29dbd', pied: 1.1, trans: .9 }, f: [fleur(2050, .148, .3, 1.1), rS(640, .74, .66, .9), rS(330, 1.05, .95, .7)] },
+    pin: { sq: 'pin', pal: { ecorce: '#5a3f31', haute: '#9a5b3a', sombre: '#10250f', clair: '#3f6a2b', jeune: '#6a8d3a', terne: '#5d6a2c', pied: .8, trans: .5 }, f: [aig(6300, .36, .055, 1), rA(1100, .72, .62, .9), rA(175, 1.55, 1.35, .72)] },
+    cedre: { sq: 'cedre', pal: { ecorce: '#5c3b2a', haute: '#6b4630', sombre: '#0c1f10', clair: '#35602f', jeune: '#5b8440', terne: '#6b5a2a', pied: .7, trans: .45 }, f: [rC(3900, .84, .56, .95), rC(1150, 1.35, .92, .85), rC(165, 2.4, 1.8, .6), rC(40, 3.8, 3.2, .5)] },
+    hetre: { sq: 'hetre', pal: { ecorce: '#46542a', haute: '#77786a', sombre: '#12260b', clair: '#3d6420', jeune: '#6b8c32', terne: '#5a662c', pied: 1.5, racines: 6 }, f: [rF(4300, .74, .66, .95), rF(1400, 1.2, 1.08, .82), rF(270, 2.3, 2.1, .6), rF(58, 4.2, 3.8, .5)] },
+    buisson: { sq: 'buisson', pal: { ecorce: '#4a3a2c', sombre: '#142b0d', clair: '#44702a', jeune: '#729a3c', terne: '#5f752c' }, f: [rF(1150, .34, .3, .95), rF(360, .5, .46, .85), { ...rF(64, 1, .92, .6), nu: 1 }] },
+    pot: { sq: 'boule', bac: 1, pal: { ecorce: '#54412f', sombre: '#163312', clair: '#4d8a37', jeune: '#86b84e', terne: '#5f8a30' }, f: [simple(4600, .11, .065, .9), rF(420, .34, .3, .8), rF(150, .55, .5, .6)] },
   };
   /* ---------- habits de saison ---------- */
-  const F3 = (a, b, c) => [a, b, c], NUS = (n0, n1, n2, L = .7) => F3({ ...simple(n0, L, .022, 1.15), nus: 1, sort: 1.3 }, { ...simple(n1, L * 1.25, .045, 1.15), nus: 1, sort: 1.3 }, { ...simple(n2, L * 2.1, .1, 1.1), nus: 1, sort: 1.5 });
+  const F3 = (a, b, c) => [a, b, c], brindille = (n, L) => ({ ...simple(n, L, L * .85, 1.05), nus: 1, sort: 1.5, motif: 'ramure' }), NUS = (n0, n1, n2, L = .7) => F3(brindille(n0 >> 2, L * 1.9), brindille(n1 >> 2, L * 2.5), brindille(n2 >> 2, L * 3.6));
   const clairseme = (k, f) => f.map(q => ({ ...q, n: Math.round(q.n * k) }));
   const VETUS = {
     automne: {
@@ -321,18 +403,18 @@ const Flore = (() => {
       chene2: { pal: { sombre: '#5e1c0c', clair: '#b8421a', jeune: '#dd7a28', terne: '#8a4a22' }, f: clairseme(.42, RECETTES.chene2.f) },
       peuplier: { pal: { sombre: '#8a5c10', clair: '#e0ac2a', jeune: '#f6d65a', terne: '#b8862a' }, f: clairseme(.8, RECETTES.peuplier.f) },
       erable: { pal: { sombre: '#6a0e08', clair: '#d03a16', jeune: '#f08a2a', terne: '#d8641c' } },
-      sakura: { pal: { sombre: '#7a2410', clair: '#c9562a', jeune: '#e8983c', terne: '#a34420' }, f: clairseme(.62, F3(simple(3800, .2, .12, 1.05), simple(900, .42, .27, .95), simple(300, .95, .7, .7))) },
+      sakura: { pal: { sombre: '#7a2410', clair: '#c9562a', jeune: '#e8983c', terne: '#a34420' }, f: clairseme(.62, F3(simple(3800, .2, .12, 1.05), rF(700, .6, .52, .92), rF(300, 1.15, 1, .7))) },
       buisson: { pal: { sombre: '#4a2a10', clair: '#a8642a', jeune: '#d8983c', terne: '#7a6a2a' } },
     },
     hiver: {
-      hetre: { f: [...NUS(3400, 1500, 420), { ...simple(90, 3, .22, 1.1), nus: 1, sort: 1.5 }] },
+      hetre: { f: [...NUS(3400, 1500, 420), brindille(34, 4.4)] },
       chene: { f: NUS(3400, 1500, 420) }, chene2: { f: NUS(3000, 1300, 380) }, peuplier: { f: NUS(3000, 1300, 330, .6) }, erable: { f: NUS(1800, 800, 240, .5) }, sakura: { f: NUS(2400, 1000, 300, .55) },
       buisson: { pal: { sombre: '#3a2c1c', clair: '#6e5a38', jeune: '#8a744a', terne: '#5a4a30' }, f: clairseme(.8, RECETTES.buisson.f) },
     },
     printemps: {
       hetre: { pal: { sombre: '#3b6a1c', clair: '#86b53e', jeune: '#c2e268', terne: '#9cbc4c' } },
       chene: { pal: { sombre: '#33601a', clair: '#7cab3a', jeune: '#b4d860', terne: '#93b548' } },
-      chene2: { pal: { sombre: '#c79aa6', clair: '#fff2f2', jeune: '#ffffff', terne: '#ffc2d2', trans: .8 }, f: F3(fleur(3000, .19, .3, 1.02), fleur(620, .44, .34, .9), simple(330, 1.35, 1, .6)) }, // pommiers en fleurs
+      chene2: { pal: { sombre: '#c79aa6', clair: '#fff2f2', jeune: '#ffffff', terne: '#ffc2d2', trans: .8 }, f: F3(fleur(3000, .19, .3, 1.02), rS(1000, .86, .78, .85), rS(330, 1.6, 1.45, .6)) }, // pommiers en fleurs
       peuplier: { pal: { sombre: '#3f6a22', clair: '#8cb548', jeune: '#c0dc70', terne: '#a0bc58' } },
       erable: { pal: { sombre: '#4a6a1c', clair: '#92b63e', jeune: '#d0de6c', terne: '#b88a4a' } },
       buisson: { pal: { sombre: '#2a5216', clair: '#6fa035', jeune: '#b0d45a', terne: '#e6a6bc' } },
@@ -349,6 +431,13 @@ const Flore = (() => {
     const [a, b, d] = t < .3 ? [1.05, 1.28, 1.1] : t < .55 ? [1.08, .62, .7] : t < .7 ? [.95, 1.3, 1.9] : [1, 1, 1]; c.r *= a; c.g *= b; c.b *= d; return c;
   }
 
+  /* Arbre très éloigné : trois cartes croisées (6 triangles) avec la silhouette entière. o : { motif, large, haut, bas, sombre, clair, trans } */
+  function silhouette(o) {
+    const m = moule(), S = lin(o.sombre), K = lin(o.clair), f = [0, 1, o.trans ?? .5, 0], u0 = o.motif % 4 / 4 + BORD / COTE / 4, v0 = (o.motif >> 2) / 2 + BORD / COTE / 2, lu = .25 - BORD / COTE / 2, lv = .5 - BORD / COTE;
+    for (let k = 0; k < 3; k++) { const a = k * TOUR / 6 + .3, c = cos(a), s = sin(a), v = []; for (const [e, t] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) v.push(m.sommet(c * e * o.large / 2, (o.bas ?? -.4) + t * o.haut, s * e * o.large / 2, c * e * .75, .35 + t * .45, s * e * .75, t ? K : S, 1, f, [u0 + lu * (e * .5 + .5), v0 + lv * t])); m.tri(v[0], v[1], v[2]); m.tri(v[0], v[2], v[3]); }
+    return m.finir();
+  }
+
   const garde = {};
   function modele(nomSimple) {
     const V = nomSimple !== 'bambou' && (VETUS[Saison.actuelle] || {})[nomSimple], nom = V ? nomSimple + '@' + Saison.actuelle : nomSimple; if (garde[nom]) return garde[nom]; const R0 = RECETTES[nomSimple], R = V ? { ...R0, ...V, pal: { ...R0.pal, ...V.pal } } : R0;
@@ -357,7 +446,9 @@ const Flore = (() => {
   function former(nom, R) {
     const h = [...nom].reduce((s, c) => s * 31 + c.charCodeAt(0) | 0, 7) >>> 0;
     if (nom === 'bambou') return [0, 1, 2].map(k => bambou(Sim.rng(5), k).finir());
-    const sq = ESPECES[R.sq](Sim.rng(h % 9973 + 3), R.v); return R.f.map((f, k) => { const m = habiller(sq, Sim.rng(11 + k), R.pal, f, k); if (R.bac) bac(m, k); return m.finir(); });
+    const sq = ESPECES[R.sq](Sim.rng(h % 9973 + 3), R.v); const G = R.f.map((f, k) => { const m = habiller(sq, Sim.rng(11 + k), R.pal, f, k); if (R.bac) bac(m, k); return m.finir(); })
+    // la carte d'ombre ne connaît pas la découpe : elle reçoit de petites feuilles pleines
+    G.ombre = R.f[1].motif ? habiller(sq, Sim.rng(12), R.pal, { ...R.f[1], motif: null, n: R.f[1].n * .85 | 0, W: R.f[1].nus ? .05 : R.f[1].W * .7 }, 1).finir() : G[1]; return G;
   }
 
   /* ================= forêt : trois niveaux fondus ================= */
@@ -371,7 +462,7 @@ const Flore = (() => {
     const cree = (g, k, m) => { const q = new THREE.InstancedMesh(g, m, max(1, k)); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max(1, k) * 3).fill(1), 3); q.frustumCulled = false; q.receiveShadow = true; q.count = 0; q.userData.ids = ''; ctx.grp.add(q); return q; };
     const m = ['p', 'm', 'l'].map(k => matiere(nom + k, { balance })), T = [cree(G[0], min(n, n1), m[0]), cree(G[1], min(n, n2), m[1]), cree(G[2], n, m[2])]; if (G[3]) { m.push(matiere(nom + 'x', { balance })); T.push(cree(G[3], n, m[3])); T[3].receiveShadow = false; } T[2].receiveShadow = false;
     // Ombres : le modèle moyen seul est dessiné dans la carte d'ombre, jamais à l'écran
-    const O = ombres ? cree(G[1], min(n, ombres), m[1]) : null; if (O) { O.castShadow = true; O.receiveShadow = false; O.onBeforeRender = () => { O.userData.n = O.count; O.count = 0; }; O.onAfterRender = () => { O.count = O.userData.n; }; }
+    const O = ombres ? cree(G.ombre || G[1], min(n, ombres), m[1]) : null; if (O) { O.castShadow = true; O.receiveShadow = false; O.onBeforeRender = () => { O.userData.n = O.count; O.count = 0; }; O.onAfterRender = () => { O.count = O.userData.n; }; }
     const remplir = (q, ids) => { const cle = ids.join(); if (q.userData.ids === cle) return; q.userData.ids = cle; ids.forEach((i, k) => { q.instanceMatrix.array.set(mat.subarray(i * 16, i * 16 + 16), k * 16); q.instanceColor.array.set(teinte.subarray(i * 3, i * 3 + 3), k * 3); }); q.count = ids.length; q.instanceMatrix.needsUpdate = q.instanceColor.needsUpdate = true; };
     const d = new Float32Array(n), dmax = new Float32Array(n), rep = [];
     const D3p = D3;
@@ -398,7 +489,7 @@ const Flore = (() => {
     if (sais === 'printemps' && fleurie) maxi = Math.round(maxi * 2.6); if (sais === 'hiver' && verte) maxi = Math.round(maxi * .3); if (sais === 'automne' && nom === 'litiere') maxi *= 2;
     const cases = new Map(), P = liste.P; for (let i = 0; i < n; i++) { const k = floor(P[i * 6] / CASE) * 4096 + floor(P[i * 6 + 1] / CASE); let c = cases.get(k); if (!c) cases.set(k, c = []); c.push(i); }
     const mat = new Float32Array(n * 16), col = new Float32Array(n * 3), L = []; let j = 0;
-    for (const [, ids] of cases) { const deb = j; let z = 0; for (const i of ids) { const q = i * 6, h = P[q + 3], s = P[q + 4], sy = P[q + 5], c = cos(h) * s, e = sin(h) * s, a = j * 16; mat[a] = c; mat[a + 2] = -e; mat[a + 5] = sy; mat[a + 8] = e; mat[a + 10] = c; mat[a + 12] = P[q]; mat[a + 13] = P[q + 2]; mat[a + 14] = -P[q + 1]; mat[a + 15] = 1; if (o.incline) { mat[a + 1] = (P[q] * 7.3 % 1 - .5) * s * .7; mat[a + 9] = (P[q + 1] * 5.1 % 1 - .5) * s * .7; } col[j * 3] = liste.C[i * 3]; col[j * 3 + 1] = liste.C[i * 3 + 1]; col[j * 3 + 2] = liste.C[i * 3 + 2]; z += P[q + 2]; j++; } const u = ids[0] * 6; L.push({ x: (floor(P[u] / CASE) + .5) * CASE, y: (floor(P[u + 1] / CASE) + .5) * CASE, z: z / ids.length, deb, n: ids.length }); }
+    for (const [, ids] of cases) { const deb = j; let z = 0; for (const i of ids) { const q = i * 6, h = P[q + 3], s = P[q + 4], sy = P[q + 5], c = cos(h) * s, e = sin(h) * s, a = j * 16; mat[a] = c; mat[a + 2] = -e; mat[a + 5] = sy; mat[a + 8] = e; mat[a + 10] = c; mat[a + 12] = P[q]; mat[a + 13] = P[q + 2]; mat[a + 14] = -P[q + 1]; mat[a + 15] = 1; if (o.incline) { mat[a + 1] = (P[q] * 7.3 % 1 - .5) * s * .4; mat[a + 9] = (P[q + 1] * 5.1 % 1 - .5) * s * .4; } col[j * 3] = liste.C[i * 3]; col[j * 3 + 1] = liste.C[i * 3 + 1]; col[j * 3 + 2] = liste.C[i * 3 + 2]; z += P[q + 2]; j++; } const u = ids[0] * 6; L.push({ x: (floor(P[u] / CASE) + .5) * CASE, y: (floor(P[u + 1] / CASE) + .5) * CASE, z: z / ids.length, deb, n: ids.length }); }
     const m = matiere(nom, { trans: .8, tapis: 1, ...o }), cap = min(n, maxi), q = new THREE.InstancedMesh(geo, m, cap); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); q.frustumCulled = false; q.receiveShadow = true; q.count = 0; ctx.grp.add(q);
     const rep = [], maj = () => {
       const lv = ctx.level(), cams = ctx.cameras(); if (pareil(rep, lv, cams, .25, ctx.cap())) return; const fi = ctx.finesse(), R = rayon * [.3, .5, .85, 1][lv] * (.4 + .6 * fi), lim = floor(cap * [.08, .19, 1, 1][lv] * fi); m.userData.u.uRayon.value = R;
@@ -430,28 +521,30 @@ const Flore = (() => {
     }
     return m.finir();
   }
-  // Fougère : frondes arquées en rosette, folioles deux par deux
+  // Fougère : frondes arquées en rosette, chacune une lanière souple découpée dans la planche
   function fougere(r) {
-    const m = moule(), S = lin('#17300f'), K = lin('#557a2e'), c = new THREE.Color();
-    for (let i = 0; i < 7; i++) { const a = i / 7 * TOUR + r() * .5, L = .7 + r() * .3, lev = 1.35 + r() * .6, dx = cos(a), dz = sin(a), pos = t => [dx * L * t, L * (lev * t - 1.05 * lev * t * t * .85), dz * L * t]; m.tube([0, .5, 1].map(pos), [.008, .006, .002], 3, S, [.02, 0, 0, 3]);
-      for (let k = 1; k < 8; k++) { const t = k / 8, p = pos(t), l = L * .34 * sin(Math.PI * t ** .7) ** .8 + .03; c.copy(S).lerp(K, .3 + t * .7); for (const s of [1, -1]) m.feuille(p[0], p[1], p[2], (dx * .35 - dz * s) * .93, -.12, (dz * .35 + dx * s) * .93, 0, 1, 0, dx * .3, 1, dz * .3, l, l * .34, c, .85 + r() * .3, [.05 * t, 1, .9, 0], .12, .2); } }
+    const m = moule(), S = lin('#1c3812'), K = lin('#5f8434'), c = new THREE.Color(), M = MOTIF.conifere, u0 = M / 4 + BORD / COTE / 4, v0 = BORD / COTE / 2, lu = .25 - BORD / COTE / 2, lv = .5 - BORD / COTE;
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4 + r() * .4, L = .62 + r() * .38, lev = (i < 3 ? 1.7 : 1.15) + r() * .5, w = L * .27, dx = cos(a), dz = sin(a); let av = null;
+      for (let k = 0; k <= 4; k++) { const t = k / 4, x = L * t, y = L * (lev * t - .95 * lev * t * t), f = [.05 * t, 1, .9, 0], p = []; c.copy(S).lerp(K, .15 + t * .85); for (const e of [-1, 1]) p.push(m.sommet(dx * x - dz * w * e, y + .05 * L * (t ? 1 : 0), dz * x + dx * w * e, dx * .35 - dz * e * .3, 1, dz * .35 + dx * e * .3, c, .9 + r() * .2, f, [u0 + lu * (e * .5 + .5), v0 + lv * (.05 + .95 * t)])); if (av) { m.tri(av[0], av[1], p[1]); m.tri(av[0], p[1], p[0]); } av = p; }
+    }
     return m.finir();
   }
   // Feuilles mortes éparpillées, recroquevillées
-  function litiere(r, nb, R) {
-    const m = moule(), P = ['#b5421c', '#d5792a', '#8a3a1a', '#c9a03a', '#6d4a2a', '#a32a18'].map(lin); for (let i = 0; i < nb; i++) { const a = r() * TOUR, d = R * sqrt(r()), b = r() * TOUR, y = .012 + r() * .03, e = [cos(b) * .97, (r() - .35) * .3, sin(b) * .97]; if (i % 3) m.feuille(cos(a) * d, y, sin(a) * d, ...e, (r() - .5) * .5, 1, (r() - .5) * .5, 0, 1, 0, .13 + r() * .07, .1, P[floor(r() * 6)], .8 + r() * .4, [0, .5, .4, 0], .3, .1); else m.eventail(cos(a) * d, y, sin(a) * d, ...e, (r() - .5) * .3, 1, (r() - .5) * .3, 0, 1, 0, .12, 5, 4, .17, P[floor(r() * 6)], .8 + r() * .4, [0, .5, .4, 0]); }
+  function litiere(r, nb, R, tons = ['#b5421c', '#d5792a', '#8a3a1a', '#c9a03a', '#6d4a2a', '#a32a18']) {
+    const m = moule(), P = tons.map(lin); for (let i = 0; i < nb; i++) { const a = r() * TOUR, d = R * sqrt(r()), b = r() * TOUR, y = .012 + r() * .03, e = [cos(b) * .97, (r() - .35) * .3, sin(b) * .97]; if (i % 3) m.feuille(cos(a) * d, y, sin(a) * d, ...e, (r() - .5) * .5, 1, (r() - .5) * .5, 0, 1, 0, .13 + r() * .07, .1, P[floor(r() * 6)], .8 + r() * .4, [0, .5, .4, 0], .3, .1); else m.eventail(cos(a) * d, y, sin(a) * d, ...e, (r() - .5) * .3, 1, (r() - .5) * .3, 0, 1, 0, .12, 5, 4, .17, P[floor(r() * 6)], .8 + r() * .4, [0, .5, .4, 0]); }
     return m.finir();
   }
   // Rocher : icosaèdre subdivisé, taillé par des plans puis bosselé
   function rocher(r, detail, cailloux) {
-    const m = moule(), gris = lin('#7d7b74'), fr = [0, .6, 0, 2];
+    const m = moule(), gris = lin('#98958c'), fr = [0, .6, 0, 2];
     const bloc = (x, y, z, R, det, ap) => {
-      const g = new THREE.IcosahedronGeometry(1, det), p = g.attributes.position.array, plans = Array.from({ length: 11 }, () => { const u = r() * 2 - .8, a = r() * TOUR, w = sqrt(max(0, 1 - u * u)); return [cos(a) * w, u, sin(a) * w, .62 + r() * .3]; }), vus = new Map(), pts = [], T = [];
-      for (let i = 0; i < p.length; i += 3) { const k = `${p[i] * 999 | 0},${p[i + 1] * 999 | 0},${p[i + 2] * 999 | 0}`; if (!vus.has(k)) { let a = p[i], b = p[i + 1], c = p[i + 2]; for (const q of plans) { const e = a * q[0] + b * q[1] + c * q[2] - q[3]; if (e > 0) { a -= q[0] * e * .92; b -= q[1] * e * .92; c -= q[2] * e * .92; } } const o = 1 + .05 * sin(a * 7 + b * 3) * cos(c * 6 + b * 5) + .03 * sin(b * 13 + a * 9); vus.set(k, pts.length); pts.push([x + a * R * o * 1.15, y + b * R * o * ap, z + c * R * o]); } T.push(vus.get(k)); }
+      const g = new THREE.IcosahedronGeometry(1, det), p = g.attributes.position.array, plans = Array.from({ length: 11 }, () => { const u = r() * 2 - .8, a = r() * TOUR, w = sqrt(max(0, 1 - u * u)); return [cos(a) * w, u, sin(a) * w, .5 + r() * .34]; }), vus = new Map(), pts = [], T = [];
+      for (let i = 0; i < p.length; i += 3) { const k = `${p[i] * 999 | 0},${p[i + 1] * 999 | 0},${p[i + 2] * 999 | 0}`; if (!vus.has(k)) { let a = p[i], b = p[i + 1], c = p[i + 2]; for (const q of plans) { const e = a * q[0] + b * q[1] + c * q[2] - q[3]; if (e > 0) { a -= q[0] * e; b -= q[1] * e; c -= q[2] * e; } } const o = 1 + .06 * sin(a * 7 + b * 3) * cos(c * 6 + b * 5) + .045 * sin(b * 13 + a * 9) * cos(c * 11 - a * 4); vus.set(k, pts.length); pts.push([x + a * R * o * 1.15, y + b * R * o * ap, z + c * R * o]); } T.push(vus.get(k)); }
       const N = pts.map(() => [0, 0, 0]); for (let i = 0; i < T.length; i += 3) { const [a, b, c] = [pts[T[i]], pts[T[i + 1]], pts[T[i + 2]]], u = [0, 1, 2].map(k => b[k] - a[k]), v = [0, 1, 2].map(k => c[k] - a[k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) N[T[i + k]][j] += n[j]; }
-      const ids = pts.map((q, i) => { const l = hypot(...N[i]) || 1; return m.sommet(...q, N[i][0] / l, N[i][1] / l, N[i][2] / l, gris, borne(.6 + (q[1] - y) / R * .5, .45, 1.1), fr); }); for (let i = 0; i < T.length; i += 3) m.tri(ids[T[i]], ids[T[i + 1]], ids[T[i + 2]]); g.dispose();
+      const ids = pts.map((q, i) => { const l = hypot(...N[i]) || 1; return m.sommet(...q, N[i][0] / l, N[i][1] / l, N[i][2] / l, gris, borne(.8 + (q[1] - y) / R * .4, .55, 1.15), fr); }); for (let i = 0; i < T.length; i += 3) m.tri(ids[T[i]], ids[T[i + 1]], ids[T[i + 2]]); g.dispose();
     };
-    bloc(0, .2, 0, .8, detail, .8); for (let i = 0; i < cailloux; i++) { const a = r() * TOUR, d = .85 + r() * .5; bloc(cos(a) * d, .04, sin(a) * d, .16 + r() * .24, 1, .75); }
+    bloc(0, .06, 0, .86, detail, .78); for (let i = 0; i < cailloux; i++) { const a = r() * TOUR, d = .7 + r() * .3; bloc(cos(a) * d, -.1, sin(a) * d, .2 + r() * .2, 1, .8); }
     return m.finir();
   }
 
@@ -550,7 +643,7 @@ const Flore = (() => {
     }
   }
 
-  return { saison, foret, tapis, herbe, fleurs, fougere, litiere, rocher, voisinage, semer, demandes, nuance, teinteHSL, matiere, garde, TOUR };
+  return { rameaux, MOTIF, moule, silhouette, saison, foret, tapis, herbe, fleurs, fougere, litiere, rocher, voisinage, semer, demandes, nuance, teinteHSL, matiere, garde, TOUR };
 })();
 
 /* ================= stade : chênes, peupliers, pelouse fleurie ================= */

@@ -179,6 +179,7 @@ const Rendu = env => {
     recupererProfondeur(); reglerProf(uAO, cam); reglerProf(uV, cam); uAO.pas.value.set(1 / (rtAO.width * rect.z), 1 / (rtAO.height * rect.w));
     if (niveau > 2) { uAO.tC.value = rtS.texture; uAO.mAv.value.multiplyMatrices(memo.VP, cam.matrixWorld); uAO.reb.value = memo.ok ? amb.rebond : 0; uAO.cont.value = amb.contact; if (soleil) uAO.dirV.value.copy(soleil.position).sub(soleil.target.position).normalize().transformDirection(cam.matrixWorldInverse); }
     dessiner(ao[niveau], rtAO, rect); adoucir(rtAO, rtAO2, rect); uV.tAO.value = rtAO.texture; uV.ta.value.set(rtAO.width, rtAO.height); R.setRenderTarget(rtS);
+    Object.assign(Rendu.ecran.eD, { cam, z: rtS.depthTexture, l: rtS.width, h: rtS.height });
   };
   // Copie la profondeur anticrénelée dans la texture, en plein milieu du rendu de la scène
   function recupererProfondeur() { const p = R.properties.get(rtS), g = R.getContext(), b = (c, f) => R.state.bindFramebuffer(c, f); b(g.READ_FRAMEBUFFER, p.__webglMultisampledFramebuffer); b(g.DRAW_FRAMEBUFFER, p.__webglFramebuffer); g.blitFramebuffer(0, 0, rtS.width, rtS.height, 0, 0, rtS.width, rtS.height, g.DEPTH_BUFFER_BIT, g.NEAREST); b(g.READ_FRAMEBUFFER, null); b(g.DRAW_FRAMEBUFFER, p.__webglMultisampledFramebuffer); }
@@ -261,7 +262,7 @@ const Rendu = env => {
     ...uProf(), t: { value: null }, tH: { value: null }, tH2: { value: null }, tAir: { value: null }, tL: { value: null }, ta: { value: V2() }, px: { value: V2() }, ex: { value: 1 }, cle: { value: 0 }, vit: { value: 0 }, ech: { value: 1 }, capot: { value: 0 }, habit: { value: 0 }, asp: { value: 1.7 }, tps: { value: 0 }, hal: { value: .5 },
     reflet: { value: 0 }, vign: { value: .3 }, air: { value: new THREE.Vector3() }, ombre: { value: new THREE.Vector3() }, clair: { value: new THREE.Vector3() }, cs: { value: V4() },
     // sol : place du soleil dans la vue (z = 1 s'il est devant) ; hz : hauteur de l'horizon ; foc : distance de mise au point (0 = automatique), plafond ; fla : voile de couleur ; coup, elan : secousse et accélération
-    sol: { value: new THREE.Vector3() }, solC: { value: new THREE.Vector3() }, hz: { value: .5 }, chaleur: { value: 0 }, sale: { value: 0 }, etoile: { value: 0 }, foc: { value: V2(0, 7) }, fla: { value: V4(0, 0, 0, 0) }, coup: { value: 0 }, elan: { value: 0 }, film: { value: 0 }, vert: { value: 0 },
+    sol: { value: new THREE.Vector3() }, solC: { value: new THREE.Vector3() }, hz: { value: .5 }, chaleur: { value: 0 }, sale: { value: 0 }, etoile: { value: 0 }, foc: { value: V2(0, 7) }, fla: { value: V4(0, 0, 0, 0) }, coup: { value: 0 }, elan: { value: 0 }, onde: { value: V4(.5, .5, 0, 0) }, souf: { value: V4(.5, .5, .1, 0) }, soufZ: { value: 5 }, film: { value: 0 }, vert: { value: 0 },
     // flou de mouvement vrai : de la vue vers le monde, puis vers l'écran de l'image d'avant ; autos = [x, y, z, rayon], autosD = déplacement
     mC: { value: new THREE.Matrix4() }, mP: { value: new THREE.Matrix4() }, obt: { value: 0 }, autos: { value: Array.from({ length: 6 }, () => V4(0, -999, 0, 0)) }, autosD: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   };
@@ -284,7 +285,7 @@ const Rendu = env => {
       #endif
     }`;
   const FIN = D => `${D}
-    varying vec2 q;varying float vS,vF,vE;uniform sampler2D t,tH,tH2,tAir;uniform vec2 ta,px;uniform float vit,ech,capot,habit,asp,tps,hal,reflet,vign,hz,chaleur,sale,etoile,coup,elan;uniform vec3 air,ombre,clair,sol,solC;uniform vec4 cs,fla;uniform float film,vert,obt;uniform mat4 mC,mP;uniform vec4 autos[6];uniform vec3 autosD[6];
+    varying vec2 q;varying float vS,vF,vE;uniform sampler2D t,tH,tH2,tAir;uniform vec2 ta,px;uniform float vit,ech,capot,habit,asp,tps,hal,reflet,vign,hz,chaleur,sale,etoile,coup,elan;uniform vec3 air,ombre,clair,sol,solC;uniform vec4 cs,fla;uniform float film,vert,obt,soufZ;uniform vec4 onde,souf;uniform mat4 mC,mP;uniform vec4 autos[6];uniform vec3 autosD[6];
     #ifdef PROFONDEUR
     ${PROF}${JOINT}
     #else
@@ -353,7 +354,12 @@ const Rendu = env => {
       }
       #endif
       #ifdef PROFONDEUR
+      // onde de choc : un anneau d'air comprimé s'ouvre et courbe l'image (onde : centre, rayon, force)
+      if(onde.w>0.){vec2 e=(s-onde.xy)*vec2(asp,1.);float l=length(e),k=(l-onde.z)/(.015+onde.z*.22);s-=e/max(l,1e-3)/vec2(asp,1.)*exp(-k*k)*onde.w;}
       float z=prof(s);
+      // gaz chauds derrière l'échappement de la voiture suivie : seul ce qui est plus loin que le pot tremble
+      if(souf.w>0.&&z>soufZ){vec2 e=(s-souf.xy)*vec2(asp,1.)/souf.z;e.y*=.8;float k=souf.w*exp(-dot(e,e)*1.6);if(k>.02){
+        vec2 o=vec2(sin(e.y*9.-tps*23.+2.*sin(e.x*5.+tps*9.)),cos(e.x*8.+e.y*6.-tps*19.))*.0032*k;float v=prof(s+o);if(v>soufZ){s+=o;z=v;}}}
       // brume de chaleur : l'image tremble au loin, près de l'horizon, et la route y reflète le ciel
       if(chaleur>.01&&z>45.){float h=s.y-hz,k=chaleur*smoothstep(45.,230.,z)*exp(-h*h*130.);if(k>.01){
         vec2 o=vec2(sin(s.y*330.-tps*8.+2.*sin(s.x*37.+tps*1.7)),sin(s.x*95.+s.y*260.+tps*6.))*vec2(.0009,.0017)*k;float v=prof(s+o);if(v>40.){s+=o;z=v;}}}
@@ -391,7 +397,7 @@ const Rendu = env => {
       // la nuit, l'œil s'habitue à l'habitacle : on relève ses creux, sans toucher aux cadrans ni à la route
       if(habit>0.){float m=max(c.r,max(c.g,c.b));c+=(c*habit*(1.-smoothstep(.02,.3,m))+vec3(.0016,.0019,.0024)*habit)*(1.-smoothstep(2.2,3.2,z));}
       #endif
-      if(coup>.02){vec2 o=dc*coup*.022;c=vec3(lire(s+o).r,c.g,lire(s-o).b);}
+      if(coup>.02){vec2 o=dc*coup*.012;c=vec3(lire(s+o).r,c.g,lire(s-o).b);}
       #ifdef CHAMP
       {float f=vF,net=max(2.7,f*.33);
         #define CERCLE(z) (clamp((abs((z)-f)-net)/(z)*1.25,0.,1.)*.0105)
@@ -447,6 +453,7 @@ const Rendu = env => {
   /* ---------- cibles ---------- */
   let niveau = 1, W = 16, Ht = 16, rtS = null, rtAO = null, rtAO2 = null, rtAir = null, rtAir2 = null, H = [], L = null, neuf = true, avant = 0, prete = '';
   let amb = AMBIANCES.stade, TH0 = null, mode = 'suivre', vitesse = 0, coup = 0, elan = 0, champ = 0; const rect = V4(), ao = { 3: matAO(14, true), 2: matAO(7) }, taille = V2(), P3 = new THREE.Vector3();
+  const ondeF = { p: new THREE.Vector3(), t: 0, d: 0, f: 0, r: 1 }, soufF = { p: new THREE.Vector3(), f: 0 }; // onde de choc et gaz chauds, en mètres dans la scène
   const voileF = { a: 0, b: 0, t: 0, d: 0, carre: false }; // voile de couleur : opacité de a vers b en d secondes
   function format(n) { const P = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, stencilBuffer: true /* force un tampon de profondeur 24 bits */ };
     if (n < 2 && compact()) P.internalFormat = 'R11F_G11F_B10F'; /* 4 octets par point au lieu de 8 */ return P; }
@@ -487,6 +494,14 @@ const Rendu = env => {
   function astre(cam) {
     const u = uF.sol.value, d = TH0 && TH0.dir; cam.getWorldDirection(P3); const x = P3.x, z = P3.z, l = Math.hypot(x, z) || 1; P3.set(cam.position.x + x / l * 900, cam.position.y, cam.position.z + z / l * 900).project(cam); uF.hz.value = Number.isFinite(P3.y) ? P3.y * .5 + .5 : .5;
     if (!d || !amb.soleil[1]) { u.set(0, 0, 0); return; } P3.set(d[0], d[1], d[2]).normalize().multiplyScalar(1000).add(cam.position).project(cam); u.set(P3.x * .5 + .5, P3.y * .5 + .5, P3.z < 1 ? 1 : 0); if (!Number.isFinite(u.x + u.y)) u.set(0, 0, 0);
+  }
+
+  // Onde de choc et gaz chauds : du monde à l'écran de cette vue
+  function deformer(cam, seule) {
+    const o = uF.onde.value, h = uF.souf.value; o.w = h.w = 0; if (!seule || calme() || mode === 'capot' || mode === 'libre' || mode === 'vitrine') return;
+    const taille = m => m * cam.projectionMatrix.elements[5] * .5, place = p => { P3.copy(p).applyMatrix4(cam.matrixWorldInverse); const z = -P3.z; P3.applyMatrix4(cam.projectionMatrix); return Number.isFinite(P3.x + P3.y) && Math.abs(P3.x) < 1.6 && Math.abs(P3.y) < 1.6 ? z : 0; };
+    if (ondeF.d) { const u = ondeF.t / ondeF.d, z = place(ondeF.p); if (z > 1) { const r = 1 - (1 - u) * (1 - u); o.set(P3.x * .5 + .5, P3.y * .5 + .5, taille(ondeF.r * r / z), .034 * ondeF.f * (1 - u) * (1 - u) * Math.min(1, u * 12)); } }
+    if (soufF.f > 0) { const z = place(soufF.p); if (z > 1) { h.set(P3.x * .5 + .5, P3.y * .5 + .5, taille(.75 / z), soufF.f); uF.soufZ.value = z - .1; } }
   }
 
   /* ---------- mémoire de l'image précédente ---------- */
@@ -560,14 +575,14 @@ const Rendu = env => {
       actualiserSonde(dt, seule);
       for (const v of vues) {
         rectGL(v, rect); if (niveau < 2) rect.multiplyScalar(echelle); cadrer(rtS, rect); if (v === vues[0]) jeter(0); if (fin) v.cam.layers.enable(COUCHE); else v.cam.layers.disable(COUCHE); voile.visible = fin;
-        R.setRenderTarget(rtS); R.autoClear = true; v.setup(); placerOmbres(v.cam); if (phare) phare.intensity *= (amb.phares || 1) * (phareNeige ? .42 : 1); GA.image(true); try { R.render(scene, v.cam); } finally { GA.image(false); } if (rtAir) air = lumiereAir(v.cam);
+        R.setRenderTarget(rtS); R.autoClear = true; v.setup(); placerOmbres(v.cam); if (phare) phare.intensity *= (amb.phares || 1) * (phareNeige ? .42 : 1); GA.image(true); try { R.render(scene, v.cam); } finally { GA.image(false); Rendu.ecran.eD.cam = Rendu.ecran.eD.z = null; } if (rtAir) air = lumiereAir(v.cam);
       }
       voile.visible = false; if (niveau > 2) { Rendu.ecran.eC.value = rtS.texture; Rendu.ecran.eZ.value = rtS.depthTexture; } jeter(1); if (H.length) halo();
       if (L) { uMes.t.value = rtS.texture; uMes.av.value = L[0].texture; uMes.k.value = neuf ? 1 : 1 - Math.exp(-dt * 1.3); dessiner(mesurer, L[1]); L.reverse(); uF.tL.value = L[0].texture; neuf = false; }
       uF.t.value = rtS.texture; uF.tH.value = H.length ? H[0].texture : null; uF.tH2.value = H.length ? H[Math.min(3, H.length - 1)].texture : null; uF.tAir.value = rtAir && rtAir.texture; if (rtAir) uF.ta.value.set(rtAir.width, rtAir.height); uF.tps.value = maintenant / 1000 % 500;
       if (!air) uF.air.value.set(0, 0, 0);
       // effets passagers
-      coup *= Math.exp(-dt * 6.5); elan *= Math.exp(-dt * 2.1); uF.coup.value = coup < .003 ? 0 : coup; uF.elan.value = elan < .01 ? 0 : elan * .5;
+      coup *= Math.exp(-dt * 6.5); elan *= Math.exp(-dt * 2.1); uF.coup.value = coup < .003 ? 0 : coup; uF.elan.value = elan < .01 ? 0 : elan * .5; if (ondeF.d && (ondeF.t += dt) >= ondeF.d) ondeF.d = 0;
       const f = voileF; if (f.d) { f.t = Math.min(f.d, f.t + dt); const u = 1 - f.t / f.d; uF.fla.value.w = f.b + (f.a - f.b) * (f.carre ? u * u : u); if (f.t >= f.d) f.d = 0; }
       if (seule && fin) { // le flou de mouvement garde la même durée de pose quelle que soit la cadence
         VP.multiplyMatrices(seule.projectionMatrix, seule.matrixWorldInverse); if (niveau > 2) { suivreAutos(seule); uF.mC.value.copy(seule.matrixWorld); uF.mP.value.copy(memo.VP); } uF.obt.value = memo.ok && !calme() && mode !== 'libre' ? .0105 / memo.dt : 0; memo.VP.copy(VP); Rendu.ecran.eVP.value.copy(VP); Rendu.ecran.eNF.value.set(seule.near, seule.far, niveau > 2 ? 1 : 0); memo.pos.copy(seule.position); memo.ok = true;
@@ -575,7 +590,7 @@ const Rendu = env => {
       const mat = mats[champ], s = R.getSize(taille), w = s.x, h = s.y; R.setScissorTest(true); R.setRenderTarget(null);
       for (const v of vues) {
         rectGL(v, rect); R.setViewport(rect.x * w, rect.y * h, rect.z * w, rect.w * h); R.setScissor(rect.x * w, rect.y * h, rect.z * w, rect.w * h);
-        if (fin) reglerProf(uF, v.cam); else uF.rc.value.copy(rect).multiplyScalar(echelle); uF.ech.value = echelle; astre(v.cam); uF.px.value.set(1 / (W * echelle * rect.z), 1 / (Ht * echelle * rect.w)); uF.asp.value = W * rect.z / (Ht * rect.w); dessiner(mat, null);
+        if (fin) reglerProf(uF, v.cam); else uF.rc.value.copy(rect).multiplyScalar(echelle); uF.ech.value = echelle; astre(v.cam); if (fin) deformer(v.cam, seule); uF.px.value.set(1 / (W * echelle * rect.z), 1 / (Ht * echelle * rect.w)); uF.asp.value = W * rect.z / (Ht * rect.w); dessiner(mat, null);
       }
       R.setScissorTest(false); R.setViewport(0, 0, w, h); R.autoClear = auto;
     },
@@ -603,12 +618,17 @@ const Rendu = env => {
     flash(couleur = '#ffffff', duree = .5) { const c = new THREE.Color(couleur); uF.fla.value.set(c.r, c.g, c.b, 0); Object.assign(voileF, { a: calme() ? .3 : .85, b: 0, t: 0, d: Math.max(.05, nombre(duree, .5)), carre: true }); },
     // Fondu : vers = 1 couvre l'image, vers = 0 la découvre
     fondu(couleur = '#000000', vers = 1, duree = .5) { const c = new THREE.Color(couleur), a = uF.fla.value.w; uF.fla.value.set(c.r, c.g, c.b, vers ? a : 1); Object.assign(voileF, { a: vers ? a : 1, b: vers, t: 0, d: Math.max(.02, nombre(duree, .5)), carre: false }); },
+    // Onde de choc visible dans l'air (qualités 2 et 3) : point de la scène, force 0 à 1, durée en secondes, rayon final en mètres
+    onde(x, y, z, force = .5, duree = .4, rayon = 5) { if (calme() || !Number.isFinite(x + y + z) || ondeF.d && ondeF.f * (1 - ondeF.t / ondeF.d) > force) return; ondeF.p.set(x, y, z); ondeF.f = Math.min(1, nombre(force, 0)); ondeF.t = 0; ondeF.d = Math.max(.1, nombre(duree, .4)); ondeF.r = nombre(rayon, 5); },
+    // Air chaud d'un échappement, redonné à chaque image ; force 0 : rien
+    souffle(x, y, z, force) { soufF.p.set(x, y, z); soufF.f = Number.isFinite(x + y + z + force) ? Math.max(0, Math.min(1, force)) : 0; },
     secousse(k = 1) { if (!calme()) coup = Math.min(1.3, Math.max(coup, nombre(k, 0))); },
     elan(k = 1) { if (!calme()) elan = Math.min(1.3, Math.max(elan, nombre(k, 0))); },
   };
   return Rendu.actif = api;
 };
 /* Image précédente, pour les reflets sur le sol mouillé (route.js) : couleur, profondeur, matrice monde -> écran, [near, far, en service] */
-Rendu.ecran = { eC: { value: null }, eZ: { value: null }, eVP: { value: new THREE.Matrix4() }, eNF: { value: new THREE.Vector3(.4, 4000, 0) } };
+Rendu.ecran = { eD: { cam: null, z: null, l: 1, h: 1 }, /* profondeur de l'image en cours, lisible par les objets transparents (caméra concernée, texture, taille) */
+  eC: { value: null }, eZ: { value: null }, eVP: { value: new THREE.Matrix4() }, eNF: { value: new THREE.Vector3(.4, 4000, 0) } };
 Rendu.actif = null; // rendu en service, pour les effets et les menus
 Rendu.flou = 0;     // même sens que env.flou(), si env n'en fournit pas

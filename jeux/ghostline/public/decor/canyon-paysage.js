@@ -89,7 +89,7 @@
 
   /* Matière du sol, des parois et des rochers. Attribut creux : -.5..1 (renfoncement), 2 et plus : accotement de gravier. */
   function matiereSol(tx) {
-    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: .38 });
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: .38 }); m.extensions = { derivatives: true };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, uniformes(tx));
       s.vertexShader = 'attribute float creux;varying vec3 vMonde,vNorm;varying float vCreux;\n' + s.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
@@ -101,14 +101,15 @@
       s.fragmentShader = 'varying vec3 vMonde,vNorm;varying float vCreux;vec3 NM;\n' + TETE + ECLAIRAGE(s.fragmentShader
         .replace('#include <map_fragment>', `
           vec3 P=vMonde,N0=length(vNorm)>1e-6?normalize(vNorm):vec3(0.,1.,0.);NM=N0;float dCam=length(P-cameraPosition),pres=smoothstep(75.,8.,dCam),loin=smoothstep(60.,420.,dCam);
-          vec3 cote=abs(N0);float axe=smoothstep(.38,.62,cote.x/(cote.x+cote.z+1e-4));vec2 uvc=axe>.5?P.zy:P.xy;
+          vec3 Ng=cross(dFdx(P),dFdy(P));float lg0=length(Ng);vec3 cote=abs(N0);if(lg0>1e-9)cote=mix(abs(Ng)/lg0,cote,.35+.65*smoothstep(60.,160.,dCam));float axe=smoothstep(.38,.62,cote.x/(cote.x+cote.z+1e-4));vec2 uvc=axe>.5?P.zy:P.xy;
           vec4 grand=texture2D(uBruit,P.xz*.0043),moyen=texture2D(uBruit,P.xz*.031),fin=texture2D(uBruit,P.xz*.19);
           vec4 rc=mix(texture2D(uRoche,P.xy*.105),texture2D(uRoche,P.zy*.105),axe),rf=mix(texture2D(uRoche,P.xy*.47+.3),texture2D(uRoche,P.zy*.47+.3),axe),rg=mix(texture2D(uRoche,P.xy*.027+.6),texture2D(uRoche,P.zy*.027+.6),axe);
-          float plat=smoothstep(.55,.78,cote.y);rc=mix(rc,texture2D(uRoche,P.xz*.105),plat);rf=mix(rf,texture2D(uRoche,P.xz*.47+.3),plat);
+          float plat=smoothstep(.40,.66,cote.y);rc=mix(rc,texture2D(uRoche,P.xz*.105),plat);rf=mix(rf,texture2D(uRoche,P.xz*.47+.3),plat);
           float gravier=smoothstep(1.5,2.5,vCreux),creux=vCreux>1.5?0.:vCreux;
           // couches de roche
           float za=P.y+pli(vec2(P.x,-P.z))+(rg.b-.4)*.9+(rc.b-.4)*.35;
           vec4 st=texture2D(uStrate,vec2(.5,(za+130.)/300.));vec3 cRoche=st.rgb*st.rgb;
+          cRoche=mix(cRoche,vec3(.36,.135,.072)*(.72+.5*st.a),.55*smoothstep(.42,.66,texture2D(uBruit,vec2((P.x+P.z)*.006,P.y*.011)+.21).a)); // par endroits les bancs se fondent en une seule masse de grès
           // lits fins à l'intérieur de chaque banc
           float lam=texture2D(uBruit,vec2(za*.35+rg.r*.12,.13+(P.x+P.z)*.0012)).r;cRoche*=mix(1.,.72+.56*lam,.4+.6*smoothstep(260.,30.,dCam));
           cRoche*=mix(vec3(.86,.80,.78),vec3(1.12,1.08,1.02),grand.r)*(.55+.75*rc.b+.35*rg.b)*mix(1.,.62+.75*rf.b,pres);
@@ -117,7 +118,7 @@
           cRoche=mix(cRoche,cRoche*vec3(.46,.42,.44),smoothstep(.45,.85,coul)*.62*smoothstep(.35,.8,st.a+.25));
           // fentes verticales qui découpent les bancs durs, grain du grès de tout près, traînées de poussière claire sous les replats
           float lf=(axe>.5?P.z:P.x)+P.y*.12+(rg.r-.5)*2.2,fente=abs(texture2D(uBruit,vec2(lf*.026,.37+za*.004)).a-.5);cRoche*=mix(.38,1.,smoothstep(.0,.03+.02*rc.b,fente+(1.-st.a)*.05));
-          vec4 gr=mix(texture2D(uRoche,P.xy*1.9),texture2D(uRoche,P.zy*1.9),axe);float tout=smoothstep(26.,5.,dCam);cRoche*=mix(1.,.66+.72*gr.b,tout);
+          vec4 gr=mix(texture2D(uRoche,P.xy*1.9),texture2D(uRoche,P.zy*1.9),axe);gr=mix(gr,texture2D(uRoche,P.xz*1.9),plat);float tout=smoothstep(26.,5.,dCam);cRoche*=mix(1.,.66+.72*gr.b,tout);
           cRoche=mix(cRoche,vec3(.50,.33,.22)*(.6+.5*rc.b),smoothstep(.55,.85,texture2D(uBruit,cu*vec2(1.7,1.2)+.71).r)*.34);
           cRoche=mix(vec3(dot(cRoche,vec3(.3,.6,.1)))*vec3(1.12,1.,.88),cRoche,.8);
           cRoche*=1.-.45*smoothstep(.16,.0,rf.b)*pres;
@@ -304,7 +305,7 @@
         if (e >= 2) { F.proche(hx, hy); if (A.d < HW + 3.6) q.lip = Math.max(2, lip - (HW + 3.6 - A.d)); }
         q.zh = F.haut(q.x - q.nx * 1.5, q.y - q.ny * 1.5, c, e + 1, e < 2 ? 1 : 0); q.zl = R.sol(q.x - q.nx * q.lip, q.y - q.ny * q.lip) + .03; if (q.zl < q.zh - 2.5) q.zl = q.zh - 2.5; else if (q.zl > q.zh + 1.2) q.zl = q.zh + 1.2;
         const pied = 4.2; q.zb = F.haut(q.x + q.nx * pied, q.y + q.ny * pied, c, e + 1, e < 2 ? 0 : 1); q.zb = Math.min(q.zb, R.sol(q.x + q.nx * pied, q.y + q.ny * pied)) - 1.2;
-        F.proche(q.x, q.y); q.max = e < 2 && A.i >= 0 ? A.d - HW - 3.9 : 9; if (q.zh < q.zb + 1) q.zh = q.zb + 1;
+        F.proche(q.x, q.y); q.max = e < 2 && A.i >= 0 ? Math.min(A.d - HW - 3.9, Math.max(1.4, (A.d - HW - 3.9) * .58)) : 9; /* de la place au pied pour les éboulis */ if (q.zh < q.zb + 1) q.zh = q.zb + 1;
       }
       for (let i = 0; i < nc - 1; i += 60) { morceau(C, col.slice(i, Math.min(nc, i + 61))); if (Decor.souffle()) yield; }
       if (e !== 1) for (const q of col) if (q.d < 170) pieds.push(q);
@@ -321,8 +322,9 @@
     for (const q of col) {
       const bl = bruit(q.x / 5.2 + 60, q.y / 5.2) * 5, bf = bl - Math.floor(bl), bloc = (Math.floor(bl) + doux(.36, .64, bf)) / 5; const H = q.zh - q.zb, n1 = bruit(q.x / 6.5, q.y / 6.5), n2 = bruit(q.x / 24 + 5, q.y / 24), fente = Math.abs(bruit(q.x / 11 + 40, q.y / 11) * 2 - 1), rav = fente < .22 ? 1 - fente / .22 : 0;
       const met = (z, out, k) => { const i = t.n++; t.P[i * 3] = q.x + q.nx * out; t.P[i * 3 + 1] = z; t.P[i * 3 + 2] = -(q.y + q.ny * out); t.K[i] = k; };
-      const sortie = (z, p) => { const v = (z - q.zb) / H, u = 1 - v, det = gros ? .5 : bruit(q.x / 3.1 + z * .11, q.y / 3.1 + z * .37); const bz = gros ? .5 : bruit(bl * .7 + 20, z * .24); let out = 1.7 + p * (.95 + .7 * n2) + (bloc - .5) * 3.4 * (.55 + .7 * bz) + (n2 - .5) * 1.5 + (det - .5) * .9 - rav * 1.6 * (.4 + .6 * v) + u * Math.min(3, H * .075); if (u > .75) out += (u - .75) * 4 * 1.4 * n2; if (v > .93) out -= (v - .93) * 14 * .9; return borne(out * (o.k || 1), .15, q.max) - (o.serre ? o.serre(v) : 0); };
-      met(q.zb, sortie(q.zb, .6), .5);
+      const alcove = doux(.52, .8, bruit(q.x / 31 + 11, q.y / 31 + 70)), contre = 1 - Math.abs(bruit(q.x / 15 + 90, q.y / 15 + 33) * 2 - 1);
+      const sortie = (z, p) => { p *= .28 + 1.02 * doux(.24, .62, bruit(q.x / 36 + z * .19, q.y / 36 + 9 - z * .13)); const v = (z - q.zb) / H, u = 1 - v, det = gros ? .5 : bruit(q.x / 3.1 + z * .11, q.y / 3.1 + z * .37); const bz = gros ? .5 : bruit(bl * .7 + 20, z * .24); let out = 1.7 + p * (.95 + .7 * n2) + (bloc - .5) * 3.4 * (.55 + .7 * bz) + (n2 - .5) * 1.5 + (det - .5) * .9 - rav * 1.6 * (.4 + .6 * v) + (gros ? 0 : contre * contre * 1.9 * (.35 + .65 * u) - alcove * 2.4 * doux(.02, .3, v) * doux(.86, .5, v)) + u * Math.min(3, H * .075); if (u > .75) out += (u - .75) * 4 * 1.4 * n2; if (v > .93) out -= (v - .93) * 14 * .9; return borne(out * (o.k || 1), .15, q.max) - (o.serre ? o.serre(v) : 0); };
+      met(q.zb, sortie(q.zb, .6), .5); q.pied = sortie(q.zb + 1.4, .3);
       for (const [zc, p] of rangs) { const z = borne(zc - q.pl + (n1 - .5) * .5, q.zb, q.zh - .35), v = (z - q.zb) / H; met(z, sortie(z, p), borne(-p * .42 + rav * .45 + (v < .12 ? .25 : 0), -.4, .9)); }
       const h = sortie(q.zh, .1); met(q.zh - .3, h, 0); met(q.zh + (o.dome || 0), h - .55, -.1); met(q.zh + (o.dome || 0) * 1.6, mix(h - .55, -q.lip, .5), 0); met(q.zl, -q.lip, 0);
     }
@@ -427,23 +429,63 @@
     for (const z of plan.zones) if (L.length < max && (z.genre === 'plaine' || z.genre === 'mur')) for (const f of [.5, .3, .7]) if (essai(z.a + (z.b - z.a) * f, HW + 12.5, 15.5, 2.9)) break;
   }
 
-  // Éboulis : blocs au pied des falaises, pierres éparses dans la plaine
+  // Bloc de grès tombé de la paroi : arêtes franches, lits horizontaux en saillie, un coin cassé
+  function dalle(graine) {
+    const g = new THREE.BoxGeometry(2, 2, 2, 7, 9, 7), p = g.attributes.position, v = new THREE.Vector3(), q = Sim.rng(graine * 57 + 11), plans = [];
+    for (let k = 0; k < 5; k++) plans.push([new THREE.Vector3(q() - .5, (q() - .3) * .9, q() - .5).normalize(), .82 + q() * .28]);
+    for (let k = 0; k < p.count; k++) {
+      v.fromBufferAttribute(p, k); const lit = Math.floor((v.y + 1) * 2.6 + graine * .37), sail = 1 + (TAB[lit * 31 + graine * 7 & 65535] - .5) * .2; v.x *= sail; v.z *= sail;
+      const m = Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)), l = v.length(); if (l > m * 1.32) v.multiplyScalar(1 - (l - m * 1.32) / l * .55); // coins usés
+      for (const [d, o] of plans) { const c = v.dot(d); if (c > o) v.addScaledVector(d, o - c); }
+      const e = 1 + (fbm(v.x * 1.7 + graine * 5 + v.z * 1.3, v.y * 1.9 + v.z, 3) - .5) * .26; p.setXYZ(k, v.x * e * 1.25, v.y * e * .8, v.z * e);
+    }
+    return g;
+  }
+  // Cône d'éboulis : tas de débris en éventail adossé à la paroi
+  function eventail(graine) {
+    const A = 26, B = 9, P = [], I = [], K = []; for (let b = 0; b <= B; b++) for (let a = 0; a <= A; a++) {
+      const u = a / A * 6.28318, x = Math.cos(u), z = Math.sin(u), t = b / B, bord = .8 + .4 * bruit(x * 1.7 + graine * 9, z * 1.7 + 30), rr = t * bord, ride = (bruit(x * 4.6 + graine * 3, z * 4.6 + 50) - .5) * .3 * t * (1 - t) * 2.6, h = Math.pow(1.17 - Math.sqrt(t * t + .03), 1.15) + ride + (bruit(x * rr * 7 + graine, z * rr * 7 + 20) - .5) * .13 * (1 - t * t) - .13 * t * t;
+      P.push(x * rr, h, z * rr); K.push(3.1); /* débris et sable, jamais la teinte de la paroi */
+    }
+    for (let b = 0; b < B; b++) for (let a = 0; a < A; a++) { const e = b * (A + 1) + a, f = e + A + 1; if (b) I.push(e, e + 1, f); I.push(e + 1, f + 1, f); }
+    const g = geometrie({ position: [new Float32Array(P), 3], creux: [new Float32Array(K), 1] }, new Uint16Array(I)); g.computeVertexNormals();
+    const N = g.attributes.normal, c = A + 1; for (let b = 1; b <= B; b++) { const i = b * c, j = i + A, x = N.getX(i) + N.getX(j), y = N.getY(i) + N.getY(j), z = N.getZ(i) + N.getZ(j), l = Math.hypot(x, y, z) || 1; N.setXYZ(i, x / l, y / l, z / l); N.setXYZ(j, x / l, y / l, z / l); }
+    for (let a = 0; a <= A; a++) N.setXYZ(a, 0, 1, 0); return g;
+  }
+  // Pied des falaises : cônes d'éboulis, dalles tombées, blocs et pierraille ; pierres éparses dans la plaine
   function rochers(ctx, F, W, sol, mat) {
-    const { T, HW, r, at, many, detail } = ctx, pieds = W.pieds.filter(q => q.d < 130), long = T.N / 2800;
-    for (const [graine, n, taille] of [[1, 520, .62], [2, 420, 1.05], [3, 240, 2]]) {
-      const g = new THREE.IcosahedronGeometry(1, graine === 3 ? 3 : 2), p = g.attributes.position, v = new THREE.Vector3(), plans = [], q = Sim.rng(graine * 91 + 4);
+    const { T, HW, r, at, many, detail, occupy } = ctx, pres = W.pieds.filter(q => q.d < 48), pieds = pres.length > 60 ? [...pres, ...pres, ...W.pieds.filter(q => q.d >= 48 && q.d < 130)] : W.pieds.filter(q => q.d < 130), long = T.N / 2800, cones = [];
+    const creuser = (g, k) => { g.setAttribute('creux', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)); return g; };
+    const assise = (x, y, e) => { const c = sol(x, y), z = Math.min(c, sol(x + e, y), sol(x - e, y), sol(x, y + e), sol(x, y - e)); return c - z > e * 1.5 ? null : z; };
+    for (let k = 0, m = 190 * long | 0; pieds.length && k < m * 5 && cones.length < m; k++) {
+      const c = pieds[Math.floor(r() * pieds.length)]; if (c.nx === undefined) continue; const o = (c.pied || 2) - .4, x = c.x + c.nx * o, y = c.y + c.ny * o; F.proche(x, y);
+      const R = Math.min(2.6 + r() * 6, (F.A.d - HW - 4) / 1.02); if (R < 1.8 || cones.some(q => Math.hypot(q.x - x, q.y - y) < (q.R + R) * .6)) continue; const px = x + c.nx * R * .5, py = y + c.ny * R * .5, z = sol(px, py); if (Math.abs(z - sol(px + c.nx * R * .4, py + c.ny * R * .4)) > R * .6) continue;
+      const q = { x, y, z: z - .12, h: r() * 6.28, s: R, sy: R * (.3 + r() * .17), R, nx: c.nx, ny: c.ny }; cones.push(q);  occupy(x, y, R * .75);
+    }
+    if (World.log) console.warn('éboulis', cones.length, 'cônes');
+    if (cones.length) many(eventail(2), mat, cones, { recv: 1 });
+    const surCone = q => (x, y) => { const d = Math.hypot(x - q.x, y - q.y) / q.R; return d < 1 ? q.z + q.sy * Math.pow(1 - d, 1.25) * .9 : -1e9; };
+    const tirer = (R0, R1) => { // un point au pied d'une paroi, plutôt sur un cône
+      if (cones.length && r() < .55) { const q = cones[Math.floor(r() * cones.length)], a = Math.atan2(q.ny, q.nx) + (r() - .5) * 2.4, d = q.R * (.35 + r() * .85); return { x: q.x + Math.cos(a) * d, y: q.y + Math.sin(a) * d, sur: surCone(q) }; }
+      const c = pieds[Math.floor(r() * pieds.length)], o = (c.pied || 2) + R0 + r() * r() * R1; return { x: c.x + (c.nx || 0) * o + (r() - .5) * 3, y: c.y + (c.ny || 0) * o + (r() - .5) * 3 };
+    };
+    const semer = (g, n, taille, min, part, o = {}) => {
+      const L = []; for (let k = 0, m = n * long | 0; k < m * 5 && L.length < m; k++) {
+        const e = taille * (min + r() * r() * 1.2), a = pieds.length && r() < part ? tirer(.2, 9) : at(r() * T.N, (r() < .5 ? 1 : -1) * (HW + 4.6 + e * 1.5 + r() * r() * 60));
+        F.proche(a.x, a.y); if (F.A.d < HW + 3.9 + e * 1.6) continue; let z = assise(a.x, a.y, e * .7); if (z === null) continue; if (a.sur) z = Math.max(z, a.sur(a.x, a.y) - e * .3);
+        L.push({ x: a.x, y: a.y, z: z + e * (o.pose ?? .22), h: r() * 6.28, s: e, sy: e * (.75 + r() * .5) }); if (o.place && e > .8) occupy(a.x, a.y, e * 1.1);
+      }
+      if (World.log && taille > 1) { const n = L.filter(q => q.s > 1).map(q => { F.proche(q.x, q.y); return [F.A.i, F.A.d * Math.sign(F.A.cote) | 0, +q.s.toFixed(1)].join(':'); }).filter(t => Math.abs(t.split(':')[1]) < 24); console.warn('éboulis blocs', taille, L.length, n.slice(0, 12).join(' ')); }
+      detail(many(g, mat, L, { recv: 1 }));
+    };
+    for (const [graine, n, taille] of [[1, 4200, .4], [2, 900, .95], [3, 230, 1.8]]) {
+      const g = new THREE.IcosahedronGeometry(1, graine === 3 ? 3 : graine), p = g.attributes.position, v = new THREE.Vector3(), plans = [], q = Sim.rng(graine * 91 + 4);
       for (let k = 0; k < 12; k++) plans.push([new THREE.Vector3(q() - .5, (q() - .5) * 1.5, q() - .5).normalize(), .5 + q() * .32]);
       for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); let e = 1; for (const [d, o] of plans) { const c = v.dot(d); if (c > o) e = Math.min(e, o / c); } e *= 1 + (fbm(v.x * 2.3 + graine * 9 + v.z, v.y * 2.3 + v.z * 1.7, 3) - .5) * .2; p.setXYZ(k, v.x * e * 1.3, v.y * e * .85, v.z * e); }
-      const lisse = Cars.merge([g], .45); lisse.setAttribute('creux', new THREE.BufferAttribute(new Float32Array(lisse.attributes.position.count), 1));
-      const L = []; for (let k = 0, m = n * long | 0; k < m * 5 && L.length < m; k++) {
-        const e = taille * (.3 + r() * r() * 1.2), a = pieds.length && r() < .72 ? (() => { const c = pieds[Math.floor(r() * pieds.length)], o = 3.2 + r() * r() * 11; return { x: c.x + c.nx * o + (r() - .5) * 3, y: c.y + c.ny * o + (r() - .5) * 3 }; })() : at(r() * T.N, (r() < .5 ? 1 : -1) * (HW + 4.6 + e * 1.5 + r() * r() * 60));
-        F.proche(a.x, a.y); if (F.A.d < HW + 3.9 + e * 1.5) continue; const z = Math.min(sol(a.x, a.y), sol(a.x + e * .7, a.y), sol(a.x - e * .7, a.y), sol(a.x, a.y + e * .7), sol(a.x, a.y - e * .7)); if (sol(a.x, a.y) - z > e) continue;
-        L.push({ x: a.x, y: a.y, z: z + e * .22, h: r() * 6.28, s: e, sy: e * (.65 + r() * .5) });
-      }
-      detail(many(lisse, mat, L, { recv: 1 }));
+      semer(creuser(Cars.merge([g], .45), -.12), n, taille, .3, graine === 1 ? .8 : .72);
     }
+    for (const k of [1, 2]) semer(creuser(Cars.merge([dalle(k)], .6), -.12), 95, 1.35, .45, .93, { pose: .3, place: 1 });
   }
-
   /* ---------- bord de route : glissière rouillée ou muret de pierre au-dessus du vide, bornes ailleurs ---------- */
   // Pose des éléments de 2 m qui suivent aussi la pente
   function poser(ctx, geo, mat, L, o = {}) {

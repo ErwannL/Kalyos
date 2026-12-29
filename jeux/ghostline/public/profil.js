@@ -166,6 +166,9 @@ const Profil = (() => {
     ['chefs', 'Cinq chefs', 'Bats les cinq chefs de bande', d => ['volt', 'nova', 'kaze', 'sable', 'brume'].every(r => d.carriere?.r?.[r]?.e >= 1)],
     ['zero', 'Plus personne devant', 'Bats Zéro', d => d.carriere?.r?.zero?.e >= 1],
     ['etoiles', 'Leur meilleur jour', 'Bats les seize rivaux en Sérieux', d => rivaux(d, 3) >= 16],
+    ['suite5', 'En rythme', 'Gagne 5 virages de suite', (d, b, c) => c.suite >= 5],
+    ['ct1', 'Marché conclu', 'Remplis un contrat', d => d.contrats?.faits >= 1],
+    ['ct25', 'Homme de parole', 'Remplis 25 contrats', d => d.contrats?.faits >= 25],
     ['n10', 'Niveau 10', 'Atteins le niveau 10', (d, b) => b.niveau >= 10],
     ['n25', 'Niveau 25', 'Atteins le niveau 25', (d, b) => b.niveau >= 25],
   ].map(([id, nom, texte, f]) => ({ id, nom, texte, f }));
@@ -225,7 +228,7 @@ const Profil = (() => {
     if (c.rivaux) dit(c.rivaux + 1 - c.place > 1 ? 'Adversaires battus' : 'Adversaire battu', (c.rivaux + 1 - c.place) * 25); if (c.rivaux && c.place === 1) d.victoires++;
     if (c.bossBattu) { d.boss++; d.bossMondes[f.monde] = 1; dit('Boss battu', 250); }
     if (rang > m0) { let xp = 0; if (!Circuits.perso(f.id)) for (let k = m0 + 1; k <= rang; k++) xp += XPMED[k]; d.med[f.id] = rang; dit('Médaille ' + ["de bronze", "d'argent", "d'or", 'de platine'][rang], xp); }
-    if (c.plus) dit(...c.plus);
+    if (c.plus) dit(...c.plus); for (const x of c.extras || []) dit(...x); // contrats et virages gagnés (envie.js)
     const ctx = { ...c, rang: Circuits.perso(f.id) ? -1 : rang, secteursBattus: battus }; let succes = verifier(id, ctx); if (succes.length) { dit(succes.length > 1 ? succes.length + ' succès' : 'Succès', succes.length * 100); succes = succes.concat(verifier(id, ctx)); }
     const fin = { rang, nouvelle: rang > m0, avant, apres: { xp: d.xp, niveau: niveau(d.xp) }, gains, succes, deblocages: nouveaux(id, libres), battus, stocke: garder(id) }; return fin;
   }

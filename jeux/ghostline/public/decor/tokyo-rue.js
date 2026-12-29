@@ -3966,6 +3966,7 @@
         if (![av, g, d].every((q) => clear(q.x, q.y, HW + 1.7))) continue;
         const t = type(),
           nom = TYPES[t];
+        (b.vitrines ||= []).push([b.s > 0 ? lx - w / 2 : -lx - w / 2, b.s > 0 ? lx + w / 2 : -lx + w / 2]); // relu par tokyo-murs.js, dans le repère de b.P
         bout.push({ ...av, t, m: matrice(bas.x, bas.y, 0, hf, w / LARG), c: lin(FACADE[nom][0]) });
         for (const q of [-0.3, 0, 0.3]) prend(P(lx + q * w, 1.7), 1.15);
         const sol = P(lx, 3.4);

@@ -114,7 +114,7 @@ Cars.hd.touge = (() => {
      o : trous, pas (ou gu / gv), joint (retrait des bords), bord (profondeur du pli), ref (point intérieur), dos (doublure à cette distance)
      -> { peau, bord, dos } */
   function* panneau(F, contour, o = {}) {
-    const { trous = [], pas = .045, joint = Cars.net ? .0006 : .0022, bord = .012, ref = [0, .45, 0], dos = 0 } = o;
+    const { trous = [], pas = .045, joint = Cars.net ? .0006 : .0032, bord = .012, ref = [0, .45, 0], dos = 0 } = o;
     const boucles = [contour, ...trous].map((C, i) => { C = alleger(serrer(C, o.fin || .02), o.fin ? o.fin * 4 : .13); if (aire(C) > 0 === i > 0) C.reverse(); const d = dehors(C), k = i ? -joint * .5 : joint; return C.map((p, j) => [p[0] - d[j][0] * k, p[1] - d[j][1] * k]); });
     if (souffle()) yield; let C = boucles[0];
     for (const t of boucles.slice(1)) { // relie chaque trou au bord par une fente sans largeur
