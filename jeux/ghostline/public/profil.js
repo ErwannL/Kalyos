@@ -21,27 +21,30 @@ const Format = (() => {
 /* ---------- fiches des circuits (longueur, tracé, médailles) ---------- */
 const Circuits = (() => {
   const MONDES = [
-    { id: 'stade', nom: 'Stade', genre: 'r', ids: ['stade', 'vitesse', 'epingles', 'chicanes', 'tremplins', 'casse', 'ligne', 'prix', 'traversee'] },
-    { id: 'tokyo', nom: 'Tokyo', genre: 'n', ids: ['tokyo', 'derive', 'barrages', 'marche', 'neons', 'port'] },
-    { id: 'touge', nom: 'Col', genre: '', ids: ['touge', 'derivecol', 'bonshommes', 'montee', 'descente'] },
-    { id: 'canyon', nom: 'Canyon', genre: 'c', ids: ['canyon', 'derivemesa', 'cascade', 'convoi', 'mesa', 'desert'] },
-    { id: 'boue', nom: 'Forêt', genre: 'b', ids: ['fondrieres', 'scierie', 'foret', 'carriere'] },
+    { id: 'stade', nom: 'Stade', genre: 'r', ids: ['stade', 'vitesse', 'epingles', 'chicanes', 'tremplins', 'casse', 'huit', 'spirale', 'rosace', 'ligne', 'prix', 'traversee'] },
+    { id: 'tokyo', nom: 'Tokyo', genre: 'n', ids: ['tokyo', 'derive', 'barrages', 'marche', 'parking', 'neons', 'port'] },
+    { id: 'touge', nom: 'Col', genre: '', ids: ['touge', 'derivecol', 'bonshommes', 'tirebouchon', 'montee', 'descente'] },
+    { id: 'canyon', nom: 'Canyon', genre: 'c', ids: ['canyon', 'derivemesa', 'cascade', 'convoi', 'noeud', 'mesa', 'desert'] },
+    { id: 'boue', nom: 'Forêt', genre: 'b', ids: ['fondrieres', 'scierie', 'colimacon', 'foret', 'carriere'] },
   ].map(m => ({ ...m, ids: m.ids.filter(id => Sim.TRACKS[id]) }));
   const TAS = ['casse', 'marche', 'scierie', 'bonshommes', 'convoi'].filter(id => Sim.TRACKS[id]); // circuits à tas, « à double tranchant » (8.5)
-  const NIVEAU = { stade: 1, vitesse: 2, epingles: 3, ligne: 2, prix: 3, traversee: 4, tokyo: 3, neons: 4, port: 4, touge: 4, montee: 4, descente: 5, canyon: 4, mesa: 3, desert: 3, chicanes: 2, tremplins: 2, barrages: 3, cascade: 4, derive: 3, derivecol: 4, derivemesa: 3, fondrieres: 2, foret: 4, carriere: 3, casse: 2, marche: 3, scierie: 3, bonshommes: 4, convoi: 3 };
+  const CROIX = ['huit', 'spirale', 'rosace', 'parking', 'tirebouchon', 'noeud', 'colimacon'].filter(id => Sim.TRACKS[id]); // routes qui se croisent : ponts, étages, tunnels (9.4)
+  const NIVEAU = { huit: 2, spirale: 3, rosace: 3, parking: 4, tirebouchon: 4, noeud: 3, colimacon: 3, stade: 1, vitesse: 2, epingles: 3, ligne: 2, prix: 3, traversee: 4, tokyo: 3, neons: 4, port: 4, touge: 4, montee: 4, descente: 5, canyon: 4, mesa: 3, desert: 3, chicanes: 2, tremplins: 2, barrages: 3, cascade: 4, derive: 3, derivecol: 4, derivemesa: 3, fondrieres: 2, foret: 4, carriere: 3, casse: 2, marche: 3, scierie: 3, bonshommes: 4, convoi: 3 };
   const TOUS = MONDES.flatMap(m => m.ids), fiches = {};
   const perso = id => /^u[0-9a-z]{10}$/.test(id); // piste dessinée par un joueur (pistes.js)
   const valable = id => TOUS.includes(id) || /^[rncb][1-9]\d{0,3}$/.test(id) || perso(id) && typeof Pistes !== 'undefined' && Pistes.connue(id);
   /* Médailles et rivaux des circuits à obstacles, à sauts, de boue et de drift au score : la référence de sim.js y est trop lente ou trop forte.
      Vitesse, ligne, port et prix : les meilleurs tours connus étaient à moins de 3 % du platine, on desserre un peu.
      Réglé pour que le platine soit entre 7 et 21 % du meilleur tour propre connu (IA entraînées, ou pilote d'essai bien réglé), comme sur les premiers circuits ; au score, à environ 75 % de leur score. */
-  const JUSTE = { chicanes: .87, barrages: .88, cascade: .94, fondrieres: 1.04, foret: 1.045, carriere: 1.07, vitesse: 1.04, ligne: 1.04, port: 1.03, prix: 1.02, derive: .88, derivecol: 1.28, derivemesa: .8, casse: .829, marche: .868, bonshommes: .849, convoi: .84, scierie: .883 };
+  const JUSTE = { chicanes: .87, barrages: .88, cascade: .94, fondrieres: 1.04, foret: 1.045, carriere: 1.07, vitesse: 1.04, ligne: 1.04, port: 1.03, prix: 1.02, derive: .88, derivecol: 1.28, derivemesa: .8, casse: .829, marche: .868, bonshommes: .849, convoi: .84, scierie: .883, huit: .953, rosace: .882, parking: .625, tirebouchon: .75, noeud: .863 };
   // Ce qu'il faut réussir sur chaque nouveau circuit, en une phrase
   const OBJECTIFS = {
     chicanes: 'Slalome entre les obstacles sans lever le pied. Les flèches montrent le bon côté.', barrages: 'La rue est barrée : choisis ta file de loin et garde ta vitesse.', tremplins: 'Prends chaque tremplin bien droit : une réception propre garde l\'élan.',
     cascade: 'Saute les épaves, puis évite celles qui restent au milieu.', derive: 'Enchaîne les virages en glisse : le multiplicateur monte jusqu\'à 5.', derivecol: 'En descente, relie les épingles sans jamais te redresser.', derivemesa: 'Longs virages : une seule glisse peut tenir jusqu\'au suivant.',
     fondrieres: 'La boue freine. Vise les bords secs et passe les gués bien droit.', foret: 'D\'un bout à l\'autre de la forêt : économise ton élan dans la boue et les bosses.', carriere: 'Deux tours entre les troncs et les trous. Le chemin sec est le plus rapide.',
     casse: 'Contourne les tas, ou fonce au milieu.', marche: 'Le marché déborde : au milieu, ou autour.', scierie: 'Au milieu des tas, jamais de travers.',
+    huit: 'Dessous, puis dessus : la route se croise elle-même.', spirale: 'Cinq tours à monter, puis le grand saut. Garde de l\'élan pour le tremplin.', rosace: 'Dix croisements, deux tunnels : ne quitte pas ta route des yeux.',
+    parking: 'Six étages en glisse, sans toucher la rambarde.', tirebouchon: 'Une vrille en descente : freine avant d\'y entrer.', noeud: 'Trois boucles, trois ponts. Chaque passage change de hauteur.', colimacon: 'Le cercle se resserre en montant. Tout en haut, saute vers l\'arrivée.',
     bonshommes: 'Ils gardent la corde. Vise le milieu.', convoi: 'Bien visé, un tas raccourcit la route.',
   };
   // Construit le circuit une seule fois, en garde l'essentiel et libère le reste
@@ -52,19 +55,19 @@ const Circuits = (() => {
     let virages = 0, dedans = false;
     for (let i = 0; i < fin; i++) { const v = Math.abs(t.K[i]) > .012; if (v && !dedans) virages++; dedans = v; }
     const f = { id, nom: t.name, monde: t.theme, drift: t.drift, tours: t.laps, ouvert: t.open, long: t.LR, virages: virages * t.laps, pts, medailles: Sim.medailles(t), repere: Sim.repere(t),
-      points: !!t.points, limite: t.points ? t.limite : 0, obstacles: (t.objets || []).filter(o => !o.saut).length, tas: (t.tas || []).length, sauts: (t.sauts || []).filter(j => !j.bosse).length, boue: (t.zones || []).length, objectif: OBJECTIFS[id] || (t.points ? 'Le plus gros score gagne. Reste en travers.' : t.theme === 'boue' ? 'Évite la boue, garde ton élan dans les bosses.' : '') };
+      points: !!t.points, limite: t.points ? t.limite : 0, obstacles: (t.objets || []).filter(o => !o.saut).length, tas: (t.tas || []).length, sauts: (t.sauts || []).filter(j => !j.bosse).length, boue: (t.zones || []).length, objectif: OBJECTIFS[id] || (t.points ? 'Le plus gros score gagne. Reste en travers.' : t.croix?.length ? 'La route se croise : regarde loin devant.' : t.theme === 'boue' ? 'Évite la boue, garde ton élan dans les bosses.' : '') };
     const juste = JUSTE[id] || 1, ajuste = t => f.points ? Sim.cleDe(Sim.ptsDe(t) * juste) : t * juste; f.repere = ajuste(f.repere); f.medailles = Object.fromEntries(Object.entries(f.medailles).map(([k, t]) => [k, ajuste(t)]));
     if (f.points) for (const k in f.medailles) f.medailles[k] = Sim.cleDe(Math.max(100, Math.round(Sim.ptsDe(f.medailles[k]) / 100) * 100)); // des scores ronds, faciles à retenir
     // Type d'épreuve : un circuit peut entrer dans plusieurs filtres
-    f.genres = [f.points && 'drift', (f.obstacles || f.sauts) && 'cascade', f.tas && 'tas', f.monde === 'boue' && 'terrain'].filter(Boolean); if (!f.genres.length) f.genres.push('course');
-    f.etiquettes = [f.tas && 'Double tranchant', f.points && 'Drift au score', f.obstacles && 'Obstacles', f.sauts && 'Sauts', f.boue && 'Boue'].filter(Boolean);
+    f.genres = [f.points && 'drift', (f.obstacles || f.sauts) && 'cascade', f.tas && 'tas', t.croix?.length && 'croix', f.monde === 'boue' && 'terrain'].filter(Boolean); if (!f.genres.length) f.genres.push('course');
+    f.etiquettes = [f.tas && 'Double tranchant', f.points && 'Drift au score', t.croix?.length && 'Croisements', (t.sauts || []).some(j => j.mega) && 'Méga saut', f.obstacles && 'Obstacles', f.sauts && !(t.sauts || []).some(j => j.mega) && 'Sauts', f.boue && 'Boue'].filter(Boolean);
     f.niveau = NIVEAU[id] || Math.max(1, Math.min(5, Math.round(virages / f.long * 1000 / 2.6)));
     f.type = t.open ? 'Départ et arrivée séparés' : t.laps > 1 ? t.laps + ' tours' : 'Boucle';
     if (!garder) Sim.forget(id);
     return fiches[id] = f;
   }
   const rang = (f, t) => { const m = f.medailles; return !t ? -1 : t <= m.platine ? 3 : t <= m.or ? 2 : t <= m.argent ? 1 : t <= m.bronze ? 0 : -1; };
-  return { MONDES, TOUS, TAS, fiches, perso, valable, fiche, connue: id => fiches[id] || null, rang, monde: id => MONDES.find(m => m.id === id) };
+  return { MONDES, TOUS, TAS, CROIX, fiches, perso, valable, fiche, connue: id => fiches[id] || null, rang, monde: id => MONDES.find(m => m.id === id) };
 })();
 
 const Profil = (() => {
@@ -274,7 +277,7 @@ const Profil = (() => {
     const n = d.serieN <= -2 ? ORDREN[i - 1] : d.serieN >= 3 ? ORDREN[i + 1] : null; if (n || Math.abs(d.serieN) > 3) d.serieN = 0; garder(id); return n || null;
   }
   // Ordre conseillé pour découvrir le jeu : on change de monde souvent, la difficulté monte doucement
-  const PARCOURS = ['stade', 'tokyo', 'fondrieres', 'casse', 'tremplins', 'desert', 'vitesse', 'derive', 'marche', 'touge', 'chicanes', 'canyon', 'scierie', 'ligne', 'epingles', 'barrages', 'port', 'derivemesa', 'convoi', 'montee', 'carriere', 'traversee', 'cascade', 'bonshommes', 'mesa', 'prix', 'derivecol', 'descente', 'neons', 'foret'].filter(id => Sim.TRACKS[id]);
+  const PARCOURS = ['stade', 'tokyo', 'fondrieres', 'casse', 'huit', 'tremplins', 'desert', 'vitesse', 'spirale', 'derive', 'marche', 'touge', 'chicanes', 'canyon', 'noeud', 'scierie', 'ligne', 'epingles', 'barrages', 'port', 'colimacon', 'derivemesa', 'rosace', 'convoi', 'montee', 'carriere', 'traversee', 'cascade', 'parking', 'bonshommes', 'tirebouchon', 'mesa', 'prix', 'derivecol', 'descente', 'neons', 'foret'].filter(id => Sim.TRACKS[id]);
   // Circuit suivant : le premier du parcours encore sans médaille ni temps, puis le premier où il manque la médaille la plus basse
   function suivant(id, ici) { const L = PARCOURS.filter(c => c !== ici), vierge = L.find(c => !Scores.list(c, id)[0] && medaille(id, c) < 0); if (vierge) return vierge; const i = PARCOURS.indexOf(ici), T = [...PARCOURS.slice(i + 1), ...PARCOURS.slice(0, Math.max(0, i))], bas = Math.min(...T.map(c => medaille(id, c))); return T.find(c => medaille(id, c) === bas); }
   const RIVAUX = [{ nom: 'Nova', f: 1, c: '#ff5fa8' }, { nom: 'Kaze', f: 1.045, c: '#19d3ff' }, { nom: 'Volt', f: 1.09, c: '#c8f03a' }, { nom: 'Brume', f: 1.15, c: '#b9c4ff' }, { nom: 'Sable', f: 1.22, c: '#ffb45c' }];
@@ -308,9 +311,9 @@ const Profil = (() => {
   const jour = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const veille = j => { const [a, m, d] = j.split('-').map(Number); return jour(new Date(a, m - 1, d - 1)); };
   // Les circuits à tas n'entrent dans le tirage qu'à partir du 25 décembre 2026 : les défis d'avant ne changent pas
-  const ANCIENS = Circuits.TOUS.filter(id => !Circuits.TAS.includes(id));
+  const ANCIENS = Circuits.TOUS.filter(id => !Circuits.TAS.includes(id) && !Circuits.CROIX.includes(id));
   function defi(j = jour()) {
-    const TOUS = j < '2026-12-25' ? ANCIENS : [...ANCIENS, ...Circuits.TAS], r = Sim.rng(graine('defi' + j)), hasard = r() < .3, id = hasard ? 'rncb'[Math.floor(r() * 4)] + (1 + Math.floor(r() * 999)) : TOUS[Math.floor(r() * TOUS.length)], f = Circuits.fiche(id), m = f.medailles, k = r();
+    const TOUS = j < '2026-12-25' ? ANCIENS  : j < '2026-12-31' ? [...ANCIENS, ...Circuits.TAS] : [...ANCIENS, ...Circuits.TAS, ...Circuits.CROIX], r = Sim.rng(graine('defi' + j)), hasard = r() < .3, id = hasard ? 'rncb'[Math.floor(r() * 4)] + (1 + Math.floor(r() * 999)) : TOUS[Math.floor(r() * TOUS.length)], f = Circuits.fiche(id), m = f.medailles, k = r();
     const o = f.points ? { type: k < .3 ? 'propre' : 'temps', but: k < .3 ? m.bronze : k < .75 ? m.argent : Sim.cleDe((Sim.ptsDe(m.or) + Sim.ptsDe(m.argent)) / 2) } : f.drift && f.monde !== 'boue' && k < .34 ? { type: 'drift', but: Math.round(f.long / 1000 * 10) / 10 } : k < .6 ? { type: 'propre', but: m.bronze } : { type: 'temps', but: k < .8 ? m.argent : (m.or + m.argent) / 2 };
     return { jour: j, circuit: id, fiche: f, ...o };
   }

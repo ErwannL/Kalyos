@@ -33,7 +33,7 @@ const Cinema = (() => {
     const u = indice(T, s), i = Math.floor(u) % T.N, f = u - Math.floor(u), j = (i + 1) % T.N; if (T.plus) [off, h] = degager(T, i, off, h); const k = (a, b) => a + (b - a) * f, tx = k(T.TX[i], T.TX[j]), ty = k(T.TY[i], T.TY[j]);
     return [k(T.X[i], T.X[j]) - ty * off, (T.Z ? k(T.Z[i], T.Z[j]) : 0) + h, -(k(T.Y[i], T.Y[j]) + tx * off)];
   }
-  const sol = (T, x, y, i) => { const z = T.Z ? Sim.zAt(T, x, y) : 0; return z === null ? T.Z[i] : z; };
+  const sol = (T, x, y, i) => { const z = T.Z ? Sim.zAt(T, x, y, i === undefined ? T.ici : Math.round(i) % T.N) : 0; return z === null ? T.Z[i] : z; };
   const vue = (eye, look, fov) => ({ eye, look, fov });
   // Hauteur de caméra en (x, y) : au ras du sol, mais au-dessus des tremplins et des objets posés
   function degagerXY(T, x, y, i0) {
@@ -97,7 +97,7 @@ const Cinema = (() => {
 
   /* ---------- retransmission ---------- */
   // La caméra voit-elle la voiture sans quitter le couloir de la route ? (marge : bas-côtés dégagés)
-  function visible(T, x, y, a, b) { const l = Math.hypot(x - a, y - b), n = Math.ceil(l / 5); for (let i = 1; i < n; i++) if (Sim.dist(T, x + (a - x) * i / n, y + (b - y) * i / n) > T.hw + 1.2) return false; return true; }
+  function visible(T, x, y, a, b) { const l = Math.hypot(x - a, y - b), n = Math.ceil(l / 5); for (let i = 1; i < n; i++) if (Sim.dist(T, x + (a - x) * i / n, y + (b - y) * i / n, T.ici) > T.hw + 1.2) return false; return true; }
   const ORDRE = ['bas', 'moyen', 'embarque', 'grue', 'drone', 'bas', 'helico', 'moyen', 'bas', 'flanc', 'grue', 'drone', 'moyen', 'face'];
   const HAUTEUR = { bas: 1.15, moyen: 2.3, grue: 4.5 }, DUREE = { embarque: 2.6, flanc: 2.2, face: 1.9, helico: 4, drone: 3.4, grille: 1.7 };
   // Un tremplin, un gué ou un obstacle arrive : caméra fixe posée juste après, tout près du sol. Vrai si le plan est lancé.
@@ -150,18 +150,18 @@ const Cinema = (() => {
     { const g = spectacle(T).grand, d = g ? devant(T, g.i, v.idx) : -1, vol = g && v.air && d >= 0 && d < 95, but = vol ? .32 : 1; m.ralenti = mix(m.ralenti ?? 1, but, 1 - Math.exp(-dt * (vol ? 26 : 9))); if (m.ralenti > .985) m.ralenti = 1; }
     const z = sol(T, v.x, v.y, v.idx) + (v.alt || 0) * .85;
     // point attaché à la voiture : a mètres devant, b à gauche, ramené dans la route
-    const embarque = (a, b, h) => { let k = 1, x, y; do { x = v.x + (co * a - si * b) * k; y = v.y + (si * a + co * b) * k; k -= .12; } while (k > .4 && Sim.dist(T, x, y) > T.hw + .3); return [x, sol(T, x, y, v.idx) + h, -y]; };
+    const embarque = (a, b, h) => { let k = 1, x, y; do { x = v.x + (co * a - si * b) * k; y = v.y + (si * a + co * b) * k; k -= .12; } while (k > .4 && Sim.dist(T, x, y, T.ici) > T.hw + .3); return [x, sol(T, x, y, v.idx) + h, -y]; };
     let r; if (m.type === 'embarque') r = vue(embarque(-4.6, 1.5, 1.05), embarque(12, -.6, .9), 72);
     else if (m.type === 'grille') { // derrière la roue arrière, du côté libre ; recule et se lève pendant que la voiture s'arrache
       const u = borne((v.t || 0) / DUREE.grille, 0, 1); r = vue(embarque(-mix(4.2, 6.4, doux(u)), 2.3, mix(.5, 1.25, doux(u))), embarque(mix(3, 9, u), -.5, mix(.75, 1.1, u)), mix(58, 68, u));
     } else if (m.type === 'drone') { // suit de haut avec un léger retard : on lit le dérapage, la fumée et la route devant
       const cap = v.h + travers(v), e = m.vol === undefined || coupe ? 0 : cap - m.vol; m.vol = m.vol === undefined || coupe ? cap : m.vol + (e - Math.round(e / 6.2832) * 6.2832) * (1 - Math.exp(-dt * 2.6)); const u = 1 - (m.fin - t) / DUREE.drone, L = mix(9.5, 7.6, u), A = Math.cos(m.vol), B = Math.sin(m.vol); let k = 1, x, y;
-      do { x = v.x - A * L * k; y = v.y - B * L * k; k -= .08; } while (k > .5 && Sim.dist(T, x, y) > T.hw + .3); r = vue([x, Math.max(degagerXY(T, x, y, v.idx), sol(T, x, y, v.idx) + mix(4.3, 3.2, doux(u))), -y], [v.x + A * 5, z + .5, -v.y - B * 5], mix(56, 62, u));
+      do { x = v.x - A * L * k; y = v.y - B * L * k; k -= .08; } while (k > .5 && Sim.dist(T, x, y, T.ici) > T.hw + .3); r = vue([x, Math.max(degagerXY(T, x, y, v.idx), sol(T, x, y, v.idx) + mix(4.3, 3.2, doux(u))), -y], [v.x + A * 5, z + .5, -v.y - B * 5], mix(56, 62, u));
     } else if (m.type === 'flanc') r = vue(embarque(-1.2, 2.5, .72), embarque(5, .2, .75), 66);
     else if (m.type === 'face') r = vue(embarque(5.4, -.9, .85), embarque(-2, .3, .75), 58);
     else if (m.type === 'travers') { // recule devant la voiture, dans l'axe de sa trajectoire : du côté opposé au nez, on voit tout le flanc
       const cap = v.h + travers(v), e = m.cap === undefined ? 0 : cap - m.cap; m.cap = m.cap === undefined ? cap : m.cap + (e - Math.round(e / 6.2832) * 6.2832) * (1 - Math.exp(-dt * 5)); const A = Math.cos(m.cap), B = Math.sin(m.cap), g = Math.sign(travers(v)) || 1; let k = 1, x, y;
-      do { x = v.x + (A * 5.4 - B * g * 2.1) * k; y = v.y + (B * 5.4 + A * g * 2.1) * k; k -= .08; } while (k > .6 && Sim.dist(T, x, y) > T.hw + .3); const p = degagerXY(T, x, y, v.idx); r = vue([x, p, -y], [v.x, z + .5, -v.y], 60);
+      do { x = v.x + (A * 5.4 - B * g * 2.1) * k; y = v.y + (B * 5.4 + A * g * 2.1) * k; k -= .08; } while (k > .6 && Sim.dist(T, x, y, T.ici) > T.hw + .3); const p = degagerXY(T, x, y, v.idx); r = vue([x, p, -y], [v.x, z + .5, -v.y], 60);
     } else if (m.type === 'helico') { const u = 1 - (m.fin - t) / DUREE.helico; r = vue(point(T, v.idx - mix(20, 8, u), 0, HAUT + 4), point(T, v.idx + 9, 0, .5), mix(38, 26, doux(u))); }
     else {
       const e = m.eye, av = borne(v.vf * .05, 0, 2.6), look = [v.x + co * av, z + .65, -(v.y + si * av)], d = Math.hypot(v.x - e[0], v.y + e[2], z - e[1]), but = borne(2 * Math.atan((m.type === 'bas' ? 3.4 : m.type === 'saut' ? 6 : POSTES[m.type] ? 3.8 : 4.4) / Math.max(1, d)) * 57.3, m.type === 'saut' ? 27 : 13, 64);
@@ -191,7 +191,7 @@ const Cinema = (() => {
     const i = v.idx, tx = T.TX[i], ty = T.TY[i], off = -(v.x - T.X[i]) * ty + (v.y - T.Y[i]) * tx, a = .5 + t * .3 + .5 * (1 - Math.exp(-t * .8)), c = Math.cos(a) * 5.7, s = Math.sin(a), b = s * borne(T.hw + .4 - Math.sign(s) * off, 1.9, 4.9);
     let x = v.x + tx * c - ty * b, y = v.y + ty * c + tx * b, haut = 0; const e = doux(t / 3.5), z = sol(T, v.x, v.y, i);
     // jamais dans la falaise ni dans un tas : on revient vers la route, ou on passe au-dessus
-    for (let k = .85; k > .3 && Sim.dist(T, x, y) > T.hw + .8; k -= .12) { x = v.x + (tx * c - ty * b) * k; y = v.y + (ty * c + tx * b) * k; } if (Sim.dist(T, x, y) > T.hw - .2) haut = 1.3; for (const o of T.tas || []) { const d = Math.hypot(x - o.x, y - o.y) - o.r; if (d < 2) haut = Math.max(haut, (o.haut + .3) * (1 - doux((d - .6) / 1.4))); }
+    for (let k = .85; k > .3 && Sim.dist(T, x, y, T.ici) > T.hw + .8; k -= .12) { x = v.x + (tx * c - ty * b) * k; y = v.y + (ty * c + tx * b) * k; } if (Sim.dist(T, x, y, T.ici) > T.hw - .2) haut = 1.3; for (const o of T.tas || []) { const d = Math.hypot(x - o.x, y - o.y) - o.r; if (d < 2) haut = Math.max(haut, (o.haut + .3) * (1 - doux((d - .6) / 1.4))); }
     // caméra basse, regard un peu au-dessus du toit : la voiture en bas de l'image, le ciel, les papiers et les fusées en haut
     return Object.assign(vue([x, sol(T, x, y, i) + Math.max(haut, mix(.55, 1.05, e) + .25 * Math.sin(t * .45)), -y], [v.x, z + mix(1.55, 1.3, e), -v.y], mix(62, 56, e)), { coupe: t < .02 });
   }

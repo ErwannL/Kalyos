@@ -19,7 +19,7 @@ const Coups = (() => {
     effacer(); nouveau(t); const W = J?.world; if (!aDesTas(t) || !W?.scene || typeof THREE === 'undefined') return;
     const P = [], A = [], I = [], v = (x, y, z, a) => { P.push(x, z + .05, -y); A.push(1, .62, .12, a); return P.length / 3 - 1; };
     for (const q of t.tas) for (const [k, d] of [31, 24, 17, 10].entries()) {
-      const a = [.5, .62, .74, .86][k], pt = (u, w) => { const p = W.at(q.s - d + u, q.off + w); return v(p.x, p.y, Sim.zAt(t, p.x, p.y) ?? p.z ?? 0, a); };
+      const a = [.5, .62, .74, .86][k], pt = (u, w) => { const p = W.at(q.s - d + u, q.off + w); return v(p.x, p.y, Sim.zAt(t, p.x, p.y, p.i) ?? p.z ?? 0, a); };
       for (const s of [-1, 1]) { const n = [pt(1, 0), pt(-.3, s * .85), pt(-1, s * .85), pt(.3, 0)]; I.push(...(s > 0 ? [n[0], n[1], n[2], n[0], n[2], n[3]] : [n[0], n[2], n[1], n[0], n[3], n[2]])); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I);

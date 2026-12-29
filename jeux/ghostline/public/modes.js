@@ -369,7 +369,7 @@ body.tactile.amisCourse:has(#modeHud:not([hidden])) .vh .ann{top:calc(9.4rem*var
     for (const s of R.mode.portes) {
       if (s >= T.LR - 1 || !T.open && Math.abs(s / T.L - Math.round(s / T.L)) < 1e-6) continue; const i = indice(T, s); if (vus.has(i)) continue; vus.add(i); const g = new THREE.Group(), l = T.hw + 1.2, boite = (x, y, z, w, h, d, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); };
       for (const c of [-1, 1]) { boite(0, 3.6, c * l, .5, 7.2, .5, matieres.montant); boite(-.28, 3.4, c * l, .08, 6, .22, vif); } boite(0, 7.3, 0, .6, .7, l * 2 + .5, matieres.montant); boite(-.34, 7.3, 0, .08, .34, l * 2, vif); boite(0, .03, 0, .5, .02, T.hw * 2, vif);
-      g.position.set(T.X[i], Sim.zAt(T, T.X[i], T.Y[i]) || 0, -T.Y[i]); g.rotation.y = Math.atan2(T.TY[i], T.TX[i]); pose.add(g);
+      g.position.set(T.X[i], Sim.zAt(T, T.X[i], T.Y[i], i) || 0, -T.Y[i]); g.rotation.y = Math.atan2(T.TY[i], T.TX[i]); pose.add(g);
     }
     scene.add(pose);
   }

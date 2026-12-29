@@ -61,8 +61,10 @@
 
   // Piste de l'éditeur pas encore publiée : on la court, mais rien n'est gardé (ni temps, ni IA, ni dernier circuit)
   const brouillon = () => typeof Pistes !== 'undefined' && Pistes.brouillon(track.id);
+  // Deux familles d'IA : les spécialistes, propres à chaque circuit, et l'universelle, un cerveau commun qui se règle un peu sur chaque circuit. Une seule s'entraîne à la fois (T.uni : l'universelle).
+  const UNI = '#c58bff'; let modeU = store.get('ia:mode') === 'univ';
   function pack() {
-    if (!T || brouillon()) return; const all = new Float32Array(T.n * T.nw); T.pop.forEach((w, i) => all.set(w, i * T.nw));
+    if (!T || brouillon()) return; if (T.uni) { const r = T.record; store.set('tu:' + track.id, r && { v: Sim.UNIV.v, gen: T.gen, fit: T.champFit, hor: T.hor, rap: T.rap, champ: b64(T.champ), rec: { gen: r.gen, time: r.time, w: b64(r.w) } }); return; } const all = new Float32Array(T.n * T.nw); T.pop.forEach((w, i) => all.set(w, i * T.nw));
     const R = T.records, keep = R.length < 3 ? R : [R[0], R[R.length >> 1], R[R.length - 1]];
     store.set('t:' + track.id, { gen: T.gen, hist: T.hist, fit: T.champFit, hor: T.hor, rap: T.rap, champ: T.champ && b64(T.champ), pop: b64(all), rec: keep.map(r => ({ gen: r.gen, time: r.time, w: b64(r.w) })) });
   }
@@ -76,13 +78,27 @@
     }
     return L;
   }
+  // Ce que l'universelle a gagné sur ce circuit ; rien si elle n'y a pas encore bouclé un tour, ou si le cerveau commun a changé depuis
+  function etatU(fresh) {
+    const d = !fresh && store.get('tu:' + track.id); if (d?.v === Sim.UNIV.v) try { const w = f32(d.champ), rw = f32(d.rec.w); if (w.length === Sim.NWA && rw.length === Sim.NWA) return { uni: 1, gen: d.gen, hor: d.hor, rap: d.rap, champ: w, champFit: d.fit, records: [{ gen: d.rec.gen, time: d.rec.time, w: rw }] }; } catch { /* sauvegarde abîmée : elle repart du cerveau commun */ } return { uni: 1 };
+  }
+  // Change la famille qui s'entraîne, sans toucher au décor ni aux adversaires cochés
+  function changerIA(u, garder) {
+    if (garder) store.set('ia:mode', u ? 'univ' : 'spec'); if (!!u === modeU) return; keep(); pack(); modeU = !!u; if (!track || track.base) return; const p = picked; const f = phase, R = race; load(track.id, false, true, true); picked = p; phase = f; race = R; lineFor = undefined; chartGen = -1; if (phase === 'labo') ui();
+  }
+  // L'universelle telle qu'elle roule ici aujourd'hui : réglée sur ce circuit si elle y a gagné du temps, sinon le cerveau commun
+  let univCache = { cle: '', e: null };
+  function universelle() {
+    const o = T.uni ? (T.record ? { w: T.record.w, t: T.record.time } : null) : (() => { const e = etatU().records?.[0]; return e ? { w: e.w, t: e.time } : null; })(), cle = track.id + (o?.t || ''); if (univCache.cle === cle) return univCache.e;
+    const w = Sim.baseU(), t = Race.run(track, { brain: w }).time, mieux = o && (!t || o.t < t); return (univCache = { cle, e: { id: 'univ', brain: mieux ? o.w : w, t: mieux ? o.t : t, regle: !!mieux } }).e;
+  }
   // sansMonde : le décor est chargé à part, sans figer la page (voir charger)
-  function load(id, fresh, sansMonde) {
-    if (T && !fresh) pack(); track = Sim.makeTrack(id); let o = {}; const d = !fresh && store.get('t:' + track.id);
+  function load(id, fresh, sansMonde, iaSeule) { // iaSeule : même circuit, on change seulement les IA qui s'entraînent
+    if (T && !fresh) pack(); track = Sim.makeTrack(id); let o = {}; const d = !fresh && !modeU && store.get('t:' + track.id);
     if (d) try { const a = f32(d.pop), n = a.length / track.nw; if (n === 60) /* sinon : cerveaux d'une ancienne taille, on repart de zéro */ o = { gen: d.gen, hor: d.hor, rap: d.rap, hist: d.hist, champFit: d.fit, champ: d.champ && f32(d.champ), pop: Array.from({ length: n }, (_, i) => a.slice(i * track.nw, (i + 1) * track.nw)), records: d.rec.map(r => ({ gen: r.gen, time: r.time, w: f32(r.w) })) }; } catch { o = {}; }
-    bases = 0; if (!fresh) { const B = experience(); if (!o.pop) { o.bases = B; bases = B.length; } o.equipe = B; }
+    bases = 0; if (modeU) o = etatU(fresh); else if (!fresh) { const B = experience(); if (!o.pop) { o.bases = B; bases = B.length; } o.equipe = B; }
     kept = null; picked = null; race = replay = null; T = new Sim.Trainer(track, o); Equipe.suivre(T, o.equipe || []); lineFor = undefined; follow = demo = null; snap = true;
-    if (!fresh) { theme(); if (!sansMonde) world.setTrack(track); virages(); } else world.clearFx(); COUP?.nouveau(track);
+    if (iaSeule) return; if (!fresh) universelle(); /* son temps ici, calculé derrière l'écran de chargement */ if (!fresh) { theme(); if (!sansMonde) world.setTrack(track); virages(); } else world.clearFx(); COUP?.nouveau(track);
     if (!brouillon()) store.set('last', track.id); drawMapBase(); chartGen = -1;
     for (const p of Scores.seats) Profil.rattraper(p.id, Circuits.fiche(track.id, true));
     if (phase === 'labo') ui();
@@ -135,14 +151,14 @@
   }
   // Voiture affichée : roues braquées, contre-braquage, roulis, fumée et traces
   function show(c, p, color, dt, many) {
-    const dep = DEP?.habiller(c, p, dt); if (dep) p = dep.p; // burn-out, puis sortie en travers
+    track.ici = c.idx; const dep = DEP?.habiller(c, p, dt); if (dep) p = dep.p; // burn-out, puis sortie en travers
     c.ws = ((c.ws || 0) + c.vf * dt / .33) % 6.2832;
-    const corps = Pilotage.corps(c, dt); world.put({ x: p.x, y: p.y, h: p.h + corps.nez, roll: corps.roll, steer: corps.steer, spin: c.ws, brake: c.gas < 0 || c.hb, alt: p.alt ?? c.alt, air: c.air, tang: c.tg = (c.tg || 0) + (Sim.tangage(track, c) - (c.tg || 0)) * (1 - Math.pow(c.air ? .94 : .65, dt * 60)), ecrase: c.ec = Math.max((c.ec || 0) * Math.pow(.86, dt * 60), borne((c.choc || 0) * .012, 0, .14)), sol: c.sol?.type, ref: c, v: Math.abs(c.vf), vf: c.vf, vl: c.vl, hb: c.hb, gaz: c.gas, recul: c.vf < -.5, dive: corps.dive, ...dep, ...(dep && { p: undefined, spin: c.ws + dep.spinAr, spinAv: c.ws }) }, color); if (color?.chapeau) CHAP?.poser(track, color.chapeau, { x: p.x, y: p.y, h: p.h + corps.nez, alt: p.alt ?? c.alt, tang: c.tg, roll: corps.roll });
+    const corps = Pilotage.corps(c, dt); world.put({ idx: c.idx, x: p.x, y: p.y, h: p.h + corps.nez, roll: corps.roll, steer: corps.steer, spin: c.ws, brake: c.gas < 0 || c.hb, alt: p.alt ?? c.alt, air: c.air, tang: c.tg = (c.tg || 0) + (Sim.tangage(track, c) - (c.tg || 0)) * (1 - Math.pow(c.air ? .94 : .65, dt * 60)), ecrase: c.ec = Math.max((c.ec || 0) * Math.pow(.86, dt * 60), borne((c.choc || 0) * .012, 0, .14)), sol: c.sol?.type, ref: c, v: Math.abs(c.vf), vf: c.vf, vl: c.vl, hb: c.hb, gaz: c.gas, recul: c.vf < -.5, dive: corps.dive, ...dep, ...(dep && { p: undefined, spin: c.ws + dep.spinAr, spinAv: c.ws }) }, color); if (color?.chapeau) CHAP?.poser(track, color.chapeau, { x: p.x, y: p.y, h: p.h + corps.nez, alt: p.alt ?? c.alt, tang: c.tg, roll: corps.roll });
     const n = c.dead ? 0 : borne(track.drift ? Math.max((Math.abs(c.vl) - 1.6) / 6, c.hb && c.vf > 7 ? .5 : 0) : (Math.abs(c.vl) - 3) / 8, 0, 1); world.slide(c, p, dep ? Math.max(n, dep.n) : n, dt, many); if (dep) DEP.fumer(c, dep, dt);
   }
   const HUES = Array.from({ length: 60 }, (_, i) => ['#1da3e8', '#ffffff', '#27b8a6', '#f58fb0', '#8d6be0', '#9bd13c'][i % 6]);
   const adv = (c, f) => { c.px = c.x; c.py = c.y; c.ph = c.h; c.pz = c.alt; f(); };
-  const pose = (c, a) => c.px === undefined ? { x: c.x, y: c.y, h: c.h, alt: c.alt || 0, vf: c.vf, vl: c.vl, r: c.r } : { alt: (c.pz || 0) + ((c.alt || 0) - (c.pz || 0)) * a, x: c.px + (c.x - c.px) * a, y: c.py + (c.y - c.py) * a, h: c.ph + (c.h - c.ph) * a, vf: c.pvf === undefined ? c.vf : c.pvf + (c.vf - c.pvf) * a, vl: c.pvl === undefined ? c.vl : c.pvl + (c.vl - c.pvl) * a, r: c.r };
+  const pose = (c, a) => c.px === undefined ? { idx: c.idx, x: c.x, y: c.y, h: c.h, alt: c.alt || 0, vf: c.vf, vl: c.vl, r: c.r } : { idx: c.idx, alt: (c.pz || 0) + ((c.alt || 0) - (c.pz || 0)) * a, x: c.px + (c.x - c.px) * a, y: c.py + (c.y - c.py) * a, h: c.ph + (c.h - c.ph) * a, vf: c.pvf === undefined ? c.vf : c.pvf + (c.vf - c.pvf) * a, vl: c.pvl === undefined ? c.vl : c.pvl + (c.vl - c.pvl) * a, r: c.r };
 
   // Entraînement invisible : autant de pas que le budget (en ms) le permet
   function crunch(ms) { const e = performance.now() + ms; simMs += ms; do T.step(); while (performance.now() < e); }
@@ -162,7 +178,7 @@
   }
   const label = e => e.who === 'ia' ? `${e.by ? 'IA ' + de(Scores.name(e.by)) : 'IA'}, génération ${e.gen}` : Scores.name(e.who);
   // Chaque record de l'IA en cours d'entraînement entre dans le top 10 des IA
-  function keep() { const r = T.record; if (!r || r === kept || brouillon()) return; kept = r; Scores.add(track.id, 'ia', { t: r.time, b: Sim.lap(track, r.w).bonus, gen: r.gen, w: b64(r.w) }); if (Menu.ecran === 'salon') Menu.maj(); }
+  function keep() { const r = T.record; if (T.uni || !r || r === kept || brouillon()) return; kept = r; Scores.add(track.id, 'ia', { t: r.time, b: Sim.lap(track, r.w).bonus, gen: r.gen, w: b64(r.w) }); if (Menu.ecran === 'salon') Menu.maj(); }
   const deBase = () => new Set(['but', 'niveau']);
   // Un repère montre un temps (médaille visée, ancien record) : il roule en piste mais ne compte pas dans le classement
   const repere = o => o.tag === 'but' || o.tag === 'moi', courent = L => L.filter(o => !repere(o));
@@ -172,7 +188,7 @@
   const niveauAdv = () => Scores.seats[0] ? Profil.niveauAdv(Scores.seats[0].id) : 'detente';
   function adversaires(combien = 3) {
     const niv = niveauAdv(), cle = track.id + niv; if (bande.cle !== cle) bande = { cle, L: [], pris: new Set() };
-    for (let k = 0; k < combien && bande.L.length < 3; k++) bande.L.push(Profil.adversaire(niv, bande.L.length, Circuits.fiche(track.id, true), track, T.records, Scores.seats.map(p => p.id), bande.pris));
+    for (let k = 0; k < combien && bande.L.length < 3; k++) bande.L.push(Profil.adversaire(niv, bande.L.length, Circuits.fiche(track.id, true), track, T.uni ? [] : T.records, Scores.seats.map(p => p.id), bande.pris));
     return bande.L.filter(Boolean);
   }
   // Fantôme de la prochaine médaille du premier pilote : il finit juste à temps pour la gagner. Au score, on prend le palier le plus proche que le pilote d'essai sait tenir.
@@ -188,7 +204,8 @@
     if (picked.has('niveau')) { if (compte) out.push({}, {}, {}); else for (const a of adversaires()) put(a.entree, a.entree.who && a.entree.who !== 'ia' ? Scores.name(a.entree.who) : a.nom, a.c, 'niveau'); }
     if (picked.has('boss') && best) put(best, 'Boss : ' + label(best), BOSS, 'boss');
     if (picked.has('moi')) for (const p of Scores.seats) { const e = Scores.list(track.id, p.id)[0]; if (e) put(e, 'Record ' + de(p.name), '#8fb3c9', 'moi'); }
-    if (picked.has('live')) { const same = T.record && Scores.list(track.id, 'ia').find(e => Math.abs(e.t - T.record.time) < .005); if (!same || !seen.has(same.id)) put({ id: same ? same.id : 'live', brain: T.champ || T.pop[0], gen: T.gen }, `IA du moment (gén. ${T.record ? T.record.gen : T.gen})`, AI, 'live'); }
+    if (picked.has('univ')) { const e = compte ? { id: 'univ' } : universelle(); put(e, 'IA universelle', UNI, 'univ'); }
+    if (picked.has('live') && !T.uni) { const same = T.record && Scores.list(track.id, 'ia').find(e => Math.abs(e.t - T.record.time) < .005); if (!same || !seen.has(same.id)) put({ id: same ? same.id : 'live', brain: T.champ || T.pop[0], gen: T.gen }, `IA du moment (gén. ${T.record ? T.record.gen : T.gen})`, AI, 'live'); }
     const pal = ['#19d3ff', '#ff8a1f', '#7ee04a', '#ff5fa8', '#c9ced4', '#e8d9a0', '#4a6bff', '#d81e5b']; for (const id of picked) { const e = Scores.get(track.id, id); if (e) put(e, `${label(e)}, ${val(e.t)}`, pal[out.length % 8]); }
     return out;
   }
@@ -238,7 +255,7 @@
   async function startRace(o = {}) {
     if (race?.salon && !o.salon) return; if (loading) return; if (!Scores.seats.length) { askName(0, () => startRace(o)); return; } if (!o.salon && AMIS) AMIS.quitter(); if (o.salon) mission = null; if (o.salon?.piste) track = o.salon.piste; // mode à plusieurs (modes.js) : même route, autre longueur
     if (enCharge && !o.salon) { const ici = Menu.ecran; await enCharge.p; if (enCharge || Menu.ecran !== ici) return; } // un circuit se charge encore : partir maintenant laisserait une course sans voitures quand il arrive
-    if (o.mission !== undefined) mission = o.mission; keep();
+    if (o.mission !== undefined) mission = o.mission; keep(); if (!o.salon && !mission && !track.base && !brouillon()) changerIA(!!picked?.has('univ') && !picked.has('live')); // elle s'améliore sur le circuit pendant qu'on court contre elle
     const coupe = mission?.type === 'coupe', lecon = mission?.type === 'ecole', essai = mission?.type === 'piste', carriere = mission?.type === 'carriere', act = coupe || lecon || essai || carriere || mission?.solo || o.salon ? [Scores.seats[0]] : [...Scores.seats], dev = Input.assign(act), best = track.base ? null : Scores.best(track.id), tr = track, f = Circuits.fiche(track.id, true);
     if (coupe) mission.rivaux = Profil.rivauxManche(mission.coupe, mission.manche, f, act[0].id, track);
     const riv = coupe ? mission.rivaux.filter(r => r.entree).map(r => ({ name: r.nom, color: r.c, entry: r.entree, tag: 'rival' })) : o.salon ? o.salon.rivaux : lecon || essai ? [] : carriere ? [Carriere.adversaire(mission, track)].filter(Boolean) : mission?.adversaires ? mission.adversaires(track) : rivals();
@@ -256,7 +273,7 @@
   }
   // À qui on se compare en direct : l'adversaire choisi s'il est seul, sinon le fantôme de la médaille visée, son propre record, puis le boss
   function repereDe(h) {
-    const R = race.rivals.filter(r => !r.reseau), seul = R.length === 1 && R[0], but = R.find(r => r.tag === 'but'), court = r => r.tag === 'but' ? ['sur le bronze', 'sur l\'argent', 'sur l\'or', 'sur le platine'][r.entry.rang] : r.tag === 'boss' ? 'sur le boss' : r.tag === 'moi' ? 'sur ton record' : r.tag === 'live' ? 'sur l\'IA' : 'sur ' + r.name.split(',')[0];
+    const R = race.rivals.filter(r => !r.reseau), seul = R.length === 1 && R[0], but = R.find(r => r.tag === 'but'), court = r => r.tag === 'but' ? ['sur le bronze', 'sur l\'argent', 'sur l\'or', 'sur le platine'][r.entry.rang] : r.tag === 'boss' ? 'sur le boss' : r.tag === 'moi' ? 'sur ton record' : r.tag === 'live' ? 'sur l\'IA' : r.tag === 'univ' ? 'sur l\'universelle' : 'sur ' + r.name.split(',')[0];
     const de = r => { const run = r.entry.id === race.boss?.id && race.ref || Race.run(track, r.entry); return run.time ? { run, nom: court(r) } : null; };
     return seul && de(seul) || but && de(but) || h.rec0?.time && { run: h.rec0, nom: 'sur ton record' } || race.ref?.time && { run: race.ref, nom: 'sur le boss' } || null;
   }
@@ -427,8 +444,9 @@
   function finRevoir() { Passage.volet({ sens: -1 }); replay = null; phase = 'fin'; $('hud').hidden = false; snap = true; layout(); Menu.aller('resultats', { deja: true }); }
   // Caméra de secours si cinema.js manque : des points fixes au bord de la route
   function camTele(c) {
+    track.ici = c.idx;
     if (CINE?.tele) try { const v = CINE.tele(track, c, replay.mem ||= {}); if (v) return v; } catch (e) { console.warn('cinema', e.message); }
-    const s = Math.round((c.s0 || 0) / 90) * 90 + 20, p = world.at(s, (Math.round(s / 90) % 2 ? 1 : -1) * (track.hw - 1)), z = Sim.zAt(track, c.x, c.y) || 0; return { eye: [p.x, p.z + 2.4, -p.y], look: [c.x, z + .8, -c.y], fov: borne(60 - Math.hypot(p.x - c.x, p.y - c.y) * .5, 22, 60) };
+    const s = Math.round((c.s0 || 0) / 90) * 90 + 20, p = world.at(s, (Math.round(s / 90) % 2 ? 1 : -1) * (track.hw - 1)), z = Sim.zAt(track, c.x, c.y, c.idx) || 0; return { eye: [p.x, p.z + 2.4, -p.y], look: [c.x, z + .8, -c.y], fov: borne(60 - Math.hypot(p.x - c.x, p.y - c.y) * .5, 22, 60) };
   }
 
   /* ---------- affichage tête haute ---------- */
@@ -524,7 +542,7 @@
     g.fillText('gén. ' + a0, l, h - 3); g.textAlign = 'right'; g.fillText('gén. ' + a1, w, h - 3); g.textAlign = 'left';
   }
   function drawRadar(c) {
-    const z = ctx('radar', 150); if (!z || !c) return; const [g, w, h] = z, cx = w * .36, cy = h - 24, R = 112; g.lineCap = 'round';
+    if (T.uni) return routeU(c); const z = ctx('radar', 150); if (!z || !c) return; const [g, w, h] = z, cx = w * .36, cy = h - 24, R = 112; g.lineCap = 'round';
     Sim.RAYS.forEach((a, i) => { const d = Math.max(0, c.inp[i]), q = -Math.PI / 2 - a, f = Math.abs(a) > 1.2 ? cx - 4 : R, len = d * f; g.strokeStyle = COL.line; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(q) * f, cy + Math.sin(q) * f); g.stroke(); g.strokeStyle = d < .28 ? '#ff5a4a' : AI; g.lineWidth = 5; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(q) * len, cy + Math.sin(q) * len); g.stroke(); });
     g.fillStyle = COL.ink; g.beginPath(); g.arc(cx, cy, 7, 0, 7); g.fill();
     g.font = '600 13px Saira,sans-serif'; const x = w * .74, bw = w - x; const bar = (y, t, v, col) => { g.fillStyle = COL.ink; g.fillText(t, x, y); g.fillStyle = COL.line; g.fillRect(x, y + 6, bw, 8); g.fillStyle = col; g.fillRect(x + bw / 2, y + 6, v * bw / 2, 8); };
@@ -533,7 +551,24 @@
 
   /* Schéma du cerveau de l'IA suivie : entrées à gauche, neurones cachés au milieu, commandes à droite. Il dessine les deux générations de cerveaux. */
   const NOMS1 = ['Vitesse', 'Glisse', 'Rotation'], NOMS2 = ['Glisse', 'Rotation', 'Voie libre', 'Espace près', 'Espace loin', 'Vitesse', 'Boue ici', 'Boue devant', 'En vol'];
+  // L'universelle ne lance pas de rayons : elle lit la route devant elle. Bords, trajectoire idéale et points visés, vus depuis la voiture.
+  function routeU(c) {
+    const z = ctx('radar', 150); if (!z || !c) return; const [g, w, h] = z, a = c.h, co = Math.cos(a), si = Math.sin(a), n = track.N, P = Sim.planU(track), loin = Math.max(45, 30 + c.vf * 2.2), k = (h - 26) / loin, cx = w * .3, cy = h - 14, pt = (i, o) => { const q = (i % n + n) % n, x = track.X[q] - track.TY[q] * o - c.x, y = track.Y[q] + track.TX[q] * o - c.y; return [cx + (x * si - y * co) * k, cy - (x * co + y * si) * k]; };
+    g.save(); g.beginPath(); g.rect(0, 0, w * .62, h); g.clip(); g.lineCap = g.lineJoin = 'round'; const trait = (o, col, l) => { g.strokeStyle = col; g.lineWidth = l; g.beginPath(); for (let d = -8; d < loin; d += 3) g.lineTo(...pt(c.idx + d, o === null ? P.L[((c.idx + d) % n + n) % n] : o)); g.stroke(); }; trait(track.hw, COL.mu, 2); trait(-track.hw, COL.mu, 2); trait(null, UNI, 3);
+    for (const d of [5 + c.vf * .2, 8 + c.vf * .4, 13 + c.vf * .8, 20 + c.vf * 1.4, 30 + c.vf * 2.2]) { const i = c.idx + (d | 0), [x, y] = pt(i, P.L[i % n]); g.fillStyle = COL.ink; g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); }
+    g.fillStyle = UNI; g.beginPath(); g.moveTo(cx, cy - 9); g.lineTo(cx + 6, cy + 6); g.lineTo(cx - 6, cy + 6); g.fill(); g.restore(); g.font = '600 13px Saira,sans-serif'; const x = w * .68; g.fillStyle = COL.ink;
+    ['Vitesse ' + Math.round(Math.abs(c.vf) * 3.6), 'Voulue ' + Math.round((c.allure || 0) * 144), 'Conseil ' + Math.round(P.vit[c.idx] * 3.6), track.drift ? c.hb ? 'Frein à main' : Math.abs(c.slip) > .12 ? 'Drift' : 'Adhérence' : 'km/h'].forEach((t, i) => g.fillText(t, x, 24 + i * 32));
+  }
+  // Son réseau : la partie « gauche ou droite » et le reste des capteurs, deux étages de neurones, trois ordres
+  const GROUPES = [['Voiture', 0, 3], ['Place', 3, 5], ['Cap', 5, 10], ['Virages', 10, 15], ['Obstacles', 15, 22], ['Vitesses', 22, 30], ['Pente, sol', 30, 36], ['Sauts', 36, 42], ['Circuit', 42, 50]];
+  function drawUniv(c) {
+    const z = ctx('reseau', 236); if (!z || !c || c.dead) return; const [g, W, H] = z, r = Sim.voirU(track, c, T.pop[T.cars.indexOf(c)] || Sim.baseU()), X = [78, W * .42, W * .63, W - 74], col = [r.entrees, r.un, r.deux, r.sorties], y = (k, i) => 8 + (i + .5) * (H - 16) / col[k].length;
+    for (let k = 0; k < 3; k++) for (const [i, j, p] of r.liens[k]) { const f = Math.min(1, Math.abs(p)); if (f < .14) continue; g.strokeStyle = p > 0 ? '#ffd21f' : '#5aa8ff'; g.globalAlpha = f * .7; g.lineWidth = .4 + f * 1.6; g.beginPath(); g.moveTo(X[k], y(k, i)); g.lineTo(X[k + 1], y(k + 1, j)); g.stroke(); }
+    col.forEach((L, k) => L.forEach((v, i) => { const f = borne(v, -1, 1); g.globalAlpha = 1; g.beginPath(); g.arc(X[k], y(k, i), [2, 3.4, 4, 7][k], 0, 7); g.fillStyle = '#12151e'; g.fill(); g.globalAlpha = .15 + Math.abs(f) * .85; g.fillStyle = f > 0 ? '#ffd21f' : '#5aa8ff'; g.fill(); })); g.globalAlpha = 1;
+    g.font = '600 11.5px Saira,sans-serif'; g.fillStyle = COL.mu; g.textAlign = 'right'; for (const [n, a, b] of GROUPES) g.fillText(n, X[0] - 8, (y(0, a) + y(0, b - 1)) / 2 + 4); g.textAlign = 'left'; g.font = '600 13px Saira,sans-serif'; g.fillStyle = COL.ink; ['Direction', 'Vitesse', 'Angle'].forEach((n, i) => g.fillText(n, X[3] + 12, y(3, i) + 4));
+  }
   function drawBrain(c, w) {
+    if (T.uni) return drawUniv(c);
     const v2 = w && w.length === Sim.NW2, ni = v2 ? Sim.NI2 : Sim.NI, nh = v2 ? Sim.NH2 : Sim.NH, z = ctx('reseau', v2 ? 236 : 200); if (!z || !c || !w) return; const [g, W, H] = z, nr = Sim.RAYS.length, noms = v2 ? NOMS2 : NOMS1;
     const S = v2 ? [['Direction', -(c.cap || 0)], ['Vitesse', (c.allure || 0) - 1], ['Angle', -(c.angle || 0) / .7]] : [['Volant', -(c.tst || 0)], ['Gaz', c.tgas || 0], ...(w.length > Sim.NW ? [['Frein main', c.thb ? 1 : -1]] : [])], x0 = 92, x1 = W * .56, x2 = W - 74;
     const yi = i => 9 + i * (H - 18) / (ni - 1), yh = h => 16 + h * (H - 32) / (nh - 1), yo = o => H / 2 + (o - (S.length - 1) / 2) * 52, trait = (xa, ya, xb, yb, p, a) => { const f = Math.min(1, Math.abs(p * a)); if (f < .06) return; g.strokeStyle = p * a > 0 ? '#ffd21f' : '#5aa8ff'; g.globalAlpha = .08 + f * .72; g.lineWidth = .5 + f * 1.9; g.beginPath(); g.moveTo(xa, ya); g.lineTo(xb, yb); g.stroke(); };
@@ -548,12 +583,14 @@
   /* ---------- laboratoire des IA ---------- */
   const set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
   function say() {
+    if (T.uni) { const r = T.record, f = T.records[0]; return !r ? 'Un seul cerveau pour tous les circuits, déjà formé. Elle cherche son premier tour sans toucher un mur.' : r === f ? 'Elle a bouclé un tour propre. Elle se règle maintenant sur ce circuit.' : `Elle se règle sur ce circuit : ${track.points ? Format.pts((f.time - r.time) * 1000) + ' gagnés' : (f.time - r.time).toFixed(1).replace('.', ',') + ' s gagnées'} depuis son premier tour propre.`; }
     const r = T.record, H = T.hist, last = H[H.length - 1], acquis = bases ? `Elles gardent leur expérience : deux tiers partent des championnes ${bases > 1 ? 'de ' : 'd\''}${bases > 1 ? bases + ' autres circuits' : 'un seul autre circuit'}.` : '';
     if (T.gen === 1) return acquis || 'Cerveaux tirés au hasard. Aucune ne sait conduire, le mur élimine.';
     if (!r) return (T.away ? 'Départ depuis un endroit au hasard, pour apprendre tous les virages. ' : `Meilleure distance : ${Math.round(Math.max(0, ...H.map(h => h[1])) * 100)} % du circuit. Les meilleures font des enfants. `) + acquis;
     const f = T.records[0]; return f === r ? `Première arrivée à la génération ${r.gen}. Maintenant elles cherchent ${track.points ? 'les points' : 'la vitesse'}.` : `${pluriel(last[3], 'arrivée')} à la dernière génération. ${track.points ? Format.pts((f.time - r.time) * 1000) + ' gagnés' : (f.time - r.time).toFixed(1).replace('.', ',') + ' s gagnées'} depuis la première arrivée (gén. ${f.gen}).`;
   }
-  function ui() { set('nGen', String(T.gen)); set('nAlive', speed ? String(T.alive) : '–'); set('nRec', !T.record ? '–' : track.points ? nombre(Sim.ptsDe(T.record.time)) : sec(T.record.time, T.record.time < 60 ? 2 : 1)); set('lEq', Equipe.nombre ? `${Equipe.nombre > 1 ? Equipe.nombre + ' autres équipes apprennent' : 'Une autre équipe apprend'} en même temps, ${nombre(Equipe.gens)} générations` : ''); set('say', say()); set('lNom', track.name); if (chartGen !== T.gen) { chartGen = T.gen; drawChart(); } }
+  function ui() { set('nGen', String(T.gen)); set('nAlive', speed ? String(T.alive) : '–'); set('nRec', !T.record ? '–' : track.points ? nombre(Sim.ptsDe(T.record.time)) : sec(T.record.time, T.record.time < 60 ? 2 : 1)); set('lEq', Equipe.nombre ? `${Equipe.nombre > 1 ? Equipe.nombre + ' autres équipes apprennent' : 'Une autre équipe apprend'} en même temps, ${nombre(Equipe.gens)} générations` : ''); set('say', say()); set('lNom', track.name); for (const b of $('famille').children) b.setAttribute('aria-pressed', (b.dataset.v === 'univ') === !!T.uni); if (chartGen !== T.gen) { chartGen = T.gen; drawChart(); } }
+  $('famille').onclick = e => { const b = e.target.closest('button'); if (b) { changerIA(b.dataset.v === 'univ', true); follow = demo = null; snap = true; jouer('valider'); } };
   const SP = [[1, '×1'], [3, '×3'], [10, '×10'], [0, 'Turbo']]; $('speeds').innerHTML = SP.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('');
   function setSpeed(v) { speed = v; demo = null; follow = null; snap = true; for (const b of $('speeds').children) b.setAttribute('aria-pressed', +b.dataset.v === v); }
   $('speeds').onclick = e => { const b = e.target.closest('button'); if (b) { setSpeed(+b.dataset.v); jouer('valider'); } };
@@ -568,7 +605,7 @@
   let sure = 0; $('bReset').onclick = () => { const b = $('bReset'); if (!sure) { b.textContent = 'Effacer cet apprentissage ?'; sure = setTimeout(() => { sure = 0; b.textContent = 'Repartir de zéro'; }, 3000); return; } clearTimeout(sure); sure = 0; b.textContent = 'Repartir de zéro'; load(track.id, true); pack(); };
   const more = $('more'); if (etroit.matches || innerHeight < 481) more.open = false; more.ontoggle = () => { chartGen = -1; if (phase === 'labo') ui(); };
   $('bCirc').onclick = () => Menu.aller('circuits', { but: 'labo' });
-  function labo(on) { if (on) Passage.volet(); quitter(); for (const e of [$('panel'), $('tools')]) on ? Passage.entrer(e) : Passage.sortir(e); follow = demo = null; if (on) { phase = 'labo'; chartGen = -1; ui(); son('musique', track.theme); } }
+  function labo(on) { if (on) Passage.volet(); quitter(); for (const e of [$('panel'), $('tools')]) on ? Passage.entrer(e) : Passage.sortir(e); follow = demo = null; if (on) { phase = 'labo'; changerIA(store.get('ia:mode') === 'univ'); chartGen = -1; ui(); son('musique', track.theme); } }
 
   /* ---------- clavier, tactile ---------- */
   addEventListener('keydown', e => {
@@ -592,7 +629,7 @@
   const orbite = { a: .75, h: 1.15, d: 5.6, va: 0, main: 0 };   // garage : tourné à la souris, au doigt ou au stick
   function camVitrine(f, z, dt, dist, large) {
     if (orbite.main > 0) orbite.main -= dt; else if (!calme()) orbite.a += dt * .1; orbite.a += orbite.va * dt; orbite.va *= Math.exp(-dt * 4);
-    const a = f.h + orbite.a, d = dist, x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d, sol = Sim.zAt(track, x, y); return { eye: [x, Math.max(z + orbite.h, (sol ?? z) + .5), -y], look: [f.x, z + .62, -f.y], fov: large ? 44 : 38 };
+    const a = f.h + orbite.a, d = dist, x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d, sol = Sim.zAt(track, x, y, f.idx); return { eye: [x, Math.max(z + orbite.h, (sol ?? z) + .5), -y], look: [f.x, z + .62, -f.y], fov: large ? 44 : 38 };
   }
   function camDecor(t) {
     if (CINE?.menu) try { const v = CINE.menu(track, t); if (v) return v; } catch (e) { console.warn('cinema', e.message); }
@@ -631,7 +668,7 @@
     if (T.record !== kept && now - keptAt > 1000) { keptAt = now; keep(); }
     // trajectoire de la championne, redessinée quand le record tombe
     const want = showLine && T.record && (phase === 'labo' || phase === 'course' || phase === 'pause') ? T.record.w : null; if (want !== lineFor && (now - lineAt > 900 || lineFor === undefined)) { lineAt = now; lineFor = want; world.setLine(want ? Sim.lap(track, want).path : null); }
-    world.showRays(phase === 'labo' && showRays && seen && !seen.dead ? { x: f.x, y: f.y, h: f.h + (T.nw === Sim.NW2 && seen.vf > 5 ? Math.atan2(seen.vl, seen.vf) : 0) } : null); if (phase !== 'pause' || race?.salon) { world.fx(dt * lenteur); } enchainer(cam);
+    world.showRays(phase === 'labo' && showRays && !T.uni && seen && !seen.dead ? { x: f.x, y: f.y, h: f.h + (T.nw === Sim.NW2 && seen.vf > 5 ? Math.atan2(seen.vl, seen.vf) : 0) } : null); if (phase !== 'pause' || race?.salon) { world.fx(dt * lenteur); } enchainer(cam);
     if (cam) { [inset, low] = Menu.cadre(); world.camera('libre', { x: f.x, y: f.y, h: f.h, vf: 0, vl: 0, ...cam }, dt, snap, inset, low, 0); }
     else if (race && surPodium && phase === 'fin') {
       const g = race.salon ? AMIS.vainqueur(race) : race.humans.reduce((m, h) => h.res && h.res < m.res ? h : m, race.humans[0]); f = pose(g.c, acc / DT); [inset, low] = Menu.cadre(); const c = CINE?.podium?.(track, { ...f, idx: g.c.idx }, tPodium += dt);
@@ -690,7 +727,7 @@
   function imageMenu(dt) {
     if (Menu.plateau === 'camera') { // aperçu des réglages de caméra : la voiture à l'entrée d'un virage serré
       const w = [...tournants].filter(t => t.s0 > 60).sort((a, b) => Regard.note(a)[1] - Regard.note(b)[1])[0], q = world.at(Math.max(20, (w?.s0 || 60) - 16), 0), f = { x: q.x, y: q.y, h: q.h, vf: 19, vl: 0, r: 0, alt: 0 }; crunch(4); acc = 0; prevF = null; if (!apercuCam) snap = apercuCam = true;
-      world.put({ x: q.x, y: q.y, h: q.h, steer: .1 * (w?.sens || 0), spin: 0, v: 19 }, peinture(0)); return { f, cam: null };
+      world.put({ idx: q.i, x: q.x, y: q.y, h: q.h, steer: .1 * (w?.sens || 0), spin: 0, v: 19 }, peinture(0)); return { f, cam: null };
     }
     apercuCam = false;
     if (!AMIS?.actif()) crunch(Equipe.nombre ? 2 : tactile ? 3 : 6); acc = 0; const pl = Menu.plateau, amis = pl === 'amis' && AMIS?.voitures(), n = amis ? Math.max(1, amis.length) : pl === 'grille' ? Math.max(1, Scores.seats.length) : 1, seul = pl === 'garage' ? Menu.pilote : 0; let f = null, z = 0;
@@ -704,7 +741,7 @@
   DEP?.init({ world, jouer, store, calme, vibrer(f, ms, i, doux) { vibrer(f, ms, i); if (REG.vib && tactile && !doux) navigator.vibrate?.(ms); } });
   Menu.init({
     get track() { return track; }, get T() { return T; }, get race() { return race; }, get res() { return res; }, get phase() { return phase; }, get picked() { return picked ||= deBase(); }, set picked(v) { picked = v; }, get filter() { return filter; }, set filter(v) { filter = v; }, get qualite() { return String(auto); }, get replay() { return replay; }, get enCharge() { return !!enCharge; }, get niveauQ() { return world.level; },
-    fantomeBut, REG, PLACES, AI, BOSS, sec, tactile: () => tactile, plein: Mobile.plein, esc, de, pluriel, label, colorOf, deBase, rivals, rowsOf, son, jouer, askName, fermerNom, charger, startRace, openGrid, pause, reprendre, quitter, finSalon, commandes, enFond, annoncer: (t, s, c) => annoncer(views[0], t, esc(s), c), saison, labo, revoir, finRevoir, choisirQ, passer: () => { if (intro) { intro.passe = true; finIntro(); } }, setQ, appliquer, bouton, reveiller, orbite, garage: GAR,
+    fantomeBut, universelle, UNI, REG, PLACES, AI, BOSS, sec, tactile: () => tactile, plein: Mobile.plein, esc, de, pluriel, label, colorOf, deBase, rivals, rowsOf, son, jouer, askName, fermerNom, charger, startRace, openGrid, pause, reprendre, quitter, finSalon, commandes, enFond, annoncer: (t, s, c) => annoncer(views[0], t, esc(s), c), saison, labo, revoir, finRevoir, choisirQ, passer: () => { if (intro) { intro.passe = true; finIntro(); } }, setQ, appliquer, bouton, reveiller, orbite, garage: GAR,
   });
   // Une version plus neuve se propose dans les menus, jamais en course ni dans un salon qui joue
   if (typeof Version !== 'undefined') Version.init({ libre: () => !Menu.ecran || race || replay || enCharge || chantier || phase !== 'menu' || !$('who').hidden || AMIS?.actif() && AMIS.partie?.ph !== 'salon' ? false : Menu.ecran === 'accueil' ? [...document.querySelectorAll('#ecran [data-a=recharger]')].some(e => { const r = e.getBoundingClientRect(); return r.height && r.top < innerHeight - r.height; }) || 'haut' /* petit écran : « À ta portée » est masqué ou plus bas */ : 'barre', dire: () => { if (Menu.ecran === 'accueil') Menu.maj(); } });

@@ -84,7 +84,7 @@ const Regard = (() => {
   const altitude = (T, i) => T.Z ? T.Z[i] : 0;
   // Hauteur de ce qui peut cacher la vue en (x, y) : route, tremplin, bord de route ou terrain
   function relief(T, x, y, sol) {
-    const g = Math.round(y - T.y0) * T.W + Math.round(x - T.x0), dedans = x > T.x0 && y > T.y0 && x < T.x0 + T.W - 1 && y < T.y0 + T.H - 1, i = dedans ? T.I[g] : -1; if (i < 0 || i === undefined) return sol(x, y) + BORDS[T.theme][2];
+    const g = Math.round(y - T.y0) * T.W + Math.round(x - T.x0), dedans = x > T.x0 && y > T.y0 && x < T.x0 + T.W - 1 && y < T.y0 + T.H - 1, i = !dedans ? -1 : T.etages && T.ici !== undefined ? Sim.rang(T, x, y, T.ici) : T.I[g]; if (i < 0 || i === undefined) return sol(x, y) + BORDS[T.theme][2];
     const a = x - T.X[i], b = y - T.Y[i], off = b * T.TX[i] - a * T.TY[i], z = altitude(T, i), d = Math.abs(off); if (d < T.hw + .2) return z + (T.sauts?.length ? Sim.rampe(T, T.S[i] + a * T.TX[i] + b * T.TY[i], off) : 0);
     return d < T.hw + 1.4 ? z + BORDS[T.theme][0] : Math.max(z - 3, sol(x, y)) + BORDS[T.theme][2];
   }

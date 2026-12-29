@@ -21,8 +21,8 @@ if (typeof document === 'undefined' && typeof importScripts === 'function') {
   onmessage = ({ data: m }) => {
     if (m.k === 'debut') { if (typeof Sim === 'undefined') { simUrl = m.sim; importScripts(simUrl); } postMessage({ k: 'pret' }); tour(); }
     else if (m.k === 'circuit') { // nouveau circuit : une population neuve, avec les champions connus comme point de départ
-      if (T) Sim.forget(T.track.id); jeton = m.jeton; envoye = m.fit ?? -1e9; if (m.piste) Sim.PISTES[m.id] = m.piste; /* dessinée par un joueur */ const t = Sim.makeTrack(m.id), ok = w => w && w.length === t.nw, L = m.bases.filter(ok);
-      T = new Sim.Trainer(t, { bases: L, ...(ok(m.champ) ? { champ: m.champ, champFit: m.fit, gen: m.gen, hor: m.hor, rap: m.rap, records: m.time ? [{ gen: m.gen, time: m.time, w: m.champ }] : [] } : {}) });
+      if (T) Sim.forget(T.track.id); jeton = m.jeton; envoye = m.fit ?? -1e9; if (m.piste) Sim.PISTES[m.id] = m.piste; /* dessinée par un joueur */ const t = Sim.makeTrack(m.id), ok = w => w && w.length === (m.uni ? Sim.NWA : t.nw), L = m.bases.filter(ok);
+      T = new Sim.Trainer(t, { uni: m.uni, bases: L, ...(ok(m.champ) ? { champ: m.champ, champFit: m.fit, gen: m.gen, hor: m.hor, rap: m.rap, records: m.time ? [{ gen: m.gen, time: m.time, w: m.champ }] : [] } : {}) });
       if (ok(m.champ)) for (let i = 0; i < 20; i++) { const w = m.champ.slice(), s = .01 * 20 ** Math.random(); if (i) for (let k = 0; k < w.length; k++) if (Math.random() < .4) w[k] += (Math.random() + Math.random() - 1) * s; T.pop[T.n - 1 - i] = w; }
     } else if (m.k === 'pause') pause = m.v;
     else if (m.k === 'graine' && T && m.jeton === jeton) { Equipe.greffer(T, m); envoye = Math.max(envoye, T.champFit); }
@@ -71,7 +71,7 @@ const Equipe = (() => {
   }
   const etat = () => ({ champ: T.champ, fit: T.champ ? T.champFit : undefined, gen: T.gen, hor: T.hor, rap: T.rap, time: T.record && T.record.w === T.champ ? T.record.time : 0 });
   let bases = [];
-  function charger() { gen.clear(); for (const w of W) w.postMessage({ k: 'circuit', id: T.track.id, piste: Sim.PISTES?.[T.track.id], jeton, bases, ...etat() }); }
+  function charger() { gen.clear(); for (const w of W) w.postMessage({ k: 'circuit', id: T.track.id, piste: Sim.PISTES?.[T.track.id], uni: T.uni, jeton, bases, ...etat() }); }
   function recevoir(w, m) {
     if (!T || m.jeton !== jeton) return; if (m.k === 'gen') { gen.set(w, m.gen); gens = [...gen.values()].reduce((a, b) => a + b, 0); return; }
     if (m.k !== 'champ' || !greffer(T, m)) return; apports++; const now = performance.now();
