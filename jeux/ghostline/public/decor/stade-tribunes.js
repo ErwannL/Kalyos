@@ -52,7 +52,7 @@
       s.fragmentShader = 'varying vec4 vAux;varying vec3 vMo;varying float vBas;\n' + BRUIT + s.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           diffuseColor.rgb*=mix(vec3(1.),vec3(.86,.77,.89),vBas); // sous les volumes : plus sombre, et le reflet vert de la pelouse est tempéré
-          if(vAux.y>.5){float v=nB(vMo.xz*2.3+vMo.y*3.1),j=nB(vMo.xz*.31);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1)))*1.15+.02,.18+.34*j)*(.70+.46*v);} // plastique passé au soleil, siège par siège
+          if(vAux.y>.5&&vAux.z<.55){float v=nB(vMo.xz*2.3+vMo.y*3.1),j=nB(vMo.xz*.31);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1)))*1.15+.02,.18+.34*j)*(.70+.46*v);} // plastique passé au soleil, siège par siège
           if(vAux.z>.9){vec2 q=vec2(vMo.x+vMo.z*.83,vMo.y);float coul=nB(vec2(q.x*3.1,q.y*.35)),tache=nB(vMo.xz*.45+vMo.y*.7),grain=nB(q*17.+vMo.z*9.);
           float loin=clamp(1.-length(fwidth(q*17.))*.7,0.,1.);diffuseColor.rgb*=.64+.34*smoothstep(.2,.75,coul)+.22*tache+(grain-.5)*.2*loin;diffuseColor.rgb*=mix(vec3(.80,.77,.72),vec3(1.),smoothstep(.12,.42,nB(vMo.xz*.13+vMo.y*.21)));} // coulures, taches d'humidité, béton jauni`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness*vAux.z;')
@@ -144,7 +144,7 @@
 
   /* ---------- siège : coque galbée à dossier ajouré, avant vers +x, origine sur la marche ---------- */
   function siege(fin) {
-    const A = new Amas(), P = [[.26, .37], [.245, .425], [.2, .44], [.05, .42], [-.1, .415], [-.17, .45], [-.2, .55], [-.225, .68], [-.25, .82], [-.262, .86]], T = fin ? P : [P[0], P[2], P[4], P[6], P[9]];
+    const A = new Amas(), P = [[.26, .37], [.245, .425], [.2, .44], [.05, .42], [-.1, .415], [-.17, .45], [-.2, .55], [-.225, .68], [-.25, .82], [-.262, .86]], T = fin ? P : [P[0], P[4], P[6], P[9]];
     const n = T.length - 1, coque = e => (u, v) => {
       const k = v * n, i = Math.min(n - 1, Math.floor(k)), t = k - i, w = u * 2 - 1, x = T[i][0] + (T[i + 1][0] - T[i][0]) * t, y = T[i][1] + (T[i + 1][1] - T[i][1]) * t, dos = Math.max(0, Math.min(1, (y - .45) * 4));
       const large = .222 * (1 - .12 * v ** 6), g = w * w; return [x + g * .035 * dos + e * (dos ? -.022 : 0), y + g * .022 * (1 - dos) - e * (dos ? 0 : .024), w * large];
@@ -156,7 +156,7 @@
       const bord = [], f = coque(.5); for (let i = 0; i <= 12; i++) bord.push(f(0, i / 12)); for (let i = 1; i <= 4; i++) bord.push(f(i / 4, 1)); for (let i = 11; i >= 0; i--) bord.push(f(1, i / 12)); barre(A, bord, .014, '#ffffff', { ...o, ao: .92 }, 5);
       A.add(box(.012, .03, .15, -.232, .775, 0), '#15181c', plastique); A.add(box(.012, .05, .09, -.196, .6, 0), '#f4f4f4', plastique); for (const s of [-1, 1]) A.add(box(.09, .06, .03, -.15, .4, s * .17), SOMBRE, acier);
       A.add(box(.05, .36, .05, -.17, .2, 0), GRIS, acier); A.add(box(.3, .035, .06, -.05, .385, 0), GRIS, acier); A.add(box(.14, .015, .14, -.17, .01, 0), GRIS, acier);
-    } else A.add(box(.05, .4, .06, -.17, .2, 0), GRIS, acier);
+    } else A.add(new THREE.CylinderGeometry(.035, .035, .4, 3, 1, true).translate(-.17, .2, 0), GRIS, acier);
     return A.geo();
   }
 
@@ -277,7 +277,8 @@
     arcLateral(A, -B / 2);
     // toile : tendue entre les arcs, creusée au milieu, bord avant en feston
     const nappe = e => (u, v) => { const s = Math.sin(u * Math.PI), d = 11.4 - v * (13 - 1.3 * s) - .35 * s; return [(u - .5) * B, arcY(d) - s * .75 - e, -d]; };
-    A.add(surface(nappe(0), 14, 14, 1), '#ffffff', { rough: .6, tint: 1 }); A.add(surface(nappe(.03), 14, 14, -1), '#f4eee6', { rough: .8, em: .3, ao: .85 }); const bord = []; for (let k = 0; k <= 14; k++) bord.push(nappe(0)(k / 14, 1)); barre(A, bord, .04, ACIER, acier, 6);
+    A.add(surface(nappe(0), 14, 14, -1), '#ffffff', { rough: .6, tint: 1 }); A.add(surface(nappe(.03), 14, 14, 1), '#fbf6ec', { rough: .8, em: .34, tint: .45 }); // dessous : la toile laisse passer le soleil
+    for (const u of [.2, .4, .6, .8]) { const L = []; for (let k = 0; k <= 8; k++) { const q = nappe(.045)(u, k / 8); L.push(q); } barre(A, L, .022, '#cfc6b4', { rough: .8 }, 3); } // coutures des laizes const bord = []; for (let k = 0; k <= 14; k++) bord.push(nappe(0)(k / 14, 1)); barre(A, bord, .04, ACIER, acier, 6);
     for (const x of [-2.4, 2.4]) { A.add(tube([x, arcY(3) - .75, -3], [x, arcY(3) - 1.3, -3], .02, 4), GRIS, acier); projecteur(A, x, arcY(3) - 1.65, -3, .8); } A.add(tube([-4.5, arcY(3) - .72, -3], [4.5, arcY(3) - .72, -3], .06, 7), ACIER, acier); return A.geo();
   }
 
@@ -453,7 +454,7 @@
     if (Decor.souffle()) yield; if (buttes.length) {
       const p = [], u = [], id = []; for (const { q, D, P, haut } of buttes) { const nx = 48, nd = 22, b = p.length / 3; for (let j = 0; j <= nd; j++) for (let i = 0; i <= nx; i++) { const x = (i / nx * 2 - 1) * D, d = j / nd * P, [a, c] = q.monde(x, -d), e = haut(x, d); p.push(a, e < .02 ? -.1 : e, -c); u.push((a + 2500) / 5000, (c + 2500) / 5000); } for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) { const a = b + j * (nx + 1) + i, c = a + nx + 1; id.push(a, a + 1, c + 1, a, c + 1, c); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(id); g.computeVertexNormals();
-      add(g, Saison.enneiger(matieres.he, { vegetal: 1 }) || Saison.enneiger(matieres.he = std({ map: TX.grass, normalMap: TX.nWild, normalScale: new THREE.Vector2(.9, .9), roughness: 1, envMapIntensity: .25 }), { vegetal: 1 }), {});
+      add(g, Saison.enneiger(matieres.he, { vegetal: 1 }) || Saison.enneiger(matieres.he = std({ map: TX.grass, color: 0x8b8a6c, normalMap: TX.nWild, normalScale: new THREE.Vector2(.9, .9), roughness: 1, envMapIntensity: .25 }), { vegetal: 1 }), {});
       const brins = modele('brins', () => { const A = new Amas(); for (let k = 0; k < 9; k++) { const a = k * 2.4, e = .05 + k * .012, g = new THREE.ConeGeometry(.018, .3 + (k % 3) * .08, 3, 1, true).translate(0, .15, 0).rotateZ(.2 + (k % 4) * .1).rotateY(a).translate(Math.cos(a) * e, 0, Math.sin(a) * e); A.add(g, k % 3 ? '#5f9c33' : '#79b344', { rough: .85 }); } return A.geo(); }); detail(many(brins, mat, touffes, { recv: 1 }));
     }
 

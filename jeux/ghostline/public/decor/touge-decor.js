@@ -301,7 +301,31 @@
         [cone(r * 1.35, r * 1.75, 0.45 * k, 0, 0.22 * k, z, seg), PIERRE, { rough: 1 }],
         [box(r * 4.6, 2, r * 4.2, 0, -0.98, z), '#6f716b', { rough: 1 }]
       );
-      if (!grand) continue;
+      if (!grand) {
+        // cerclages de laiton, coins de bois à la traverse, collet noir, fût usé par la pluie et le gel
+        const yT = h - 1.75 * k;
+        R.push(
+          [serie(2, i => new THREE.TorusGeometry(r * 1.08, 0.03, 5, 16).rotateX(PI / 2).translate(0, 1.36 * k + i * 0.13, z)), '#b48a3c', { metal: 0.8, rough: 0.3 }],
+          [[cone(r * 0.87, r * 0.86, 0.26 * k, 0, h - 0.2 * k, z, seg), cone(r * 0.96, r * 0.96, 0.07 * k, 0, h - 0.36 * k, z, seg)], NOIR, { rough: 0.45 }],
+          [deux(f => box(0.16 * k, 0.56 * k, 0.12 * k, f * r * 0.86, yT + 0.02, z)), NOIR, { rough: 0.5 }],
+          [serie(3, i => new THREE.TorusGeometry(r * 0.9, 0.05, 6, 16).rotateX(PI / 2).translate(0, yT - 0.62 + i * 0.085, z)), '#cbb072', { em: 0.06, rough: 1 }],
+          // caractères gravés en noir sur la face que l'on voit en arrivant
+          [
+            serie(7, i =>
+              serie(4, q => {
+                const m = (i * 5 + q * 3) % 7,
+                  y = 2.15 + i * 0.44 + (q - 1.5) * 0.085,
+                  g = q === 3 ? box(0.02, 0.3, 0.035, 0, 0, 0) : box(0.02, 0.035, 0.12 + m * 0.025, 0, 0, 0);
+                return g.rotateX((m - 3) * 0.07).translate(-r * (0.99 - (y / h) * 0.17), q === 3 ? y - 0.12 : y, z + (m - 3) * 0.012);
+              })
+            ),
+            '#1a1214',
+            { rough: 0.6 }
+          ]
+        );
+        for (const q of [-1, 0, 1]) R.push(...papier(-r * 0.92, yT - 0.72, z + q * r * 0.62, 0.42));
+        continue;
+      }
       R.push([
         [serie(4, i => new THREE.TorusGeometry(r * (1.1 + i * 0.0), 0.035, 6, 28).rotateX(PI / 2).translate(0, 0.5 + i * 0.27, z))].flat(),
         '#b48a3c',
@@ -4271,6 +4295,7 @@
     if (Decor.souffle()) yield; const pris = (S.pris = []),
       dessus = (S.dessus = new Uint8Array(N)),
       lieux = [],
+      buttes = [], // rangs de la piste couverts par un tunnel
       solides = (S.solides = []),
       lots = (S.lots = []),
       couleurs = ['#ff7a3c', '#ffb04a', '#ff4f6a', '#8fe0ff', '#ffd98a'].map(lin);
@@ -5107,66 +5132,209 @@
         W = 23,
         haut = o => 11.6 * Math.sqrt(Math.max(0, 1 - (o / W) ** 2)) - 1;
       (T.toits ||= {}).tunnel = [a - 2, b + 2, 7.1]; // plafond, pour les caméras
-      const n = Math.round((b - a) / 3);
-      // voussoirs posés un à un : chacun reçoit la lumière selon sa distance aux lampes, et n'a pas tout à fait l'âge du voisin
-      for (let k = 0; k < n * 2; k++)
-        for (let j = 0; j < 52; j++) {
-          const [om, ym] = arc((j + 0.5) / 52),
-            lampe = Math.hypot(Math.abs(om) - (HW - 0.8), ym - 6.6),
-            lit = (0.1 + 0.62 * Math.exp(-lampe * lampe * 0.16)) * (0.985 + r() * 0.03),
-            bas = ym < 1.5; // soubassement sombre, encrassé par le trafic
+      for (let u = a; u <= b; u += 6) buttes.push(mod(Math.round(u)));
+      const n = Math.round((b - a) / 3),
+        long = b - a,
+        fin2 = ctx.level() > 1; // joints fins : ils scintilleraient sans anticrénelage
+      // couleur et lumière par sommet : f(rang, colonne, ligne) -> [r, v, b, lumière, rugosité]
+      const peindre = (g, nu, f) => {
+        const nb = g.attributes.position.count,
+          C = new Float32Array(nb * 3),
+          A = new Float32Array(nb * 4);
+        for (let k = 0; k < nb; k++) {
+          const q = f(k % (nu + 1), Math.floor(k / (nu + 1)));
+          C.set([q[0], q[1], q[2]], k * 3);
+          A.set([q[3], 0, q[4], 0], k * 4);
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+        g.setAttribute('aux', new THREE.BufferAttribute(A, 4));
+        return g;
+      };
+      const LAMPE = [HW - 0.85, 6.62], // position des projecteurs dans la section
+        eclat = (o, y, v) => {
+          // lumière reçue par un point de la paroi : deux files de lampes au sodium, une tous les 3 m
+          const w = ((v * n) % 1) - 0.45,
+            f = c => 1 / (0.75 + (Math.abs(o - c * LAMPE[0]) ** 2 + (y - LAMPE[1]) ** 2) * 0.26 + w * w * 7);
+          return 0.03 + 0.98 * f(1) + 0.98 * f(-1);
+        },
+        bruit = (i, j) => {
+          const q = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+          return q - Math.floor(q);
+        };
+      /* Voûte de béton coffré : éclairage continu, coulures sous la clef, suie en hauteur ; en bas, panneaux émaillés que le trafic salit. */
+      const NU = 46,
+        NV = n * 5;
+      R.push([
+        peindre(
+          nappe(
+            (u, v) => {
+              const [o, y] = arc(u);
+              return pt(a + long * v, o, y);
+            },
+            NU,
+            NV
+          ),
+          NU,
+          (i, j) => {
+            const [o, y] = arc(i / NU),
+              l = eclat(o, y, j / NV),
+              bande = Math.floor(j / 10),
+              coulure = y > 3.5 ? 1 - 0.34 * Math.max(0, bruit(j, 3) - 0.62) * 2.6 * Math.min(1, (y - 3.5) / 2) : 1,
+              age = (0.86 + 0.2 * bruit(bande, 7) + 0.07 * bruit(i, j)) * coulure;
+            if (y < 1.05) return [0.075 * age, 0.055 * age, 0.038 * age, l * 0.9, 0.8];
+            if (y < 3.45) {
+              const sale = Math.min(1, 0.5 + (y - 1.05) * 0.3);
+              return [0.52 * sale * age, 0.335 * sale * age, 0.155 * sale * age, l * 1.05, 0.24];
+            }
+            const suie = 1 - 0.42 * Math.min(1, Math.max(0, y - 5.6) / 2.2);
+            return [0.36 * suie * age, 0.225 * suie * age, 0.1 * suie * age, l, 0.85];
+          }
+        )
+      ]);
+      // bandes qui suivent la route : [écart, bas, haut] ou tablette horizontale
+      const filante = (o0, y0, o1, y1, coul, opt = {}) => R.push([nappe((u, v) => pt(a + long * v, o0 + (o1 - o0) * u, y0 + (y1 - y0) * u), 1, n), coul, opt]),
+        paroi = y => (y < 3.4 ? Z - ((3.4 - y) / 2.9) * 0 : Math.cos(Math.asin(Math.min(1, (y - 3.4) / 4.5))) * Z);
+      for (const c of [1, -1]) {
+        // trottoir de service, bordure, caniveau couvert
+        filante(c * (HW + 0.72), 0.34, c * Z, 0.34, '#6d6455', { rough: 0.95, em: 0.16 });
+        filante(c * (HW + 0.72), 0, c * (HW + 0.72), 0.34, '#8b8270', { rough: 0.9, em: 0.12 });
+        // joints des panneaux émaillés, filet de tête
+        if (fin2) for (const y of [1.05, 1.85, 2.65]) filante(c * (Z - 0.012), y, c * (Z - 0.012), y + 0.025, '#2c2218', { rough: 0.8 });
+        filante(c * (Z - 0.03), 3.4, c * (Z - 0.03), 3.52, '#8e8a80', { rough: 0.35, metal: 0.5, em: 0.2 });
+        // chemin de câbles et ses gaines
+        const oc = paroi(5.25) - 0.34;
+        filante(c * oc, 5.2, c * (oc + 0.36), 5.2, '#4c4d4b', { rough: 0.5, metal: 0.5, em: 0.1 });
+        filante(c * oc, 5.2, c * oc, 5.29, '#77766f', { rough: 0.5, metal: 0.5, em: 0.2 });
+        for (const [d, y, k] of [
+          [0.08, 5.25, '#17181a'],
+          [0.17, 5.26, '#5a2018'],
+          [0.26, 5.25, '#17181a']
+        ])
           R.push([
             nappe(
               (u, v) => {
-                const [o, y] = arc((j + u) / 52);
-                return pt(a + ((b - a) * (k + v)) / (n * 2), o, y);
+                const t = u * 2 * PI;
+                return pt(a + long * v, c * (oc + d) + Math.cos(t) * 0.036, y + Math.sin(t) * 0.036 + 0.01 * Math.sin(v * 95 + d * 40));
               },
-              2,
-              1
+              5,
+              n * 2
             ),
-            bas ? '#5b4a36' : '#a98a60',
-            { rough: 0.42, em: bas ? lit * 0.6 : lit } // carreaux satinés
+            k,
+            { rough: 0.6 }
           ]);
-        }
+        // conduite d'incendie rouge, au ras du mur
+        R.push([
+          nappe(
+            (u, v) => {
+              const t = u * 2 * PI;
+              return pt(a + long * v, c * (Z - 0.13) + Math.cos(t) * 0.055, 0.62 + Math.sin(t) * 0.055);
+            },
+            7,
+            n
+          ),
+          '#8c1f16',
+          { rough: 0.4, em: 0.12 }
+        ]);
+        // joints verticaux des panneaux
+        if (fin2) for (let u = a + 1.5; u < b - 0.1; u += 1.5)
+          R.push([quadri(pt(u, c * (Z - 0.012), 1.05), pt(u + 0.022, c * (Z - 0.012), 1.05), pt(u + 0.022, c * (Z - 0.012), 3.4), pt(u, c * (Z - 0.012), 3.4)), '#2c2218', { rough: 0.8 }]);
+      }
+      // pièce droite posée contre la paroi : l le long de la route, h, p vers l'axe
+      const piece = (u, o, y, l, h, p, coul, opt = {}) =>
+        R.push([
+          box(l, h, p, 0, 0, 0)
+            .rotateY(at(u).h)
+            .translate(...pt(u, o, y)),
+          coul,
+          opt
+        ]);
       for (let k = 0; k <= n; k++) {
-        const u = a + ((b - a) * k) / n;
+        const u = a + (long * k) / n;
+        // joint de coffrage à chaque plot, arceau d'acier un plot sur deux
         if (k % 2 === 0)
+          for (const [r0, r1, l, coul, em] of [
+            [0.985, 0.985, 0.3, '#5e605a', 0.16],
+            [0.985, 1, 0.3, '#33352f', 0.05]
+          ])
+            R.push([
+              nappe(
+                (x, v) => {
+                  const [o, y] = arc(x),
+                    q = r0 + (r1 - r0) * v,
+                    w = r0 === r1 ? (v - 0.5) * l : l / 2;
+                  return pt(u + w, o * q, y > 3 ? y - 8 * (1 - q) : y);
+                },
+                30,
+                1
+              ),
+              coul,
+              { em, metal: 0.3, rough: 0.6 }
+            ]);
+        else
           R.push([
             nappe(
               (x, v) => {
-                const [o, y] = arc(x);
-                return pt(u + (v - 0.5) * 0.5, o * 0.985, y > 3 ? y - 0.12 : y);
+                const [o, y] = arc(0.17 + x * 0.66);
+                return pt(u + (v - 0.5) * 0.035, o * 0.998, y - 0.012);
               },
-              26,
+              24,
               1
             ),
-            '#6b706c',
-            { em: 0.08 }
+            '#2a251d',
+            { rough: 1 }
           ]);
-        for (const c of [1, -1])
-          if (k < n) {
-            const o = c * (HW - 0.6),
-              y = 6.75;
-            R.push([
-              quadri(pt(u + 0.5, o, y), pt(u + 2.2, o, y), pt(u + 2.2, o - c * 0.5, y + 0.16), pt(u + 0.5, o - c * 0.5, y + 0.16)),
-              '#ff9630',
-              { em: 5 }
-            ]);
-            if (k % 2)
-              R.push([
-                quadri(
-                  pt(u + 0.2, c * (Z - 0.04), 0.7),
-                  pt(u + 1.4, c * (Z - 0.04), 0.7),
-                  pt(u + 1.4, c * (Z - 0.04), 1.05),
-                  pt(u + 0.2, c * (Z - 0.04), 1.05)
-                ),
-                c > 0 ? '#ffb04a' : '#ff5a3c',
-                { em: 2 }
-              ]);
+        if (k === n) continue;
+        for (const c of [1, -1]) {
+          // projecteur au sodium : caisson, verre, bras
+          const [o, y] = [c * LAMPE[0], LAMPE[1]];
+          piece(u + 1.35, o + c * 0.06, y + 0.12, 1.25, 0.16, 0.42, '#5c5d58', { rough: 0.45, metal: 0.5, em: 0.1 });
+          R.push([
+            quadri(pt(u + 0.78, o - c * 0.13, y + 0.035), pt(u + 1.92, o - c * 0.13, y + 0.035), pt(u + 1.92, o + c * 0.23, y + 0.035), pt(u + 0.78, o + c * 0.23, y + 0.035)),
+            '#ff9a3a',
+            { em: 6 }
+          ]);
+          for (const d of [0.95, 1.75]) piece(u + d, o + c * 0.12, y + 0.34, 0.05, 0.34, 0.05, '#3b3c39', { metal: 0.4 });
+          // consoles du chemin de câbles et du tuyau, balises de bord
+          piece(u + 0.3, c * (paroi(5.25) - 0.17), 5.15, 0.05, 0.06, 0.42, '#3b3c39', { metal: 0.4 });
+          piece(u + 0.3, c * (Z - 0.1), 0.62, 0.05, 0.16, 0.16, '#3b3c39', { metal: 0.4 });
+          if (k % 2) {
+            piece(u + 0.8, c * (Z - 0.05), 0.95, 0.42, 0.16, 0.06, '#26241f', { rough: 0.5 });
+            piece(u + 0.8, c * (Z - 0.09), 0.95, 0.34, 0.09, 0.02, c > 0 ? '#ffb04a' : '#ff5a3c', { em: 2.6 });
           }
+        }
       }
-      for (const c of [1, -1])
-        R.push([nappe((u, v) => pt(a + (b - a) * v, c * (Z - 0.05), 2 + u * 1.5), 1, n), '#d09a5c', { em: 0.3, rough: 0.35 }]);
+      // accélérateurs d'air sous la voûte, par paires
+      for (const u of [a + long * 0.27, a + long * 0.73])
+        for (const c of [1, -1]) {
+          const h = at(u).h,
+            P = pt(u, c * 2.1, 7.22),
+            tourne = g => g.rotateZ(PI / 2).rotateY(h).translate(...P);
+          R.push(
+            [tourne(new THREE.CylinderGeometry(0.4, 0.4, 2.7, 18, 1, true)), '#8f9088', { rough: 0.4, metal: 0.4, em: 0.14 }],
+            [[1, -1].map(q => tourne(new THREE.CylinderGeometry(q > 0 ? 0.33 : 0.44, q > 0 ? 0.44 : 0.33, 0.24, 18, 1, true).translate(0, q * 1.43, 0))), '#c9a02c', { rough: 0.45, em: 0.2 }],
+            [[1, -1].map(q => tourne(new THREE.CylinderGeometry(0.39, 0.39, 0.02, 18).translate(0, q * 1.12, 0))), '#0b0b0a', { rough: 1 }],
+            [[1, -1].flatMap(q => serie(5, i => tourne(box(0.7, 0.02, 0.12, 0, 0, 0).rotateX(0.5).rotateY((i * PI) / 5).translate(0, q * 1.16, 0)))), '#6d6e68', { metal: 0.5, rough: 0.4 }],
+            [tourne(new THREE.CylinderGeometry(0.12, 0.12, 2.5, 10)), '#4a4b47', { rough: 0.5 }]
+          );
+          for (const d of [-0.9, 0.9]) piece(u + d, c * 2.1, 7.62, 0.08, 0.3, 0.5, '#3b3c39', { metal: 0.4 });
+        }
+      // postes de secours : armoire rouge, téléphone, enseigne verte ; plaques de distance
+      for (let k = 0; k < 4; k++) {
+        const u = a + 10 + k * 17,
+          c = k % 2 ? 1 : -1;
+        piece(u, c * (Z - 0.1), 1.45, 1.5, 1.15, 0.2, '#a3a59c', { rough: 0.35, metal: 0.4, em: 0.2 });
+        piece(u - 0.38, c * (Z - 0.22), 1.45, 0.62, 1.0, 0.04, '#b5261a', { rough: 0.35, em: 0.3 });
+        piece(u + 0.38, c * (Z - 0.22), 1.45, 0.62, 1.0, 0.04, '#d8d2c0', { rough: 0.35, em: 0.3 });
+        piece(u - 0.14, c * (Z - 0.26), 1.45, 0.05, 0.16, 0.04, '#d9d9d2', { metal: 0.7, rough: 0.3 });
+        piece(u + 0.38, c * (Z - 0.25), 1.62, 0.3, 0.3, 0.03, '#1f7a4a', { em: 0.7 });
+        piece(u, c * (Z - 0.3), 2.42, 1.3, 0.42, 0.34, '#17573a', { em: 0.5 });
+        piece(u, c * (Z - 0.48), 2.42, 1.16, 0.3, 0.02, '#3dff9a', { em: 1.5 });
+        piece(u - 0.3, c * (Z - 0.5), 2.42, 0.2, 0.2, 0.02, '#f4fff8', { em: 2 });
+        piece(u + 0.18, c * (Z - 0.5), 2.42, 0.5, 0.07, 0.02, '#f4fff8', { em: 2 });
+        R.push([boule(0.09, 0.11, 0.09, ...pt(u, c * (Z - 0.2), 2.78), 9), '#ff3a24', { em: 3 }]);
+        piece(u + 8.5, -c * (Z - 0.03), 2.25, 0.9, 0.36, 0.03, '#1d5a3c', { rough: 0.4, em: 0.4 });
+        piece(u + 8.5, -c * (Z - 0.05), 2.25, 0.62, 0.05, 0.02, '#f2f4ee', { em: 0.6 });
+      }
       for (const [u, e] of [
         [a, -1],
         [b, 1]
@@ -5193,7 +5361,7 @@
           blocs = [[], [], []];
         for (let y = -3, n = 0; y < 12; y += 0.92, n++)
           for (let o = -W + (n % 2 ? 0.95 : 0); o < W; o += 1.9) {
-            if (y + 0.9 > top(Math.min(W - 1, Math.abs(o) + 0.9)) || y < bas(Math.max(0, Math.abs(o) - 0.95)) + 0.75) continue;
+            if (y + 0.9 > top(Math.min(W - 1, Math.abs(o) + 0.9)) || y < bas(Math.max(0, Math.abs(o) - 0.95)) + 0.75) continue; // l'arc et les piédroits couvrent le reste
             blocs[(r() * 3) | 0].push(
               box(0.3 + r() * 0.22, 0.84, 1.8, 0, 0, 0)
                 .rotateY(ry)
@@ -5213,22 +5381,64 @@
           '#b0b4aa',
           { em: 0.1 }
         ]);
-        for (let k = 0; k <= 18; k++) {
-          const t = (PI * k) / 18,
-            o = Math.cos(t) * (Z + 0.55),
-            y = 3.4 + Math.sin(t) * 5.05;
-          R.push([
-            box(0.8, 1.05, 0.98, 0, 0, 0)
-              .rotateX(t - PI / 2)
-              .rotateY(ry)
-              .translate(...pt(u + e * 1.05, o, y)),
-            k === 9 ? '#d9a83e' : k % 2 ? '#b4b8ae' : '#9fa399',
-            { rough: 1, em: 0.12 }
-          ]);
+        // arc de tête : claveaux taillés en coin, puis piédroits à refends
+        const arete = (t, q) => [Math.cos(t) * (Z + q), 3.4 + Math.sin(t) * (4.5 + q)];
+        for (let k = 0; k < 19; k++) {
+          const clef = k === 9,
+            j0 = 0.004,
+            t0 = PI * (k / 19 + j0 / 2),
+            t1 = PI * ((k + 1) / 19 - j0 / 2),
+            ext = clef ? 1.42 : k % 2 ? 1.16 : 1.28,
+            sail = clef ? 1.72 : 1.42 + r() * 0.05,
+            A = [arete(t0, -0.06), arete(t1, -0.06), arete(t1, ext), arete(t0, ext)],
+            f = A.map(q => pt(u + e * sail, ...q)),
+            d = A.map(q => pt(u, ...q)),
+            g = [quadri(...f), ...[0, 1, 2, 3].map(q => quadri(f[q], f[(q + 1) % 4], d[(q + 1) % 4], d[q]))];
+          R.push([g, clef ? '#c4b58c' : ['#a9ada3', '#9a9e94', '#b3b6ac'][(k * 5) % 3], { rough: 1, em: 0.11 }]);
         }
+        for (const c of [1, -1])
+          for (let k = 0; k < 7; k++) {
+            const y = -0.95 + k * 0.625,
+              l = k % 2 ? 1.05 : 1.4;
+            R.push([
+              box(1.36 + r() * 0.05, 0.59, l, 0, 0, 0)
+                .rotateY(ry)
+                .translate(...pt(u + e * 0.68, c * (Z - 0.05 + l / 2), y)),
+              ['#a2a69c', '#94988e', '#adb0a6'][(k * 4 + (c > 0 ? 1 : 0)) % 3],
+              { rough: 1, em: 0.1 }
+            ]);
+          }
+        // balises rayées jaune et noir de part et d'autre de l'entrée
+        for (const c of [1, -1]) {
+          const o = c * (Z + 0.55);
+          R.push([box(0.05, 2.1, 0.5, 0, 0, 0).rotateY(ry).translate(...pt(u + e * 1.42, o, 1.75)), '#17181a', { rough: 0.5 }]);
+          for (let k = 0; k < 5; k++) {
+            const y = 0.82 + k * 0.4;
+            R.push([quadri(pt(u + e * 1.45, o - 0.23, y), pt(u + e * 1.45, o + 0.23, y + c * 0.22 + 0.1), pt(u + e * 1.45, o + 0.23, y + c * 0.22 + 0.3), pt(u + e * 1.45, o - 0.23, y + 0.2)), '#f2b91e', { rough: 0.4, em: 0.35 }]);
+          }
+        }
+        // lierre qui retombe du couronnement, mousse au pied des pierres
+        const feuilles = [[], [], []],
+          feuille = (o, y, q, t) => {
+            const c0 = Math.cos(t) * q,
+              s0 = Math.sin(t) * q,
+              z = u + e * (1.44 + r() * 0.16);
+            return quadri(pt(z, o - c0, y - s0), pt(z + e * 0.05, o + s0 * 0.7, y - c0 * 0.7), pt(z, o + c0, y + s0), pt(z + e * 0.03, o - s0 * 0.7, y + c0 * 0.7));
+          };
+        for (let k = 0; k < 26; k++) {
+          const o0 = (r() * 2 - 1) * (W - 2.5),
+            L = 0.7 + r() * r() * 4.2;
+          let o = o0;
+          for (let y = top(o0) + 0.1, i = 0; y > top(o0) - L; y -= 0.13, i++) {
+            o += (r() - 0.5) * 0.16;
+            if (y < bas(o) + 1.5 && Math.abs(o) < Z + 1.4) break;
+            for (let q = 0; q < 2; q++) feuilles[(r() * 3) | 0].push(feuille(o + (r() - 0.5) * 0.34, y + (r() - 0.5) * 0.12, 0.07 + r() * 0.07, r() * 6));
+          }
+        }
+        feuilles.forEach((F, k) => F.length && R.push([F, ['#2f5a28', '#41702f', '#254a26'][k], { rough: 0.7, em: 0.1, wind: 0.012 }]));
         if (e < 0) {
           const q = at(u);
-          texte(7, { ...q, x: q.x - Math.cos(q.h) * 1.5, y: q.y - Math.sin(q.h) * 1.5 }, 0, 9.4, 0, FACE, 5.6, 1.35);
+          texte(7, { ...q, x: q.x - Math.cos(q.h) * 1.5, y: q.y - Math.sin(q.h) * 1.5 }, 0, 10.2, 0, FACE, 5.6, 1.35);
         }
         for (const c of [1, -1]) R.push([boule(0.4, 0.3, 0.4, ...pt(u + e * 1.2, c * (Z + 1.6), 4.6), 9), '#ff9630', { em: 4 }]);
       }
@@ -5282,6 +5492,8 @@
             const [x, y, z] = sag(P[k], P[k + 1], u);
             for (let i = 0; i < N; i += 4)
               if (z - 5.4 < T.Z[i] + 9 && Math.abs(T.X[i] - x) < HW + 9 && Math.abs(T.Y[i] - y) < HW + 9) return null;
+            // la butte d'un tunnel monte à 12 m et s'étend sur 23 m de chaque côté
+            for (const i of buttes) if (z - 5.4 < T.Z[i] + 15 && Math.hypot(T.X[i] - x, T.Y[i] - y) < 30) return null;
             if (u && u < 1 && z - 5.4 < ground(x, y) + 1 && u > 0.12 && u < 0.88) return null;
           }
         return P;

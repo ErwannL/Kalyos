@@ -706,7 +706,8 @@
         .replace('#include <beginnormal_vertex>', 'vec3 posA = position, objectNormal = normal; anime(posA, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = posA;');
       const relief = pres ? `#include <normal_fragment_maps>
         if (vAux.w > .5) { // froissé du tissu, en relief
-          float h = froisse(vPos) * .0046 * smoothstep(16., 5., length(vViewPosition)); vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition), ca = cross(b, normal), cb = cross(normal, a); float det = dot(a, ca);
+          float fr = froisse(vPos), dv = length(vViewPosition), h = fr * .0068 * smoothstep(16., 5., dv); diffuseColor.rgb *= mix(1., .66 + .52 * fr, smoothstep(34., 10., dv)); // creux des plis plus sombres
+          vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition), ca = cross(b, normal), cb = cross(normal, a); float det = dot(a, ca);
           vec3 g = sign(det) * (dFdx(h) * ca + dFdy(h) * cb); normal = normalize((abs(det) + 1e-12) * normal - g);
         }` : '#include <normal_fragment_maps>';
       s.fragmentShader = `varying vec4 vAux; varying vec3 vPos; varying float vMotif, vLum; uniform float uNuit;

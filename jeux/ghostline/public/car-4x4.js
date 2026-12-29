@@ -211,8 +211,8 @@
      o : { tas, mat, contour, trous: [[points] ou { pts, tunnel: [dx, dy, dz], c }], maille, jeu, bord, d (décalage), lignes (points forcés), doublure (matière du revers), sans } */
   function* panneau(A, F, carte, o) {
     if (LEGER) o = { ...o, contour: eclaircir(o.contour, .1), trous: [], lignes: [], maille: o.maille2 || .135, fin: o.fin2 || .4, jeu: 0, sansBord: 1, doublure: null };
-    const jeu = o.jeu ?? (Cars.net ? 0 : .0022), /* Cars.net : version téléphone, joints dessinés par la matière (car-leger.js) */ maille = o.maille || .05, trous = (o.trous || []).map(t => t.pts ? t : { pts: t });
-    const boucles = [preparer(o.contour, false, o.fin || .055, jeu), ...trous.map(t => preparer(t.pts, true, t.fin || o.fin || .03, t.pts.jeu ?? jeu))];
+    const jeu = o.jeu ?? (Cars.net ? 0 : .0032), /* Cars.net : version téléphone, joints dessinés par la matière (car-leger.js) */ maille = o.maille || .05, trous = (o.trous || []).map(t => t.pts ? t : { pts: t });
+    const boucles = [preparer(o.contour, false, o.fin || .055, jeu), ...trous.map(t => preparer(t.pts, true, t.fin || o.fin || .03, t.pts.jeu ?? Math.min(jeu, .0022)))];
     if (souffle()) yield; const pts = boucles.flat().map(p => [p[0], p[1]]), nb = pts.length, B = boucles[0];
     const x0 = min(...B.map(p => p[0])), x1 = max(...B.map(p => p[0])), y0 = min(...B.map(p => p[1])), y1 = max(...B.map(p => p[1])), marge = maille * .6;
     for (const l of o.lignes || []) for (const p of l) if (interieur(boucles, p[0], p[1]) && loin(boucles, p[0], p[1], .009)) pts.push(p);
@@ -362,7 +362,7 @@
     const bordCapot = suite(12, i => [mix(.74, boutCapot(LCAPOT), i / 11), LCAPOT]);
     // points forcés le long des plis et des congés, pour des reflets nets
     if (souffle()) yield; const seuil = a => a[2] > .3, fil = (n, f) => suite(n, f).filter(Boolean);
-    const plis = vers('flanc', [.851, .842, .824, .815].flatMap((y, k) => fil(90, i => pt(corps, 'cote', -1.95 + i * .0435 + k % 2 * .02, y))));
+    const plis = vers('flanc', [.851, .842, .824, .815].flatMap((y, k) => fil(90, i => pt(corps, 'cote', -1.95 + i * .0435, y))));
     const epaule = vers('flanc', [.7, .725, .745].flatMap((z, k) => fil(70, i => pt(corps, 'dessus', -1.9 + i * .053 + k % 2 * .026, z))));
     // congés des ailes : arête supérieure et raccords avec la caisse
     if (souffle()) yield; const conges = [1, -1].flatMap(s => vers('flanc', [.765, .785, .81, .838, .862, .884, .905].flatMap((z, k) => suite(24, i => pt(corps, 'dessus', s * (ESSIEU - .56 + i * .049 + k % 2 * .024), z)))));
@@ -491,8 +491,8 @@
     const P = pt(corps, 'face', ...OPTIQUE);
     projecteur(A, [P[0] - .025, P[1], P[2]], RPHARE * .86, { miroir: 1, anneau: 1, dir: [1, 0, .03] });
     if (souffle()) yield; T.add(orienter(tore(RPHARE * .97, .01, 34, 6).rotateX(PI / 2), [P[0] - .002, P[1], P[2]], [1, 0, .03]), { c: '#2b2d31', rough: .3, metal: .7 }, 1);
-    // barre lumineuse en travers du phare, comme un sourcil
-    A.phare.add(boite(.006, .012, RPHARE * 1.5, P[0] - .012, P[1] + .012, P[2]), {}, 1); T.add(boite(.01, .026, RPHARE * 1.62, P[0] - .018, P[1] + .012, P[2]), noir, 1);
+    // croisillon de protection en X, comme sur les phares de rallye
+    for (const a of [PI / 4, -PI / 4]) T.add(boite(.008, .009, RPHARE * 1.86, 0, 0, 0).rotateX(a).translate(P[0] - .004, P[1], P[2]), noir, 1);
     // clignotants sur l'aile et feux de position
     if (souffle()) yield; { const s = sur(corps, 'cote', 1.83, .965); T.add(orienter(Cars.round(.1, .014, .035, 0, 0, 0, .005), plus(s.p, s.n, .004), s.n, [1, 0, 0]), { c: '#ff8412', em: .45, rough: .25 }, 1); T.add(orienter(Cars.round(.115, .008, .05, 0, 0, 0, .003), s.p, s.n, [1, 0, 0]), noir, 1); }
     // calandre : fond, nid d'abeille, nom en relief
@@ -963,7 +963,7 @@
     d.body = d.body.map(([g, m, o]) => [max[m] && !(o && o.head) ? Garage.fondre(g, max[m]) : g, m, o]);
     if (toit) for (const k in d.ailerons) d.ailerons[k] = Garage.fondre(d.ailerons[k], toit); return d;
   }
-  Cars.hd = Cars.hd || {}; const FIN = { prop: 49000, paint: 14000, accent: 2300 }; Cars.hd.boue = () => svelte(Decor.fini(modele(false)), FIN, 11500);
+  Cars.hd = Cars.hd || {}; const FIN = { prop: 49000, paint: 18000, accent: 2300 }; Cars.hd.boue = () => svelte(Decor.fini(modele(false)), FIN, 11500);
   // La même chose, en rendant la main à la page : pièces en plusieurs tranches, simplification dans l'atelier (decor/kit.js)
   Cars.hd.boue.etapes = function* () {
     const d = yield* modele(false); if (!Decor.etat.souple) return svelte(d, FIN, 11500);

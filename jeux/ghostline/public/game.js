@@ -9,7 +9,7 @@
   const { sec, nombre } = Format, val = (t, d) => Format.valeur(track, t, d), signe = (d, n) => Format.signe(track, d, n);
   const de = n => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(n) ? 'd\'' : 'de ') + n;
   // Modules facultatifs : le jeu tourne aussi sans eux
-  const SON = typeof Son !== 'undefined' ? Son : null, CINE = typeof Cinema !== 'undefined' ? Cinema : null, GAR = typeof Garage !== 'undefined' ? Garage : null, AMIS = typeof Salon !== 'undefined' ? Salon : null, DEP = typeof Depart !== 'undefined' ? Depart : null, ECOLE = typeof Ecole !== 'undefined' ? Ecole : null, COUP = typeof Coups !== 'undefined' ? Coups : null, CHAP = typeof Chapeaux !== 'undefined' ? Chapeaux : null, SEC = typeof Secours !== 'undefined' ? Secours : null, LIGUE = typeof Ligue !== 'undefined' ? Ligue : null;
+  const SON = typeof Son !== 'undefined' ? Son : null, CINE = typeof Cinema !== 'undefined' ? Cinema : null, GAR = typeof Garage !== 'undefined' ? Garage : null, AMIS = typeof Salon !== 'undefined' ? Salon : null, DEP = typeof Depart !== 'undefined' ? Depart : null, ECOLE = typeof Ecole !== 'undefined' ? Ecole : null, COUP = typeof Coups !== 'undefined' ? Coups : null, CHAP = typeof Chapeaux !== 'undefined' ? Chapeaux : null, SEC = typeof Secours !== 'undefined' ? Secours : null, LIGUE = typeof Ligue !== 'undefined' ? Ligue : null, ENVIE = typeof Envie !== 'undefined' ? Envie : null;
   const son = (f, ...a) => { try { SON?.[f]?.(...a); } catch (e) { console.warn('son', e.message); } }, jouer = (nom, o) => son('jouer', nom, o);
 
   let world;
@@ -123,7 +123,7 @@
     for (const j of track.sauts || []) if (j.bosse) suite('bosses', j.s, j.s + j.len, 12); reperes.push(...(track.sauts || []).filter(j => !j.bosse).map(j => ({ type: 'saut', s0: j.s, s1: j.s + j.len, cote: j.plein ? 0 : Math.sign(j.off) })));
     for (const b of [...(track.objets || [])].filter(b => !b.saut).sort((a, b) => a.s - b.s)) { const r = suite('obstacle', b.s, b.s, 9); r.cote = Math.sign(track.voie[b.i] - b.off); }
     for (const q of track.tas || []) suite('tas', q.s, q.s, 9).cote = Math.sign((track.voie?.[q.i] ?? 0) - q.off) || 1; // de quel côté contourner
-    for (const z of track.zones || []) reperes.push({ type: z.type, s0: z.s, s1: z.s + z.len, cote: z.w > track.hw ? 0 : -Math.sign(z.off) }); reperes.sort((a, b) => a.s0 - b.s0);
+    for (const z of track.zones || []) reperes.push({ type: z.type, s0: z.s, s1: z.s + z.len, cote: z.w > track.hw ? 0 : -Math.sign(z.off) }); reperes.sort((a, b) => a.s0 - b.s0); ENVIE?.circuit(track, tournants);
   }
 
   /* ---------- ambiance ---------- */
@@ -248,7 +248,7 @@
     race = new Race.Session(track, act.map((p, i) => ({ id: p.id, name: p.name, color: o.salon ? o.salon.couleur : peinture(i), dot: o.salon ? o.salon.dot : PLACES[i], dev: dev[i], read() { return race?.salon ? document.hidden || acc > 1.5 ? [0, this.c.vf > 1 ? -.6 : 0, 0] /* page cachée, ou retard à rattraper : personne ne conduit, la voiture freine */ : phase === 'pause' ? [0, 0, 0] : lire(dev[i], this.c, i) : lire(dev[i], this.c, i); } })), riv.filter(x => x.reseau || ok(x.entry)), best && ok(best) ? Race.run(track, best) : null);
     race.salon = o.salon || null; COUP?.nouveau(track); if (race.salon) race.salon.lu = race.salon.t0; race.boss = best; race.pas = o.vite ? .5 : .9; race.wait = race.pas * 3 - DT; DEP?.debut(race, track, !!o.vite); res = replay = null; tPodium = tFin = 0; surPodium = false;
     for (const h of race.humans) { const e = track.base ? null : Scores.list(track.id, h.id)[0], m = Profil.medaille(h.id, track.id); h.rec0 = e && ok(e) ? e.id === best?.id ? race.ref : Race.run(track, e) : null; h.st = { proches: new Map(), froles: 0, volRec: Profil.lire(h.id).vol || 0, vol: 0, sauts: 0, boue: 0, envol: 0, air: false, chaine: 0, avantCh: 0, mot: 0, cumul: 0, drift: 0, combo: 0, vmax: 0, k: 0, debut: 0, secs: [], etats: [], tour: 0, tourA: 0, pos: 0, sp: [], but: m < 3 ? m + 1 : 3 }; }
-    for (const r of race.rivals) r.st = { sp: [] }; if (track.tas) contournants(); for (const h of race.humans) h.vise = lecon || essai ? null : repereDe(h); ECOLE?.debut(race, mission);
+    for (const r of race.rivals) r.st = { sp: [] }; if (track.tas) contournants(); for (const h of race.humans) h.vise = lecon || essai ? null : repereDe(h); ENVIE?.debut(race, track, o.salon ? null : mission); ECOLE?.debut(race, mission);
     document.activeElement?.blur?.(); Input.clear(); $('hud').hidden = false; monterVues(); world.clearFx(); snap = true; prevF = null; dernierCompte = 4;
     phase = 'course'; intro = null; Menu.fermer(); son('pause', false); son('musique', track.theme); if (!SON && REG.vol.musique && reveille) Music.set(true);
     if (o.intro && REG.intro && CINE?.intro && !calme()) { phase = 'intro'; intro = { t: 0 }; $('hud').hidden = true; Menu.aller('intro'); } else if (!o.vite) hudArrive();
@@ -317,7 +317,7 @@
     { const l = Pilotage.limite(c), g = Math.abs(c.slip) > .14 ? .16 + .2 * borne(Math.abs(c.slip), 0, 1) : l * .14; if (g > .05 && c.tick % 9 === 0 && c.vf > 9 && !c.air) frotter(g, race.humans.indexOf(h)); } // les pneus travaillent : on le sent dans la manette
     if (c.sol) st.boue += Math.abs(c.vf) * DT; if (track.sauts?.length) sauter(h, v); if (track.obs?.length) froler(h, v); if (track.tas && COUP) payer(h, v); if (track.points) chaine(h, v);
     if (c.pad && !st.pad) { jouer('turbo'); vibrer(.5, 200, race.humans.indexOf(h)); } st.pad = c.pad;
-    while (st.k < 3 && (c.done || c.s >= track.LR * (st.k + 1) / 3)) secteur(h, v);
+    while (st.k < 3 && (c.done || c.s >= track.LR * (st.k + 1) / 3)) secteur(h, v); ENVIE?.pas(h, v, track);
     if (track.laps > 1 && !c.done) { const n = Math.floor(Math.max(0, c.s) / track.L); if (n > st.tour) { const t = c.t - c.bonus, d = t - st.tourA; st.tour = n; st.tourA = t; const der = n === track.laps - 1; annoncer(v, der ? 'Dernier tour' : `Tour ${n + 1}`, track.points ? `${Format.pts(c.pts)} après ${pluriel(n, 'tour')}` : `Tour ${n} en ${sec(d)}`, der ? 'der' : ''); jouer(der ? 'dernierTour' : 'tour'); } }
     if (c.tick % 20 === 0 && race.all.length > 1) { const p = race.order(h).indexOf(h) + 1; if (st.pos && p < st.pos && c.t > 3) { if (st.mieux === p) { const o = race.order(h)[p]; annoncer(v, 'Dépassement', o ? esc(o.name) : '', 'dep'); jouer('depassement'); st.pos = p; } st.mieux = p; } else { st.pos = p; st.mieux = 0; } }
     // Mauvais sens
@@ -368,7 +368,7 @@
   function arrived(h) {
     if (!h.human) return; if (mission?.type === 'piste') return Editeur.arrivee(h, track, { t: h.res, b: h.bonus, r: h.rec.a, m: 1, ...(h.d ? { d: h.d } : {}) }, () => { world.fete(h.c.x, h.c.y); annoncer(views[0], 'Arrivée', val(h.res), 'fin'); jouer('arrivee'); });
     const old = Scores.list(track.id, h.id)[0], boss = Scores.best(track.id), e = { t: h.res, b: h.bonus, r: h.rec.a, m: 1, ...(h.d ? { d: h.d } : {}) }; // m : calculs identiques partout (Sim.fixer)
-    h.propre = h.c.hits === 0; if (h.st.k < 3) while (h.st.k < 3) secteur(h, null);
+    h.propre = h.c.hits === 0; if (h.st.k < 3) while (h.st.k < 3) secteur(h, null); ENVIE?.ligne(h, views[race.humans.indexOf(h)], track);
     h.valid = !track.base && (!!h.auto || (!track.points || h.c.pts > 0) && Race.verify(track, e)); h.seul = h.dev === 'tout' && Input.Tactile.o.actif && !h.auto && !Mobile.merite(h.c); if (h.seul) { h.valid = false; Mobile.dire('Temps non classé : la voiture t\'a trop attendu. Dirige avec le pouce pour entrer au classement.', 7000); } else if (!h.valid && h.c.t >= track.max) Mobile.dire(`Temps non classé : la course a duré plus de ${Math.round(track.max / 60)} minutes.`, 7000); h.old = old && old.t; h.beat = !boss || h.res < boss.t; h.trone = !!boss && h.valid && h.beat && boss.who !== h.id;
     world.fete(h.c.x, h.c.y); acclamer('arrivee', h.c, 1.3); h.ligue = h.valid && LIGUE ? LIGUE.arrivee(track.id, h.id, e) : null; h.add = h.valid ? Scores.add(track.id, h.id, e) : { rank: 0, saved: true }; h.recordPerso = h.valid && (!old || h.res < old.t);
     const v = views[race.humans.indexOf(h)]; if (v) { v.ann.length = 0; v.annT = 0; annoncer(v, track.points && h.c.s < track.LR ? 'Temps écoulé' : 'Arrivée', val(h.res), 'fin'); } jouer('arrivee'); if (h.recordPerso) jouer('record'); if (h.trone) jouer('feuArtifice'); vibrer(.8, 400, race.humans.indexOf(h));
@@ -394,10 +394,11 @@
       if (mission?.type === 'defi') { const ok = !h.seul && !h.abandon && Profil.reussi(mission.defi, { t: h.res, bonus: h.bonus, propre: h.propre }), x = ok ? Profil.validerDefi(h.id, mission.defi.jour) : 0; defi = { ok, xp: x }; if (x) plus = ['Défi du jour', x]; }
       const duel = mission?.type === 'carriere' ? res.duel = Carriere.finir(h.id, mission, place === 1 && !h.abandon, !h.seul) : null; if (duel?.plus) plus = duel.plus; // carrière : avant Profil.course, qui compte alors les succès
       { const x = !coupe && mission?.prime?.(h); if (x) plus = plus ? [plus[0] + ' et ' + x[0].toLowerCase(), plus[1] + x[1]] : x; } if (h.d === 2) plus = plus ? [plus[0] + ' et départ parfait', plus[1] + 40] : ['Départ parfait', 40];
-      const p = Profil.course(h.id, { circuit: f, t: h.seul || h.abandon ? track.points ? Sim.cleDe(0) : 1e9 : h.res /* sans médaille */, propre: h.propre, drift: h.st.drift, combo: h.st.combo, vmax: h.st.vmax, tas: h.st.tas?.n || 0, tasPlein: h.st.tas?.centre || 0, tasGain: h.st.tas ? COUP.bilan(h.st).gain : 0, abandon: !!h.abandon, rivaux: h.abandon ? 0 : reels.length - 1, place, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, boue: h.st.boue, chaine: Math.round(h.st.chaine), avance: !track.points && place === 1 && suivant?.t ? suivant.t - h.res : 0, bossBattu: h.trone, record: h.recordPerso, secteurs: h.valid ? h.st.secs : [] /* un tour refusé ne pose pas de record */, pilotes: hs.length, temps: h.c.t, plus });
-      res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res || 1e9, seul: h.seul, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, chaine: h.st.chaine, tas: track.tas ? COUP?.bilan(h.st) : null, place, sur: reels.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi, ligue: h.ligue }); if (duel) p.deblocages.unshift(...duel.gains);
+      const extras = ENVIE?.arrivee(h, { f, place, sur: reels.length });
+      const p = Profil.course(h.id, { extras, suite: h.st.vg?.max || 0, circuit: f, t: h.seul || h.abandon ? track.points ? Sim.cleDe(0) : 1e9 : h.res /* sans médaille */, propre: h.propre, drift: h.st.drift, combo: h.st.combo, vmax: h.st.vmax, tas: h.st.tas?.n || 0, tasPlein: h.st.tas?.centre || 0, tasGain: h.st.tas ? COUP.bilan(h.st).gain : 0, abandon: !!h.abandon, rivaux: h.abandon ? 0 : reels.length - 1, place, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, boue: h.st.boue, chaine: Math.round(h.st.chaine), avance: !track.points && place === 1 && suivant?.t ? suivant.t - h.res : 0, bossBattu: h.trone, record: h.recordPerso, secteurs: h.valid ? h.st.secs : [] /* un tour refusé ne pose pas de record */, pilotes: hs.length, temps: h.c.t, plus });
+      res.joueurs.push({ h, id: h.id, nom: h.name, c: h.dot, t: h.res || 1e9, seul: h.seul, bonus: h.bonus, vol: h.st.vol, sauts: h.st.sauts, froles: h.st.froles, chaine: h.st.chaine, tas: track.tas ? COUP?.bilan(h.st) : null, place, sur: reels.length, devant, old: h.old, record: h.recordPerso, beat: h.beat, trone: h.trone, rang: p.rang, add: h.add, secs: h.st.secs, etats: h.st.etats, propre: h.propre, p, manche, defi, ligue: h.ligue, envie: ENVIE?.analyser(h, f, track) }); if (duel) p.deblocages.unshift(...duel.gains);
     }
-    compterEssais(hs);
+    compterEssais(hs); if (ENVIE && hs.length > 1) { res.soiree = ENVIE.manche(res.joueurs); res.mentions = ENVIE.mentions([...res.joueurs].sort((a, b) => a.t - b.t).map(j => ({ nom: j.nom, m: ENVIE.mesures(j.h) }))); }
     if (!mission && hs.length === 1 && hs[0].valid) propose = Profil.ajuster(hs[0].id, f, hs[0].res, rows.filter(x => x.tag === 'niveau').map(x => x.t)); res.propose = propose;
     if (!coupe && race.boss == null) res.premier = true;
     const R = race; phase = 'fin'; tFin = 0; setTimeout(() => versPodium(R), 1300);
@@ -411,7 +412,7 @@
   function elanFin(dt) { if (phase !== 'fin' || !race || race.salon) return 1; tFin += dt; if (calme()) return 1; const u = tFin < .22 ? borne(tFin / .22, 0, 1) : borne((1.75 - tFin) / .75, 0, 1); return 1 - .62 * u * u * (3 - 2 * u); }
   function pause() { if (phase !== 'course' || !race || race.over && !race.salon) return; phase = 'pause'; Input.clear(); son('pause', true); commandes(false); tourner(); Menu.aller('pause'); }
   function reprendre() { if (phase !== 'pause') return; phase = 'course'; if (!race?.salon) acc = 0; son('pause', false); Menu.fermer(); Input.clear(); commandes(); tourner(); if (tactile && race?.wait <= 0) Mobile.reprise(); }
-  function quitter() { if (race || replay || phase === 'labo') Passage.volet({ sens: -1 }); DEP?.fin(); ECOLE?.fermer(); race = replay = null; if (track.base) track = track.base; views = []; $('vhs').innerHTML = ''; $('hud').hidden = true; phase = 'menu'; commandes(false); tourner(); son('pause', false); son('musique', 'menu'); world.clearFx(); layout(); snap = true; prevF = null; }
+  function quitter() { ENVIE?.quitter(race); if (race || replay || phase === 'labo') Passage.volet({ sens: -1 }); DEP?.fin(); ECOLE?.fermer(); race = replay = null; if (track.base) track = track.base; views = []; $('vhs').innerHTML = ''; $('hud').hidden = true; phase = 'menu'; commandes(false); tourner(); son('pause', false); son('musique', 'menu'); world.clearFx(); layout(); snap = true; prevF = null; }
   // Fin d'une manche entre amis : la caméra tourne autour du vainqueur, le salon affiche les résultats
   function finSalon() { if (!race?.salon) return; if (phase !== 'fin' || !surPodium) { const g = AMIS.vainqueur(race).c; if (race.salon.regarde || !glisser(900, g)) Passage.volet(); } phase = 'fin'; commandes(false); Input.clear(); son('pause', false); surPodium = true; tPodium = 0; layout(); }
   function openGrid() { quitter(); mission = null; bande = { cle: '', L: [], pris: null }; keep(); Scores.sync(track.id); picked ||= deBase(); Menu.aller('salon'); }
@@ -638,7 +639,7 @@
     }
     else if (race && parVue()) { const regle = Menu.plateau === 'camera', c = regle && views.length < 2 ? Menu.cadre() : [0, 0]; views.forEach((v, i) => world.camera(camMode, v.f, phase === 'pause' && !race.salon && !regle ? 0 : dt, snap, c[0], c[1], i)); }
     else world.camera(camMode, f, dt, snap, inset, low, 0);
-    snap = false; CHAP?.fin(); world.flush(); { const r = world.render(), vue = r !== false; if (vue) peser(t0); if (vue) { rates = 0; Passage.image(); } SEC?.image(vue, r === true); } AMIS?.image(world); if (frame % 2 && (phase === 'course' || phase === 'labo' || phase === 'pause')) drawMap(dots);
+    snap = false; CHAP?.fin(); world.flush(); { const r = world.render(), vue = r !== false; if (vue) peser(t0); if (vue) { rates = 0; Passage.image(); } SEC?.image(vue, r === true); } AMIS?.image(world); if (frame % 2 && (phase === 'course' || phase === 'labo' || phase === 'pause')) { const q = race && ENVIE?.point(race.humans[0]); if (q) dots.push(q); drawMap(dots); }
     image(dt, sons, f, camMode === 'capot' && race); if (now - saved > 8000 && !(race && !race.over)) { saved = now; pack(); } if (phase === 'menu' && frame % 15 === 0 && !AMIS?.actif()) { if (Menu.ecran === 'salon' && picked?.has('niveau') && bande.L.length < 3) adversaires(1); else apprendreFiches(); } // en salon, aucun calcul qui fige : le départ est commun
   }
   /* Menus : d'un plan à l'autre, la caméra glisse si elle tourne autour de la même voiture, sinon les deux images se fondent. */
@@ -698,6 +699,7 @@
   }
 
   /* ---------- démarrage ---------- */
+  ENVIE?.brancher({ REG, jouer, annoncer, ecart: d => signe(d), get track() { return track; } });
   COUP?.init({ world, son }); CHAP?.init({ world });
   DEP?.init({ world, jouer, store, calme, vibrer(f, ms, i, doux) { vibrer(f, ms, i); if (REG.vib && tactile && !doux) navigator.vibrate?.(ms); } });
   Menu.init({

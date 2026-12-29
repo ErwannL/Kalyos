@@ -808,6 +808,7 @@
       const j = (r() * (k + 1)) | 0;
       [ronds[k], ronds[j]] = [ronds[j], ronds[k]];
     }
+    pins.length = Math.min(pins.length, 1040); // après le tirage : le reste du décor garde sa place
     ctx.detail(ctx.many(bosquet(r, true), matBois, pins));
     ctx.detail(ctx.many(bosquet(r, false), matBois, ronds));
   }
@@ -1098,6 +1099,156 @@
       ],
       [pale, '#ffffff', { rough: 0.35, tour }],
       [boule(0.35, 0.35, 0.35, 0, H + 2, -3, 8, 6), '#ff2010', { em: 3 }]
+    ]);
+  }
+  // Éolienne vue de près : tronçons boulonnés, porte, escalier, transformateur, massif de béton
+  function eolienneProche() {
+    const H = 74,
+      rayon = y => 2.3 - (1.05 * y) / (H - 1),
+      brides = [18, 36.5, 55],
+      sale = [];
+    // coulures de graisse sous la nacelle et poussière au pied, en facettes très fines
+    for (let k = 0; k < 9; k++) {
+      const a = k * 0.71 + 0.3,
+        y = k % 3 ? H - 9 - (k % 4) * 3 : 5.5,
+        h = 5 + (k % 5) * 1.6,
+        rr = rayon(y + h / 2) + 0.012;
+      sale.push(new THREE.CylinderGeometry(rayon(y + h) + 0.012, rayon(y) + 0.012, h, 2, 1, true, a, 0.1 + (k % 3) * 0.05).translate(0, y + h / 2, 0));
+      if (!rr) sale.pop();
+    }
+    const marches = [];
+    for (let k = 0; k < 8; k++) marches.push(bloc(0.3, 0.05, 1.1, 5 - k * 0.32, 0.42 + k * 0.2, 0));
+    const plus = fondre([
+      [mat(4.6, 4.2, 0.5, 0, -0.1, 0, 20), '#b4b0a6', { rough: 0.95 }],
+      [Array.from({ length: 20 }, (_, k) => mat(0.05, 0.05, 0.12, Math.cos((k / 20) * TAU) * 2.62, 0.4, Math.sin((k / 20) * TAU) * 2.62, 5)), '#7c858c', { metal: 0.6, rough: 0.4 }],
+      [mat(2.75, 2.75, 0.14, 0, 0.36, 0, 24), '#c9ced2', { metal: 0.3, rough: 0.45 }],
+      [brides.map(y => mat(rayon(y) + 0.07, rayon(y) + 0.07, 0.16, 0, y, 0, 20)), '#c3cad0', { rough: 0.5 }],
+      [brides.map(y => mat(rayon(y) + 0.03, rayon(y) + 0.03, 0.05, 0, y - 0.09, 0, 20)), '#6d777f', { rough: 0.7 }],
+      [sale, '#c4c5be', { rough: 0.6 }],
+      [bloc(0.12, 2.3, 1.1, 2.28, 3.1, 0), '#8d99a2', { rough: 0.4 }],
+      [bloc(0.2, 2.5, 1.32, 2.2, 3.12, 0), '#dfe4e7', { rough: 0.4 }],
+      [[bloc(0.03, 0.35, 0.6, 2.36, 3.7, 0), ...[2.4, 2.5, 2.6].map(y => bloc(0.03, 0.05, 0.7, 2.36, y, 0))], '#39434b'],
+      [[bloc(1, 0.08, 1.5, 2.75, 1.95, 0), ...marches], '#8b949b', { metal: 0.5, rough: 0.5 }],
+      [[0.62, -0.62].flatMap(z => [barre([5, 1.35, z], [3.1, 2.95, z], 0.03, 5), barre([3.1, 2.95, z], [2.4, 2.95, z], 0.03, 5), barre([5, 0.4, z], [5, 1.35, z], 0.03, 5), barre([3.1, 1.9, z], [3.1, 2.95, z], 0.03, 5)]), '#ffd200', { rough: 0.5 }],
+      [bloc(2, 2, 1.6, 1.6, 0.95, 5), '#5d7f6a', { rough: 0.6 }],
+      [bloc(2.2, 0.16, 1.8, 1.6, 2, 5), '#48655a', { rough: 0.6 }],
+      [[1.1, 2.1].map(x => bloc(0.8, 1.5, 0.05, x, 0.95, 4.18)), '#4f6f5e', { rough: 0.6 }],
+      [bloc(0.3, 0.3, 0.02, 1.1, 1.3, 4.14), '#ffd200'],
+      [bloc(2.6, 0.3, 2.2, 1.6, -0.05, 5), '#a9a59b', { rough: 0.95 }]
+    ]);
+    return joindre([eolienne(), plus]);
+  }
+  // Réunit deux modèles de fondre() en un seul (un seul appel de dessin)
+  function joindre(L) {
+    const g = new THREE.BufferGeometry(),
+      I = [];
+    let base = 0;
+    for (const q of L) {
+      for (const i of q.index.array) I.push(i + base);
+      base += q.attributes.position.count;
+    }
+    for (const n of ['position', 'normal', 'color', 'aux', 'lim']) {
+      const k = L[0].attributes[n].itemSize,
+        A = new Float32Array(base * k);
+      let e = 0;
+      for (const q of L) {
+        A.set(q.attributes[n].array, e);
+        e += q.attributes[n].array.length;
+      }
+      g.setAttribute(n, new THREE.BufferAttribute(A, k));
+    }
+    g.setIndex(I);
+    return g;
+  }
+  // Maison du village au bord de la piste : chaînes d'angle, tuiles en rangs, fenêtres à carreaux, gouttières, jardinières
+  function maisonProche() {
+    const F = 3.7,
+      pierre = [],
+      pierre2 = [],
+      tuile = [],
+      tuile2 = [],
+      cadre = [],
+      vitre = [],
+      volet = [],
+      lame = [],
+      fleur = [],
+      feuille = [],
+      bac = [],
+      zinc = [];
+    const fenetre = (x, y, s) => {
+      const z = s * F;
+      vitre.push(bloc(1, 1.3, 0.04, x, y, z + s * 0.01));
+      cadre.push(bloc(1.2, 0.12, 0.12, x, y + 0.7, z + s * 0.05), bloc(1.2, 0.12, 0.22, x, y - 0.7, z + s * 0.09));
+      for (const a of [-0.54, 0, 0.54]) cadre.push(bloc(a ? 0.12 : 0.06, 1.3, 0.1, x + a, y, z + s * 0.05));
+      for (const b of [-0.2, 0.22]) cadre.push(bloc(1, 0.045, 0.08, x, y + b, z + s * 0.04));
+      for (const a of [-0.9, 0.9]) {
+        volet.push(bloc(0.56, 1.42, 0.07, x + a, y, z + s * 0.06));
+        for (let k = 0; k < 4; k++) lame.push(new THREE.PlaneGeometry(0.44, 0.1).rotateY(s > 0 ? 0 : PI).translate(x + a, y - 0.48 + k * 0.32, z + s * 0.1));
+      }
+      if (y > 3) {
+        bac.push(bloc(1.15, 0.2, 0.28, x, y - 0.86, z + s * 0.26));
+        for (let k = 0; k < 4; k++) {
+          feuille.push(new THREE.OctahedronGeometry(0.17, 0).translate(x - 0.42 + k * 0.28, y - 0.7, z + s * 0.27));
+          fleur.push(new THREE.OctahedronGeometry(0.1, 0).translate(x - 0.44 + k * 0.29, y - 0.58 + (k % 2) * 0.06, z + s * (0.3 + (k % 3) * 0.04)));
+        }
+      }
+    };
+    for (const s of [1, -1])
+      for (const x of [-3.4, 0, 3.4])
+        for (const y of [1.7, 4.4]) if (y > 2 || x) fenetre(x, y, s);
+    for (const a of [1, -1])
+      for (const b of [1, -1])
+        for (let k = 0; k < 8; k++) (k % 3 ? pierre : pierre2).push(bloc(k % 2 ? 0.62 : 0.4, 0.66, k % 2 ? 0.4 : 0.62, a * (5.04 - (k % 2 ? 0.31 : 0.2)), 0.62 + k * 0.7, b * (3.74 - (k % 2 ? 0.2 : 0.31))));
+    pierre.push(bloc(10.12, 1.6, 7.52, 0, -0.45, 0));
+    // toit : 11 rangs de tuiles qui se recouvrent
+    for (const s of [1, -1])
+      for (let k = 0; k < 11; k++) {
+        const t = (k + 0.5) / 11,
+          z = 4.12 * (1 - t),
+          y = 5.72 + 3.98 * t;
+        (k % 4 === 1 ? tuile2 : tuile).push(new THREE.BoxGeometry(11.2, 0.13, 0.62).rotateX(s * 0.69).translate(0, y + 0.1, s * z));
+      }
+    for (let k = 0; k < 9; k++) tuile2.push(new THREE.CylinderGeometry(0.17, 0.17, 1.28, 5, 1, true).rotateZ(PI / 2).translate(-5 + k * 1.25, 9.85 + (k % 2) * 0.015, 0));
+    for (const s of [1, -1]) {
+      zinc.push(new THREE.CylinderGeometry(0.11, 0.11, 11.3, 7).rotateZ(PI / 2).translate(0, 5.58, s * 4.28), barre([5.1, 5.5, s * 4.25], [5.14, 5.0, s * 3.86], 0.06, 6), barre([5.14, 5.0, s * 3.86], [5.14, 0, s * 3.86], 0.06, 6));
+    }
+    for (const x of [1, -1])
+      for (const [y, z] of [
+        [4.4, 0],
+        [1.7, 1.6]
+      ]) {
+        vitre.push(bloc(0.06, 1.2, 1, x * 5.01, y, z));
+        cadre.push(...[-0.55, 0.55].map(a => bloc(0.14, 1.3, 0.1, x * 5.05, y, z + a)), ...[-0.65, 0, 0.65].map(b => bloc(0.14, b ? 0.12 : 0.05, 1.2, x * 5.05, y + b, z)));
+      }
+    const pignon = plaque(
+      [
+        [-3.7, 0],
+        [3.7, 0],
+        [0, 3.6]
+      ],
+      9.98
+    )
+      .rotateY(PI / 2)
+      .translate(0, 6, 0);
+    return fondre([
+      [[bloc(10, 7.6, 7.4, 0, 2.2, 0), pignon], '#ffffff', { tint: 1, rough: 0.92 }],
+      [pierre, '#a79c8a', { rough: 0.95 }],
+      [pierre2, '#8f8676', { rough: 0.95 }],
+      [tuile, '#a5482b', { rough: 0.85 }],
+      [tuile2, '#8c3a22', { rough: 0.85 }],
+      [vitre, '#22343f', { rough: 0.1, metal: 0.4 }],
+      [cadre, '#efe9db', { rough: 0.7 }],
+      [volet, '#3f7a63', { rough: 0.7 }],
+      [lame, '#2f6250', { rough: 0.7 }],
+      [bac, '#7a4a2c', { rough: 0.9 }],
+      [feuille, '#3f7a2c', { rough: 1 }],
+      [fleur, '#e2324a', { rough: 0.8 }],
+      [zinc, '#87919a', { metal: 0.5, rough: 0.45 }],
+      [[bloc(1, 2.6, 1, 2.6, 9.2, 1.3), bloc(1.2, 0.18, 1.2, 2.6, 10.6, 1.3)], '#9b6a50', { rough: 0.95 }],
+      [[2.35, 2.85].map(x => mat(0.13, 0.11, 0.45, x, 10.65, 1.3, 8)), '#b5623c'],
+      [[1, -1].flatMap(s => [bloc(1.5, 2.55, 0.1, 0, 1.25, s * 3.73), bloc(2.2, 0.15, 1.2, 0, 2.75, s * 4.2)]), '#6a3d22', { rough: 0.8 }],
+      [[1, -1].flatMap(s => [-0.32, 0.32].flatMap(x => [bloc(0.48, 0.8, 0.05, x, 0.75, s * 3.8), bloc(0.48, 0.95, 0.05, x, 1.75, s * 3.8)])), '#83502f', { rough: 0.7 }],
+      [[1, -1].map(s => bloc(2, 0.24, 1, 0, 0.02, s * 4.2)), '#b9b1a1', { rough: 0.95 }]
     ]);
   }
   function campagne(ctx, P, cx, cy) {
@@ -2759,7 +2910,11 @@
         larg = 5;
       L.push(
         [[bloc(larg, 0.5, Z * 2 + 4, 0, y - 0.35, 0)], COUL.beton, { rough: 0.9 }],
-        [bloc(larg - 0.3, 0.1, Z * 2 + 4, 0, y - 0.06, 0), '#b98a58', { rough: 0.9 }]
+        [bloc(larg - 0.3, 0.1, Z * 2 + 4, 0, y - 0.06, 0), '#b98a58', { rough: 0.9 }],
+        [[1, -1].map(x => bloc(0.36, 0.5, Z * 2 - 4.6, x * 1.75, y - 0.8, 0)), '#8f9298', { rough: 0.5, metal: 0.4 }],
+        [Array.from({ length: 12 }, (_, k) => bloc(larg - 0.5, 0.26, 0.16, 0, y - 0.7, (k - 5.5) * ((Z * 2 - 5) / 12))), '#a5a8ac', { rough: 0.5, metal: 0.4 }],
+        [[-0.55, 0.5].map(x => barre([x, y - 0.72, -Z + 2.4], [x, y - 0.72, Z - 2.4], 0.07, 6)), '#6d757c', { metal: 0.4, rough: 0.5 }],
+        [Array.from({ length: 6 }, (_, k) => bloc(0.9, 0.06, 0.22, 0, y - 0.88, (k - 2.5) * ((Z * 2 - 6) / 6))), '#fff1d0', { em: 1.6 }]
       );
       for (const x of [1, -1]) {
         L.push(
@@ -2809,7 +2964,25 @@
             COUL.blanc,
             { rough: 0.5 }
           ],
-          [[1, -1].map(a => bloc(0.08, y - 0.8, 3.8, a * 2.8, y / 2, s * Z)), '#5f8296', { rough: 0.08, metal: 0.5 }]
+          ...['#3f6076', '#4f7489', '#6b93a6', '#34505f'].map((c, m) => [
+            [1, -1].flatMap(a => {
+              const V = [];
+              for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) if ((i * 3 + j * 5 + (a > 0 ? 2 : 0) + (s > 0 ? 1 : 0)) % 4 === m) V.push(bloc(0.06, 1.22, 1.2, a * 2.8, 0.95 + j * 1.32, s * Z + (i - 1) * 1.27));
+              return V;
+            }),
+            c,
+            { rough: 0.08, metal: 0.45 }
+          ]),
+          [
+            [1, -1].flatMap(a => [
+              ...[-0.64, 0.64].map(z => bloc(0.16, y - 0.6, 0.09, a * 2.8, y / 2, s * Z + z)),
+              ...[0, 1, 2, 3, 4, 5].map(j => bloc(0.18, j % 2 ? 0.09 : 0.14, 3.8, a * 2.8, 0.29 + j * 1.32, s * Z))
+            ]),
+            '#dfe5e8',
+            { rough: 0.4, metal: 0.3 }
+          ],
+          [bloc(6.3, 0.5, 4.9, 0, 0, s * Z), '#9d998f', { rough: 0.95 }],
+          [[1, -1].map(a => barre([a * 0.3 - 2.4, 1.2, s * (Z + a * 0.1)], [a * 0.3 + 2, y / 2 + 1.2, s * (Z + a * 0.1)], 0.04, 6)), COUL.gris, { metal: 0.5, rough: 0.4 }]
         );
         for (let v = 0; v < 2; v++)
           for (let k = 0; k < 11; k++)
@@ -2919,7 +3092,11 @@
         [arc(0.12, 0.7, 0), '#5a6470', { metal: 0.4, rough: 0.4 }],
         [[1, -1].map(s => bande(1.55, 3.05, HW + 1.24, s)), '#181d24', { rough: 0.4 }],
         [[1, -1].flatMap(s => [bande(1.4, 1.5, HW + 1.2, s), bande(3.1, 3.2, HW + 1.2, s)]), '#ffffff', { em: 1.7 }],
-        [[-2.4, 2.4].map(z => bloc(3.2, 0.1, 0.4, 0, 7.72, z)), '#fff1d0', { em: 2.6 }]
+        [[-2.4, 2.4].map(z => bloc(3.2, 0.1, 0.4, 0, 7.72, z)), '#fff1d0', { em: 2.6 }],
+        [[-2.4, 2.4].map(z => bloc(3.4, 0.08, 0.6, 0, 7.8, z)), '#aab2b8', { metal: 0.5, rough: 0.4 }],
+        [[1, -1].flatMap(s => [bloc(4.02, 0.07, 0.4, 0, 4.1, s * (HW + 1.12)), bloc(4.02, 0.12, 0.05, 0, 4.18, s * (HW + 0.94))]), '#8d969e', { metal: 0.5, rough: 0.5 }],
+        [[1, -1].flatMap(s => [1.1, 1.22].map(e => bloc(4.02, 0.06, 0.06, 0, 4.17, s * (HW + e)))), '#c2571f', { rough: 0.6 }],
+        [[1, -1].map(s => bloc(0.05, 1.2, 0.06, 1, 3.65, s * (HW + 1.26))), '#1c2229', { rough: 0.7 }]
       ]);
     });
   const portailTunnel = HW =>
@@ -3192,7 +3369,15 @@
           '#fff7e0',
           { em: 0.2 }
         ],
-        [bloc(0.12, 2.8, 1.7, -10.96, 1.4, 0), '#5b3a22']
+        [bloc(0.12, 2.8, 1.7, -10.96, 1.4, 0), '#5b3a22'],
+        // contreforts, soubassement, chaînes d'angle, abat-son, aiguilles de l'horloge, meneaux, ardoises en rangs
+        [[...[1, -1].flatMap(s => [-6, -2, 2, 6].flatMap(x => [bloc(0.7, 3.4, 0.9, x, 1.6, s * 4), bloc(0.55, 1.8, 0.5, x, 4.1, s * 3.85)])), bloc(14.3, 1.1, 7.7, 0, 0.3, 0), bloc(5, 1.4, 5, -8.6, 0.4, 0)], '#b3a894', { rough: 0.95 }],
+        [[...[1, -1].flatMap(a => [1, -1].flatMap(b => Array.from({ length: 24 }, (_, k) => bloc(k % 2 ? 0.7 : 0.45, 0.5, k % 2 ? 0.45 : 0.7, -8.6 + a * (2.35 - (k % 2 ? 0.35 : 0.22)), 1.5 + k * 0.6, b * (2.35 - (k % 2 ? 0.22 : 0.35)))))), ...[5.6, 10.4, 15.7].map(y => bloc(4.95, 0.28, 4.95, -8.6, y, 0))], '#cbbfa8', { rough: 0.95 }],
+        [[1, -1].map(s => bloc(1.5, 2, 0.06, -8.6, 8.4, s * 2.33)), '#2a2622', { rough: 1 }],
+        [[1, -1].flatMap(s => Array.from({ length: 6 }, (_, k) => new THREE.BoxGeometry(1.5, 0.06, 0.3).rotateX(s * 0.6).translate(-8.6, 7.6 + k * 0.32, s * 2.38))), '#7a6248', { rough: 0.9 }],
+        [[1, -1].flatMap(s => [bloc(0.09, 0.8, 0.04, -8.6, 12.95, s * 2.45), new THREE.BoxGeometry(0.6, 0.08, 0.04).rotateZ(0.5).translate(-8.6 + s * 0.24, 12.72, s * 2.45), ...Array.from({ length: 12 }, (_, k) => bloc(0.07, 0.07, 0.04, -8.6 + Math.cos((k / 12) * TAU) * 0.92, 12.6 + Math.sin((k / 12) * TAU) * 0.92, s * 2.44))]), '#1d2126'],
+        [[1, -1].flatMap(s => [-4, 0, 4].flatMap(x => [bloc(0.08, 2.8, 0.1, x, 4, s * 3.8), ...[-0.7, 0, 0.7].map(b => bloc(1, 0.06, 0.1, x, 4 + b, s * 3.8)), bloc(1.4, 0.2, 0.3, x, 2.5, s * 3.8), ...[-0.58, 0.58].map(a => bloc(0.18, 3, 0.2, x + a, 4, s * 3.78)), bloc(1.4, 0.22, 0.24, x, 5.5, s * 3.8)])), '#ded3bd', { rough: 0.9 }],
+        [[1, -1].flatMap(s => Array.from({ length: 13 }, (_, k) => new THREE.BoxGeometry(14.9, 0.09, 0.5).rotateX(s * 0.8).translate(0, 7.12 + k * 0.365, s * (3.87 - k * 0.294)))), '#3f4958', { rough: 0.5 }]
       ])
     );
   const fontaine = () =>
@@ -3740,6 +3925,46 @@
           { rough: 0.5 }
         ]
       );
+      const planches = [],
+        nervures = [],
+        blanc = [],
+        verre = [];
+      for (let k = 0; k <= 26; k++) {
+        const x = -8 + (k * 16) / 26;
+        if (Math.abs(x) > 2.3) planches.push(bloc(0.07, 5.9, 0.07, x, 2.9, -8.98));
+        planches.push(bloc(0.07, 5.9, 0.07, x, 2.9, -19.02));
+      }
+      for (let k = 0; k <= 16; k++) for (const x of [-8.03, 8.03]) planches.push(bloc(0.07, k % 16 ? 6 + 4.4 * (1 - Math.abs(k - 8) / 8) : 6, 0.07, x, (k % 16 ? 6 + 4.4 * (1 - Math.abs(k - 8) / 8) : 6) / 2, -19 + (k * 10) / 16));
+      for (let k = 0; k <= 20; k++)
+        for (const s of [1, -1]) {
+          const x = -8.45 + k * 0.845;
+          nervures.push(new THREE.BoxGeometry(0.07, 0.1, 3.6).rotateX(s * 1.1).translate(x, 7.68, -14 + s * 4.48), new THREE.BoxGeometry(0.07, 0.1, 3.9).rotateX(s * 0.44).translate(x, 10.14, -14 + s * 1.8));
+        }
+      for (const x of [-5.6, 5.6]) {
+        verre.push(bloc(1.3, 1.3, 0.06, x, 3, -8.96));
+        blanc.push(...[-0.7, 0.7].map(a => bloc(0.14, 1.54, 0.12, x + a, 3, -8.92)), ...[-0.7, 0, 0.7].map(b => bloc(1.4, b ? 0.14 : 0.07, 0.12, x, 3 + b, -8.92)), bloc(0.07, 1.3, 0.1, x, 3, -8.92));
+      }
+      for (const x of [-8.02, 8.02]) for (const z of [-9.02, -18.98]) blanc.push(bloc(0.26, 5.9, 0.26, x, 2.9, z));
+      for (const x of [-8.06, 8.06]) {
+        verre.push(bloc(0.06, 1.5, 1.6, x, 7.6, -14));
+        blanc.push(...[-0.85, 0.85].map(a => bloc(0.12, 1.8, 0.14, x, 7.6, -14 + a)), ...[-0.85, 0.85].map(b => bloc(0.12, 0.14, 1.8, x, 7.6 + b, -14)));
+      }
+      L.push(
+        [planches, '#96260f', { rough: 0.85 }],
+        [nervures, '#737b84', { rough: 0.45, metal: 0.3 }],
+        [verre, '#22303a', { rough: 0.15, metal: 0.3 }],
+        [blanc, '#f4f1e8', { rough: 0.7 }],
+        [[bloc(16.3, 0.7, 10.3, 0, 0.1, -14)], '#a39c8d', { rough: 0.95 }],
+        [[-4, 4].map(x => mat(0.5, 0.42, 0.8, x, 11.1, -14, 10)), '#aab2b8', { metal: 0.5, rough: 0.4 }],
+        [[-4, 4].map(x => mat(0.02, 0.62, 0.45, x, 11.9, -14, 10)), '#8f99a1', { metal: 0.5, rough: 0.4 }],
+        // échelles des silos et goulotte
+        [[
+          ...[[12, 13], [17, 10.5]].flatMap(([x, h]) => [barre([x - 0.25, 0, -13.55], [x - 0.25, h, -13.55], 0.035, 5), barre([x + 0.25, 0, -13.55], [x + 0.25, h, -13.55], 0.035, 5), ...Array.from({ length: Math.floor(h / 0.5) }, (_, k) => bloc(0.5, 0.04, 0.04, x, 0.4 + k * 0.5, -13.55))]),
+          barre([12, 14.6, -16], [17, 12.1, -16], 0.16, 8),
+          barre([12, 14.6, -16], [8.6, 10.2, -15], 0.16, 8)
+        ], '#9aa4ab', { metal: 0.5, rough: 0.45 }],
+        [[mat(2.7, 2.7, 0.5, 12, -0.2, -16, 20), mat(2.7, 2.7, 0.5, 17, -0.2, -16, 20)], '#b4b0a6', { rough: 0.95 }]
+      );
       for (const [x, h] of [
         [12, 13],
         [17, 10.5]
@@ -3747,7 +3972,7 @@
         L.push(
           [mat(2.3, 2.3, h, x, 0, -16, 20), '#d3d8dc', { metal: 0.5, rough: 0.35 }],
           [boule(2.3, 1.7, 2.3, x, h, -16, 20, 10), '#aab2b8', { metal: 0.5, rough: 0.3 }],
-          [[2, 4, 6, 8, 10].filter(y => y < h).map(y => mat(2.35, 2.35, 0.12, x, y, -16, 20)), '#8f99a1', { metal: 0.5 }]
+          [Array.from({ length: Math.floor(h / 0.65) }, (_, k) => new THREE.CylinderGeometry(2.36, 2.36, 0.16, 16, 1, true).translate(x, 0.53 + k * 0.65, -16)), '#b3bac0', { metal: 0.5, rough: 0.4 }]
         );
       // tracteur
       L.push(
@@ -3845,8 +4070,8 @@
     garde('lavande', () => {
       const L = [[boule(0.8, 0.34, 0.42, 0, 0.22, 0, 6, 3), '#6d8a5a', { rough: 1 }]],
         e = [];
-      for (let k = 0; k < 14; k++) {
-        const x = -0.72 + k * 0.11,
+      for (let k = 0; k < 12; k++) {
+        const x = -0.72 + k * 0.13,
           z = ((k % 3) - 1) * 0.2,
           h = 0.55 + ((k * 7) % 5) * 0.06;
         e.push(new THREE.ConeGeometry(0.07, 0.42, 4, 1, true).translate(x, h + 0.12, z));
@@ -4469,14 +4694,14 @@
     // les cultures attendent la belle saison : rien en hiver, pas de tournesols en automne ni au printemps
     if (ctx.saison === 'ete') instances(tournesol(), fleurs);
     if (ctx.saison !== 'hiver') instances(touffeLavande(), lavandes);
-    instances(garde('maison', maison), maisons, { recv: 1 });
+    instances(garde('maisonP', maisonProche), maisons, { recv: 1 });
     (ctx.S.maisons = ctx.S.maisons || []).push(...maisons);
     if (ctx.saison !== 'hiver') instances(voilier(), voiliers);
     if (ctx.saison !== 'hiver') instances(canard(), canards);
     instances(danseur(), dansent);
     instances(hangar(), hangars, { recv: 1, dist: 520 });
     instances(meule(), meules);
-    const me = instances(garde('eolienne', eolienne), eol, { dist: 1300 });
+    const me = instances(garde('eolienneP', eolienneProche), eol, { dist: 1300 });
     if (me) me.name = 'eoliennesProches';
 
     function village(q) {

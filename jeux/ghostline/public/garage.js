@@ -93,10 +93,10 @@ const Garage = (() => {
   /* ================= Programmes ================= */
   /* Attributs d'instance, 4 vec4 : iAcc (accent ; pour les roues : couleur et matière de jante), iSty (finition, motif, gabarit, numéro),
      iEtat (km/h, régime, rapport, chaleur des freins), iFeu (stop, recul, aileron mobile, néon compacté) */
-  const VS_TETE = `attribute vec4 iAcc,iSty,iFeu,iSale;varying vec3 gPos,gNor,gTeinte,gNeon;varying vec4 gAcc,gSty,gSal;
+  const VS_TETE = `attribute float wind;varying float gOc;attribute vec4 iAcc,iSty,iFeu,iSale;varying vec3 gPos,gNor,gTeinte,gNeon;varying vec4 gAcc,gSty,gSal;
     vec3 gDepaq(float f){if(f<0.)return vec3(0.);vec3 c=vec3(floor(f/65536.),mod(floor(f/256.),256.),mod(f,256.))/255.;return c*c;}
     `;
-  const VS_CORPS = `gPos=position;gNor=normal;gAcc=iAcc;gSty=iSty;gSal=iSale;gNeon=gDepaq(iFeu.w);gTeinte=vec3(1.);
+  const VS_CORPS = `gOc=wind;gPos=position;gNor=normal;gAcc=iAcc;gSty=iSty;gSal=iSale;gNeon=gDepaq(iFeu.w);gTeinte=vec3(1.);
     #ifdef USE_INSTANCING_COLOR
     gTeinte=instanceColor;
     #endif
@@ -231,7 +231,9 @@ const Garage = (() => {
     float gVer=clearcoat,gVerR=clearcoatRoughness;vec3 gVue=normalize(vViewPosition),gRm=inverseTransformDirection(reflect(-gVue,geometryNormal),viewMatrix);float gF=pow(1.-clamp(dot(geometryNormal,gVue),0.,1.),5.),gK=.55;
     if(gM>.01){
       int f=int(gSty.x+.5);float nv=clamp(dot(normal,gVue),0.,1.);vec3 c=diffuseColor.rgb;float ru=roughnessFactor,me=metalnessFactor;
-      if(f==1){ru=.58;me=.05;gVer=0.;gK=0.;c*=.94;}
+      if(f==0){ // laque : base plus profonde vue de biais, un soupçon de métal, vernis très net par-dessus
+        float b=nv*(1.55-.55*nv);c=mix(c*c*.5+c*.26,c*.96,b);ru=.36;me=mix(.32,.12,smoothstep(.45,.9,dot(c,vec3(.3,.6,.1))));gVerR=.035;gK=.8;}
+      else if(f==1){ru=.58;me=.05;gVer=0.;gK=0.;c*=.94;}
       else if(f==2){ // paillettes : cellules toujours plus grosses qu'un pixel
         float pas=max(1.,gPx*520.),lv=log2(pas),a=floor(lv),t=lv-a;vec3 n1=vec3(0.);float ec=0.;
         for(int i=0;i<2;i++){vec3 q=floor(gPos*520./exp2(a+float(i)));float w=i==0?1.-t:t;vec3 h=vec3(gH3(q),gH3(q+17.3),gH3(q+41.7))-.5;n1+=h*w;ec+=w*pow(gH3(q+5.),18.);}
@@ -250,14 +252,18 @@ const Garage = (() => {
     }`+SALIR;
   const FINITION_NUE = FINITION.slice(0, FINITION.length - SALIR.length); // sans la salissure : voir car-leger.js
   // Après l'éclairage : reflet du décor dans le vernis, sol sombre sous la caisse, lueur du néon
-  const REFLET = `
+  /* Ombre des creux, calculée une fois par sommet (patiner, plus bas) : gOc vaut 0 à l'air libre, 1 au fond d'un creux.
+     Elle éteint le ciel et les reflets là où ils ne peuvent pas arriver ; rien à calculer par point. */
+  const DEPLIER = 'gOc=floor(aux.w*.5)/255.;', CREUSER = `
+    {float go=clamp(1.-gOc*.94,.1,1.);reflectedLight.indirectDiffuse*=go;reflectedLight.indirectSpecular*=go*go;reflectedLight.directSpecular*=smoothstep(.0,.6,go);reflectedLight.directDiffuse*=mix(.45,1.,go);}`;
+  const REFLET = CREUSER + `
     {vec3 gW=(inverse4g(viewMatrix,-vViewPosition));gFlo=gFlou(gRm,gW);float bas=mix(.42,1.,smoothstep(.06,.5,gPos.y));
-      reflectedLight.indirectSpecular*=bas*mix(.3,1.,smoothstep(-.35,.15,gRm.y));reflectedLight.indirectDiffuse*=mix(.6,1.,bas);
-      float kk=gK*gVer*(.045+.955*gF)*.9;if(gM>.5&&int(gSty.x+.5)==5)kk=.75;
+      reflectedLight.indirectSpecular*=bas*mix(.3,1.,smoothstep(-.35,.15,gRm.y));reflectedLight.indirectDiffuse*=mix(.48,1.,bas);
+      float kk=gK*gVer*(.11+.89*gF)*.9*(1.-gOc)*(1.-gOc);if(gM>.5&&int(gSty.x+.5)==5)kk=.75;
       if(kk>.004){vec3 fo=gFond(gRm,gW,max(gPos.y,.05),0.);if(gM>.5&&int(gSty.x+.5)==5)fo=mix(fo,vec3(dot(fo,vec3(.3,.55,.15))),.45)*mix(1.5,.75,smoothstep(.02,.3,abs(gRm.y)));totalEmissiveRadiance+=fo*kk*(gM>.5&&int(gSty.x+.5)==5?diffuseColor.rgb*1.15:vec3(1.))*mix(.5,1.,bas);}
       float nb=smoothstep(.62,.12,gPos.y)*(.55+.45*clamp(-gNor.y+.3,0.,1.));totalEmissiveRadiance+=gNeon*nb*nb*(diffuseColor.rgb*.6+.03)*(gGen.y>.5?.5:.12);}`;
   const AMORCE = 'gFw=fwidth(gPos);gPx=length(gFw)+1e-5;gDx=dFdx(-vViewPosition);gDy=dFdy(-vViewPosition);\n';
-  const FS_TETE = 'varying vec3 gPos,gNor,gTeinte,gNeon;varying vec4 gAcc,gSty,gSal;float gM=0.,gA=0.;\n' + OUTILS + FOND + GAB + MOTIFS + SALETE + 'vec3 inverse4g(mat4 v,vec3 p){return (vec4(p-v[3].xyz,0.)*v).xyz;}\n';
+  const FS_TETE = 'varying float gOc;varying vec3 gPos,gNor,gTeinte,gNeon;varying vec4 gAcc,gSty,gSal;float gM=0.,gA=0.;\n' + OUTILS + FOND + GAB + MOTIFS + SALETE + 'vec3 inverse4g(mat4 v,vec3 p){return (vec4(p-v[3].xyz,0.)*v).xyz;}\n';
 
   /* ---------- matières en deux temps ----------
      Sous Windows, le pilote met 20 à 40 s à traduire la peinture complète. La voiture se montre donc d'abord avec une version simple (même teinte, même motif, sans salissure,
@@ -279,7 +285,8 @@ const Garage = (() => {
     chiffres(); m.extensions = { ...(m.extensions || {}), derivatives: true };
     m.onBeforeCompile = s => {
       if (avant) avant(s); Object.assign(s.uniforms, uni);
-      s.vertexShader = VS_TETE + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VS_CORPS);
+      const range = cle === 'vernis-f1', T = range ? VS_TETE.replace('attribute float wind;', '') : VS_TETE, C = range ? VS_CORPS.replace('gOc=wind;', DEPLIER) : VS_CORPS; // la monoplace a déjà 15 attributs : son ombre voyage avec le métal
+      s.vertexShader = T + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + C);
       let f = s.fragmentShader; if (couleur) f = f.replace('#include <color_fragment>', couleur);
       f = f.replace('#include <lights_physical_fragment>', FINITION + THREE.ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;', 'material.clearcoat = gVer;').replace('material.clearcoatRoughness = clearcoatRoughness;', 'material.clearcoatRoughness = gVerR;'));
       f = f.replace(/#include <aomap_fragment>|\/\*REFLET\*\//, REFLET); s.fragmentShader = FS_TETE + f.replace('void main() {', 'void main() {\n' + AMORCE);
@@ -290,7 +297,7 @@ const Garage = (() => {
   const phys = o => new THREE.MeshPhysicalMaterial({ roughness: .3, metalness: .2, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: 1.1, ...o });
 
   /* ---------- pièces multicolores : 'prop' (intérieurs, roues...) et 'verni' (ailerons) ---------- */
-  const VS_PROP = `attribute vec4 iAcc,iSty,iEtat,iFeu,iSale;varying vec3 gPos,gNeon,gNor;varying float gExpo;varying vec4 gAcc,gSty,gEtat,gFeu,gLim,gSal;
+  const VS_PROP = `attribute vec4 iAcc,iSty,iEtat,iFeu,iSale;varying vec3 gPos,gNeon,gNor;varying float gExpo,gOc;varying vec4 gAcc,gSty,gEtat,gFeu,gLim,gSal;
     vec3 gDepaq(float f){if(f<0.)return vec3(0.);vec3 c=vec3(floor(f/65536.),mod(floor(f/256.),256.),mod(f,256.))/255.;return c*c;}
     `;
   const AILE_MOBILE = `if(lim.w<-6.5&&lim.w>-7.5){float ga=lim.z*iFeu.z;mat2 gr=mat2(cos(ga),sin(ga),-sin(ga),cos(ga));transformed.xy=lim.xy+gr*(transformed.xy-lim.xy);}
@@ -370,9 +377,9 @@ const Garage = (() => {
     m.onBeforeCompile = s => {
       base.onBeforeCompile(s); Object.assign(s.uniforms, uni);
       s.vertexShader = VS_PROP + s.vertexShader.replace('mix(vec3(1.),instanceColor,aux.y)', 'mix(vec3(1.),instanceColor,aux.y>1.5?0.:aux.y)').replace('float la=lim.z*', 'float la=(abs(lim.w)>6.5?0.:lim.z)*').split('if(lim.z!=0.)').join('if(la!=0.)')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + AILE_MOBILE + 'gPos=position;gNor=normal;gLim=lim;gAcc=iAcc;gSty=iSty;gEtat=iEtat;gFeu=iFeu;gNeon=gDepaq(iFeu.w);gSal=iSale;gExpo=aux.x>150.?-1.:aux.x>50.?1.:0.;vAux.x=mod(aux.x,100.);\n').replace('attribute float wind;', '').replace(/if\(wind!=0\.\)\{[^}]*\}/, '');
-      s.fragmentShader = 'varying vec3 gPos,gNeon,gNor;varying float gExpo;varying vec4 gAcc,gSty,gEtat,gFeu,gLim,gSal;uniform vec3 gSolC;uniform vec4 gGen;\n' + OUTILS + GAB + MOTIFS.replace(/\/\/ Couleur finale[\s\S]*$/, '') + SALETE + CADRANS + s.fragmentShader.replace('void main() {', 'void main() {\n' + AMORCE)
-        .replace('#include <lights_physical_fragment>', PIECES + SALIR_PIECE + NEON_BAS + '\n#include <lights_physical_fragment>');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + AILE_MOBILE + 'gPos=position;gNor=normal;gLim=lim;gAcc=iAcc;gSty=iSty;gEtat=iEtat;gFeu=iFeu;gNeon=gDepaq(iFeu.w);gSal=iSale;gExpo=aux.x>150.?-1.:aux.x>50.?1.:0.;vAux.x=mod(aux.x,100.);' + DEPLIER + 'vAux.w=aux.w-2.*floor(aux.w*.5);\n').replace('attribute float wind;', '').replace(/if\(wind!=0\.\)\{[^}]*\}/, '');
+      s.fragmentShader = 'varying vec3 gPos,gNeon,gNor;varying float gExpo,gOc;varying vec4 gAcc,gSty,gEtat,gFeu,gLim,gSal;uniform vec3 gSolC;uniform vec4 gGen;\n' + OUTILS + GAB + MOTIFS.replace(/\/\/ Couleur finale[\s\S]*$/, '') + SALETE + CADRANS + s.fragmentShader.replace('void main() {', 'void main() {\n' + AMORCE)
+        .replace('#include <lights_physical_fragment>', PIECES + SALIR_PIECE + NEON_BAS + '\n#include <lights_physical_fragment>').replace('#include <aomap_fragment>', CREUSER);
     };
     m.customProgramCacheKey = () => 'garage-prop'; return etager(m);
   }
@@ -432,12 +439,12 @@ const Garage = (() => {
     const simple = (m, cle, code, expo = 1, verre = 0) => {
       const base = m.isMeshBasicMaterial; m.extensions = { ...(m.extensions || {}), derivatives: true };
       m.onBeforeCompile = s => {
-        s.uniforms.gBoue = uni.gBoue; s.vertexShader = 'attribute vec4 iAcc,iEtat,iSale,iSty;varying vec4 gAcc,gEtat,gSal,gSty;varying vec3 gPos,gNor;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ngAcc=iAcc;gEtat=iEtat;gSal=iSale;gSty=iSty;gPos=position;gNor=normal;');
+        s.uniforms.gBoue = uni.gBoue; s.vertexShader = 'attribute float wind;varying float gOc;attribute vec4 iAcc,iEtat,iSale,iSty;varying vec4 gAcc,gEtat,gSal,gSty;varying vec3 gPos,gNor;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ngOc=wind;gAcc=iAcc;gEtat=iEtat;gSal=iSale;gSty=iSty;gPos=position;gNor=normal;');
         const sale = `if(gSal.x>.004){vec3 gk=gCrasse(gPos,normalize(gNor),gSal.x);gk.x*=${expo.toFixed(2)};` + (verre ? `
             float pb=smoothstep(.1,.35,gNor.x)*step(1.1,gPos.y)*step(3.5,gSty.z);if(pb>.5){ // pare-brise : la boue s'arrête où passent les balais
               for(int i=0;i<2;i++){vec2 q=vec2(gPos.z-(i==0?-.5:.1),(gPos.y-1.175)*1.28);float l=length(q),a=atan(q.y,q.x),z=smoothstep(.13,.15,l)*smoothstep(.535,.52,l)*smoothstep(-.02,.03,a)*smoothstep(1.68,1.62,a);gk.x*=1.-z*(.9-.12*gBruit(vec2(l*90.,a*2.)));}}
             diffuseColor.a=mix(diffuseColor.a,1.,gk.x*.94);` : '') + 'diffuseColor.rgb=mix(diffuseColor.rgb,gTerre(gk),gk.x);' + (base ? '}' : 'roughnessFactor=mix(roughnessFactor,mix(.93,.42,gk.z*gk.z),gk.x);metalnessFactor*=1.-gk.x;}');
-        s.fragmentShader = 'varying vec4 gAcc,gEtat,gSal,gSty;varying vec3 gPos,gNor;\n' + OUTILS + GAB + SALETE + (base ? s.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n' + sale) : s.fragmentShader.replace('#include <lights_physical_fragment>', code + '\n' + sale + '\n#include <lights_physical_fragment>')).replace('void main() {', 'void main() {\ngFw=fwidth(gPos);gPx=length(gFw)+1e-5;\n');
+        s.fragmentShader = 'varying float gOc;varying vec4 gAcc,gEtat,gSal,gSty;varying vec3 gPos,gNor;\n' + OUTILS + GAB + SALETE + (base ? s.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n' + sale) : s.fragmentShader.replace('#include <lights_physical_fragment>', code + '\n' + sale + '\n#include <lights_physical_fragment>').replace('#include <aomap_fragment>', CREUSER)).replace('void main() {', 'void main() {\ngFw=fwidth(gPos);gPx=length(gFw)+1e-5;\n');
       };
       m.customProgramCacheKey = () => 'garage-' + cle; etager(m);
     };
@@ -572,6 +579,65 @@ const Garage = (() => {
   const SALISSURES = { boue: ['#5a4430', 0], canyon: ['#b9794f', 1], defaut: ['#6d6a62', 1], hiver: ['#e4ebf3', 2] };
   function ambiance(th, T, HW) { T.sky.forEach((h, i) => uni.gCiel.value[i].copy(lin(h))); uni.gSolC.value.copy(lin(SOLS[th] || SOLS.stade)); uni.gGen.value.set(Math.max(0, THEMES.indexOf(th)), T.night, HW, 0);
     const [c, g] = th !== 'boue' && typeof Saison !== 'undefined' && Saison.actuelle === 'hiver' ? SALISSURES.hiver : SALISSURES[th] || SALISSURES.defaut, k = lin(c); uni.gBoue.value.set(k.r, k.g, k.b, g); }
+
+  /* ================= Ombre des creux =================
+     Chaque sommet du modèle détaillé regarde dans une trentaine de directions ce que la voiture elle-même lui cache : passages de roue, calandre, moteur,
+     cockpit, dessous. Une image de profondeur (en mémoire, sans carte graphique) par direction suffit. Fait dans l'atelier : la page ne s'arrête pas.
+     L = [{ P, N, I, pose }] (pose : la pièce fait-elle de l'ombre), corps = [demi-longueur, demi-largeur] de l'ombre au sol (0 : pas de sol). Rend un tableau par pièce. */
+  function ombrer(L, corps, r, ycentre, n = 28, cote = 232) {
+    const nv = L.map(g => g.P.length / 3), S = nv.map((k, q) => new Float32Array(L[q].muet ? 0 : k)), W = S.map(s => new Float32Array(s.length)), Z = new Float32Array(cote * cote), U = nv.map(k => new Float32Array(k * 3)), ech = cote / (2 * r), mi = cote / 2;
+    for (let d = 0; d < n; d++) {
+      const y = 1 - 2 * (d + .5) / n, h = Math.sqrt(1 - y * y), a = d * 2.399963, dx = h * Math.cos(a), dz = h * Math.sin(a); // spirale régulière sur la sphère
+      let ux = -dz, uz = dx; const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l; const vx = -uz * y, vy = uz * dx - ux * dz, vz = ux * y; // repère (u, v, direction)
+      Z.fill(-1e9);
+      L.forEach((g, q) => {
+        const P = g.P, C = U[q]; for (let i = 0; i < P.length; i += 3) { const X = P[i], Y = P[i + 1] - ycentre, K = P[i + 2]; C[i] = (X * ux + K * uz) * ech + mi; C[i + 1] = (X * vx + Y * vy + K * vz) * ech + mi; C[i + 2] = X * dx + Y * y + K * dz; }
+        if (!g.pose) return; const I = g.I, nt = I ? I.length : P.length / 3;
+        for (let t = 0; t < nt; t += 3) {
+          const i = (I ? I[t] : t) * 3, j = (I ? I[t + 1] : t + 1) * 3, k = (I ? I[t + 2] : t + 2) * 3, ax = C[i], ay = C[i + 1], az = C[i + 2], bx = C[j], by = C[j + 1], bz = C[j + 2], cx = C[k], cy = C[k + 1], cz = C[k + 2];
+          const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - .5)), x1 = Math.min(cote - 1, Math.floor(Math.max(ax, bx, cx) - .5)), y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - .5)), y1 = Math.min(cote - 1, Math.floor(Math.max(ay, by, cy) - .5));
+          if (x1 < x0 || y1 < y0) continue; const D = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(D) < 1e-9) continue;
+          const e1 = (by - cy) / D, e2 = (cx - bx) / D, f1 = (cy - ay) / D, f2 = (ax - cx) / D;
+          for (let w = y0; w <= y1; w++) for (let c = x0; c <= x1; c++) { const p = c + .5 - cx, s = w + .5 - cy, A = e1 * p + e2 * s, B = f1 * p + f2 * s; if (A < 0 || B < 0 || A + B > 1) continue; const z = A * az + B * bz + (1 - A - B) * cz, o = w * cote + c; if (z > Z[o]) Z[o] = z; }
+        }
+      });
+      const ciel = y > 0 ? .75 + .25 * y : corps ? .4 : .75;
+      L.forEach((g, q) => {
+        if (g.muet) return; const P = g.P, N = g.N, C = U[q], s = S[q], w = W[q];
+        for (let i = 0, k = 0; i < P.length; i += 3, k++) {
+          const f = N[i] * dx + N[i + 1] * y + N[i + 2] * dz; if (f <= .02) continue; const p = f * ciel; w[k] += p;
+          if (corps && y < -.02) { const t = P[i + 1] / -y; if (Math.abs(P[i] + dx * t) < corps[0] && Math.abs(P[i + 2] + dz * t) < corps[1]) continue; } // le sol sous la voiture est noir
+          const X = C[i] + (N[i] * ux + N[i + 2] * uz) * .02 * ech - .5, Y = C[i + 1] + (N[i] * vx + N[i + 1] * vy + N[i + 2] * vz) * .02 * ech - .5, z = C[i + 2] + f * .02 + .022, a0 = Math.floor(X), b0 = Math.floor(Y), fx = X - a0, fy = Y - b0; if (a0 < 0 || b0 < 0 || a0 > cote - 2 || b0 > cote - 2) { s[k] += p; continue; }
+          const o = b0 * cote + a0; s[k] += p * ((z >= Z[o] ? (1 - fx) * (1 - fy) : 0) + (z >= Z[o + 1] ? fx * (1 - fy) : 0) + (z >= Z[o + cote] ? (1 - fx) * fy : 0) + (z >= Z[o + cote + 1] ? fx * fy : 0));
+        }
+      });
+    }
+    return S.map((s, q) => { const o = new Float32Array(s.length), w = W[q]; for (let i = 0; i < o.length; i++) o[i] = w[i] > 0 ? Math.max(0, Math.min(1, 1 - s[i] / w[i])) : 0; return o; });
+  }
+  const OPAQUES = /^(prop|paint|accent|carbon|chrome|dark|rim|tyre|disc)$/;
+  // Copie des roues à leur place : elles bouchent les passages de roue
+  function* rouesPosees(d) {
+    for (const [x, z] of d.at) for (const [g] of d.wheel) { const p = g.attributes.position.array, P = new Float32Array(p.length), s = z < 0 ? -1 : 1; for (let i = 0; i < p.length; i += 3) { P[i] = p[i] * s + x; P[i + 1] = p[i + 1] + d.r; P[i + 2] = p[i + 2] * s + z; } yield { P, N: g.attributes.normal.array, I: g.index && g.index.array, pose: true, muet: true }; }
+  }
+  function ranger(g, o) { if (g.userData.patine) return; g.userData.patine = true; // l'ombre voyage dans la partie haute du métal (pièces à attribut aux), sinon dans `wind`, qui ne sert pas aux voitures
+    const A = g.attributes; if (A.aux) { const a = A.aux.array; for (let i = 0; i < o.length; i++) a[i * 4 + 3] = Math.max(0, Math.min(1, a[i * 4 + 3])) + 2 * Math.round(o[i] * 255); A.aux.needsUpdate = true; } else g.setAttribute('wind', new THREE.BufferAttribute(o, 1));
+  }
+  function* patiner(d) {
+    const pris = q => typeof q[1] !== 'string' || OPAQUES.test(q[1]), piece = ([g]) => ({ P: g.attributes.position.array, N: g.attributes.normal.array, I: g.index && g.index.array, pose: true });
+    const corps = d.body.filter(pris), demi = Math.abs(d.at[0][1]) + .1, jeux = [[corps, [...corps.map(piece), ...rouesPosees(d)], [d.l * .96, demi * .95], 2.75, .7]]; const R = [...d.wheel, ...(d.hub || [])].filter(pris); if (R.length) jeux.push([R, R.map(piece), 0, d.r * 1.25, 0]);
+    for (const [L, P, sol, r, y] of jeux) {
+      let o = null; if (Decor.etat.souple) o = yield Decor.confier('ombrer', [P, sol, r, y]).catch(() => null); if (!o) { const t = performance.now(); o = ombrer(P, sol, r, y); if (World.log) console.log('ombre des creux', (performance.now() - t | 0) + ' ms', P.reduce((s, q) => s + (q.I ? q.I.length : q.P.length / 3) / 3, 0) | 0, 'triangles'); }
+      // l'habitacle reçoit aussi la lumière renvoyée par ses parois : creux plus doux autour du conducteur
+      if (sol) { const [ex, ey] = d.eye || [-.1, 1.05]; L.forEach(([g, m], i) => { if (m !== 'prop') return; const p = g.attributes.position.array, q = o[i]; for (let k = 0; k < q.length; k++) if (Math.abs(p[k * 3] - ex - .15) < 1.05 && p[k * 3 + 1] > ey - .72 && Math.abs(p[k * 3 + 2]) < demi - .22) q[k] = Math.min(.45, q[k] * .55); }); }
+      for (let i = 0; i < L.length; i++) { if (Decor.souffle()) yield; ranger(L[i][0], o[i]); }
+    } return d;
+  }
+  if (typeof Decor !== 'undefined') Decor.noyau('ombrer', () => `(${ombrer})`);
+  // Les cinq modèles détaillés passent par ici ; ceux des qualités 0 et 1 ont déjà leur propre ombre (car-leger.js)
+  for (const th in Cars.hd) {
+    const f = Cars.hd[th], pas = function* (...a) { const leger = Cars.net, d = f.etapes ? yield* f.etapes(...a) : f(...a); return leger ? d : yield* patiner(d); };
+    Cars.hd[th] = Object.assign(() => Decor.fini(pas()), { etapes: pas });
+  }
 
   const api = { paliers: false, simples, etager, JANTES, NEONS, options, choix, defaut, style, arc, paquet, uni, habiller, matieres, peau, orienterMiroirs, ailerons, alleger, fondre, moyen, ambiance, tris, GLSL: { AMORCE, FINITION, REFLET, VS_TETE, VS_CORPS, FS_TETE, FINITION_NUE, SALIR, SALIR_PIECE, PIECES, CADRANS, AILE_MOBILE, SALETE, FOND } }; // paliers : vrai quand la carte sait compiler sans bloquer (World)
   return api;

@@ -484,7 +484,7 @@ const Tranches = (() => {
     /* ---------- grands maillages fixes ---------- */
     // Ce qu'il faut savoir d'un maillage pour le découper, ou null s'il doit rester entier
     function candidat(m) {
-      const g = m.geometry, p = g.attributes.position, t = nbTri(g); if (t < 2500 || usage.get(g) > 1 || g.groups.length || g.drawRange.count < Infinity || p.isInterleavedBufferAttribute || p.usage === THREE.DynamicDrawUsage || enSerie(g) || g.morphAttributes.position || !(m.material.isMeshStandardMaterial || m.material.isMeshBasicMaterial || m.material.isMeshLambertMaterial) || m.material.transparent || m.onAfterRender !== APRES) return null;
+      const g = m.geometry, p = g.attributes.position, t = nbTri(g); if (m.userData.indexPropre) return null; /* ce maillage change lui-même d'index : le découper laisserait des trous */ if (t < 2500 || usage.get(g) > 1 || g.groups.length || g.drawRange.count < Infinity || p.isInterleavedBufferAttribute || p.usage === THREE.DynamicDrawUsage || enSerie(g) || g.morphAttributes.position || !(m.material.isMeshStandardMaterial || m.material.isMeshBasicMaterial || m.material.isMeshLambertMaterial) || m.material.transparent || m.onAfterRender !== APRES) return null;
       if (!g.boundingSphere) g.computeBoundingSphere(); const R = g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis(); if (R < 45) return null;
       const lire = k => { const a = g.attributes[k]; return a && { a: a.array, k: a.itemSize, z: a.normalized }; }, alpha = m.material.alphaTest || m.material.alphaMap, loin = !alpha && t > 6000;
       const autres = loin ? Object.keys(g.attributes).filter(k => k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'uv2').map(lire) : [];

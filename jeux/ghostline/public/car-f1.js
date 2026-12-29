@@ -204,7 +204,7 @@
             diffuseColor.rgb*=mix(1.,ton,vFib);rugo*=mix(1.,mix(1.15,.8,s*net),vFib);}`.replace(/PXU/g, (PXM / TAILLE).toFixed(5)).replace(/PXM/g, PXM);
     if (souffle()) yield; Garage.habiller(m, 'vernis-f1', couleur, s => {
       s.uniforms.uDeco = deco;
-      s.vertexShader = 'attribute vec4 aux,lim;attribute float fibre;varying vec4 vAux;varying float vFib,vNum,vPres;varying vec3 vPos,vNor;\n' + s.vertexShader.replace('#include <color_vertex>', `vAux=aux;vFib=fibre;vColor=color;vPos=position;vNor=normal;vPres=projectionMatrix[3][2]/(projectionMatrix[2][2]-1.);
+      s.vertexShader = 'attribute vec4 aux,lim;attribute float fibre;varying vec4 vAux;varying float vFib,vNum,vPres;varying vec3 vPos,vNor;\n' + s.vertexShader.replace('#include <color_vertex>', `vAux=aux;vAux.w=aux.w-2.*floor(aux.w*.5);vFib=fibre;vColor=color;vPos=position;vNor=normal;vPres=projectionMatrix[3][2]/(projectionMatrix[2][2]-1.);
         vNum=floor(fract(dot(instanceColor,vec3(3.17,5.71,9.13)))*7.99);`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         if(lim.w<-6.5){float ga=lim.z*iFeu.z,gc=cos(ga),gs=sin(ga);transformed.xy=lim.xy+mat2(gc,gs,-gs,gc)*(transformed.xy-lim.xy);}`);
