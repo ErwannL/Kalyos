@@ -4293,7 +4293,7 @@
       uni = lin('#ffffff');
     if (Decor.souffle()) yield; if (T.open) Decor.sansEtirement(ctx.grp);
     if (Decor.souffle()) yield; const pris = (S.pris = []),
-      dessus = (S.dessus = new Uint8Array(N)),
+      dessus = (S.dessus = T.enAir ? T.enAir.slice() : new Uint8Array(N)),
       lieux = [],
       buttes = [], // rangs de la piste couverts par un tunnel
       solides = (S.solides = []),

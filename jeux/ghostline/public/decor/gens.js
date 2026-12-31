@@ -806,7 +806,7 @@
     for (const c of [1, -1]) { poser(T.open ? 26 : 14, 28, c, 62, 'depart'); if (T.open) { poser(fin - 4, 32, c, 70, 'arrivee'); poser(fin + 58, 18, c, 22, 'arrivee'); } else poser(54, 18, c, 22, 'arrivee'); } // au-delà de la ligne : là où l'on s'arrête, derrière la voiture du podium
     const virages = []; for (let i = 30; i < fin - 30; i += 4) virages.push([Math.abs(courbure(i)), i, courbure(i) > 0 ? -1 : 1]); virages.sort((a, b) => b[0] - a[0]); const forts = []; for (const v of virages) if (v[0] > .013 && forts.length < (T.drift ? 11 : 9) && forts.every(q => Math.abs(q[1] - v[1]) > 55)) forts.push(v);
     forts.forEach(([k, i, dehors], n) => { const m = Math.round(24 + 34 * Math.min(1, k / .055)); poser(i + 4, 28, dehors, m * 1.9, 'virage'); if (n < 5) poser(i - 2, 11, -dehors, m * .5, 'virage'); });
-    for (const j of T.sauts || []) if (!j.bosse && Z.length < 34) for (const c of [1, -1]) poser(j.s + j.len + 20, 15, c, 36, 'saut');
+    for (const j of Decor.enRangs(T, T.sauts)) if (!j.bosse && Z.length < 34) for (const c of [1, -1]) poser(j.s + j.len + 20, 15, c, 36, 'saut');
     for (let i = 70, c = 1; i < fin - 40; i += (th === 'touge' ? 44 : 62) + r() * (th === 'touge' ? 34 : 50), c = r() < .6 ? -c : c) if (Z.every(z => Math.abs(z.i - i) > z.l + 16)) poser(i, th === 'touge' ? 9 : 5, c, 5 + r() * 6, 'droite');
     if (Decor.souffle()) yield;
 
@@ -1020,6 +1020,9 @@
       const s = (k * 61.8) % (T.open ? plan.fin : T.N), i = Math.floor(s), c = r() < .5 ? 1 : -1, o = c * (HW + 5.9), x = T.X[i] - T.TY[i] * o, y = T.Y[i] + T.TX[i] * o; if (promeneurs.some(q => (q.x - x) ** 2 + (q.y - y) ** 2 < 5)) continue;
       n = promeneurs.length; const q = habille({ x, y, z: 0, h: 0, kind: 'passant' }); promene(q); if (promeneurs.length > n) P.push(q);
     }
+
+    // Là où des routes se croisent, personne ne reste sur la chaussée d'un autre passage
+    if (T.dessus) for (let k = P.length; k--;) { const q = P[k]; let m = 1e9, j = 0; for (let i = 0; i < T.N; i++) { const d = (T.X[i] - q.x) ** 2 + (T.Y[i] - q.y) ** 2; if (d < m && Math.abs((q.z || 0) - T.dessus[i]) < 2.6) { m = d; j = i; } } if (m < (HW + .45) ** 2) P.splice(k, 1); }
 
     /* Dessin : trois finesses par modèle (de près, à quelques mètres, de loin), plus une silhouette d'ombre commune */
     if (Decor.souffle()) yield; const MAX_PRES = th === 'tokyo' ? 14 : 20, MAX_MOYEN = th === 'tokyo' ? 40 : 72, noms = [...new Set(P.map(q => q.nom))], nombre = {}; for (const q of P) nombre[q.nom] = (nombre[q.nom] || 0) + 1;

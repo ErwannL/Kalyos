@@ -184,10 +184,10 @@ const Boue = (() => {
       a1[i] = .55 + .75 * br(i, 13, 3); a2[i] = (.35 + .65 * doux(.35, .6, br(i, 60, 4))) * (.5 + .7 * br(i, 11, 5)); her[i] = doux(.38, .62, br(i, 48, 6)); plat[i] = 1;
     }
     const aplanir = (a, b, k) => { for (let i = Math.floor(a - 7); i <= b + 7; i++) { const j = ((i % N) + N) % N, e = Math.max(a - i, i - b, 0) / 7; plat[j] = Math.min(plat[j], mix(k, 1, doux(0, 1, e))); } };
-    for (const j of T.sauts || []) aplanir(j.s - 1, j.s + j.len + (j.bosse ? 0 : 3), .12); for (const p of ponts) aplanir(p.s - p.demi, p.s + p.demi, 0); aplanir(-4, 4, .3); if (T.open) aplanir(T.fin - 4, T.fin + 4, .3);
+    for (const j of Decor.enRangs(T, T.sauts)) aplanir(j.s - 1, j.s + j.len + (j.bosse ? 0 : 3), .12); for (const p of ponts) aplanir(p.s - p.demi, p.s + p.demi, 0); aplanir(-4, 4, .3); if (T.open) aplanir(T.fin - 4, T.fin + 4, .3);
     // zones de boue et gués : fond abaissé
     const zg = new Float32Array(N).fill(1e3), zd = new Float32Array(N).fill(-1e3), zf = A();
-    for (const z of T.zones || []) for (let i = Math.floor(z.s) - 3; i <= z.s + z.len + 3; i++) { const j = ((i % N) + N) % N; zf[j] = doux(-3, .5, Math.min(i - z.s, z.s + z.len - i)); zg[j] = z.off - z.w; zd[j] = z.off + z.w; }
+    for (const z of Decor.enRangs(T, T.zones)) for (let i = Math.floor(z.s) - 3; i <= z.s + z.len + 3; i++) { const j = ((i % N) + N) % N; zf[j] = doux(-3, .5, Math.min(i - z.s, z.s + z.len - i)); zg[j] = z.off - z.w; zd[j] = z.off + z.w; }
     const pont = A(); for (const p of ponts) for (let i = Math.floor(p.s - p.demi); i <= p.s + p.demi; i++) pont[((i % N) + N) % N] = 1;
     const o = { h: 0, orn: 0, herbe: 0, zone: 0 }, dur = plan.carriere ? .62 : 1;
     // Profil des bords, à partir du bord du chemin
@@ -251,7 +251,7 @@ const Boue = (() => {
 
     /* ---------- torrents : ils passent sous un pont de bois, tombent en cascade en amont ---------- */
     const torrents = [], ponts = [], wi = new Int32Array(w5 * h5).fill(-1), wd = new Float32Array(w5 * h5).fill(1e9), PT = [];
-    const occupe = (a, b) => (T.zones || []).some(z => a < z.s + z.len && b > z.s) || (T.sauts || []).some(z => a < z.s + z.len + 24 && b > z.s) || (T.objets || []).some(o => o.s > a && o.s < b) || places.some(p => a < p.s + p.r + 14 && b > p.s - p.r - 14);
+    const occupe = (a, b) => Decor.enRangs(T, T.zones).some(z => a < z.s + z.len && b > z.s) || Decor.enRangs(T, T.sauts).some(z => a < z.s + z.len + 24 && b > z.s) || (T.objets || []).some(o => { const s = Decor.rang(T, o.s); return s > a && s < b; }) || places.some(p => a < p.s + p.r + 14 && b > p.s - p.r - 14);
     if (!car) {
       const but = N > 3000 ? 3 : N > 1500 ? 1 : 1, qr = Sim.rng(plan.graine + 77), fin = T.open ? T.fin - 80 : N - 90;
       for (let ess = 0; ess < 400 && torrents.length < but; ess++) {

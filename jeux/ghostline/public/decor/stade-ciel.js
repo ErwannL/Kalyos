@@ -2456,6 +2456,7 @@
     const inst = (g, n, nom) => {
         const m = new THREE.InstancedMesh(g, matiere(1), n);
         m.name = nom;
+        Decor.volant(m);
         m.frustumCulled = false;
         for (let i = 0; i < n; i++) m.setColorAt(i, lin('#ffffff'));
         grp.add(m);
@@ -2464,7 +2465,8 @@
       [x0, y0, x1, y1] = T.box,
       s0 = at(0);
     // Dirigeable : grande ellipse au-dessus du circuit, en vue dès le départ
-    const dir = ctx.add(garde('dirigeable', dirigeable), matiere(), { noRecv: 1 });
+    const survol = Decor.survol(ctx),
+      dir = Decor.volant(ctx.add(garde('dirigeable', dirigeable), matiere(), { noRecv: 1 }));
     dir.name = 'dirigeable';
     const ea = (x1 - x0) * 0.42 + 90,
       eb = (y1 - y0) * 0.42 + 90,
@@ -2475,7 +2477,7 @@
         x = cx + Math.cos(a) * ea,
         y = cy + Math.sin(a) * eb,
         h = Math.atan2(Math.sin(k) * eb - Math.sin(a) * eb, Math.cos(k) * ea - Math.cos(a) * ea);
-      dir.position.set(x, 80 + Math.sin(t * 0.23) * 2.5, -y);
+      dir.position.set(x, Math.max(80, survol.min(x, y, 26, 32)) + Math.sin(t * 0.23) * 2.5, -y);
       dir.rotation.set(Math.sin(t * 0.31) * 0.025, h, Math.sin(t * 0.19) * 0.03, 'YZX');
     });
     // Montgolfières : trois motifs, réparties surtout devant la ligne de départ
@@ -2511,13 +2513,19 @@
       bal[k % 3].m.setColorAt(bal[k % 3].L.length, lin(teintes[k]));
       bal[k % 3].L.push(q);
     }
+    // une fois la carte des hauteurs prête, chaque ballon monte doucement au-dessus de ce qu'il survole
+    const hauteur = q => {
+      if (survol.pret && q.but === undefined) q.but = Math.max(q.z, survol.min(q.x, q.y, 22, 28));
+      if (q.but > q.z) q.z = Math.min(q.but, q.z + 0.12);
+      return q.z;
+    };
     ctx.tick(t => {
       for (const { m, L } of bal) {
         L.forEach((q, i) =>
           m.setMatrixAt(
             i,
             M.compose(
-              A.set(q.x + Math.sin(t * 0.03 + q.p) * 16, q.z + Math.sin(t * 0.11 + q.p) * 5, -q.y + Math.cos(t * 0.027 + q.p) * 16),
+              A.set(q.x + Math.sin(t * 0.03 + q.p) * 16, hauteur(q) + Math.sin(t * 0.11 + q.p) * 5, -q.y + Math.cos(t * 0.027 + q.p) * 16),
               Q.setFromEuler(E.set(Math.sin(t * 0.4 + q.p) * 0.02, q.h + t * 0.03, 0)),
               B.setScalar(q.s)
             )
@@ -2527,7 +2535,7 @@
       }
     });
     // Hélicoptère de télévision : précède la première voiture, sur le côté, le nez vers elle
-    const hel = ctx.add(garde('helicoptere', helicoptere), matiere(), { noRecv: 1 });
+    const hel = Decor.volant(ctx.add(garde('helicoptere', helicoptere), matiere(), { noRecv: 1 }));
     hel.name = 'helicoptere';
     let idx = -1,
       hp = null,
@@ -2563,7 +2571,7 @@
       cap += Math.atan2(Math.sin(but - cap), Math.cos(but - cap)) * (dt > 0.3 ? 1 : 1 - Math.exp(-dt * 1.5));
       const av = hp.vx * Math.cos(cap) + hp.vy * Math.sin(cap),
         co = -hp.vx * Math.sin(cap) + hp.vy * Math.cos(cap);
-      hel.position.set(hp.x, z, -hp.y);
+      hel.position.set(hp.x, Math.max(z, survol.min(hp.x, hp.y, 13, 8)), -hp.y);
       hel.rotation.set(Math.max(-0.4, Math.min(0.4, -co * 0.009)), cap, Math.max(-0.3, Math.min(0.3, -av * 0.007)) - 0.04, 'YZX');
     });
     // Patrouille de cinq avions et ses fumées colorées
@@ -2628,12 +2636,17 @@
     // Oiseaux : trois volées en V qui tournent au-dessus de la campagne et du circuit
     const VO = [0, 1, 2].map(k => {
         const a = at(T.N * (0.08 + k * 0.33), 30);
-        return { x: a.x, y: a.y, R: 38 + k * 14, z: 21 + k * 6, w: (k % 2 ? -1 : 1) * 0.17 };
+        // toujours au-dessus de ce qu'elles survolent, routes hautes comprises
+        let haut = 0;
+        for (let i = 0; i < T.N; i += 3) if ((T.X[i] - a.x) ** 2 + (T.Y[i] - a.y) ** 2 < (66 + k * 14) ** 2) haut = Math.max(haut, (T.dessus || T.Z || [])[i] || 0);
+        return { x: a.x, y: a.y, R: 38 + k * 14, z: haut + 21 + k * 6, w: (k % 2 ? -1 : 1) * 0.17 };
       }),
       nb = 15,
       oi = inst(garde('oiseau', oiseau), nb * 3, 'oiseaux');
     ctx.tick(t => {
       VO.forEach((v, k) => {
+        if (survol.pret && v.but === undefined) v.but = Math.max(v.z, survol.min(v.x, v.y, 6, v.R + 14));
+        if (v.but > v.z) v.z = Math.min(v.but, v.z + 0.1);
         for (let i = 0; i < nb; i++) {
           const rang = Math.ceil(i / 2),
             cote = i % 2 ? 1 : -1,
@@ -4200,7 +4213,7 @@
     AZ.copy(lin(ctx.TH.sky[2]));
     if (!bruitT) textureBruit();
     if (Decor.souffle()) yield; const bord = (S.bord = [new Uint8Array(N), new Uint8Array(N)]),
-      dessus = new Uint8Array(N); // places prises au bord gauche, au bord droit, au-dessus de la route
+      dessus = T.enAir ? T.enAir.slice() : new Uint8Array(N); // places prises au bord gauche, au bord droit, au-dessus de la route (là où elle est en l'air, rien ne l'enjambe)
     const prendre = (a, b, c) => {
       for (let i = Math.floor(a); i <= b; i++) {
         if (c >= 0) bord[0][mod(i)] = 1;

@@ -203,12 +203,16 @@
       A.P = P; A.f1 = Math.min((P - .46) * 25, d - dm); A.f2 = Math.min((P - .84) * 25 + (n2 - .5) * 8, d - dm - 11 - n1 * 16);
       A.f3 = Math.min((-P - .44) * 25, d - HW - 7.8 - n1 * 3 - n2 * 1.4); A.f4 = Math.min((-P - .74) * 25 + (n2 - .5) * 8, d - dm - 8 - n1 * 13);
     }
+    // Routes qui se croisent : le terrain passe sous toutes les chaussées, pas seulement sous la plus proche
+    const autres = new Map(); if (T.dessus) { const C = 8, G = new Map(), m = HW + 2.4; for (let k = 0; k < N; k++) { const c = Math.floor(T.X[k] / C) * 8192 + Math.floor(T.Y[k] / C); G.has(c) ? G.get(c).push(k) : G.set(c, [k]); }
+      const R = Math.ceil((m + C) / C); for (let k = 0; k < N; k += 4) { const a = Math.floor(T.X[k] / C), b = Math.floor(T.Y[k] / C); for (let u = -R; u <= R; u++) for (let v = -R; v <= R; v++) { const c = (a + u) * 8192 + b + v; if (autres.has(c)) continue; const L = []; for (let p = -R; p <= R; p++) for (let q = -R; q <= R; q++) { const l = G.get((a + u + p) * 8192 + b + v + q); if (l) L.push(...l); } let bas = 1e9, haut = -1e9; for (const i of L) { bas = Math.min(bas, i); haut = Math.max(haut, i); } autres.set(c, haut - bas > 60 && L.length ? L : null); } } }
+    const plafond = (x, y, z) => { const L = autres.get(Math.floor(x / 8) * 8192 + Math.floor(y / 8)); if (!L) return z; for (const k of L) { const dx = x - T.X[k], dy = y - T.Y[k]; if (Math.abs(dx * T.TX[k] + dy * T.TY[k]) < 1.3 && Math.abs(dy * T.TX[k] - dx * T.TY[k]) < HW + 2.2 && z > T.Z[k] - .6) z = T.Z[k] - .6; } return z; };
     // Altitude du terrain. c : taille de maille (le saut est caché derrière la paroi) ; force : étage dont on impose l'état
     function haut(x, y, c, force = 0, val = 0) {
       etages(x, y); const { d, f1, f2, f3, f4 } = A, b = lire(base, x, y); let z = b;
       if (A.i >= 0) z = mix(A.zr, b, doux(HW + 5, HW + 24, d));
       const a1 = c > 2 ? c * .7 : 2.3, b1 = c > 2 ? c * 1.35 : 4.5, a3 = c > 2 ? -b1 : -2.7, b3 = c > 2 ? -a1 : -.7, s1 = force === 1 ? val : doux(a1, b1, f1), s2 = force === 2 ? val : doux(a1, b1, f2), s3 = force === 3 ? val : doux(a3, b3, f3), s4 = force === 4 ? val : doux(a3, b3, f4);
-      if (d < HW + 4.2) { const q = d < HW + 2 ? -.6 : mix(-.6, -.1, borne((d - HW - 2) / 1.3, 0, 1)); return z + q; }
+      if (d < HW + 4.2) { const q = d < HW + 2 ? -.6 : mix(-.6, -.1, borne((d - HW - 2) / 1.3, 0, 1)); return plafond(x, y, z + q); }
       const l = d - HW - 4.2;
       // dunes, bosses, petits ravins à sec
       z += -.1 + doux(2, 40, l) * (fbm(x / 58, y / 58, 2) - .5) * 9 + doux(0, 10, l) * (bruit(x / 8.5, y / 8.5) - .5) * .9;
@@ -220,7 +224,7 @@
         if (s3) { const banc = fond + 34 + 9 * bruit(x / 90, y / 90); z = mix(z, banc, s3); if (!s4 && f4 > -16) z += s3 * ((16 + f4) / 16) * 2; }
         if (s4) { const lit = doux(0, 15, A.fr), eb = f4 < 15 ? (15 - f4) / 15 : 0; z = mix(z, fond + 7 + eb * eb * 9 * (.4 + bruit(x / 17, y / 17)) - lit * 9.5 + (bruit(x / 12, y / 12) - .5) * 1.6, s4); }
       }
-      return z;
+      return plafond(x, y, z);
     }
     return { x0, y0, nx, ny, LX, LY, TUILE, A, etages, haut, lire, dist, base, proche, fond, eau: fond + 1.6, zm, w5, h5, c5, M, pd };
   }
@@ -364,11 +368,14 @@
   const hauteurBord = f => { for (let k = 1; k < PROFIL.length; k++) if (f < PROFIL[k][0]) { const [a, y] = PROFIL[k - 1], [b, z] = PROFIL[k]; return mix(y, z, (f - a) / (b - a)); } return -9; };
   function accotements(ctx, C) {
     const { T, HW } = ctx, N = T.N, K = PROFIL.length, SEG = 60;
+    // Routes qui se croisent : le bourrelet d'un passage plonge là où il couperait la chaussée d'un autre
+    const G = new Map(); if (T.dessus) for (let k = 0; k < N; k++) { const c = Math.floor(T.X[k] / 12) * 8192 + Math.floor(T.Y[k] / 12); G.has(c) ? G.get(c).push(k) : G.set(c, [k]); }
+    const sousAutre = (x, y, i, z) => { if (!T.dessus) return z; const a = Math.floor(x / 12), b = Math.floor(y / 12); for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const k of G.get((a + u) * 8192 + b + v) || []) { const e = Math.abs(k - i); if (e < 40 || N - e < 40) continue; const dx = x - T.X[k], dy = y - T.Y[k]; if (Math.abs(dx * T.TX[k] + dy * T.TY[k]) < 1.2 && Math.abs(dy * T.TX[k] - dx * T.TY[k]) < HW + 1.1) z = Math.min(z, T.Z[k] - .5); } return z; };
     for (const s of [1, -1]) for (let i0 = 0; i0 < N; i0 += SEG) {
       const n = Math.min(SEG, N - i0), m = i0 + n / 2 | 0, t = C.ouvre(T.X[m], T.Y[m], (n + 1) * K, n * (K - 1) * 6), b0 = t.n;
       for (let e = 0; e <= n; e++) { const i = (i0 + e) % N; for (let k = 0; k < K; k++) {
         const v = k > 1 && k < 7 ? (TAB[(i * 13 + k * 71 + (s > 0 ? 997 : 0)) & 65535] - .5) : 0, f = s * (HW + PROFIL[k][0] + v * .16), c = t.n++, p = PROFIL[Math.max(0, k - 1)], q = PROFIL[Math.min(K - 1, k + 1)], l = 1 / Math.hypot(q[0] - p[0], q[1] - p[1]), a = -(q[1] - p[1]) * l * s, y = (q[0] - p[0]) * l;
-        t.P[c * 3] = T.X[i] - T.TY[i] * f; t.P[c * 3 + 1] = T.Z[i] + PROFIL[k][1] + v * .09; t.P[c * 3 + 2] = -(T.Y[i] + T.TX[i] * f); t.N[c * 3] = -T.TY[i] * a; t.N[c * 3 + 1] = y; t.N[c * 3 + 2] = -T.TX[i] * a; t.K[c] = [2.4, 2.4, 2.4, 2.4, 2.5, 3.1, 3.4, 3.4, 3.4][k]; } }
+        t.P[c * 3] = T.X[i] - T.TY[i] * f; t.P[c * 3 + 1] = sousAutre(T.X[i] - T.TY[i] * f, T.Y[i] + T.TX[i] * f, i, T.Z[i] + PROFIL[k][1] + v * .09); t.P[c * 3 + 2] = -(T.Y[i] + T.TX[i] * f); t.N[c * 3] = -T.TY[i] * a; t.N[c * 3 + 1] = y; t.N[c * 3 + 2] = -T.TX[i] * a; t.K[c] = [2.4, 2.4, 2.4, 2.4, 2.5, 3.1, 3.4, 3.4, 3.4][k]; } }
       for (let e = 0; e < n; e++) { if (T.open && i0 + e === T.coupe) continue; for (let k = 0; k < K - 1; k++) { const a = b0 + e * K + k, b = a + 1, c = a + K, d = c + 1; if (s > 0) t.I.set([a, c, b, b, c, d], t.q); else t.I.set([a, b, c, b, d, c], t.q); t.q += 6; } }
     }
   }
@@ -675,9 +682,9 @@
         vec3 air=teinteAir(e);float a=1.-exp(-(d-900.)/1500.);a=mix(a,1.,.9*exp(-max(0.,vY-2.)/38.));c=mix(c,air,clamp(a,0.,.97));gl_FragColor=vec4(c,1.);${FIN}}`,
     })), { noRecv: 1 }); if (Decor.souffle()) yield; m.renderOrder = -6; m.frustumCulled = false; tx.base.value = F.zm - 4;
     // vautours portés par les ascendances
-    const V = 14, oiseaux = new THREE.InstancedMesh(vautour(), matiere('oiseau', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(.035, .022, .02), side: THREE.DoubleSide, fog: true })), V), L = []; oiseaux.instanceMatrix.setUsage(THREE.DynamicDrawUsage); oiseaux.frustumCulled = false; grp.add(oiseaux);
+    const V = 14, oiseaux = new THREE.InstancedMesh(vautour(), matiere('oiseau', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(.035, .022, .02), side: THREE.DoubleSide, fog: true })), V), L = []; oiseaux.instanceMatrix.setUsage(THREE.DynamicDrawUsage); oiseaux.frustumCulled = false; Decor.volant(oiseaux); const survol = Decor.survol(ctx); grp.add(oiseaux);
     for (let k = 0; k < V; k++) { const g = Math.floor(k / 3), i = Math.floor((g + .4) / 5 * T.N) % T.N, sg = g % 2 ? 1 : -1; L.push({ x: T.X[i] - T.TY[i] * sg * 60, y: T.Y[i] + T.TX[i] * sg * 60, z: T.Z[i] + 42 + r() * 34, R: 18 + r() * 34, a: r() * 6.28, v: (.16 + r() * .08) * sg, s: 1.5 + r() * .6 }); }
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), U = new THREE.Vector3();
-    tick(t => { for (let k = 0; k < V; k++) { const o = L[k], a = o.a + t * o.v, bat = Math.max(0, Math.sin(t * .35 + k * 2)) ** 14 * Math.sin(t * 7 + k); P.set(o.x + Math.cos(a) * o.R, o.z + Math.sin(t * .2 + k) * 4, -(o.y + Math.sin(a) * o.R)); E.set((o.v > 0 ? -1 : 1) * .38, a + (o.v > 0 ? 1.571 : -1.571), 0, 'YZX'); U.set(o.s, o.s * (1 + bat * 2.6), o.s * (1 - Math.abs(bat) * .12)); oiseaux.setMatrixAt(k, M.compose(P, Q.setFromEuler(E), U)); } oiseaux.instanceMatrix.needsUpdate = true; });
+    tick(t => { for (let k = 0; k < V; k++) { const o = L[k]; if (survol.pret && o.but === undefined) o.but = Math.max(o.z, survol.min(o.x, o.y, 9, o.R + 4)); if (o.but > o.z) o.z = Math.min(o.but, o.z + .1); const a = o.a + t * o.v, bat = Math.max(0, Math.sin(t * .35 + k * 2)) ** 14 * Math.sin(t * 7 + k); P.set(o.x + Math.cos(a) * o.R, o.z + Math.sin(t * .2 + k) * 4, -(o.y + Math.sin(a) * o.R)); E.set((o.v > 0 ? -1 : 1) * .38, a + (o.v > 0 ? 1.571 : -1.571), 0, 'YZX'); U.set(o.s, o.s * (1 + bat * 2.6), o.s * (1 - Math.abs(bat) * .12)); oiseaux.setMatrixAt(k, M.compose(P, Q.setFromEuler(E), U)); } oiseaux.instanceMatrix.needsUpdate = true; });
   });
 })();

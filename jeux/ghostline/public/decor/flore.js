@@ -124,7 +124,7 @@ const Flore = (() => {
       s.fragmentShader = 'uniform sampler2D uRam;varying vec2 vCu;varying vec4 vFl;varying vec3 vLoc;varying vec2 vFondu;uniform float uTrans;\n' + BRUIT + s.fragmentShader
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           float tramage=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-          if(vFondu.x<=tramage||vFondu.y>tramage)discard;
+          if(vFondu.x<=tramage||vFondu.y>tramage||length(vViewPosition)<1.6+2.6*tramage)discard; // tout contre la caméra, le feuillage s'efface
           vec4 rameau=texture2D(uRam,vCu);if(vCu.x<=0.)rameau=vec4(.5,0.,0.,1.);if(rameau.a<.5)discard;`)
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=rameau.r*2.;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.06,.042,.028),rameau.g*.8);')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif(vFl.w<.5)normal=normalize(vNormal);')
@@ -457,7 +457,7 @@ const Flore = (() => {
   // Rien n'a changé depuis le dernier tri ? (sans fabriquer de texte à chaque image)
   const pareil = (rep, lv, cams, g, cap) => { let ok = rep.length === 2 + cams.length * 3 && rep[0] === lv && rep[1] === cap; for (let i = 0; ok && i < cams.length; i++) { const c = cams[i], o = 2 + i * 3; ok = rep[o] === (c.x * g | 0) && rep[o + 1] === (c.y * g | 0) && rep[o + 2] === (c.z * g | 0); } if (ok) return true; rep.length = 0; rep.push(lv, cap); for (const c of cams) rep.push(c.x * g | 0, c.y * g | 0, c.z * g | 0); return false; };
   function foret(ctx, nom, liste, { D1 = 46, D2 = 120, D3 = 165, n1 = 8, n2 = 70, ombres = 40, balance = .1 } = {}) {
-    if (!liste.length) return; const G = modele(nom), n = liste.length, mat = new Float32Array(n * 16), teinte = new Float32Array(n * 3), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), E = new THREE.Vector3();
+    if (!liste.length) return; const G = modele(nom), n = liste.length; degager(ctx, G, liste); const mat = new Float32Array(n * 16), teinte = new Float32Array(n * 3), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), E = new THREE.Vector3();
     liste.forEach((q, i) => { M.compose(P.set(q.x, q.z || 0, -q.y), Q.setFromAxisAngle(Y, q.h || 0), E.set(q.s || 1, q.sy || q.s || 1, q.s || 1)).toArray(mat, i * 16); const c = habit(nom, q); teinte.set(c ? [c.r, c.g, c.b] : [1, 1, 1], i * 3); });
     const cree = (g, k, m) => { const q = new THREE.InstancedMesh(g, m, max(1, k)); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max(1, k) * 3).fill(1), 3); q.frustumCulled = false; q.receiveShadow = true; q.count = 0; q.userData.ids = ''; ctx.grp.add(q); return q; };
     const m = ['p', 'm', 'l'].map(k => matiere(nom + k, { balance })), T = [cree(G[0], min(n, n1), m[0]), cree(G[1], min(n, n2), m[1]), cree(G[2], n, m[2])]; if (G[3]) { m.push(matiere(nom + 'x', { balance })); T.push(cree(G[3], n, m[3])); T[3].receiveShadow = false; } T[2].receiveShadow = false;
@@ -557,6 +557,22 @@ const Flore = (() => {
   const teinteHSL = (h, s, l) => new THREE.Color().setHSL(h, s, l);
   // Légère variation autour de la couleur du modèle : un peu plus chaud, froid, clair ou sombre
   const nuance = (r, k = 1) => { const v = 1 + (r() - .5) * .3 * k, w = (r() - .5) * .28 * k; return new THREE.Color(v * (1 + w), v, v * (1 - w * .6)); };
+
+  /* Aucune branche dans la chaussée : chaque arbre proche est essayé avec ses vrais sommets, à sa vraie rotation. S'il dépasse au-dessus de la route,
+     il recule du nécessaire, sinon il rapetisse. */
+  const HAUTEUR_LIBRE = 5.4;
+  function degager(ctx, G, liste) {
+    const { T, HW } = ctx, geos = G.slice(0, 4).filter(Boolean), S = []; let R = 0, H = 0, B = 0; for (const g of geos) { const p = g.attributes.position, pas = max(1, floor(p.count / 1500)); for (let i = 0; i < p.count; i += pas) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); S.push(x, y, z); H = max(H, y); B = Math.min(B, y); R = max(R, hypot(x, z)); }
+      if (p.count < 1500) { const I = g.index, n = I ? I.count : p.count, v = k => I ? I.getX(k) : k; for (let t = 0; t < n; t += 3) for (const [a, b, c] of [[1, 1, 0], [0, 1, 1], [1, 0, 1], [1, 1, 1], [2, 1, 1], [1, 2, 1], [1, 1, 2]]) { const w = a + b + c, q = f => (p[f](v(t)) * a + p[f](v(t + 1)) * b + p[f](v(t + 2)) * c) / w; S.push(q('getX'), q('getY'), q('getZ')); } } }
+    const loin = T.degage || (T.degage = voisinage(T)), marge = HW + .12, Zr = T.dessus || T.Z; // la vraie route, pont compris
+    for (const q of liste) for (let essai = 0; essai < 9; essai++) {
+      const s = q.s || 1, sy = q.sy || s, r = R * s; if (loin(q.x, q.y, marge + r)) break;
+      const zq = q.z || 0, pres = []; for (let i = 0; i < T.N; i++) { if (Zr && (Zr[i] > zq + H * sy + .4 || Zr[i] < zq + B * sy - HAUTEUR_LIBRE - .1)) continue; const a = T.X[i] - q.x, b = T.Y[i] - q.y; if (a * a + b * b < (marge + r + 1) ** 2) pres.push(i); } if (!pres.length) break; let proche = 1e9; for (const i of pres) proche = Math.min(proche, hypot(T.X[i] - q.x, T.Y[i] - q.y)); proche = max(0, proche - marge) / s; proche *= proche; // plus près du tronc que ça, rien ne peut toucher
+      const c = cos(q.h || 0), e = sin(q.h || 0), z0 = q.z || 0; let pire = 0, px = 0, py = 0;
+      for (let k = 0; k < S.length; k += 3) { if (S[k] * S[k] + S[k + 2] * S[k + 2] < proche) continue; const x = q.x + (c * S[k] + e * S[k + 2]) * s, y = q.y - (c * S[k + 2] - e * S[k]) * s, h = z0 + S[k + 1] * sy; let m = 1e9, j = -1; for (const i of pres) { const v = h - (Zr ? Zr[i] : 0); if (v < -.3 || v > HAUTEUR_LIBRE) continue; const d = (T.X[i] - x) ** 2 + (T.Y[i] - y) ** 2; if (d < m) { m = d; j = i; } } if (j < 0) continue; const off = (y - T.Y[j]) * T.TX[j] - (x - T.X[j]) * T.TY[j], dedans = marge - abs(off); if (dedans > pire) { pire = dedans; const cote = ((q.y - T.Y[j]) * T.TX[j] - (q.x - T.X[j]) * T.TY[j]) < 0 ? -1 : 1; px = -T.TY[j] * cote; py = T.TX[j] * cote; } }
+      if (pire <= 0) break; if (essai < 3 && pire < 1.1) { q.x += px * (pire + .03); q.y += py * (pire + .03); } else { q.s = s * .84; q.sy = sy * .9; }
+    }
+  }
 
   /* Semis le long de la piste. f(ecart, hasard) → couleur ; o : { min, max, conc (concentration près du bord), z(x, y, écart, i) } */
   function* semer(ctx, loin, n, o) {
