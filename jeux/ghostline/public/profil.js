@@ -215,6 +215,9 @@ const Profil = (() => {
   function style(id, theme) { const s = lire(id).style[theme], base = G ? { ...G.defaut(theme) } : { peinture: { stade: '#f0401a', tokyo: '#ff5a1f', touge: '#f3f5f7', canyon: '#1573f0', boue: '#e8b02a' }[theme] || '#f0401a', accent: '#111318' }; return s ? { ...base, ...s } : base; }
   function changerStyle(id, theme, champ, v) { const d = lire(id), T = theme ? [theme] : THEMES; for (const t of T) d.style[t] = { ...style(id, t), [champ]: v }; garder(id); }
 
+  // XP reçue hors d'une fin de course (contrats, envie.js) : rend ce qui se débloque. À l'appelant de garder le profil
+  function crediter(id, xp) { const libres = ouverts(id); lire(id).xp += xp; return nouveaux(id, libres); }
+
   /* ---------- fin de course ---------- */
   // c : { circuit (fiche), t, propre, drift (s), combo, vmax, rivaux, place, avance, bossBattu, record, secteurs, pilotes, temps }
   function course(id, c) {
@@ -324,5 +327,5 @@ const Profil = (() => {
   // j : le jour du défi relevé. Commencé avant minuit et fini après, il compte pour la veille
   function validerDefi(id, j = jour()) { const d = lire(id).defi; if (dejaFait(d, j)) return 0; d.serie = d.dernier === veille(j) ? d.serie + 1 : 1; d.dernier = j; d.total++; d.max = Math.max(d.max, d.serie); garder(id); return 200 + Math.min(7, d.serie) * 50; }
 
-  return { lire, garder, niveau, besoin, NOMS, rattraper, medaille, bilan, SUCCES, verifier, OPTIONS, CATS, NOMCAT, acces, prochain, style, changerStyle, course, COUPES, POINTS, RIVAUX, NIVEAUX, ORDREN, PARCOURS, suivant, adversaire, niveauAdv, changerNiveau, ajuster, rivauxManche, ouvrirCoupe, classement, mancheCoupe, finirCoupe, defi, reussi, serie, validerDefi, jour, MAXI };
+  return { lire, garder, niveau, besoin, NOMS, rattraper, medaille, bilan, SUCCES, verifier, OPTIONS, CATS, NOMCAT, acces, prochain, style, changerStyle, course, COUPES, POINTS, RIVAUX, NIVEAUX, ORDREN, PARCOURS, suivant, adversaire, niveauAdv, changerNiveau, ajuster, rivauxManche, ouvrirCoupe, classement, mancheCoupe, finirCoupe, defi, reussi, serie, validerDefi, jour, MAXI, crediter };
 })();

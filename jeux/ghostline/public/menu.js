@@ -56,7 +56,7 @@ const Menu = (() => {
         ${typeof Salon !== 'undefined' ? b('Jouer avec des amis', 'va:amis', { s: 'En direct, avec un code à partager' }) : ''}
         ${b('Écran partagé', 'va:multi', { s: Scores.online ? 'De 2 à 4 sur cet écran, fantômes du serveur' : 'De 2 à 4 sur cet écran' })}
         ${b('Laboratoire des IA', 'va:labo', { s: '60 pilotes apprennent à conduire' })}
-        <div class="rang">${b('Garage', 'va:garage')}${b('Profil', 'va:profil')}${b('Réglages', 'va:reglages')}${typeof Ecole !== 'undefined' ? b('École', 'va:ecole') : ''}</div></nav>${buts()}${typeof Version !== 'undefined' ? `<p class="version">Version ${Version.nom}</p>` : ''}`;
+        <div class="rang">${b('Garage', 'va:garage')}${b('Profil', 'va:profil')}${b('Réglages', 'va:reglages')}${typeof Ecole !== 'undefined' ? b('École', 'va:ecole') : ''}</div></nav>${typeof Chasse !== 'undefined' ? Chasse.notifs() : ''}${buts()}${typeof Version !== 'undefined' ? `<p class="version">Version ${Version.nom}</p>` : ''}`;
     },
   };
   // Part qui manque encore pour la médaille visée
@@ -89,7 +89,7 @@ const Menu = (() => {
   const listeC = () => { if (!parMonde()) return Circuits.TOUS.map(id => Circuits.fiche(id)).filter(FILTRES[C.filtre][1]).filter(f => C.genre === 'tous' || f.genres.includes(C.genre)).map(f => f.id); const m = Circuits.monde(C.monde); return m.genre ? [...m.ids, m.genre + C.hasard[m.genre]] : m.ids; };
   function carteC(id) {
     const f = Circuits.fiche(id, id === J.track.id), e = Scores.list(id, moi())[0], alea = !Circuits.TOUS.includes(id);
-    return `<button class="carte ${alea ? 'alea' : ''}" data-a="carte:${id}" data-k="carte${alea ? '?' : ':' + id}" data-id="${id}" data-m="${f.monde}" aria-pressed="${id === C.sel}"><span class="cn">${alea ? 'Au hasard : ' + id : esc(f.nom)}</span>${trace(f)}<span class="cp">${medaille(Profil.medaille(moi(), id))}<em>${e ? Format.valeur(f, e.t) : 'À courir'}</em><i>${f.tas ? 'Tas' : f.points ? 'Score' : f.ouvert ? 'A → B' : f.tours > 1 ? f.tours + ' tours' : 'Boucle'}</i></span></button>`;
+    return `<button class="carte ${alea ? 'alea' : ''}" data-a="carte:${id}" data-k="carte${alea ? '?' : ':' + id}" data-id="${id}" data-m="${f.monde}" aria-pressed="${id === C.sel}">${typeof Chasse !== 'undefined' ? Chasse.marque(id) : ''}<span class="cn">${alea ? 'Au hasard : ' + id : esc(f.nom)}</span>${trace(f)}<span class="cp">${medaille(Profil.medaille(moi(), id))}<em>${e ? Format.valeur(f, e.t) : 'À courir'}</em><i>${f.tas ? 'Tas' : f.points ? 'Score' : f.ouvert ? 'A → B' : f.tours > 1 ? f.tours + ' tours' : 'Boucle'}</i></span></button>`;
   }
   // Une phrase quand l'épreuve ne se gagne pas au chrono, ou qu'il y a de quoi se cogner
   const but = f => f.objectif ? `<p class="mot cap">${esc(f.objectif)}</p>` : '';
@@ -394,7 +394,7 @@ const Menu = (() => {
     const e = S[ecran] || {}, id = Scores.seats[0]?.id, H = $('haut'); H.hidden = e.tete === false; if (H.hidden) return; const L = []; if (e.fil !== false) for (let n = ecran; n && n !== 'titre' && L.length < 5; n = parentDe(n)) L.unshift(n);
     $('fil').innerHTML = L.length > 1 || ecran === 'labo' ? `<button class="ret" data-a="retour" data-hors aria-label="Retour">‹</button>` + L.map((n, i) => i < L.length - 1 ? `<button data-a="${n === 'salon' ? 'salon' : 'va:' + n}" data-hors>${S[n].nom}</button>` : `<b>${S[n].titre?.() || S[n].nom}</b>`).join('<i>/</i>') : '<span class="petitlogo">Ghostline</span>';
     if (id) { const n = Profil.niveau(Profil.lire(id).xp), bl = Profil.bilan(id); $('fiche').innerHTML = `<button data-a="va:profil" data-hors aria-label="Ton profil"><span class="ecusson petit">${n.n}</span><span class="qui"><b>${esc(Scores.seats[0].name)}</b><span class="xp"><i style="--r:${n.dans / n.besoin}"></i></span></span><span class="nm">${medaille(3)}<b>${bl.detail[3]}</b></span><span class="nm">${medaille(2)}<b>${bl.detail[2]}</b></span><span class="nm">${medaille(1)}<b>${bl.detail[1]}</b></span><span class="nm">${medaille(0)}<b>${bl.detail[0]}</b></span></button>`; } else $('fiche').innerHTML = '';
-    const pe = J.plein.possible && J.tactile() && !J.plein.actif && ecran === 'accueil' ? '<button class="plein" data-a="reg:plein" data-hors aria-label="Plein écran"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></button>' : ''; if (pe) $('fiche').insertAdjacentHTML('afterbegin', pe);
+    const pe = J.plein.possible && J.tactile() && !J.plein.actif && ecran === 'accueil' ? '<button class="plein" data-a="reg:plein" data-hors aria-label="Plein écran"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></button>' : ''; if (pe) $('fiche').insertAdjacentHTML('afterbegin', pe); if (id && typeof Chasse !== 'undefined') $('fiche').insertAdjacentHTML('afterbegin', Chasse.cloche());
     $('fiche').hidden = ['resultats', 'pause', 'trophee'].includes(ecran) && ecran !== 'resultats' || J.phase === 'pause';
   }
   function aide() {
@@ -470,7 +470,7 @@ const Menu = (() => {
   let vuJour = 0, leJour = Profil.jour();
   const api = {
     init(j) { J = j; document.body.dataset.dev = dev; if (typeof Editeur !== 'undefined') Editeur.init(j); if (typeof Salon !== 'undefined') Salon.init(j); if (typeof Ecole !== 'undefined') Ecole.init(j); if (typeof Chasse !== 'undefined') Chasse.init(j); if (typeof Avis !== 'undefined') Avis.init(j); if (typeof Envie !== 'undefined') Envie.init(); if (typeof LigueEcran !== 'undefined') LigueEcran.init(j); if (typeof Carriere !== 'undefined') Carriere.init(j); }, aller,
-    outils: { salon, ecrans: S, actions: ACTIONS, lancer, sur, b, cyc, onglets, trace, medaille, coupeSvg, longueur, deux, rem, esc }, fermer, maj, touche, retour, medaille, chargement, progres,
+    outils: { salon, ecrans: S, actions: ACTIONS, lancer, sur, b, cyc, onglets, trace, medaille, coupeSvg, longueur, deux, rem, esc }, fermer, maj, tete: () => { if (ecran) tete(); }, touche, retour, medaille, chargement, progres,
     occupe(t) { occupe = t; if (ecran === 'salon') maj(); }, fiche(id, xp) { if (xp && ecran && ecran !== 'resultats') tete(); if (ecran === 'accueil' && id === Circuits.TOUS[Circuits.TOUS.length - 1]) maj(); },
     image(now, dt) { manettes(now); animer(dt); if (now - vuJour > 2000) { vuJour = now; const j = Profil.jour(); if (j !== leJour) { leJour = j; if (ecran === 'defi') aller('defi', arg); else if (ecran === 'accueil') maj(); } } }, /* minuit passé : le nouveau défi s'affiche */ cadre() { return S[ecran]?.cadre?.() || [0, 0]; },
     get ecran() { return ecran; }, get plateau() { return S[ecran]?.plateau || 'vitrine'; }, get pilote() { return pilote; }, get apercu() { return S[ecran]?.apercu ? S[ecran].apercu() : apercu; },
