@@ -554,14 +554,15 @@ const RouteKit = (() => {
   function accelerateurs(ctx, CH) {
     const { T, HW, add, box } = ctx, P = [], O = [], V = new THREE.Vector3(), nor = [];
     for (const p of T.pads) {
-      const l = p.len, w = p.w, u = p.s + l / 2, bord = [], rainure = [];
-      for (const s of [1, -1]) bord.push(prisme([[-.09, 0], [-.06, .035], [.06, .035], [.09, 0]], l, .015).translate(0, 0, s * (w - .09)));
+      const l = p.len, w = p.w, u = Decor.rang(T, p.s + l / 2), bord = [], rainure = [];
+      for (const s of [1, -1]) for (let k = 0; k < 9; k++) bord.push(prisme([[-.09, 0], [-.06, .035], [.06, .035], [.09, 0]], l / 9, k && k < 8 ? 0 : .015).translate((k - 4) * l / 9, 0, s * (w - .09)));
       for (let k = 0; k < 9; k++) rainure.push(box(.05, .006, w * 2 - .3, -l / 2 + .5 + k, .013, 0));
-      CH.pose(Decor.tint([[box(l, .012, w * 2, 0, .006, 0), '#1d2126', { rough: .5, metal: .4 }], [bord, '#8b9298', { rough: .35, metal: .8 }], [rainure, '#3a4048', { rough: .4, metal: .7 }]]), u, p.off, 1);
+      CH.pose(Decor.tint([[Array.from({ length: 9 }, (_, k) => box(l / 9, .012, w * 2, (k - 4) * l / 9, .006, 0)), '#1d2126', { rough: .5, metal: .4 }], [bord, '#8b9298', { rough: .35, metal: .8 }], [rainure, '#3a4048', { rough: .4, metal: .7 }]]), u, p.off, 1);
       const G = []; for (let k = 0; k < 6; k++) { const s = new THREE.Shape(), z = w - .42, x = -l / 2 + .55 + k * 1.42; [[0, -z], [.42, -z], [1.32, 0], [.42, z], [0, z], [.9, 0]].forEach(([a, b], i) => i ? s.lineTo(a, b) : s.moveTo(a, b)); G.push(new THREE.ExtrudeGeometry(s, { depth: .02, bevelEnabled: true, bevelSize: .03, bevelThickness: .016, bevelOffset: -.03, bevelSegments: 1 }).rotateX(-Math.PI / 2).translate(x, .016, 0)); }
-      for (const s of [1, -1]) G.push(box(l - .1, .012, .05, 0, .036, s * (w - .09)));
-      const g = Cars.merge(G, .8), q = g.attributes.position, m = CH.place(u, p.off), M = new THREE.Matrix4().makeRotationY(m.h).setPosition(m.x, m.z, -m.y), y = g.attributes.normal;
-      for (let i = 0; i < q.count; i++) { V.fromBufferAttribute(q, i); O.push(V.x, V.z, p.w); V.applyMatrix4(M); P.push(V.x, V.y, V.z); nor.push(y.getY(i)); }
+      for (const s of [1, -1]) for (let k = 0; k < 9; k++) G.push(box((l - .1) / 9, .012, .05, (k - 4) * (l - .1) / 9, .036, s * (w - .09)));
+      const g = Cars.merge(G, .8), q = g.attributes.position, y = g.attributes.normal;
+      for (let i = 0; i < q.count; i++) { V.fromBufferAttribute(q, i); O.push(V.x, V.z, p.w); const m = CH.place(u + V.x, p.off + V.z); P.push(m.x, m.z + V.y, -m.y); // chaque point suit la route, sa pente et son virage
+        nor.push(y.getY(i)); }
     }
     if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('lieu', new THREE.Float32BufferAttribute(O, 3)); g.setAttribute('haut', new THREE.Float32BufferAttribute(nor, 1));
     add(g, garde('onde', () => new THREE.ShaderMaterial({ uniforms: { uT: Decor.time }, vertexShader: 'attribute vec3 lieu;attribute float haut;varying vec3 l;varying float h;void main(){l=lieu;h=haut;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',

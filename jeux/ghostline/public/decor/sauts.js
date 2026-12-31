@@ -223,7 +223,7 @@ const Sauts = (() => {
   function* construire(ctx) {
     const { T, th, HW } = ctx; if (!T.plus || !(T.sauts.length || T.zones.length)) return;
     const K = MONDES[th], r = ctx.r, N = T.N, fin = ctx.level() > 1, terre = K.genre === 'terre', orn = ctx.S.boue && ctx.S.boue.relief ? ctx.S.boue : null, blanc = ctx.lin('#ffffff');
-    let luS = NaN, luQ = null; const lire = s => { if (s === luS) return luQ; const k = ((s % N) + N) % N, i = Math.floor(k), f = k - i, j = (i + 1) % N; luS = s; return luQ = [i, j, f]; }; // les nappes relisent plusieurs fois le même mètre
+    let luS = NaN, luQ = null; const lire = s => { if (s === luS) return luQ; const k = Decor.rang(T, s), i = Math.floor(k), f = k - i, j = (i + 1) % N; luS = s; return luQ = [i, j, f]; }; // les nappes relisent plusieurs fois le même mètre
     const zs = s => { if (!T.Z) return 0; const [i, j, f] = lire(s); return mix(T.Z[i], T.Z[j], f); };
     const xy = (s, off) => { const [i, j, f] = lire(s), tx = mix(T.TX[i], T.TX[j], f), ty = mix(T.TY[i], T.TY[j], f); return [mix(T.X[i], T.X[j], f) - ty * off, mix(T.Y[i], T.Y[j], f) + tx * off]; };
     const rel = (s, off) => { if (!orn || Math.abs(off) > HW + 5) return 0; const [i, j, f] = lire(s), a = orn.relief(i, off); const h = typeof a === 'number' ? a : a.h, b = orn.relief(j, off); return mix(h, typeof b === 'number' ? b : b.h, f); };
@@ -258,7 +258,7 @@ const Sauts = (() => {
       // Terre : flancs en pente, mur de rondins au bout, poutre peinte, bâches imprimées
       function massif() {
         const pas = fin ? 20 : 10;
-        for (const c of [1, -1]) dans('dessus', s0, nappe(pas, 3, (i, k) => { const u = L * i / pas, h = ram(u), t = (c > 0 ? k : 3 - k) / 3, bosse = (r() - .5) * .1 * (t > 0 && t < 1 ? 1 : 0), off = c * (w + t * (h * .55 + .12)); return { p: pt(s0 + u, c0 + off, mix(h + .02, rel(s0 + u, c0 + off) - .06, t) + bosse * Math.min(1, h)), sa: [u, off, w, L], sb: [0, 9, 0, 0] }; }));
+        for (const c of [1, -1]) dans('dessus', s0, nappe(pas, 3, (i, k) => { const u = L * i / pas, h = ram(u), t = (c > 0 ? k : 3 - k) / 3, bosse = (r() - .5) * .1 * (t > 0 && t < 1 ? 1 : 0), off = c * (w + t * (h * .15 + .05)); return { p: pt(s0 + u, c0 + off, mix(h + .02, rel(s0 + u, c0 + off) - .06, t) + bosse * Math.min(1, h)), sa: [u, off, w, L], sb: [0, 9, 0, 0] }; }));
         // rondins du mur arrière, empilés, coupés à des longueurs différentes
         const brun = ['#6b4c30', '#5a3f27', '#7a5836'], coupe = [], R0 = .15, rangs = Math.round(H / (R0 * 1.9)); let k = 0;
         for (let y = 0; y < rangs; y++) { const zy = R0 * .9 + y * (H - R0 * 1.6) / (rangs - 1); let v = -w - (H - zy) * .4; const bout = w + (H - zy) * .4;
@@ -269,7 +269,7 @@ const Sauts = (() => {
         const longs = []; for (const c of [1, -1]) for (let u = 1.6; u < L - .4; u += 2.4) longs.push(tube(Q(u, c * (w + .06), -.1), Q(Math.min(L, u + 2.3), c * (w + .06), -.1), .12, 8)); mettre(longs, '#7a5836', { rough: .95 });
         nez(.2, .2);
         // bâche tendue sur le flanc, côté visible, avec ses piquets
-        for (const c of [1, -1]) if (!j.plein) { const g = nappe(6, 2, (i, k) => { const u = L * .42 + (L * .55) * i / 6, h = ram(u), t = (c > 0 ? k : 2 - k) / 2, q = w + .10 + t * h * .5; return { p: pt(s0 + u, c0 + c * q, mix(h - .02, .12, t) + .07), sa: [0, 0, 0, 0], sb: [i / 6, c > 0 ? t : 1 - t, 0, 0] }; }); bache(g, c); }
+        for (const c of [1, -1]) if (!j.plein) { const g = nappe(6, 2, (i, k) => { const u = L * .42 + (L * .55) * i / 6, h = ram(u), t = (c > 0 ? k : 2 - k) / 2, q = w + .07 + t * h * .14; return { p: pt(s0 + u, c0 + c * q, mix(h - .02, .12, t) + .07), sa: [0, 0, 0, 0], sb: [i / 6, c > 0 ? t : 1 - t, 0, 0] }; }); bache(g, c); }
       }
       function bache(g, c) { const [cx, cy, cw, ch] = CASES.tissu, k = affiche.p.length / 3, B = g.attributes.sb.array, n = g.attributes.position.count; for (let i = 0; i < n; i++) { const t = c > 0 ? B[i * 4 + 1] : 1 - B[i * 4 + 1]; affiche.p.push(...g.attributes.position.array.slice(i * 3, i * 3 + 3)); affiche.n.push(...g.attributes.normal.array.slice(i * 3, i * 3 + 3)); affiche.u.push((cx + B[i * 4] * cw) / 1024, 1 - (cy + t * ch) / 1024); } for (const i of g.index.array) affiche.i.push(i + k); }
       // Bord d'envol : poutre à bandes jaunes et noires, vue de face comme de dos
@@ -340,11 +340,11 @@ const Sauts = (() => {
       const orniere = (u, v) => { let h = 0; for (const [k, am] of [[-.36, 1], [.32, .85], [.02, .5]]) { const c = a * k + Math.sin(u * .16 + ph + k * 9) * a * .13 + Math.sin(u * .41 + ph * 2) * .22; for (const e of [-.84, .84]) { const d = v - c - e; if (d < -1.8 || d > 1.8) continue; h += am * (-.15 * gauss(d / .26) + .075 * (gauss((d - .45) / .2) + gauss((d + .45) / .2))); } } return h; };
       const g = nappe(nx, ny, (i, k) => { const u = u0 + (z.len + marge * 2) * i / nx, v = -W + 2 * W * k / ny, off = borne(c0 + v, -HW - 3, HW + 3), e = bord(u, off - c0), sol = rel(z.s + u, off), s = z.s + u;
         if (eau) { const [q] = lire(s), dehors = doux(HW - .2, HW + .5, Math.abs(off)), niv = mix(.045, sol + .05, dehors), h = e > 0 ? Math.max(sol + .02, niv) : Math.max(sol + .02, Math.min(niv, sol + .03)); return { p: pt(s, off, mix(sol + .02, h, doux(-.4, .5, e))), sa: [u, v, e, Math.min(1, remous(u, off) + dehors * .22)], sb: [T.TX[q], -T.TY[q], .2, sens] }; }
-        const [X, Y] = xy(s, off), d = doux(0, .9, e), h = d === 0 ? 0 : (orniere(u, v) + (F(X * 1.3, Y * 1.3, 3) - .5) * .17 + (F(X * .35 + 3, Y * .35, 2) - .5) * .10) * d; return { p: pt(s, off, Math.max(sol + .015, mix(sol + .02, .035 + h, d))), sa: [u, v, e, h], sb: [((s % T.N) + T.N) % T.N, 0, 0, 0] }; }, (a, b, c, d) => Math.max(a, b, c, d) < (eau ? -2.6 : -1));
+        const [X, Y] = xy(s, off), d = doux(0, .9, e), h = d === 0 ? 0 : (orniere(u, v) + (F(X * 1.3, Y * 1.3, 3) - .5) * .17 + (F(X * .35 + 3, Y * .35, 2) - .5) * .10) * d; return { p: pt(s, off, Math.max(sol + .015, mix(sol + .02, .035 + (h > 0 ? h * .3 : h * .55), d))), sa: [u, v, e, h], sb: [((s % T.N) + T.N) % T.N, 0, 0, 0] }; }, (a, b, c, d) => Math.max(a, b, c, d) < (eau ? -2.6 : -1));
       const m = ctx.add(g, eau ? matEau() : matBoue(Traces.etages(T))); g.computeBoundingSphere(); m.frustumCulled = true; m.material.userData.sansNeige = true; m.renderOrder = 1; m.name = eau ? 'gué' : 'boue profonde'; if (!eau && Traces.brancher) Traces.brancher(m);
       annonce(eau ? 'gue' : 'boue', z.s - 42, 1.5, 2.3); for (const u of [0, z.len]) for (const c of [1, -1]) if (eau || c * z.off >= 0) balises.push(pose(z.s + u, c * (HW + .8), { s: 1.5 }));
       // paquets de boue rejetés sur les bords
-      if (!eau) for (let k = 0; k < z.len * 2.2; k++) { const u = r() * z.len, c = r() < .5 ? 1 : -1, v = c * (a + (r() - .3) * 1.1), off = c0 + v; if (Math.abs(off) > HW + 1.4) continue; const q = pose(z.s + u, off, { s: .07 + r() * r() * .2, h: r() * 6.3 }); q.z = zs(z.s + u) + rel(z.s + u, off) + .02; q.c = new THREE.Color(.16, .085, .04); cailloux.push(q); }
+      if (!eau) for (let k = 0; k < z.len * 2.2; k++) { const u = r() * z.len, c = r() < .5 ? 1 : -1, v = c * (a + (r() - .3) * 1.1), off = c0 + v; if (Math.abs(off) > HW + 1.4) continue; const q = pose(z.s + u, off, { s: Math.abs(off) < HW - .2 ? .04 + r() * .05 : .07 + r() * r() * .2, h: r() * 6.3 }); q.z = zs(z.s + u) + rel(z.s + u, off) + .02; q.c = new THREE.Color(.16, .085, .04); cailloux.push(q); }
     }
 
     for (const j of T.sauts) j.bosse ? bosse(j) : tremplin(j);

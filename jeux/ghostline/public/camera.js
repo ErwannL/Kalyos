@@ -78,9 +78,26 @@ const Regard = (() => {
   function borneRang(T, i) { i = (i % T.N + T.N) % T.N; return i; }
   function plusLoin(T, i, d) { if (!T.open) return borneRang(T, i + Math.round(d)); const c = T.coupe ?? T.N - 1, k = (i - c - 1 + T.N * 2) % T.N; return borneRang(T, c + 1 + Math.min(T.N - 1, k + Math.round(d))); }
   // Tunnels et galeries annoncés par les décors (T.toits : [début, fin, hauteur]) : hauteur permise à la caméra au rang r, qui descend doucement avant l'entrée
-  function plafond(T, r) { let h = 1e9; for (const s of [0, T.open ? T.fin : T.N]) { const l = Math.abs(((r - s) % T.N + T.N * 1.5) % T.N - T.N / 2); h = Math.min(h, 4.8 + Math.max(0, l - 5) * .17); } /* portique de la ligne : partout, même non annoncé */ for (const n in T.toits) { const [a, b, z] = T.toits[n], c = (a + b) / 2, l = Math.abs(((r - c) % T.N + T.N * 1.5) % T.N - T.N / 2) - (b - a) / 2; h = Math.min(h, z - 1.1 + Math.max(0, l - 5) * .17); } return h; }
+  // Sur les circuits à étages, la route du dessus est aussi un plafond : dessous du tablier à 1,1 m sous la chaussée
+  const tabliers = new WeakMap();
+  function tablier(T, r) {
+    if (!T.etages) return 1e9; let H = tabliers.get(T); if (!H) {
+      const N = T.N, C = 12, G = new Map(), R = T.hw + 5; H = new Float32Array(N).fill(1e9); tabliers.set(T, H); for (let i = 0; i < N; i += 2) { const k = Math.floor(T.X[i] / C) + ',' + Math.floor(T.Y[i] / C); if (!G.has(k)) G.set(k, []); G.get(k).push(i); }
+      const n = Math.ceil(R / C); for (let i = 0; i < N; i++) { const a = Math.floor(T.X[i] / C), b = Math.floor(T.Y[i] / C); for (let x = -n; x <= n; x++) for (let y = -n; y <= n; y++) for (const j of G.get((a + x) + ',' + (b + y)) || []) { const d = T.Z[j] - T.Z[i]; if (d > 3.5 && d < 30 && (T.X[j] - T.X[i]) ** 2 + (T.Y[j] - T.Y[i]) ** 2 < R * R) H[i] = Math.min(H[i], d - 2); } }
+      for (let q = 0; q < 2 * N; q++) { const i = q % N, p = (i + N - 1) % N; H[i] = Math.min(H[i], H[p] + .17); } for (let q = 2 * N - 1; q >= 0; q--) { const i = q % N, p = (i + 1) % N; H[i] = Math.min(H[i], H[p] + .17); }
+    } return H[r];
+  }
+  function plafond(T, r) { let h = tablier(T, r); for (const s of [0, T.open ? T.fin : T.N]) { const l = Math.abs(((r - s) % T.N + T.N * 1.5) % T.N - T.N / 2); h = Math.min(h, 4.8 + Math.max(0, l - 5) * .17); } /* portique de la ligne : partout, même non annoncé */ for (const n in T.toits) { const [a, b, z] = T.toits[n], c = (a + b) / 2, l = Math.abs(((r - c) % T.N + T.N * 1.5) % T.N - T.N / 2) - (b - a) / 2; h = Math.min(h, z - 1.1 + Math.max(0, l - 5) * .17); } return h; }
   // Parois que l'altitude du sol ne connaît pas (falaises du canyon) : circuit -> f(x, y), distance à la plus proche. Hors de T, qui part dans l'atelier
-  const parois = new WeakMap();
+  const parois = new WeakMap(), colonnes = new WeakMap();
+  // Colonnes des ponts : la caméra s'en écarte peu à peu, vers la route, au lieu de les frôler. Rend [x, y]
+  function contourner(T, X, Y, z, r) {
+    const L = colonnes.get(T); if (!L) return [X, Y]; const tx = T.TX[r], ty = T.TY[r], off = (Y - T.Y[r]) * tx - (X - T.X[r]) * ty; let o = off;
+    for (const p of L) { const dx = p.x - X, dy = p.y - Y; if (dx * dx + dy * dy > 144 || z > p.haut + 1 || z < p.bas) continue; const l = Math.abs(dx * tx + dy * ty), op = off + dy * tx - dx * ty, s = Math.sign(op) || 1, reste = s * (op - off); if (reste < -p.r - .3) continue; // déjà de l'autre côté
+      const large = p.r + 2.1, k = 1 - Math.min(1, Math.max(0, (l - 2) / 7)), kk = k * k * (3 - 2 * k), max = Math.abs(op) - large; if (s * o > max) o += (s * max - o) * kk; }
+    X -= ty * (o - off); Y += tx * (o - off); for (const p of L) { if (z > p.haut + 1 || z < p.bas) continue; const dx = X - p.x, dy = Y - p.y, d = Math.hypot(dx, dy) || 1, m = p.r + 1.7; if (d < m) { X += dx / d * (m - d); Y += dy / d * (m - d); } }
+    return [X, Y];
+  }
   const altitude = (T, i) => T.Z ? T.Z[i] : 0;
   // Hauteur de ce qui peut cacher la vue en (x, y) : route, tremplin, bord de route ou terrain
   function relief(T, x, y, sol) {
@@ -98,7 +115,7 @@ const Regard = (() => {
      Rend { p, t, fov, haut } en repère du circuit, et règle v0.axe pour la transparence. */
   function suivre(v0, rangVue, mode, f, dt, snap, env) {
     const T = env.T, e = v0.regard || (v0.regard = {}), j = joueurs[rangVue] || joueurs[0], v = Math.max(0, f.vf || 0), neuf = snap || e.T !== T || e.mode !== mode; e.T = T; e.mode = mode; if (dt > .1) dt = .1;
-    const i = e.i = rang(T, f.x, f.y, neuf ? undefined : e.i), k = Math.min(1, v / 12), route = Math.atan2(T.TY[i], T.TX[i]), endroit = Math.cos(ecart(route, f.h)) > -.2 ? 1 : 0;
+    const i = e.i = rang(T, f.x, f.y, T.etages && f.idx !== undefined ? f.idx : neuf ? undefined : e.i), k = Math.min(1, v / 12), route = Math.atan2(T.TY[i], T.TX[i]), endroit = Math.cos(ecart(route, f.h)) > -.2 ? 1 : 0;
     // Cap de base : là où la voiture va vraiment, tiré vers la route
     let cap = f.h + Math.atan2(f.vl || 0, Math.max(8, v)) * (T.drift ? .82 : .5) * Math.min(1, v / 15); cap += borne(ecart(route, cap), -.7, .7) * .42 * k * endroit * Math.min(1, o.antici);
     // Virage à venir : deux points de la route, à environ une et deux secondes
@@ -116,7 +133,7 @@ const Regard = (() => {
       const tete = endroit * borne((ecart(e.cap, f.h) + e.d * .75) * .62, -.5, .5) * Math.min(1, o.antici); e.tete = neuf ? tete : vers(e.tete, tete, 5, dt);
       const [ex, ey, ez = 0] = env.oeil, large = Math.abs(u) > 1.9, dehors = large ? [-2.35, ey + .25, 0] : mode === 'avant' ? [ex + 1.05, ey + (T.theme === 'canyon' ? .3 : .12), 0] : [ex, ey, ez], co = cos(f.h), si = sin(f.h);
       P = [f.x + co * dehors[0] + si * dehors[2], f.y + si * dehors[0] - co * dehors[2], e.z + dehors[1] + env.pente * dehors[0]]; A = f.h + e.tete * coin + (large || mode === 'avant' ? u : borne(u, -1.9, 1.9));
-      const c = cos(A - f.h); tang = Math.atan(env.pente + (f.tang || 0)) * c - (mode === 'avant' ? .085 : .07) - q * .5; fov = mode === 'avant' ? 70 : 74; if (o.champ) fov += o.champ * .7; e.haut = 0;
+      const c = cos(A - f.h); tang = (env.tang ?? Math.atan(env.pente + (f.tang || 0))) * c - (mode === 'avant' ? .085 : .07) - q * .5; fov = mode === 'avant' ? 70 : 74; if (o.champ) fov += o.champ * .7; e.haut = 0;
     } else {
       const helico = mode === 'helico', [recul, hausse, garde, champ, vise] = POURSUITE[mode] || [13.5, 9.5, 5, 56, 0], S = env.saut, d = e.d * coin, flanc = .23 * 1.03 / Math.tan(demi) * 6.7 / recul, limite = Math.atan(Math.max(.04, (d > 0 ? cadre.d : -cadre.g) - flanc) * Math.tan(demi)), rel = doux(d * .52, limite), orbite = e.cap + d - rel + u;
       let b = (recul * (1 + debout * .008) * o.dist * j.zoom + v * .03 + S.k * 2.1) * cos(Math.max(0, q)), h = (hausse + borne(env.oeil[1] - 1.1, 0, .8) * 1.4) * o.haut * (.55 + .45 * j.zoom * o.dist) + v * .012 + S.k * .85 + sin(q) * recul * o.dist * j.zoom;
@@ -130,8 +147,9 @@ const Regard = (() => {
         let k = 1; const x = X - f.x, y = Y - f.y, mur = parois.get(T); for (let q = 1; q < 13; q++) if (relief(T, f.x + x * q / 9, f.y + y * q / 9, env.sol) > e.z + h - 3.5 || mur && mur(f.x + x * q / 9, f.y + y * q / 9) < 2.8 && env.sol(f.x + x * q / 9, f.y + y * q / 9) > e.z - 4) { k = Math.max(.1, (q - 3) / 9); break; }
         e.pres = neuf ? k : vers(e.pres ?? 1, k, k < e.pres ? 14 : 2, dt); X = f.x + x * e.pres; Y = f.y + y * e.pres;
       }
-      let toit = 1e9, rc = i; { rc = rang(T, X, Y, i, 14, 34); e.toit = neuf || e.toit === undefined ? Math.min(14, plafond(T, rc) + altitude(T, rc) - e.z) : vers(e.toit, Math.min(14, plafond(T, rc) + altitude(T, rc) - e.z), 12, dt); toit = e.toit > 13.5 ? 1e9 : e.toit + e.z;
+      let toit = 1e9, rc = i; { rc = rang(T, X, Y, i, 14, 34); e.toit = neuf || e.toit === undefined ? Math.min(14, plafond(T, rc) + altitude(T, rc) - e.z) : vers(e.toit, Math.min(14, plafond(T, rc) + altitude(T, rc) - e.z), 12, dt); toit = e.toit > 13.5 ? 1e9 : e.toit + e.z - (helico ? .9 : 0);
         if (helico) { const g = borne((13 - e.toit) / 5, 0, 1), a = X - T.X[rc], c = Y - T.Y[rc], off = c * T.TX[rc] - a * T.TY[rc], trop = (borne(off, -T.hw - .4, T.hw + .4) - off) * g; X -= T.TY[rc] * trop; Y += T.TX[rc] * trop; } } // l'hélico descend et se glisse sous le toit
+      [X, Y] = contourner(T, X, Y, e.z + h, rc);
       const plancher = relief(T, X, Y, env.sol), sous = Math.abs(plancher - e.z) < 9 ? plancher + (plancher > e.z + 1.2 ? .8 : garde) : -1e9; const appui = Math.max(0, sous - e.z - h); e.appui = neuf ? appui : vers(e.appui || 0, appui, appui > e.appui ? 14 : 3, dt); let z = e.z + h + e.appui; // un tremplin sous la caméra la soulève sans à-coup
       // Crête, talus, rambarde ou tremplin devant : on monte juste ce qu'il faut
       if (!helico && dt > 0 && (e.n = (e.n || 0) + 1) % 3 === 0 || neuf) { let m = 0; if (coin > .5 && o.antici) for (const loin of [38, 66, 92]) { const r = plusLoin(T, i, loin); m = Math.max(m, lever(T, [X, Y, z], [T.X[r], T.Y[r], altitude(T, r) + .3], env.sol, 2.6)); } e.monte = m * Math.min(1, o.antici) * coin; }
@@ -199,6 +217,6 @@ const Regard = (() => {
   const NOTES = [[.055, 1, 'Épingle'], [.04, 2, 'Très serré'], [.028, 3, 'Serré'], [.02, 4, 'Moyen'], [.014, 5, 'Rapide'], [0, 6, 'À fond']];
   const note = v => { const n = NOTES.find(q => v.k >= q[0]); return v.angle > 2.1 && n[1] > 1 && v.k > .035 ? NOTES[0] : n; };
 
-  return { o, DEFAUT, regler, cadrer, get cadre() { return cadre; }, VUES, suivre, lire, brancher, heurter, centrer, remettre, relacher, joueurs, tramer, viser, uni, note, parois, TOUCHES, estVue: m => m !== 'circuit' && m in VUES };
+  return { o, DEFAUT, regler, cadrer, get cadre() { return cadre; }, VUES, suivre, lire, brancher, heurter, centrer, remettre, relacher, joueurs, tramer, viser, uni, note, parois, colonnes, TOUCHES, estVue: m => m !== 'circuit' && m in VUES };
 })();
 if (typeof module !== 'undefined') module.exports = Regard;

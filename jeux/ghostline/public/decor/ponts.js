@@ -22,7 +22,7 @@ const Ponts = (() => {
     if (!T.croix || !T.Z) return null; const N = T.N, L = new Float32Array(N); let haut = 0; for (let i = 0; i < N; i++) { L[i] = T.Z[i] - (T.sol ? T.sol[i] : 0); if (L[i] > haut) haut = L[i]; }
     if (haut < .2) return null;
     const G = new Float64Array(N); if (T.sol) for (let i = 0; i < N; i++) G[i] = i === T.coupe || T.coupe >= 0 && i === T.coupe + 1 ? 0 : (T.sol[(i + 1) % N] - T.sol[(i + N - 1) % N]) / 2;
-    const Td = Object.create(T, { Z: { value: T.sol || undefined }, G: { value: T.sol ? G : undefined }, etages: { value: null }, dessus: { value: T.Z } }); // dessus : la vraie route, pour ce qui doit passer par-dessus tout
+    const Td = Object.create(T, { Z: { value: T.sol || undefined }, G: { value: T.sol ? G : undefined }, etages: { value: null }, dessus: { value: T.Z }, enAir: { value: null, writable: true } }); // dessus : la vraie route, pour ce qui doit passer par-dessus tout
     // Le bord de la route du haut, vu du sol, peut tomber au milieu de celle du bas
     const dansBas = (x, y, z) => E.autour(x, y, T.hw + .3, i => double[i] && L[i] <= .2 && z > T.Z[i] + .3 && z < T.Z[i] + 6);
     const double = new Uint8Array(N); for (const c of T.croix) for (const p of c.C || []) for (const k of [p[0], p[1]]) for (let j = -4; j <= 4; j++) double[(k * 8 + j + N) % N] = 1; // mètres où deux passages se touchent
@@ -31,7 +31,11 @@ const Ponts = (() => {
     // Les cases à surveiller en grille : ce test passe sur chaque sommet du décor
     let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const k of leve) { const a = Math.floor(k / 8192) - 2000, b = k % 8192 - 2000; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
     const lb = b1 - b0 + 1, grille = new Uint8Array((a1 - a0 + 1) * lb); for (const k of leve) grille[(Math.floor(k / 8192) - 2000 - a0) * lb + k % 8192 - 2000 - b0] = 1;
+    // Pour chaque case, entre quelles hauteurs un point peut gêner une route : le reste est écarté sans calcul
+    const bas = new Float32Array(grille.length).fill(1e9), sommet = new Float32Array(grille.length).fill(-1e9); for (let i = 0; i < N; i++) { const h = L[i] > .2; if (!h && !double[i]) continue; const lo = T.Z[i] + (h ? -1.7 : .3), hi = T.Z[i] + 7, a = Math.floor(T.X[i] / C) - a0, b = Math.floor(T.Y[i] / C) - b0; for (let u = Math.max(0, a - 3); u <= Math.min(a1 - a0, a + 3); u++) for (let v = Math.max(0, b - 3); v <= Math.min(lb - 1, b + 3); v++) { const k = u * lb + v; if (lo < bas[k]) bas[k] = lo; if (hi > sommet[k]) sommet[k] = hi; } }
     const E = { T, Td, L, haut, HW: T.hw,
+      peut(x, y, z) { const a = Math.floor(x / C) - a0, b = Math.floor(y / C) - b0; if (a < 0 || b < 0 || b >= lb || a > a1 - a0) return false; const k = a * lb + b; return grille[k] === 1 && z > bas[k] && z < sommet[k]; },
+      boite(x0, x1, y0, y1, z0, z1) { const u1 = Math.min(a1 - a0, Math.floor(x1 / C) - a0), v1 = Math.min(lb - 1, Math.floor(y1 / C) - b0); for (let u = Math.max(0, Math.floor(x0 / C) - a0); u <= u1; u++) for (let v = Math.max(0, Math.floor(y0 / C) - b0); v <= v1; v++) { const k = u * lb + v; if (grille[k] && z1 > bas[k] && z0 < sommet[k]) return true; } return false; },
       pres(x, y) { const a = Math.floor(x / C) - a0, b = Math.floor(y / C) - b0; return a >= 0 && b >= 0 && b < lb && a <= a1 - a0 && grille[a * lb + b] === 1; },
       loin: (x, y, r) => x + r < a0 * C || y + r < b0 * C || x - r > (a1 + 1) * C || y - r > (b1 + 1) * C, // vrai si ce disque ne touche aucune case
       autour(x, y, r, f) { const R = Math.ceil(r / C), a = Math.floor(x / C), b = Math.floor(y / C); for (let u = -R; u <= R; u++) for (let v = -R; v <= R; v++) { const c = cases.get(cle(a + u, b + v)); if (c) for (const i of c) { const dx = x - T.X[i], dy = y - T.Y[i], d = dx * dx + dy * dy; if (d < r * r && f(i, d) === true) return true; } } return false; },
@@ -41,24 +45,28 @@ const Ponts = (() => {
       gene: (x, y, z, m = 1.9) => E.pres(x, y) && E.autour(x, y, T.hw + m, i => L[i] > .2 && z > T.Z[i] - 1.7 && z < T.Z[i] + 7) || dansBas(x, y, z),
       // Un objet posé au sol : gardé seulement s'il ne monte pas dans une route
       garde: q => !E.pres(q.x, q.y) || !(E.gene(q.x, q.y, (q.z || 0) + .5) || E.gene(q.x, q.y, (q.z || 0) + 4 * (q.s || 1))) };
+    // Mètres où rien ne doit enjamber la route en partant du sol : la route y est en l'air, ou une autre passe tout près au-dessus
+    const air = Td.enAir = new Uint8Array(N); for (let i = 0; i < N; i++) if (L[i] > .2 || double[i] || i % 4 === 0 && E.pres(T.X[i], T.Y[i]) && E.autour(T.X[i], T.Y[i], T.hw * 2 + 6, j => L[j] > .2 && Math.min(Math.abs(i - j), N - Math.abs(i - j)) > 40)) for (let k = -4; k <= 4; k++) air[(i + k + N) % N] = 1;
     return E;
   }
 
   /* ---------- nettoyage du décor déjà bâti ---------- */
   const routier = m => /^(route|sauts|traces|ponts)$/.test(m.userData.part || '');
   function* nettoyer(grp, E, souffle) {
-    const { T, L, HW } = E, marge = MONDES[T.theme || 'stade'].bord, p3 = new THREE.Vector3(), M = new THREE.Matrix4();
+    const { T, L, HW } = E, marge = MONDES[T.theme || 'stade'].bord, V = new THREE.Vector3(), M = new THREE.Matrix4();
     const mauvais = (route, x, y, z) => { // y : au sens de sim.js
-      if (!E.pres(x, y)) return 0; if (!route) return E.gene(x, y, z) ? 1 : 0;
+      if (!E.pres(x, y)) return 0; if (!route) return E.peut(x, y, z) && E.gene(x, y, z) ? 1 : 0;
       const q = E.lieu(x, y, z, HW + 9); return q && L[q.i] > .2 && q.off > HW + marge + .08 ? 1 : 0; };
     const L0 = []; grp.traverse(m => { if (m.isMesh && !m.isReflector && m.userData.part !== 'ponts' && !m.userData.ciel) L0.push(m); });
     for (const m of L0) {
       if (souffle()) yield; m.updateWorldMatrix(true, false); const g = m.geometry, p = g.attributes.position; if (!p) continue; const route = routier(m);
-      if (m.isInstancedMesh) { if (m.userData.mobile) continue; let n = 0; const e = M.elements, A = m.instanceMatrix.array, c = m.instanceColor && m.instanceColor.array; for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); const x = e[12], z = e[13], y = -e[14], h = route ? 0 : 3 * e[5]; if (mauvais(route, x, y, z + .4) || !route && mauvais(0, x, y, z + h)) continue; if (n !== i) { for (let k = 0; k < 16; k++) A[n * 16 + k] = A[i * 16 + k]; if (c) for (let k = 0; k < 3; k++) c[n * 3 + k] = c[i * 3 + k]; } n++; } if (n !== m.count) { m.count = n; m.instanceMatrix.needsUpdate = true; if (c) m.instanceColor.needsUpdate = true; } continue; }
+      if (m.isInstancedMesh) { if (m.userData.mobile) continue; if (!g.boundingSphere) g.computeBoundingSphere(); const genre = g.attributes.genre, ech1 = g.boundingSphere.radius > .6; let n = 0; const pasV = Math.max(1, Math.floor(p.count / 60)), dedans = () => { for (let v = 0; v < p.count; v += pasV) { V.fromBufferAttribute(p, v).applyMatrix4(M); if (mauvais(0, V.x, -V.z, V.y)) return true; } return false; }, e = M.elements, A = m.instanceMatrix.array, c = m.instanceColor && m.instanceColor.array; for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); const x = e[12], z = e[13], y = -e[14], h = route ? 0 : 3 * e[5]; if (mauvais(route, x, y, z + .4) || !route && (mauvais(0, x, y, z + h) || ech1 && !genre && dedans())) continue; if (n !== i) { for (let k = 0; k < 16; k++) A[n * 16 + k] = A[i * 16 + k]; if (c) for (let k = 0; k < 3; k++) c[n * 3 + k] = c[i * 3 + k]; } n++; } if (n !== m.count) { m.count = n; m.instanceMatrix.needsUpdate = true; if (c) m.instanceColor.needsUpdate = true; } continue; }
       if (p.count < 3) continue; g.computeBoundingSphere(); if (g.boundingSphere.radius > 2000 && p.count < 9000) continue;
       const w = m.matrixWorld.elements, bs = g.boundingSphere, bc = bs.center, ech = m.matrixWorld.getMaxScaleOnAxis(); if (E.loin(w[0] * bc.x + w[4] * bc.y + w[8] * bc.z + w[12], -(w[2] * bc.x + w[6] * bc.y + w[10] * bc.z + w[14]), bs.radius * ech)) continue;
-      const B = new Uint8Array(p.count); let un = 0; for (let i = 0; i < p.count; i++) { if (!(i & 8191) && i && souffle()) yield; const a = p.getX(i), b = p.getY(i), c = p.getZ(i), x = w[0] * a + w[4] * b + w[8] * c + w[12], z = w[1] * a + w[5] * b + w[9] * c + w[13], y = -(w[2] * a + w[6] * b + w[10] * c + w[14]); if (mauvais(route, x, y, z)) { B[i] = 1; un++; } } if (!un) continue;
-      const I = g.index ? g.index.array : null, t = I ? I.length : p.count, K = []; for (let i = 0; i < t; i += 3) { const a = I ? I[i] : i, b = I ? I[i + 1] : i + 1, c = I ? I[i + 2] : i + 2; if (!(B[a] | B[b] | B[c])) K.push(a, b, c); }
+      const B = new Uint8Array(p.count); let un = 0; for (let i = 0; i < p.count; i++) { if (!(i & 8191) && i && souffle()) yield; const a = p.getX(i), b = p.getY(i), c = p.getZ(i), x = w[0] * a + w[4] * b + w[8] * c + w[12], z = w[1] * a + w[5] * b + w[9] * c + w[13], y = -(w[2] * a + w[6] * b + w[10] * c + w[14]); if (mauvais(route, x, y, z)) { B[i] = 1; un++; } } 
+      // Un grand triangle peut couper la route sans y avoir un seul sommet
+      const petit = bs.radius * ech < .8, P3 = [0, 1, 2].map(() => new THREE.Vector3()), traverse = (a, b, c) => { [a, b, c].forEach((q, k) => P3[k].fromBufferAttribute(p, q).applyMatrix4(m.matrixWorld)); const [A, D, F] = P3; if (!E.boite(Math.min(A.x, D.x, F.x), Math.max(A.x, D.x, F.x), -Math.max(A.z, D.z, F.z), -Math.min(A.z, D.z, F.z), Math.min(A.y, D.y, F.y), Math.max(A.y, D.y, F.y))) return false; const l = Math.max(P3[0].distanceTo(P3[1]), P3[1].distanceTo(P3[2]), P3[2].distanceTo(P3[0])); if (l < 1.6 || l > 200) return false; const n = Math.min(60, Math.ceil(l / 1.1)); for (let u = 0; u <= n; u++) for (let v = 0; u + v <= n; v++) { const w = n - u - v; if (mauvais(0, (P3[0].x * u + P3[1].x * v + P3[2].x * w) / n, -(P3[0].z * u + P3[1].z * v + P3[2].z * w) / n, (P3[0].y * u + P3[1].y * v + P3[2].y * w) / n)) return true; } return false; };
+      const I = g.index ? g.index.array : null, t = I ? I.length : p.count, K = []; for (let i = 0; i < t; i += 3) { const a = I ? I[i] : i, b = I ? I[i + 1] : i + 1, c = I ? I[i + 2] : i + 2; if (B[a] | B[b] | B[c]) { un++; continue; } if (!(i % 24576) && i && souffle()) yield; if (!route && !petit && traverse(a, b, c)) { un++; continue; } K.push(a, b, c); } if (!un) continue;
       g.setIndex(new THREE.BufferAttribute(p.count > 65535 ? new Uint32Array(K) : new Uint16Array(K), 1));
     }
   }
@@ -94,19 +102,19 @@ const Ponts = (() => {
   /* Piliers : sous le tablier quand rien ne passe dessous, sinon de part et d'autre, avec un bracon vers chaque étage.
      Une spirale se retrouve ainsi dans une couronne de colonnes qui porte tous ses tours. */
   function* piliers(ctx, E, CH, C, K, souffle) {
-    const { T, L, HW } = E, N = T.N, faits = [], libre = (x, y, bas, haut, m) => !E.autour(x, y, HW + m, i => T.Z[i] > bas - 6 && T.Z[i] < haut - 2.4), th = T.theme || 'stade';
+    const { T, L, HW } = E, N = T.N, faits = [], libre = (x, y, bas, haut, m) => !E.autour(x, y, HW + m + 1, (i, d) => T.Z[i] > bas - 6 && T.Z[i] < haut - 2.4 && d < (HW + m) ** 2 + 1), th = T.theme || 'stade';
     const rangs = []; for (let i = 0; i < N; i += 2) if (L[i] > PLEIN) rangs.push(i); rangs.sort((a, b) => T.Z[b] - T.Z[a]); // le plus haut d'abord : sa colonne sert aux étages du dessous
     const sommet = (x, y, z, r, z0) => { faits.push([x, y, z]); colonne(ctx, x, y, z0, z, r, C, th, faits.L ||= []); };
     const pris = new Int8Array(N), PAS = th === 'boue' ? 12 : 18;
     for (const i of rangs) {
       if (pris[i]) continue; if (souffle()) yield; const p = q => { const a = CH.place(i, q); return a; }, haut = T.Z[i] - 1.2; let ok = 0;
       const deja = [1, -1].map(s => { const a = p(s * (HW + 1.35)); return faits.find(f => (f[0] - a.x) ** 2 + (f[1] - a.y) ** 2 < 4 && f[2] > haut); });
-      const c0 = p(0), centre = E.T.croix.length && !libre(c0.x, c0.y, ctx.ground(c0.x, c0.y), T.Z[i], .6);
+      const sous = [1, -1].map(s => p(s * (HW - 1.6))), centre = E.T.croix.length > 0 && [p(0), ...sous].some(a => !libre(a.x, a.y, ctx.ground(a.x, a.y), T.Z[i], .9)); // chaque colonne se vérifie : l'axe peut être dégagé et la colonne tomber dans la route du dessous
       if (!centre) { for (const s of [1, -1]) { const a = p(s * (HW - 1.6)); sommet(a.x, a.y, haut, .55, ctx.ground(a.x, a.y)); } ok = 1; CH.profil([[.2, -1.1], [.2, -1.95], [-HW, -1.95]], { nom: 'piles', cote: 1, si: j => j === i || j === (i + 1) % N, col: () => K.beton, aux: [0, 0, .9, 0] }); CH.profil([[.2, -1.1], [.2, -1.95], [-HW, -1.95]], { nom: 'piles', cote: -1, si: j => j === i || j === (i + 1) % N, col: () => K.beton, aux: [0, 0, .9, 0] }); }
       else for (const [k, s] of [1, -1].entries()) { const a = p(s * (HW + 1.35)), z0 = ctx.ground(a.x, a.y); if (deja[k]) { ok = 1; bracon(ctx, CH, i, s, HW, K); continue; } if (!libre(a.x, a.y, z0, T.Z[i], .75) || E.gene(a.x, a.y, T.Z[i] + 3, .7)) continue; sommet(a.x, a.y, T.Z[i] + (th === 'boue' ? 1.3 : .2), .6, z0); bracon(ctx, CH, i, s, HW, K); ok = 1; }
       const v = ok ? PAS : 4; for (let j = -v + 1; j < v; j++) pris[(i + j + N) % N] = 1;
     }
-    poserColonnes(ctx, faits.L || [], C, th);
+    poserColonnes(ctx, faits.L || [], C, th); if (typeof Regard !== 'undefined' && Regard.colonnes) Regard.colonnes.set(T.source || T, (faits.L || []).map(q => ({ x: q.x, y: q.y, r: q.s * 1.1, bas: q.z, haut: q.z + q.sy }))); // la caméra les contourne
   }
   const colonne = (ctx, x, y, z0, z1, r, C, th, L) => { if (z1 - z0 > .8) L.push({ x, y, z: z0 - .6, h: 0, s: r, sy: z1 - z0 + .6, c: ctx.lin(C.pile) }); };
   // Une colonne : fût d'un mètre de haut étiré (sy), pied et chapiteau à part

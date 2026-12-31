@@ -162,7 +162,7 @@ const Tokyo = (() => {
     }
     if (!bords.length) return;
     // ruban lointain, logé à l'intérieur du vrai tube et du vrai muret
-    const neons = [st('#ff2d95', { em: 2.4 }), st('#19d3ff', { em: 2.4 })], mur = [st('#ff2d95', { em: .18 }), st('#19d3ff', { em: .18 })], L = mod(m => { for (let k = 0; k * 24 < T.N; k++) for (const c of [1, -1]) { const a = k * 24, b = Math.min(T.N - 1, a + 24), g = Math.floor(k + (c > 0 ? 1 : 0)); if (T.coupe >= a && T.coupe < b) continue; Q.ruban(m, a, b, [[.13, .65], [.13, .675]], neons[g % 2], { cotes: [c], pas: 8 }); if (g % 4 !== 3) Q.ruban(m, a, b, [[.3, .02], [.3, .74], [.42, .74]], mur[g % 2], { cotes: [c], pas: 12 }); } });
+    const neons = [st('#ff2d95', { em: 2.4 }), st('#19d3ff', { em: 2.4 })], mur = [st('#ff2d95', { em: .18 }), st('#19d3ff', { em: .18 })], L = mod(m => { for (let k = 0; k * 24 < T.N; k++) for (const c of [1, -1]) { const a = k * 24, b = Math.min(T.N - 1, a + 24), g = Math.floor(k + (c > 0 ? 1 : 0)); if (T.coupe >= a && T.coupe < b) continue; Q.ruban(m, a, b, [[.13, .65], [.13, .675]], neons[g % 2], { cotes: [c], pas: 4 }); if (g % 4 !== 3) Q.ruban(m, a, b, [[.3, .02], [.3, .74], [.42, .74]], mur[g % 2], { cotes: [c], pas: 4 }); } });
     Q.poser(L); let pc = '';
     tick(() => {
       const cams = cameras(), s = cams.map(c => (c.x / 6 | 0) + ',' + (c.z / 6 | 0)).join(); if (s === pc) return; pc = s;
