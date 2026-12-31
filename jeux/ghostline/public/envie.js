@@ -30,7 +30,7 @@ const Envie = (() => {
   // Au départ de chaque course. Une course laissée en route rend d'abord ce qu'elle a fait avancer
   let derniere = null;
   function debut(race, T, mission) {
-    quitter(derniere); derniere = race; const libre = !['ecole', 'piste'].includes(mission?.type) && !T.base && T.id === piste?.id;
+    for (const h of race.humans) recus.delete(h.id); quitter(derniere); derniere = race; const libre = !['ecole', 'piste'].includes(mission?.type) && !T.base && T.id === piste?.id;
     for (const h of race.humans) h.st.vg = { k: 0, de: null, serie: 0, max: 0, gagnes: 0, vus: 0, pertes: new Map(), temps: [], libre, compte: libre || !!T.base, cible: libre && race.humans.length === 1 ? aReprendre.get(T.id) || null : null, dit: false, remplis: new Set() };
   }
   function pas(h, v, T) {
@@ -93,7 +93,7 @@ const Envie = (() => {
     const vu = new Set(), L = (Array.isArray(e.L) ? e.L : []).filter(c => c && Object.prototype.hasOwnProperty.call(TYPES, c.id) && !vu.has(c.id) && vu.add(c.id) && [0, 1, 2].includes(c.r)).slice(0, 3)
       .map(c => ({ id: c.id, r: c.r, n: TYPES[c.id].n[c.r], x: PRIX[c.r], k: nb(c.k) ? borne(c.k, 0, TYPES[c.id].n[c.r]) : 0, ...(Array.isArray(c.m) ? { m: c.m.filter(m => Circuits.monde(m)).slice(0, 5) } : {}) }));
     d.contrats = { L, faits: nb(e.faits) ? borne(Math.floor(e.faits), 0, 1e6) : 0, vus: (Array.isArray(e.vus) ? e.vus : []).filter(x => typeof x === 'string').slice(-5) };
-    Object.defineProperty(d.contrats, 'sain', { value: true }); completer(id, d.contrats); return d.contrats;
+    Object.defineProperty(d.contrats, 'sain', { value: true }); completer(id, d.contrats); if (payer(id, d.contrats)) Profil.garder(id); /* rempli mais jamais payé, avant la 9.11.1 */ return d.contrats;
   }
   function completer(id, e) {
     const niv = Profil.niveau(Profil.lire(id).xp).n, haut = niv < 6 ? 0 : niv < 18 ? 1 : 2;
@@ -103,28 +103,36 @@ const Envie = (() => {
       e.L.push({ id: x, r, n: TYPES[x].n[r], x: PRIX[r], k: 0 });
     }
   }
+  /* Un contrat rempli est payé et remplacé tout de suite, même si la course est quittée : affiché « rempli », il avait l'air d'être à refaire.
+     recus : ce qui a été payé hors des résultats, montré à l'accueil et dans les contrats jusqu'à la course suivante */
+  const recus = new Map();
+  function payer(id, e) {
+    const L = e.L.filter(c => plein(c)); if (!L.length) return false; const r = recus.get(id) || { xp: 0, L: [], neufs: [] }; recus.set(id, r);
+    for (const c of L) { solder(e, c); r.xp += c.x; r.L.push(texte(c)); } r.neufs.push(...Profil.crediter(id, L.reduce((a, c) => a + c.x, 0)).map(x => x.texte)); completer(id, e); return true;
+  }
+  const solder = (e, c) => { e.L.splice(e.L.indexOf(c), 1); e.faits++; e.vus = [...e.vus, c.id].slice(-5); };
   const avance = (c, h) => { const T = TYPES[c.id]; if (!T.vif || !h || h.st.vg?.banque) return c.k; const x = T.vif(h) || 0; return Math.min(c.n, T.max ? Math.max(c.k, x) : c.k + x); };
   const plein = (c, k = c.k) => k >= c.n - 1e-6, texte = c => TYPES[c.id].t(c.n);
   const compte = (c, k = c.k) => `${Format.nombre(Math.floor(k + 1e-6))}/${Format.nombre(c.n)}${TYPES[c.id].u || ''}`;
   // En course : le contrat qui vient d'être rempli se fête tout de suite
   function suivreContrats(h, v) {
-    const g = h.st.vg; for (const c of etat(h.id).L) if (!plein(c) && !g.remplis.has(c.id) && plein(c, avance(c, h))) { g.remplis.add(c.id); J.annoncer(v, 'Contrat rempli', esc(texte(c)), 'rec'); J.jouer('tour'); }
+    const g = h.st.vg; for (const c of etat(h.id).L) if (!plein(c) && !g.remplis.has(c.id) && plein(c, avance(c, h))) { g.remplis.add(c.id); J.annoncer(v, `Contrat rempli, +${c.x} XP`, esc(texte(c)), 'rec'); J.jouer('tour'); }
   }
   // Ce que la course a fait avancer entre dans le profil, une seule fois
   function encaisser(h, o) {
     const g = h.st?.vg; if (!g || g.banque || !g.compte) return []; const e = etat(h.id), L = e.L.map(c => { const T = TYPES[c.id], av = c.k; let k = avance(c, h); if (o && T.fin && !plein(c)) k = Math.min(c.n, c.k + T.fin(h, o, c)); c.k = k; return { c, avant: av }; });
     g.banque = true; return L;
   }
-  // Course laissée en route : les frôlements, sauts et drifts faits comptent quand même
-  function quitter(race) { if (race) for (const h of race.humans) if (h.st?.vg && !h.st.vg.banque && encaisser(h, null).some(x => x.c.k !== x.avant)) Profil.garder(h.id); }
+  // Course laissée en route : les frôlements, sauts et drifts faits comptent quand même, et un contrat rempli est payé
+  function quitter(race) { if (race) for (const h of race.humans) if (h.st?.vg && !h.st.vg.banque && encaisser(h, null).some(x => x.c.k !== x.avant)) { payer(h.id, etat(h.id)); Profil.garder(h.id); } }
 
   /* ---------- 2. l'arrivée ---------- */
   // Avant Profil.course : rend les gains d'XP à ajouter. o : { f fiche, place, sur }
   function arrivee(h, o) {
     const g = h.st.vg; if (!g) return []; const extras = [], L = h.abandon ? encaisser(h, null) : encaisser(h, o), e = etat(h.id), bilan = [];
     for (const { c, avant } of L) {
-      const fait = plein(c) && !h.abandon; bilan.push({ t: texte(c), k: compte(c), p: borne(c.k / c.n, 0, 1), bouge: c.k > avant, fait, x: c.x });
-      if (fait) { e.L.splice(e.L.indexOf(c), 1); e.faits++; e.vus = [...e.vus, c.id].slice(-5); extras.push(['Contrat rempli', c.x]); }
+      const fait = plein(c); bilan.push({ t: texte(c), k: compte(c), p: borne(c.k / c.n, 0, 1), bouge: c.k > avant, fait, x: c.x });
+      if (fait) { solder(e, c); extras.push(['Contrat rempli', c.x]); }
     }
     const reste = new Set(e.L); completer(h.id, e); h.contrats = { bilan, neufs: e.L.filter(c => !reste.has(c)).map(texte) };
     if (g.gagnes && !h.abandon) extras.push([pl(g.gagnes, 'virage') + (g.gagnes > 1 ? ' gagnés' : ' gagné'), Math.min(90, g.gagnes * 6)]); return extras;
@@ -187,19 +195,19 @@ const Envie = (() => {
   }
   const moi = () => Scores.seats[0]?.id, proche = id => [...etat(id).L].sort((a, c) => c.k / c.n - a.k / a.n || a.r - c.r)[0];
   // Dans « À ta portée », et dans le défi du jour sur les écrans où cette liste n'est pas affichée
-  function carte() { const id = moi(); if (!id) return ''; const c = proche(id); return `<button class="but" data-a="va:contrats" data-k="butK"><i class="pastille" style="background:var(--rec)"></i><span><small>Contrat, ${plein(c) ? 'rempli : finis une course' : compte(c)}</small><b>${esc(texte(c))}</b></span></button>`; }
+  function carte() { const id = moi(); if (!id) return ''; const c = proche(id), r = recus.get(id); return `<button class="but" data-a="va:contrats" data-k="butK"><i class="pastille" style="background:var(--${r ? 'bien' : 'rec'})"></i><span><small>${r ? (r.L.length > 1 ? 'Contrats remplis et payés' : 'Contrat rempli et payé') : 'Contrat, ' + compte(c)}</small><b>${r ? `+${r.xp} XP reçus` : esc(texte(c))}</b></span></button>`; }
   const bouton = () => moi() ? b('Contrats', 'va:contrats', { c: 'fin', s: `${etat(moi()).faits ? pl(etat(moi()).faits, 'rempli') : 'Trois objectifs courts'}` }) : '';
   const lieu = (c, id) => { const T = TYPES[c.id]; if (!T.ou) return ''; const L = T.ou(id); return L.includes(J.track.id) ? J.track.id : Profil.PARCOURS.find(x => L.includes(x)) || L[0] || ''; };
   const ecran = {
     nom: 'Contrats', plateau: 'vitrine', parent: 'accueil', cadre: () => U.deux() ? [-32 * U.rem(), 0] : [0, innerHeight * .42],
     html() {
-      const id = moi(); if (!id) return ''; const e = etat(id);
-      return `<section class="col g large ctrs" data-defile><h1>Contrats</h1><p class="mot">Trois objectifs à la fois, sur n'importe quelle course. Aucune date limite : un contrat rempli est payé à l'arrivée, puis remplacé. Sur un circuit neuf, les virages se gagnent face au fantôme visé.</p>
-      ${e.L.map((c, i) => { const l = lieu(c, id), ici = !l || l === J.track.id; return `<div class="ctrC ${plein(c) ? 'fait' : ''}"><div class="ctr"><span>${esc(texte(c))}</span><b>${plein(c) ? 'Rempli' : compte(c)}</b><i style="--r:${borne(c.k / c.n, 0, 1).toFixed(3)}"></i></div><div class="rang"><em>+${c.x} XP</em>${b(ici ? 'Courir ici' : esc(Circuits.fiche(l).nom), ici ? 'rapide' : 'circuit:' + l, { k: 'ctr' + i, d: i ? 0 : 1, c: 'fin' })}${plein(c) ? '' : b('Changer', 'contrat:' + i, { c: 'fin' })}</div></div>`; }).join('')}
+      const id = moi(); if (!id) return ''; const e = etat(id), r = recus.get(id);
+      return `<section class="col g large ctrs" data-defile><h1>Contrats</h1><p class="mot">Trois objectifs à la fois, sur n'importe quelle course. Aucune date limite : un contrat rempli est payé dès la fin de la course, même si tu la quittes, puis remplacé. Sur un circuit neuf, les virages se gagnent face au fantôme visé.</p>${r ? `<p class="mot payes"><b>+${r.xp} XP reçus.</b> ${r.L.map(t => `${esc(t)} : c'est fait.`).join(' ')}${r.neufs.length ? ` Débloqué : ${esc(r.neufs.join(', '))}.` : ''}</p>` : ''}
+      ${e.L.map((c, i) => { const l = lieu(c, id), ici = !l || l === J.track.id; return `<div class="ctrC"><div class="ctr"><span>${esc(texte(c))}</span><b>${compte(c)}</b><i style="--r:${borne(c.k / c.n, 0, 1).toFixed(3)}"></i></div><div class="rang"><em>+${c.x} XP</em>${b(ici ? 'Courir ici' : esc(Circuits.fiche(l).nom), ici ? 'rapide' : 'circuit:' + l, { k: 'ctr' + i, d: i ? 0 : 1, c: 'fin' })}${b('Changer', 'contrat:' + i, { c: 'fin' })}</div></div>`; }).join('')}
       <p class="mot fin">${e.faits ? pl(e.faits, 'contrat') + (e.faits > 1 ? ' remplis' : ' rempli') + '. ' : ''}Changer un contrat efface son avancée.</p></section>`;
     },
   };
-  function changer(i) { const id = moi(), e = etat(id), c = e.L[i]; if (!c || plein(c)) return; e.vus = [...e.vus, c.id].slice(-5); e.L.splice(i, 1); completer(id, e); e.L.splice(i, 0, e.L.pop()); Profil.garder(id); Menu.maj(); }
+  function changer(i) { const id = moi(), e = etat(id), c = e.L[i]; if (!c) return; e.vus = [...e.vus, c.id].slice(-5); e.L.splice(i, 1); completer(id, e); e.L.splice(i, 0, e.L.pop()); Profil.garder(id); Menu.maj(); }
 
   const CALME = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion:reduce)') : null;
   const STYLE = `
@@ -209,10 +217,11 @@ const Envie = (() => {
 .envie{display:grid;gap:.35rem;justify-items:start}.envie div{display:grid;grid-template-columns:auto auto;gap:0 .8rem;align-items:baseline;background:var(--bande);border-left:.35rem solid #ffb52e;padding:.35rem 1rem .4rem .8rem}.envie .id{border-color:var(--rec)}.envie small{grid-column:1/-1;color:var(--mu)}.envie b{font:italic 800 1.3rem/1.1 var(--titre)}.envie span{font-size:1rem}
 .contrats{display:grid;gap:.35rem}.ctr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem .8rem;align-items:baseline}.ctr span{line-height:1.2}.ctr b{font-variant-numeric:tabular-nums;white-space:nowrap}.ctr i{grid-column:1/-1;height:.35rem;background:linear-gradient(var(--rec),var(--rec)) 0/calc(var(--r)*100%) 100% no-repeat #ffffff2e;transform:skewX(var(--pente))}.fait .ctr b,.ctr.fait b{color:var(--rec)}
 .ctrC{flex:none;display:grid;gap:.5rem;background:var(--creux);border-left:.35rem solid var(--rec);padding:.7rem 1rem}.ctrC .ctr span{font:italic 800 1.3rem/1.1 var(--titre)}.ctrC .ctr b{font-size:1.2rem}.ctrC .rang{align-items:center}.ctrC .rang .b{flex:0 1 auto}.ctrC em{flex:1;font:600 1.05rem var(--titre);color:var(--mu)}
+.payes{border-left:.35rem solid var(--bien);background:var(--creux);padding:.5rem 1rem}.payes b{color:var(--bien)}
 .soiree{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem;background:var(--bande);padding:.4rem 1rem;font:600 1.15rem var(--titre)}.soiree small{color:var(--mu)}.soiree b{font-size:1.5rem;font-style:italic}.soiree .tete{color:var(--acc)}.mentions span b{font-weight:800}
 .doigt .suiteV{margin-top:.25em}.amisCol .soiree{background:none;padding:0}
 @media(max-width:760px) and (min-height:481px){#ecran.e-contrats>.g{margin-top:4.4rem}}
-@media(max-height:480px){.envie div{padding:.15rem .8rem .2rem .6rem}.envie small{display:none}.envie b{font-size:1.1rem}.envie .id:nth-child(2){display:none}.ctrs{gap:.45rem!important}.ctrC{padding:.45rem .8rem;gap:.3rem}.ctrs>.mot:not(.fin){display:none}}`;
+@media(max-height:480px){.envie div{padding:.15rem .8rem .2rem .6rem}.envie small{display:none}.envie b{font-size:1.1rem}.envie .id:nth-child(2){display:none}.ctrs{gap:.45rem!important}.ctrC{padding:.45rem .8rem;gap:.3rem}.ctrs>.mot:not(.fin,.payes){display:none}}`;
   // jeu : { REG, jouer, annoncer, ecart, track } venu de game.js
   function brancher(jeu) { J = jeu; const s = document.createElement('style'); s.textContent = STYLE; document.head.append(s); }
   function init() { U = Menu.outils; ({ b, esc } = U); U.ecrans.contrats = ecran; U.actions.contrat = i => { changer(+i); }; }
