@@ -1,0 +1,3 @@
+module.exports=[37645,a=>{"use strict";var b=a.i(66680),c=a.i(75225),d=a.i(18916);let e=["page","lang","jeu"],f=/^[a-z0-9_-]{1,40}$/i;a.s(["J",0,async function(a,c,g=new Date){await a.insert(d.auditLog).values({id:(0,b.randomUUID)(),userId:c.userId,action:c.action,target:c.target,rowCount:Math.max(0,Math.trunc(c.rowCount)),filters:function(a={}){let b={};for(let c of e){let d=a[c];void 0!==d&&""!==d&&("number"==typeof d?Number.isInteger(d)&&d>=0:f.test(d))&&(b[c]=d)}return JSON.stringify(b)}(c.filters),createdAt:g})},"p",0,async function(a,b=new Date){return(await a.delete(d.auditLog).where((0,c.S)(d.auditLog.createdAt,new Date(b.getTime()-31536e6))).returning({id:d.auditLog.id})).length}])}];
+
+//# sourceMappingURL=src_lib_audit_index_ts_0og1cjdstt586._.js.map

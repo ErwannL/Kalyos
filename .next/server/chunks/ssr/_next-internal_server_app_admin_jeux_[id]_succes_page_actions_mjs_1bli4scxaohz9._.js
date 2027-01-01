@@ -1,0 +1,3 @@
+(()=>{"use strict";module.exports=[23495,a=>{return a.a(async(b,c)=>{try{var d=a.i(71707),e=a.i(75409),f=a.i(27842),g=b([d,e,f]);[d,e,f]=g.then?(await g)():g,a.s(["40279481dcc96160975cde62644c12dc74e38e6724",()=>f.V,"405531e488bdc736c0da1b2badb5abf331f220fe72",()=>e.y,"40cee2946984506291d2272c6d8ca11d413e8c1de5",()=>f.j,"60343e1bd429ebf24b17ee04c105d3c13693cb840f",()=>f.$,"606e49c86c754a33fde7eb38d7efc82f9d64e041e8",()=>f.Q,"6078e701822d58b0d1f62a6636a44334bb1740dc65",()=>e.T]),c()}catch(a){c(a)}},!1)},71707,a=>{return a.a(async(b,c)=>{try{var d=a.i(75409),e=a.i(27842),f=b([d,e]);[d,e]=f.then?(await f)():f,a.s([]),c()}catch(a){c(a)}},!1)}];})()
+
+//# sourceMappingURL=_next-internal_server_app_admin_jeux_%5Bid%5D_succes_page_actions_mjs_1bli4scxaohz9._.js.map

@@ -1,0 +1,3 @@
+module.exports=[23770,a=>{"use strict";var b=a.i(87924),c=a.i(38246),d=a.i(8944),e=a.i(15219);a.s(["f",0,function({game:a,lang:f}){let g=(0,e.f)(f);return(0,b.jsxs)(c.default,{href:(0,d.O)(f,`/jeux/${a.slug}`),className:"game-card",style:{"--card-accent":a.accentColor},children:[(0,b.jsx)("span",{className:"game-card-status",children:g.status[a.status]}),(0,b.jsx)("span",{className:"game-card-name",children:a.name}),(0,b.jsx)("span",{className:"game-card-genre",lang:"fr",children:a.genre}),(0,b.jsx)("span",{className:"game-card-pitch",lang:"fr",children:a.pitch})]})}])}];
+
+//# sourceMappingURL=src_components_GameCard_tsx_0dt2cxy7dbnw1._.js.map

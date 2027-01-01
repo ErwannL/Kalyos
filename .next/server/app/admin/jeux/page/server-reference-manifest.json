@@ -1,0 +1,105 @@
+{
+  "node": {
+    "6078e701822d58b0d1f62a6636a44334bb1740dc65": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "405531e488bdc736c0da1b2badb5abf331f220fe72": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "40003d20794bf649881283e84d4ca6db76bcadcbec": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "moveGameAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "401cd5fc79365b2ac6071e46db45cdd74fefb2c65e": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "moveFolderAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "409955ab6d71581bd2f2fb8d80db69a4436fbb1f2d": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "deleteGameAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "40e7a0e3a11e2402590d3deaf9e7a9c2f2b35e9427": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "deleteFolderAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "6019093594c0db0b9abc0dbde95dac140bfd394cb4": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "saveFolderAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "60341a4488da50433a407b96cf17ed2853ccc92f24": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "importReleasesAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "608217b9c386f2cfc99ad8421392d560b87e8df5a0": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "saveGameAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    },
+    "60b856cb5d48ea4e820b038922e25576b414d65223": {
+      "workers": {
+        "app/admin/jeux/page": {
+          "moduleId": 74553,
+          "async": true
+        }
+      },
+      "exportedName": "togglePublishedAction",
+      "filename": "src/app/admin/jeux/actions.ts"
+    }
+  },
+  "edge": {}
+}

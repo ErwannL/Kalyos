@@ -1,0 +1,1 @@
+ALTER TABLE `crash_reports` ADD `archive_failed` integer DEFAULT false NOT NULL;

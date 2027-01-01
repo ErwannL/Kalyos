@@ -1,0 +1,65 @@
+{
+  "node": {
+    "6078e701822d58b0d1f62a6636a44334bb1740dc65": {
+      "workers": {
+        "app/admin/jeux/[id]/succes/page": {
+          "moduleId": 23495,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "405531e488bdc736c0da1b2badb5abf331f220fe72": {
+      "workers": {
+        "app/admin/jeux/[id]/succes/page": {
+          "moduleId": 23495,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "40279481dcc96160975cde62644c12dc74e38e6724": {
+      "workers": {
+        "app/admin/jeux/[id]/succes/page": {
+          "moduleId": 23495,
+          "async": true
+        }
+      },
+      "exportedName": "deleteLeaderboardAction",
+      "filename": "src/app/admin/jeux/actions-donnees.ts"
+    },
+    "40cee2946984506291d2272c6d8ca11d413e8c1de5": {
+      "workers": {
+        "app/admin/jeux/[id]/succes/page": {
+          "moduleId": 23495,
+          "async": true
+        }
+      },
+      "exportedName": "deleteAchievementAction",
+      "filename": "src/app/admin/jeux/actions-donnees.ts"
+    },
+    "60343e1bd429ebf24b17ee04c105d3c13693cb840f": {
+      "workers": {
+        "app/admin/jeux/[id]/succes/page": {
+          "moduleId": 23495,
+          "async": true
+        }
+      },
+      "exportedName": "saveAchievementAction",
+      "filename": "src/app/admin/jeux/actions-donnees.ts"
+    },
+    "606e49c86c754a33fde7eb38d7efc82f9d64e041e8": {
+      "workers": {
+        "app/admin/jeux/[id]/succes/page": {
+          "moduleId": 23495,
+          "async": true
+        }
+      },
+      "exportedName": "saveLeaderboardAction",
+      "filename": "src/app/admin/jeux/actions-donnees.ts"
+    }
+  },
+  "edge": {}
+}

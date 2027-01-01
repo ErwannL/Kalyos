@@ -1,0 +1,155 @@
+{
+  "node": {
+    "6078e701822d58b0d1f62a6636a44334bb1740dc65": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "405531e488bdc736c0da1b2badb5abf331f220fe72": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "400b0ff978e1d6de2948db1583214a60f8e8abdf5e": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "deleteGlossaryAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "40364dc78ff6f8c04a93c70b31de6d2e27ba8280e3": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "deleteFileAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "404e4bcc4e008ca738b75c47037937bcf32197f191": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "deleteExpressionAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "408a55db5dd3b0a3a361697b06fb3c493aac18b752": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "deleteCharacterAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "40d35ef5f701a8340edbb5cf39824cb24bf7abc735": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "deleteProjectAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "600501373f4d9aa8badbd848ea67fe50fb297f27b4": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "createProjectAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "60079ca0da79fc61d2781f3ebda2a7a5fb084d2bd0": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "uploadFileAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "60126f2a7546a2e598173b6a54a21fec678258a5c0": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "saveCharacterAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "602b397f2b55057a816737413c4712f7c3880e9787": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "saveGlossaryAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "60567dc9854ba626ac8a0780b44644f1893bb9b401": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "updateEntryAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "60b2e3509b96595459ab7e951f59d693aac5042141": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "translateAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "60b53c8b0a8d74675967c65d8bfec5980e385fa06c": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "saveExpressionAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    },
+    "60c99da2cfa6ae145308e1d96e8a2db74873a8c68d": {
+      "workers": {
+        "app/admin/localize/[id]/memoire/page": {
+          "moduleId": 72542,
+          "async": true
+        }
+      },
+      "exportedName": "estimateAction",
+      "filename": "src/app/admin/localize/actions.ts"
+    }
+  },
+  "edge": {}
+}

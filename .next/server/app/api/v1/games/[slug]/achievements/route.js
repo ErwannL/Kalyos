@@ -1,0 +1,12 @@
+var R=require("../../../../../../chunks/[turbopack]_runtime.js")("server/app/api/v1/games/[slug]/achievements/route.js")
+R.c("server/chunks/src_lib_platform_achievements_ts_198mldpjw2o-8._.js")
+R.c("server/chunks/src_lib_players_1nncb1wowxa3k._.js")
+R.c("server/chunks/[root-of-the-server]__1mce38-4bi6qj._.js")
+R.c("server/chunks/_14x9i_q16r8v3._.js")
+R.c("server/chunks/[root-of-the-server]__1cftuj8xtta7t._.js")
+R.c("server/chunks/node_modules_next_16f_l0tczko3d._.js")
+R.c("server/chunks/node_modules_next_dist_1ay2mbp3uhcgg._.js")
+R.c("server/chunks/_0reux6j653xqa._.js")
+R.c("server/chunks/1oeh_server_app_api_v1_games_[slug]_achievements_route_actions_mjs_19axqays6e4nb._.js")
+R.m(57358)
+module.exports=R.m(57358).exports

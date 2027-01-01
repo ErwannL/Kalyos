@@ -1,0 +1,12 @@
+var R=require("../../../../../../chunks/[turbopack]_runtime.js")("server/app/api/v1/games/[slug]/saves/route.js")
+R.c("server/chunks/src_lib_players_1nncb1wowxa3k._.js")
+R.c("server/chunks/src_lib_platform_0z6myr4g_7ji8._.js")
+R.c("server/chunks/[root-of-the-server]__1mce38-4bi6qj._.js")
+R.c("server/chunks/node_modules_next_dist_1ay2mbp3uhcgg._.js")
+R.c("server/chunks/[root-of-the-server]__1cftuj8xtta7t._.js")
+R.c("server/chunks/node_modules_next_16f_l0tczko3d._.js")
+R.c("server/chunks/_03akjifk6wsv7._.js")
+R.c("server/chunks/_0reux6j653xqa._.js")
+R.c("server/chunks/1oeh_server_app_api_v1_games_[slug]_saves_route_actions_mjs_1_pmfrd1k9gep._.js")
+R.m(83114)
+module.exports=R.m(83114).exports

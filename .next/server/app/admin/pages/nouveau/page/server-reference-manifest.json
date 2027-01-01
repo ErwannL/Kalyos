@@ -1,0 +1,35 @@
+{
+  "node": {
+    "6078e701822d58b0d1f62a6636a44334bb1740dc65": {
+      "workers": {
+        "app/admin/pages/nouveau/page": {
+          "moduleId": 95245,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "405531e488bdc736c0da1b2badb5abf331f220fe72": {
+      "workers": {
+        "app/admin/pages/nouveau/page": {
+          "moduleId": 95245,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "6061b7c07e574d225b38d485e91c540a026203babe": {
+      "workers": {
+        "app/admin/pages/nouveau/page": {
+          "moduleId": 95245,
+          "async": true
+        }
+      },
+      "exportedName": "savePageAction",
+      "filename": "src/app/admin/pages/actions.ts"
+    }
+  },
+  "edge": {}
+}

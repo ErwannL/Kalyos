@@ -1,0 +1,3 @@
+(()=>{"use strict";module.exports=[94844,a=>{return a.a(async(b,c)=>{try{var d=a.i(71137),e=a.i(75409),f=b([d,e]);[d,e]=f.then?(await f)():f,a.s(["405531e488bdc736c0da1b2badb5abf331f220fe72",()=>e.y,"6078e701822d58b0d1f62a6636a44334bb1740dc65",()=>e.T]),c()}catch(a){c(a)}},!1)},71137,a=>{return a.a(async(b,c)=>{try{var d=a.i(75409),e=b([d]);[d]=e.then?(await e)():e,a.s([]),c()}catch(a){c(a)}},!1)}];})()
+
+//# sourceMappingURL=_next-internal_server_app_admin_ascendrya_page_actions_mjs_1x8l7hwqjzurh._.js.map

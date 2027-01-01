@@ -1,0 +1,85 @@
+{
+  "node": {
+    "6078e701822d58b0d1f62a6636a44334bb1740dc65": {
+      "workers": {
+        "app/compte/connexion/page": {
+          "moduleId": 27172,
+          "async": true
+        }
+      },
+      "exportedName": "loadTourAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "405531e488bdc736c0da1b2badb5abf331f220fe72": {
+      "workers": {
+        "app/compte/connexion/page": {
+          "moduleId": 27172,
+          "async": true
+        }
+      },
+      "exportedName": "saveTourProgressAction",
+      "filename": "src/lib/onboarding/actions.ts"
+    },
+    "00a0e8d7b6699544f28bb86e6c6cccb6e0b8018f4f": {
+      "workers": {
+        "app/compte/connexion/page": {
+          "moduleId": 27172,
+          "async": true
+        }
+      },
+      "exportedName": "logoutAction",
+      "filename": "src/app/compte/actions.ts"
+    },
+    "40f839cfca4b41255a8fbcd026aee84c30fe62ca08": {
+      "workers": {
+        "app/compte/connexion/page": {
+          "moduleId": 27172,
+          "async": true
+        }
+      },
+      "exportedName": "accountUnsubscribeAction",
+      "filename": "src/app/compte/actions.ts"
+    },
+    "60145cef70dba9d5240c781d37086b399ccb90586c": {
+      "workers": {
+        "app/compte/connexion/page": {
+          "moduleId": 27172,
+          "async": true
+        }
+      },
+      "exportedName": "accountSubscribeAction",
+      "filename": "src/app/compte/actions.ts"
+    },
+    "6036dfbd5fb721077fb95f2c4e51191e25824779db": {
+      "workers": {
+        "app/compte/connexion/page": {
+          "moduleId": 27172,
+          "async": true
+        }
+      },
+      "exportedName": "loginAction",
+      "filename": "src/app/compte/actions.ts"
+    },
+    "605e5dbe2efb28916f5dd3b39973221c75f9da6945": {
+      "workers": {
+        "app/compte/connexion/page": {
+          "moduleId": 27172,
+          "async": true
+        }
+      },
+      "exportedName": "deleteAccountAction",
+      "filename": "src/app/compte/actions.ts"
+    },
+    "60c6cb8d1bd34e3560ff1b7165e876ace65ffbb01f": {
+      "workers": {
+        "app/compte/connexion/page": {
+          "moduleId": 27172,
+          "async": true
+        }
+      },
+      "exportedName": "registerAction",
+      "filename": "src/app/compte/actions.ts"
+    }
+  },
+  "edge": {}
+}
