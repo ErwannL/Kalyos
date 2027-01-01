@@ -44,8 +44,10 @@ describe("migration 0025 : outils", () => {
 
   it("un dossier « Outils » déjà créé dans l'admin est repris, et la rejouer ne change plus rien", async () => {
     await saveFolder(db, { id: null, name: "Outils", parentId: null, gameId: null });
+    const created = await db.select().from(gameFolders);
     await apply();
     const folders = await db.select().from(gameFolders);
+    expect(folders).toEqual(created);
     expect(folders.map((f) => f.slug).sort()).toEqual(["jeux-de-tir", "jeux-de-voitures", "outils"]);
     expect((await lumiraw()).folderId).toBe(folders.find((f) => f.slug === "outils")!.id);
     const before = [folders, await listAllGames(db)];
