@@ -85,7 +85,7 @@ const Cars = (() => {
   // Volume lisse tendu entre des sections arrondies [x, hauteur, écart z, demi-largeur, demi-hauteur, carré]
   function loft(S, steps = 40, seg = 28) {
     const f = [1, 2, 3, 4, 5].map(k => curve(S.map(s => [s[0], s[k]]).sort((a, b) => a[0] - b[0]))), x0 = Math.min(...S.map(s => s[0])), x1 = Math.max(...S.map(s => s[0])), p = [], ring = x => { const [y, z, w, h, e] = f.map(g => g(x)), o = []; for (let k = 0; k < seg; k++) { const a = k / seg * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); o.push([x, y + h * Math.sign(s) * Math.abs(s) ** (2 / e), z + w * Math.sign(c) * Math.abs(c) ** (2 / e)]); } return o; }, R = []; for (let i = 0; i <= steps; i++) R.push(ring(x0 + (x1 - x0) * i / steps));
-    for (let i = 0; i < steps; i++) for (let k = 0; k < seg; k++) { const n = (k + 1) % seg, a = R[i][k], b = R[i + 1][k], c = R[i + 1][n], d = R[i][n]; p.push(...a, ...c, ...b, ...a, ...d, ...c); }
+    for (let i = 0; i < steps; i++) for (let k = 0; k < seg; k++) { const n = (k + 1) % seg, a = R[i][k], b = R[i + 1][k], c = R[i + 1][n], d = R[i][n]; p.push(...a, ...b, ...c, ...a, ...c, ...d); } // faces vers l’extérieur
     for (const [q, s] of [[R[0], 0], [R[steps], 1]]) { const m = [q[0][0], q.reduce((t, v) => t + v[1], 0) / seg, q.reduce((t, v) => t + v[2], 0) / seg]; for (let k = 0; k < seg; k++) { const a = q[k], b = q[(k + 1) % seg]; p.push(...m, ...(s ? b : a), ...(s ? a : b)); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g;
   }

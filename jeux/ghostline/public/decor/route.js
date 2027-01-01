@@ -561,7 +561,7 @@ const RouteKit = (() => {
       const G = []; for (let k = 0; k < 6; k++) { const s = new THREE.Shape(), z = w - .42, x = -l / 2 + .55 + k * 1.42; [[0, -z], [.42, -z], [1.32, 0], [.42, z], [0, z], [.9, 0]].forEach(([a, b], i) => i ? s.lineTo(a, b) : s.moveTo(a, b)); G.push(new THREE.ExtrudeGeometry(s, { depth: .02, bevelEnabled: true, bevelSize: .03, bevelThickness: .016, bevelOffset: -.03, bevelSegments: 1 }).rotateX(-Math.PI / 2).translate(x, .016, 0)); }
       for (const s of [1, -1]) for (let k = 0; k < 9; k++) G.push(box((l - .1) / 9, .012, .05, (k - 4) * (l - .1) / 9, .036, s * (w - .09)));
       const g = Cars.merge(G, .8), q = g.attributes.position, y = g.attributes.normal;
-      for (let i = 0; i < q.count; i++) { V.fromBufferAttribute(q, i); O.push(V.x, V.z, p.w); const m = CH.place(u + V.x, p.off + V.z); P.push(m.x, m.z + V.y, -m.y); // chaque point suit la route, sa pente et son virage
+      for (let i = 0; i < q.count; i++) { V.fromBufferAttribute(q, i); O.push(V.x, V.z, p.w); const m = CH.place(u + V.x, p.off - V.z); P.push(m.x, m.z + V.y, -m.y); // chaque point suit la route, sa pente et son virage
         nor.push(y.getY(i)); }
     }
     if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('lieu', new THREE.Float32BufferAttribute(O, 3)); g.setAttribute('haut', new THREE.Float32BufferAttribute(nor, 1));
