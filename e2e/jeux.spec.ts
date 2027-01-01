@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-// Catalogue du seed : 8 jeux, dont deux dans « Jeux de voitures » et deux dans « Jeux de tir ». Ricochet n'est qu'annoncé.
+// Catalogue du seed : 8 jeux, dont Lumiraw dans « Outils », deux dans « Jeux de voitures » et deux dans « Jeux de tir ». Ricochet n'est qu'annoncé.
 const PLAYABLE = ["ascendrya", "lumiraw", "ghostline", "nordlys", "deep-sweep", "octorail", "tuer-hier"];
 const SLUGS = [...PLAYABLE, "ricochet"];
 
@@ -24,6 +24,7 @@ test("navigation vers « Tous les jeux », puis la fiche d'un jeu et retour au d
   // D'autres specs rangent leur jeu de test dans ce dossier : on vérifie la présence des deux jeux, pas le nombre.
   for (const slug of ["ghostline", "nordlys"]) await expect(cars.locator(`a[href="/jeux/${slug}"]`)).toBeVisible();
   for (const slug of ["tuer-hier", "ricochet"]) await expect(page.locator("section#jeux-de-tir").locator(`a[href="/jeux/${slug}"]`)).toBeVisible();
+  await expect(page.locator("section#outils").locator(`a[href="/jeux/lumiraw"]`)).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /Hors dossier/ })).toBeVisible();
 
   await cars.getByRole("link", { name: /Ghostline/ }).click();

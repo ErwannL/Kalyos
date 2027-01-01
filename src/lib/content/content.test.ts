@@ -36,11 +36,11 @@ describe("seed", () => {
     expect(await listPublishedPageSlugs(db)).toEqual(expect.arrayContaining(["studio", "mentions-legales", "confidentialite"]));
   });
 
-  it("crée chaque dossier à la place de son premier jeu : l'accueil montre 4 jeux et 2 dossiers", async () => {
+  it("crée chaque dossier à la place de son premier jeu : l'accueil montre 3 jeux et 3 dossiers", async () => {
     await seedContent(db);
     const tree = await publicGameTree(db);
-    expect(tree.map((i) => (i.kind === "game" ? i.game.slug : i.name))).toEqual(["ascendrya", "lumiraw", "Jeux de voitures", "deep-sweep", "octorail", "Jeux de tir"]);
-    expect(tree.flatMap((i) => (i.kind === "folder" ? [flattenGames(i.items).map((g) => g.slug)] : []))).toEqual([["ghostline", "nordlys"], ["tuer-hier", "ricochet"]]);
+    expect(tree.map((i) => (i.kind === "game" ? i.game.slug : i.name))).toEqual(["ascendrya", "Outils", "Jeux de voitures", "deep-sweep", "octorail", "Jeux de tir"]);
+    expect(tree.flatMap((i) => (i.kind === "folder" ? [flattenGames(i.items).map((g) => g.slug)] : []))).toEqual([["lumiraw"], ["ghostline", "nordlys"], ["tuer-hier", "ricochet"]]);
     const folders = await listFolders(db);
     await seedContent(db);
     expect(await listFolders(db)).toEqual(folders);

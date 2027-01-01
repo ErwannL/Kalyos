@@ -176,6 +176,13 @@
       "when": 1797034790000,
       "tag": "0024_jeux_de_tir",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798838900000,
+      "tag": "0025_outils",
+      "breakpoints": true
     }
   ]
 }

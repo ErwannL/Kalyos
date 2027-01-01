@@ -90,8 +90,9 @@ describe("games", () => {
     expect(GAMES.filter((g) => g.placeholder).map((g) => g.slug)).toEqual(["ricochet"]);
   });
 
-  it("range les jeux de voitures et les jeux de tir par deux : l'accueil tient en 6 éléments", () => {
-    expect(GAME_FOLDERS.map((f) => f.nom)).toEqual(["Jeux de voitures", "Jeux de tir"]);
+  it("range Lumiraw dans les outils, les jeux de voitures et les jeux de tir par deux : l'accueil tient en 6 éléments", () => {
+    expect(GAME_FOLDERS.map((f) => f.nom)).toEqual(["Outils", "Jeux de voitures", "Jeux de tir"]);
+    expect(GAMES.filter((g) => g.dossier === "outils").map((g) => g.slug)).toEqual(["lumiraw"]);
     expect(GAMES.filter((g) => g.dossier === "jeux-de-voitures").map((g) => g.slug)).toEqual(["ghostline", "nordlys"]);
     expect(GAMES.filter((g) => g.dossier === "jeux-de-tir").map((g) => g.slug)).toEqual(["tuer-hier", "ricochet"]);
     expect(GAMES.filter((g) => !g.dossier).length + GAME_FOLDERS.length).toBeLessThanOrEqual(6);
