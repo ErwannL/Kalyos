@@ -59,6 +59,59 @@ test("Ricochet, annoncé avant sa mise en ligne : ni bouton ni adresse courte, m
   expect((await request.get("/ricochet", { maxRedirects: 0 })).status()).toBe(404);
 });
 
+test.describe("bandes-annonces", () => {
+  for (const slug of ["tuer-hier", "ghostline"]) {
+    test(`${slug} : à droite du titre, jamais lancée seule`, async ({ page, request }) => {
+      const videoRequests: string[] = [];
+      page.on("request", (r) => {
+        if (r.url().endsWith(".mp4")) videoRequests.push(r.url());
+      });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/jeux/${slug}`);
+      await page.waitForLoadState("networkidle");
+      const video = main(page).locator(".fiche-trailer video");
+      await expect(video).toHaveAttribute("controls", "");
+      expect(await video.evaluate((v: HTMLVideoElement) => v.paused && !v.autoplay)).toBe(true);
+      expect(videoRequests, "rien n'est téléchargé avant l'appui").toEqual([]);
+      const [panel, trailer] = [(await page.locator(".fiche-panel").boundingBox())!, (await page.locator(".fiche-trailer").boundingBox())!];
+      expect(trailer.x).toBeGreaterThanOrEqual(panel.x + panel.width - 1);
+      expect(Math.abs(trailer.y - panel.y)).toBeLessThan(2);
+
+      // Le bouton lance le téléchargement (le Chromium des essais ne sait pas toujours lire le H.264 : on ne juge pas l'image).
+      const asked = page.waitForRequest((r) => r.url().endsWith(".mp4"));
+      await main(page).getByRole("button", { name: "Voir la bande-annonce" }).click();
+      await asked;
+
+      // Lecture par morceaux : sans elle, Safari ne lit pas la vidéo et la barre de temps ne répond pas.
+      const part = await request.get((await video.locator("source").getAttribute("src"))!, { headers: { Range: "bytes=0-99" } });
+      expect(part.status()).toBe(206);
+      expect(part.headers()["content-type"]).toBe("video/mp4");
+      expect(part.headers()["cache-control"]).toContain("immutable");
+      expect((await part.body()).length).toBe(100);
+      expect((await request.get((await video.getAttribute("poster"))!)).headers()["content-type"]).toBe("image/jpeg");
+    });
+  }
+
+  test("vidéo introuvable : un message, et le bouton reste pour réessayer", async ({ page }) => {
+    await page.route("**/*.mp4", (route) => route.fulfill({ status: 503 }));
+    await page.goto("/jeux/ghostline");
+    await page.waitForLoadState("networkidle");
+    const watch = main(page).getByRole("button", { name: "Voir la bande-annonce" });
+    await watch.click();
+    await expect(page.locator(".fiche-trailer")).toContainText("La vidéo ne se charge pas");
+    await expect(watch).toBeVisible();
+  });
+
+  test("avertissement d'éclairs, et rien sur une fiche sans vidéo", async ({ page }) => {
+    await page.goto("/jeux/tuer-hier");
+    await expect(page.locator(".fiche-trailer")).toContainText("éclairs rapides");
+    await page.goto("/en/jeux/tuer-hier");
+    await expect(page.locator(".fiche-trailer")).toContainText("rapid flashes");
+    await page.goto("/jeux/octorail");
+    await expect(page.locator(".fiche-trailer")).toHaveCount(0);
+  });
+});
+
 test("fiche en anglais : interface traduite, liens préfixés, aperçu et hreflang", async ({ page }) => {
   await page.goto("/en/jeux/ghostline");
   await expect(main(page).getByRole("link", { name: "Play", exact: true })).toBeVisible();
@@ -116,7 +169,7 @@ test.describe("téléphone 390×844", () => {
 });
 
 test.describe("accessibilité, 320 px", () => {
-  for (const path of ["/jeux", "/jeux/ghostline", "/en/jeux", "/en/jeux/deep-sweep"]) {
+  for (const path of ["/jeux", "/jeux/ghostline", "/jeux/tuer-hier", "/en/jeux", "/en/jeux/deep-sweep"]) {
     test(path, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 568 });
       await page.goto(path);

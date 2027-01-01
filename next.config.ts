@@ -19,7 +19,11 @@ const nextConfig: NextConfig = {
       }
     : {}),
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Bandes-annonces (src/content/game-trailers.ts) : le nom change avec le fichier, le navigateur peut donc le garder.
+      { source: "/videos/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+    ];
   },
   reactStrictMode: true,
   // Copie figée de @manga/series-memory : chargée par Node (non bundlée), car elle lit sa migration SQL via import.meta.url.

@@ -4,9 +4,11 @@ import { redirect } from "next/navigation";
 import { Suspense, type CSSProperties } from "react";
 import FrenchOnlyNotice from "@/components/FrenchOnlyNotice";
 import GameCard from "@/components/GameCard";
+import GameTrailer from "@/components/GameTrailer";
 import { LatestNews, VersionFact } from "@/components/GameUpdate";
 import Markdown from "@/components/Markdown";
 import { GAME_FACTS } from "@/content/game-facts";
+import { GAME_TRAILERS } from "@/content/game-trailers";
 import { localizePath } from "@/i18n/config";
 import { getT } from "@/i18n/server";
 import { externalGameUrl, playAction } from "@/lib/content/game-links";
@@ -52,6 +54,7 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
     ? (findFolder(tree, (f) => f.id === folder.id)?.at(-1)?.items ?? []).flatMap((i) => (i.kind === "game" && i.game.slug !== game.slug ? [i.game] : []))
     : [];
   const facts = Object.hasOwn(GAME_FACTS, game.slug) ? GAME_FACTS[game.slug] : undefined;
+  const trailer = !game.placeholder && Object.hasOwn(GAME_TRAILERS, game.slug) ? GAME_TRAILERS[game.slug] : undefined;
   const url = game.placeholder ? null : externalGameUrl(game.externalUrl);
   const action = { play: g.play, download: g.downloadGame, site: g.gameSite }[playAction(facts?.play, game.status)];
   const repoUrl = repoLinks[game.slug];
@@ -81,7 +84,7 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
       </nav>
 
       <div className="fiche-hero">
-        {game.coverKey ? (
+        {game.coverKey && !trailer ? (
           // eslint-disable-next-line @next/next/no-img-element -- fichier servi par /media, dimensions inconnues, URL locale ou Blob
           <img className="fiche-cover" src={getStorage().url(game.coverKey)} alt={game.coverAlt ?? ""} />
         ) : null}
@@ -107,6 +110,20 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
             </>
           )}
         </div>
+        {/* Après le bouton « Jouer » : sur téléphone, il reste visible sans défiler. */}
+        {trailer ? (
+          <GameTrailer
+            key={trailer.video}
+            trailer={trailer}
+            texts={{
+              label: g.trailer(game.name),
+              watch: g.watchTrailer,
+              length: g.trailerLength(trailer.seconds),
+              failed: g.trailerFailed,
+              warning: trailer.flashes ? g.trailerFlashes : undefined,
+            }}
+          />
+        ) : null}
       </div>
 
       {game.placeholder ? null : (

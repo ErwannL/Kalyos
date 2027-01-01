@@ -2194,6 +2194,77 @@ button,
   object-fit: cover;
 }
 
+/* Bande-annonce : à droite du titre, en dessous sur téléphone. Hauteur réservée (16:9) avant le chargement. */
+.fiche-trailer {
+  flex: 2 1 min(34rem, 100%);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  background: #000;
+}
+
+.fiche-trailer video {
+  display: block;
+  flex: 1;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+}
+
+/* Hauteur gardée quand le bouton s'efface : la page ne bouge pas au lancement. */
+.fiche-trailer figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  min-height: 4.25rem;
+  padding: var(--s-2) var(--s-3);
+  background: var(--ink-2);
+}
+
+.fiche-trailer p {
+  margin: 0;
+  color: var(--bone-2);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.fiche-trailer figcaption p {
+  flex: 1 1 16rem;
+}
+
+.fiche-trailer .fiche-trailer-warning {
+  max-width: none;
+  padding: var(--s-2) var(--s-3);
+  background: var(--ink-2);
+}
+
+.fiche-trailer-play {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.fiche-trailer-play::before {
+  content: "";
+  margin-right: 0.75rem;
+  border-block: 0.4rem solid transparent;
+  border-left: 0.65rem solid currentColor;
+}
+
+/* Sans JavaScript, seules les commandes du navigateur lancent la vidéo. */
+@media (scripting: none) {
+  .fiche-trailer-play {
+    display: none;
+  }
+}
+
 .fiche-panel {
   flex: 1 1 21rem;
   min-width: 0;
