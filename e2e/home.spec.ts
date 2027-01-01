@@ -50,10 +50,10 @@ test("navigation accueil -> studio ; les jeux de l'accueil et des dossiers mène
   await page.goto("/?render=lite");
   const nav = page.getByRole("navigation", { name: "Navigation principale" });
   await expect(nav.getByRole("link", { name: "Jeux" })).toHaveAttribute("href", "/jeux");
-  for (const [name, slug] of [["Ascendrya", "ascendrya"], ["Lumiraw", "lumiraw"], ["Deep Sweep", "deep-sweep"], ["Octorail", "octorail"]]) {
+  for (const [name, slug] of [["Ascendrya", "ascendrya"], ["Deep Sweep", "deep-sweep"], ["Octorail", "octorail"]]) {
     await expect(page.getByRole("link", { name: new RegExp(name!) })).toHaveAttribute("href", `/jeux/${slug}`);
   }
-  for (const name of ["Jeux de voitures", "Jeux de tir"]) await expect(page.getByRole("link", { name: new RegExp(`^Ouvrir le dossier ${name}`) })).toBeVisible();
+  for (const name of ["Outils", "Jeux de voitures", "Jeux de tir"]) await expect(page.getByRole("link", { name: new RegExp(`^Ouvrir le dossier ${name}`) })).toBeVisible();
   await expect(page.getByRole("link", { name: /Ghostline|Tuer Hier|Ricochet/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Voir les \d+ jeux$/ })).toHaveAttribute("href", "/jeux");
   await expect(page.getByRole("link", { name: /GitHub/ })).toHaveCount(0);

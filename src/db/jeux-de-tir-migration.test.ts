@@ -29,6 +29,9 @@ beforeEach(async () => {
   await db.delete(games).where(eq(games.slug, "ricochet"));
   await db.update(games).set({ folderId: null }).where(eq(games.slug, "tuer-hier"));
   await db.delete(gameFolders).where(eq(gameFolders.slug, "jeux-de-tir"));
+  // « Outils » est venu après (0025).
+  await db.update(games).set({ folderId: null }).where(eq(games.slug, "lumiraw"));
+  await db.delete(gameFolders).where(eq(gameFolders.slug, "outils"));
 });
 
 describe("migration 0024 : jeux de tir", () => {

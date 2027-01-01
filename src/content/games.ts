@@ -29,6 +29,7 @@ export type Game = {
 
 /** L'accueil montre 6 éléments au plus : au-delà, les jeux se rangent en dossiers. */
 export const GAME_FOLDERS = [
+  { slug: "outils", nom: "Outils" },
   { slug: "jeux-de-voitures", nom: "Jeux de voitures" },
   { slug: "jeux-de-tir", nom: "Jeux de tir" },
 ] as const;
@@ -56,6 +57,7 @@ export const GAMES: Game[] = [
     genre: "Outil de traduction de mangas",
     couleur: "#ff9ec4",
     lien: "https://kalyos.unicorn-geological.ts.net/lumiraw/",
+    dossier: "outils",
   },
   {
     slug: "ghostline",
