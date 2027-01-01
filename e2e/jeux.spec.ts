@@ -92,6 +92,16 @@ test.describe("bandes-annonces", () => {
     });
   }
 
+  test("vidéo introuvable : un message, et le bouton reste pour réessayer", async ({ page }) => {
+    await page.route("**/*.mp4", (route) => route.fulfill({ status: 503 }));
+    await page.goto("/jeux/ghostline");
+    await page.waitForLoadState("networkidle");
+    const watch = main(page).getByRole("button", { name: "Voir la bande-annonce" });
+    await watch.click();
+    await expect(page.locator(".fiche-trailer")).toContainText("La vidéo ne se charge pas");
+    await expect(watch).toBeVisible();
+  });
+
   test("avertissement d'éclairs, et rien sur une fiche sans vidéo", async ({ page }) => {
     await page.goto("/jeux/tuer-hier");
     await expect(page.locator(".fiche-trailer")).toContainText("éclairs rapides");

@@ -139,7 +139,8 @@ export const en: Dictionary = {
     trailer: (name: string) => `${name} trailer`,
     watchTrailer: "Watch the trailer",
     trailerLength: (seconds: number) => `Trailer, ${seconds} seconds, with sound.`,
-    trailerFlashes: "Warning: it contains rapid flashes that may affect photosensitive viewers.",
+    trailerFailed: "The video is not loading. Please try again in a moment.",
+    trailerFlashes: "Warning: this video contains rapid flashes that may affect photosensitive viewers.",
   },
   press: {
     title: "Press",

@@ -11,7 +11,7 @@ export interface GameTrailer {
   height: number;
   /** Durée en secondes, arrondie. */
   seconds: number;
-  /** Éclairs rapides dans la vidéo : un avertissement s'affiche avant la lecture. */
+  /** Éclairs rapides dans la vidéo : un avertissement s'affiche au-dessus. */
   flashes: boolean;
 }
 

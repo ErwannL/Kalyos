@@ -113,11 +113,14 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
         {/* Après le bouton « Jouer » : sur téléphone, il reste visible sans défiler. */}
         {trailer ? (
           <GameTrailer
+            key={trailer.video}
             trailer={trailer}
             texts={{
               label: g.trailer(game.name),
               watch: g.watchTrailer,
-              caption: [g.trailerLength(trailer.seconds), ...(trailer.flashes ? [g.trailerFlashes] : [])].join(" "),
+              length: g.trailerLength(trailer.seconds),
+              failed: g.trailerFailed,
+              warning: trailer.flashes ? g.trailerFlashes : undefined,
             }}
           />
         ) : null}

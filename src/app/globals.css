@@ -2226,12 +2226,21 @@ button,
   background: var(--ink-2);
 }
 
-.fiche-trailer figcaption p {
-  flex: 1 1 16rem;
+.fiche-trailer p {
   margin: 0;
   color: var(--bone-2);
   font-size: 0.9rem;
   line-height: 1.4;
+}
+
+.fiche-trailer figcaption p {
+  flex: 1 1 16rem;
+}
+
+.fiche-trailer .fiche-trailer-warning {
+  max-width: none;
+  padding: var(--s-2) var(--s-3);
+  background: var(--ink-2);
 }
 
 .fiche-trailer-play {
