@@ -4117,18 +4117,19 @@
           ]
         ];
       for (let k = 0; k < 8; k++) {
+        // barrière basse, 3 m devant la galerie : la caméra passe entre les deux
         const z = (k - 3.5) * 1.62;
         R.push(
-          [box(0.12, 0.28, 0.8, -1.3, 0.95, z - 0.4), '#f2f2ee', { em: 0.5 }],
-          [box(0.12, 0.28, 0.8, -1.3, 0.95, z + 0.41), ROUGE, { em: 0.7 }],
-          [box(0.12, 1, 0.12, -1.3, 0.45, z), '#c9ced2'],
-          [boule(0.13, 0.13, 0.13, -1.3, 1.24, z, 8), '#ff7a1a', { em: 4 }]
+          [box(0.12, 0.28, 0.8, -4.2, 0.95, z - 0.4), '#f2f2ee', { em: 0.5 }],
+          [box(0.12, 0.28, 0.8, -4.2, 0.95, z + 0.41), ROUGE, { em: 0.7 }],
+          [box(0.12, 1, 0.12, -4.2, 0.45, z), '#c9ced2'],
+          [boule(0.13, 0.13, 0.13, -4.2, 1.24, z, 8), '#ff7a1a', { em: 4 }]
         );
       }
       for (const s of [1, -1])
         R.push(
-          [cone(0.06, 0.06, 3.2, -2.4, 1.5, s * (HW - 0.6), 8), '#c9ced2'],
-          [boule(0.26, 0.26, 0.26, -2.4, 3.2, s * (HW - 0.6), 12), '#ff2a18', { em: 4 }]
+          [cone(0.06, 0.06, 3.2, -5.3, 1.5, s * (HW - 0.6), 8), '#c9ced2'],
+          [boule(0.26, 0.26, 0.26, -5.3, 3.2, s * (HW - 0.6), 12), '#ff2a18', { em: 4 }]
         );
       return R;
     });
@@ -4512,7 +4513,8 @@
       ]) {
         const b = at(i),
           h = b.h + (sens < 0 ? PI : 0),
-          q = { x: b.x + Math.cos(h) * 0.6, y: b.y + Math.sin(h) * 0.6, z: b.z, h };
+          D = HW + 6.5, // hors d'atteinte : les murs laissent dépasser la voiture d'une demi-largeur de route
+          q = { x: b.x + Math.cos(h) * D, y: b.y + Math.sin(h) * D, z: b.z, h };
         poser(boutCol(HW), q, {}, mt.m, 480);
         texte(3, q, 0.3, 8.1, 0, FACE, 7.4, 1.5);
         prendre(sens > 0 ? i - 4 : i - 1, sens > 0 ? i + 1 : i + 4, 0, 1);

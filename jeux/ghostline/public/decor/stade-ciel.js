@@ -4412,7 +4412,8 @@
       ]) {
         const b = at(i),
           h = b.h + (sens < 0 ? PI : 0),
-          q = { x: b.x + Math.cos(h) * 1.2, y: b.y + Math.sin(h) * 1.2, z: 0, h };
+          D = HW + 2.2, // hors d'atteinte : les murs laissent dépasser la voiture d'une demi-largeur de route
+          q = { x: b.x + Math.cos(h) * D, y: b.y + Math.sin(h) * D, z: 0, h };
         poser(boutPiste(HW), q, { cast: 1 }, 600);
         texte('FIN DE PISTE', q, 3.44, 5, 0, FACE, 9, 2.1);
         for (let k = 0; k < 3; k++) {

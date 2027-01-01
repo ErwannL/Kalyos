@@ -140,6 +140,7 @@ const Regard = (() => {
       // Reste au-dessus de la route : ni dans un mur, ni dans un talus
       let X = f.x - cos(orbite) * b, Y = f.y - sin(orbite) * b; if (!helico) {
         const r = rang(T, X, Y, i, 14, 30), a = X - T.X[r], c = Y - T.Y[r], off = c * T.TX[r] - a * T.TY[r], lim = T.hw + BORDS[T.theme][1], trop = borne(off, -lim, lim) - off; if (trop) { X -= T.TY[r] * trop; Y += T.TX[r] * trop; }
+        if (T.open && (r === T.coupe || r === T.coupe + 1)) { const s = r === T.coupe ? 1 : -1, l = s * (a * T.TX[r] + c * T.TY[r]) - T.hw - 4.6; if (l > 0) { X -= s * l * T.TX[r]; Y -= s * l * T.TY[r]; } } // bout de route : passe au-dessus des barrières basses, reste devant ce qui est haut
         for (const m of T.objets || []) { const x = X - m.x, y = Y - m.y; if (x * x + y * y > 90 || m.haut + .4 < h) continue; const cm = cos(m.h), sm = sin(m.h), l = x * cm + y * sm, w = y * cm - x * sm, L = m.L / 2 + .7, W = m.l / 2 + .7; if (Math.abs(l) < L && Math.abs(w) < W) h = Math.max(h, m.haut + .5 - .8 * Math.max(0, Math.max(Math.abs(l) / L, Math.abs(w) / W) - .6)); }
         const pres = Math.hypot(X - f.x, Y - f.y); if (pres < 4.4) h += (4.4 - pres) * .55;
       }
