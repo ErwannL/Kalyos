@@ -136,6 +136,10 @@ export const en: Dictionary = {
     player: "Player",
     score: "Score",
     sameFolder: "In the same folder",
+    trailer: (name: string) => `${name} trailer`,
+    watchTrailer: "Watch the trailer",
+    trailerLength: (seconds: number) => `Trailer, ${seconds} seconds, with sound.`,
+    trailerFlashes: "Warning: it contains rapid flashes that may affect photosensitive viewers.",
   },
   press: {
     title: "Press",

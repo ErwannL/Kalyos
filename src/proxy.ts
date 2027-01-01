@@ -98,7 +98,7 @@ export const config = {
       // Hors CSP : API machine-à-machine (api/v1, api/internal, webhooks, crash, discord), assets Next et fichiers statiques.
       // Ces routes gardent les en-têtes de next.config.ts.
       source:
-        "/((?!api/v1|api/internal|api/webhooks|api/crash|api/discord|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?|txt|xml|json|map)$).*)",
+        "/((?!api/v1|api/internal|api/webhooks|api/crash|api/discord|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|mp4|woff2?|txt|xml|json|map)$).*)",
       // Pas de condition `missing` sur les préchargements : le proxy doit aussi tourner dessus, sinon x-lang / x-path / x-nonce
       // envoyés par le client ne seraient pas écrasés et la réponse n'aurait pas de CSP.
     },

@@ -141,6 +141,10 @@ export const fr = {
     player: "Joueur",
     score: "Score",
     sameFolder: "Dans le même dossier",
+    trailer: (name: string) => `Bande-annonce de ${name}`,
+    watchTrailer: "Voir la bande-annonce",
+    trailerLength: (seconds: number) => `Bande-annonce, ${seconds} secondes, avec du son.`,
+    trailerFlashes: "Attention : elle contient des éclairs rapides, gênants pour les personnes photosensibles.",
   },
   press: {
     title: "Presse",

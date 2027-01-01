@@ -79,7 +79,7 @@ Pour les tests e2e en local, installer Chromium une fois : `npx playwright insta
 | `/` | Cube de présentation (scène Three.js en mode `3d`, sections empilées en mode `lite`) : studio, jeux, presse, newsletter |
 | `/studio` | Page du studio |
 | `/jeux` | Tous les jeux, rangés par dossier de l'accueil ; recherche et filtres à partir de 10 jeux (`src/lib/content/game-filter.ts`) |
-| `/jeux/[slug]` | Fiche d'un jeu : bouton vers son site (`externalUrl`), infos pratiques (`src/content/game-facts.ts`), version (`src/lib/game-updates`), classements. Slug inconnu ou non publié : redirection vers `/jeux` |
+| `/jeux/[slug]` | Fiche d'un jeu : bouton vers son site (`externalUrl`), bande-annonce (`src/content/game-trailers.ts`, fichiers dans `public/videos`), infos pratiques (`src/content/game-facts.ts`), version (`src/lib/game-updates`), classements. Slug inconnu ou non publié : redirection vers `/jeux` |
 | `/[slug]` | Pages éditoriales publiées (`studio`, `mentions-legales`, `confidentialite`, pages créées dans l'admin) |
 | `/media/[key]` | Fichiers téléversés (voir « Médias ») |
 | `/presse` | Espace presse (studio, jeux, kit de presse, contact), réglé dans `/admin/presse` |
