@@ -385,7 +385,7 @@
   function bouts(ctx, F, C) {
     const { T, HW } = ctx; if (!T.open) return;
     for (const [i, s] of [[T.coupe, 1], [T.coupe + 1, -1]]) {
-      const cx = T.X[i] + T.TX[i] * s * 9, cy = T.Y[i] + T.TY[i] * s * 9, A = 40, B = 12, t = C.ouvre(cx, cy, (A + 1) * (B + 1), A * B * 6), n0 = t.n, f = (a, b) => { const c = Math.cos(a) * b, e = Math.sin(a) * b, x = cx + (T.TX[i] * c - T.TY[i] * e * 1.9) * 9, y = cy + (T.TY[i] * c + T.TX[i] * e * 1.9) * 9; return [x, y, T.Z[i] - .7 + (1 - b * b) * (3.1 + 1.6 * bruit(x / 6, y / 6))]; };
+      const R = HW + 17, cx = T.X[i] + T.TX[i] * s * R, cy = T.Y[i] + T.TY[i] * s * R, A = 40, B = 12, t = C.ouvre(cx, cy, (A + 1) * (B + 1), A * B * 6), n0 = t.n, f = (a, b) => { const c = Math.cos(a) * b, e = Math.sin(a) * b, x = cx + (T.TX[i] * c - T.TY[i] * e * 1.9) * 9, y = cy + (T.TY[i] * c + T.TX[i] * e * 1.9) * 9; return [x, y, T.Z[i] - .7 + (1 - b * b) * (3.1 + 1.6 * bruit(x / 6, y / 6))]; };
       for (let a = 0; a <= A; a++) for (let b = 0; b <= B; b++) {
         const u = a / A * 6.28318, p = f(u, b / B), q = f(u + .05, Math.max(.02, b / B)), r = f(u, b / B + .04), o = f(u, Math.max(.02, b / B)), ax = q[0] - o[0], ay = q[1] - o[1], az = q[2] - o[2], bx = r[0] - o[0], by = r[1] - o[1], bz = r[2] - o[2]; let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; const l = Math.hypot(x, y, z) * (z < 0 ? -1 : 1) || 1, k = t.n++;
         t.P.set([p[0], p[2], -p[1]], k * 3); t.N.set([x / l, z / l, -y / l], k * 3); t.K[k] = 0;

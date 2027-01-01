@@ -405,7 +405,10 @@ const Sim = (() => {
       return t.Z[i] + t.G[i] * Math.max(-3, Math.min(3, (x - t.X[i]) * t.TX[i] + (y - t.Y[i]) * t.TY[i]));
     }
     const ix = Math.round(x - t.x0), iy = Math.round(y - t.y0); if (ix < 0 || iy < 0 || ix >= t.W || iy >= t.H) return null;
-    const i = t.I[iy * t.W + ix]; if (i < 0) return null; const d = (x - t.X[i]) * t.TX[i] + (y - t.Y[i]) * t.TY[i], f = Math.max(-3, Math.min(3, d)), j = i + Math.floor(f), u = f - Math.floor(f), a = (j + t.N) % t.N; return t.Z[a] + (t.Z[(a + 1) % t.N] - t.Z[a]) * u;
+    const i = t.I[iy * t.W + ix]; if (i < 0) return null; const d = (x - t.X[i]) * t.TX[i] + (y - t.Y[i]) * t.TY[i], f = Math.max(-3, Math.min(3, d)), j = i + Math.floor(f), u = f - Math.floor(f), a = (j + t.N) % t.N;
+    // Course en ligne : derrière le départ et après l'arrivée, la route s'arrête. Le sol y reste à plat : surtout ne pas aller chercher la hauteur de l'autre bout
+    if (t.coupe >= 0 && (i > t.coupe ? j <= t.coupe : j >= t.coupe)) return t.Z[i > t.coupe ? t.coupe + 1 : t.coupe];
+    return t.Z[a] + (t.Z[(a + 1) % t.N] - t.Z[a]) * u;
   }
   function ray(t, x, y, a, i) {
     const HW = t.hw;

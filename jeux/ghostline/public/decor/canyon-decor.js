@@ -747,13 +747,12 @@
     // colonnes de feu de part et d'autre de l'arrivée, par rafales
     if (Decor.souffle()) yield; const L = []; for (const s of T.open ? [T.fin + 4, T.fin - 6] : [6, -6]) for (const c of [1, -1]) { const p = K.bord(s, c, 2.1); L.push(p); } const socle = modele('bruleur', A => { A.boite(.7, .5, .7, 0, .1, 0, '#202226', { b: .06 }); A.cyl(.16, .4, 0, .5, 0, '#8c8f92', METAL); }); K.serie(socle, L);
     const feu = K.serie(modele('flamme', A => { for (const [R, h, c, e] of [[.55, 4.2, '#ff5a14', 2], [.34, 3.2, '#ffb02e', 3.4], [.16, 2, '#fff0c0', 5]]) A.tour([[.02, 0], [R * .7, h * .12], [R, h * .32], [R * .7, h * .6], [R * .25, h * .85], [.01, h]], 0, .6, 0, c, { seg: 9, em: e, rough: 1, wind: .12 }); }), L.map(q => ({ ...q })), { recv: false, libre: 1 }); feu.userData.mobile = true; const M = new THREE.Matrix4(); let eteint = false; tick(t => { const c = t % 7, k = c < 1.5 ? sin(c / 1.5 * PI) * (.8 + .2 * sin(t * 31)) : 0; if (!k && eteint) return; eteint = !k; feu.visible = !eteint; L.forEach((q, i) => feu.setMatrixAt(i, M.copy(K.matrice({ ...q, s: max(.01, .6 + k * .5), sy: max(.01, k * (1 + .2 * sin(t * 23 + i * 2))), h: t * 3 + i })))); feu.instanceMatrix.needsUpdate = true; });
-    // bouts de route : blocs, chevalets, semi-remorques en travers, mur de conteneurs
+    // bouts de route : blocs et chevalets, au pied de la falaise et de la dune qui ferment le canyon
     if (T.open) {
-      const blocs = [], chev = [], cont = [], C = ['#b5402a', '#2a6a7a', '#c98a2a', '#4a6a44']; for (const [s, d] of [[T.fin + 183, 1], [T.N - 63, -1]]) {
-        for (let k = -4; k <= 4; k++) { const a = ctx.at(s, k * 3.3); blocs.push({ x: a.x, y: a.y, z: ground(a.x, a.y) - .05, h: a.h + (d < 0 ? PI : 0) }); } for (const o of [-4.4, 0, 4.4]) { const a = ctx.at(s - d * 2.4, o); chev.push({ x: a.x, y: a.y, z: ground(a.x, a.y), h: a.h + (d < 0 ? PI : 0) }); }
-        for (const [o, h] of [[-9.6, 0], [-3.2, 0], [3.2, 0], [9.6, 0], [-6.4, 1], [0, 1], [6.4, 1]]) { const a = ctx.at(s + d * 5.6, o); cont.push({ x: a.x, y: a.y, z: ctx.at(s + d * 5, 0).z - .15 + h * 2.62, h: a.h + PI / 2 + (h ? .03 : 0), c: new THREE.Color(C[(cont.length * 5 + h) % 4]).convertSRGBToLinear() }); }
+      const blocs = [], chev = []; for (const [s, d] of [[T.coupe, 1], [T.coupe + 1, -1]]) { const R = HW + 2.9, pt = (u, o) => { const a = ctx.at(s, o); a.x += T.TX[s] * d * u; a.y += T.TY[s] * d * u; return a; }; /* hors d'atteinte : les murs laissent dépasser la voiture d'une demi-largeur de route */
+        for (let k = -4; k <= 4; k++) { const a = pt(R, k * 3.3); blocs.push({ x: a.x, y: a.y, z: ground(a.x, a.y) - .05, h: a.h + (d < 0 ? PI : 0) }); } for (const o of [-4.4, 0, 4.4]) { const a = pt(R + 1.1, o); chev.push({ x: a.x, y: a.y, z: ground(a.x, a.y), h: a.h + (d < 0 ? PI : 0) }); }
       }
-      K.serie(modele('bloc', bloc), blocs, { cast: 1 }); K.serie(modele('chevaletR', chevaletRoute), chev, { cast: 1 }); K.serie(modele('conteneur', conteneur), cont, { cast: 1 });
+      K.serie(modele('bloc', bloc), blocs, { cast: 1 }); K.serie(modele('chevaletR', chevaletRoute), chev, { cast: 1 });
     }
   });
 

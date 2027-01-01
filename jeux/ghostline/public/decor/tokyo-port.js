@@ -682,7 +682,7 @@ const Tokyo = (() => {
   // Barrage au bout de la route : murets, flèches, gyrophares ; d = +1 : on y arrive par -x
   function barrage(m, c, HW) {
     for (let k = -4; k <= 4; k++) { m.bloc(k % 2 ? st('#d8dce2', { rough: .6, em: .1 }) : st('#d02a20', { rough: .5, em: .2 }), .7, .95, 1.8, 0, .47, k * 1.86, .1); m.boule(st('#ff9a2e', { em: 5, anim: 1 + ((k + 4) % 4) / 4.1 }), .13, .13, .13, 0, 1.08, k * 1.86, 8, 6); }
-    m.bloc(c.noir, .3, 2.2, 13, 1.2, 2.6, 0, .05); for (const s of [-5, 5]) m.bloc(c.acierS, .3, 1.7, .3, 1.3, .8, s); for (let k = 0; k < 6; k++) { const z = -5.2 + k * 2.08, S = st('#ffb52e', { em: 4, anim: 3 + k / 6.1 }); for (const s of [1, -1]) poutre(m, S, [1.02, 2.6, z + .5], [1.02, 2.6 + s * .75, z - .35], .12, .22); }
+    m.bloc(c.noir, .3, 2.2, 13, 3.8, 2.6, 0, .05); for (const s of [-5, 5]) m.bloc(c.acierS, .3, 1.7, .3, 3.9, .8, s); for (let k = 0; k < 6; k++) { const z = -5.2 + k * 2.08, S = st('#ffb52e', { em: 4, anim: 3 + k / 6.1 }); for (const s of [1, -1]) poutre(m, S, [3.62, 2.6, z + .5], [3.62, 2.6 + s * .75, z - .35], .12, .22); }
   }
   Decor.part('tokyo', 'reperes', 16, function* (ctx) {
     const { T, HW, at, S } = ctx, plan = Tokyo.plan(ctx), Q = ctx.S.chantier || chantier(ctx), c = couleurs(); A().police(ctx.JP);
@@ -695,9 +695,9 @@ const Tokyo = (() => {
     // secteurs : au tiers et aux deux tiers de la course (du tour sur un circuit fermé), sur la portion droite la plus proche
     Q.poser(mod(m => { [1, 2].forEach(n => { let s = Math.round(plan.fin * n / 3), b = s, k0 = 1e9; for (let d = -16; d <= 16; d += 2) { const k = Math.abs(T.K[(s + d + T.N) % T.N]) + Math.abs(d) * 1e-4; if (k < k0) { k0 = k; b = s + d; } } S.secteurs = (S.secteurs || []).concat(b); m.avec(Q.ici(b), () => porteSecteur(m, c, HW, n)); }); }));
     if (Decor.souffle()) yield; if (!T.open) return Q.fondre();
-    // bouts de route fermés : barrage, camions en travers, mur de conteneurs
-    const bouts = [[T.coupe, 1, -1.5], [T.coupe + 1, -1, 1.5]], cam = [], L = []; Q.poser(mod(m => { for (const [i, d, e] of bouts) { const a = at(i), M = Q.mat(a.x + T.TX[a.i] * e, a.y + T.TY[a.i] * e, 0, a.h + (d > 0 ? 0 : PI)); m.avec(M, () => barrage(m, c, HW)); } }), { reflet: false });
-    for (const [i, d] of bouts) { const a = at(i), u = d * 4.5, P = (x, y) => ({ x: a.x + T.TX[a.i] * x - T.TY[a.i] * y, y: a.y + T.TY[a.i] * x + T.TX[a.i] * y }); [[4.5, 5.6, .06], [4.8, -8.6, PI + .1]].forEach(([x, y, t], k) => { const p = P(d * x, y); cam.push({ m: Q.mat(p.x, p.y, 0, a.h + PI / 2 + t), c: ctx.lin(k ? '#1f5fa8' : '#c8321f') }); }); void u; for (let k = -2; k <= 2; k++) for (let j = 0; j < 4 - Math.abs(k); j++) { const p = P(d * 9.5, k * 12.3); L.push({ x: p.x, y: p.y, z: j * 2.6, h: a.h + PI / 2 }); } }
+    // bouts de route fermés : barrage, camions en travers, mur de conteneurs. Hors d'atteinte : les murs laissent dépasser la voiture d'une demi-largeur de route
+    const RECUL = HW + 2.6, bouts = [[T.coupe, 1, RECUL], [T.coupe + 1, -1, -RECUL]], cam = [], L = []; Q.poser(mod(m => { for (const [i, d, e] of bouts) { const a = at(i), M = Q.mat(a.x + T.TX[a.i] * e, a.y + T.TY[a.i] * e, 0, a.h + (d > 0 ? 0 : PI)); m.avec(M, () => barrage(m, c, HW)); } }), { reflet: false });
+    for (const [i, d] of bouts) { const a = at(i), u = d * 4.5, P = (x, y) => ({ x: a.x + T.TX[a.i] * x - T.TY[a.i] * y, y: a.y + T.TY[a.i] * x + T.TX[a.i] * y }); [[4.5, 5.6, .06], [4.8, -8.6, PI + .1]].forEach(([x, y, t], k) => { const p = P(d * (x + RECUL + 4.1), y); cam.push({ m: Q.mat(p.x, p.y, 0, a.h + PI / 2 + t), c: ctx.lin(k ? '#1f5fa8' : '#c8321f') }); }); void u; for (let k = -2; k <= 2; k++) for (let j = 0; j < 4 - Math.abs(k); j++) { const p = P(d * (13.6 + RECUL), k * 12.3); L.push({ x: p.x, y: p.y, z: j * 2.6, h: a.h + PI / 2 }); } }
     Q.semer(camion(c), cam, { cast: 1 }); conteneurs(ctx, L); Q.fondre();
   });
 })();
